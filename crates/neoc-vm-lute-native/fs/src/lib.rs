@@ -853,8 +853,9 @@ fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
             let reader = std::fs::read_dir(path_of(&path)).or_else(|error| refused(listing(&error)))?;
             let mut entries = Vec::new();
             for entry in reader {
-                // the system failing to read an entry of a folder it opened: no test can make it
-                let entry = entry.map_err(|error| entry_error(&error))?;
+                // libuv reads the whole folder in `scandir`, so the system failing to read it, once it is open, is
+                // the listing's error, not an entry's
+                let entry = entry.or_else(|error| refused(listing(&error)))?;
                 let kind = entry.file_type().map_or("unknown", |kind| type_name(&kind));
                 entries.push((os_bytes(&entry.file_name()), kind));
             }
@@ -872,10 +873,6 @@ fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
         Ok(table)
     })
 }
-
-/// The error of an entry of a folder that could not be read.
-#[rustfmt::skip]
-fn entry_error(error: &io::Error) -> LuteError { LuteError::Plain(format!("listdir: Error reading directory entry ({})", uv_strerror(error))) } // coverage-unit-only: the system failing to read an entry of a folder it has opened (a disk error, a folder removed under the read), which a script cannot make happen. Unit test: `tests::an_unreadable_entry_is_worded_as_lute_words_it`
 
 // ---- watching ----
 
@@ -928,7 +925,7 @@ fn check_function(args: &MultiValue, index: usize, function: &str) -> LuteResult
 /// A watch error as libuv words it (`uv_strerror`).
 fn watch_error(error: &notify::Error) -> String {
     match &error.kind {
-        // coverage-unit-only: notify gives the system's own error only where a watch is refused by the system (inotify's `EACCES` on a folder nobody may read, on Linux), where FSEvents on macOS accepts any path that is there. Unit test: `tests::watching_what_cannot_be_watched_is_refused_in_lutes_words`
+        // coverage-unit-only except linux: notify gives the system's own error where inotify refuses the watch (`inotify_add_watch` failing for a reason other than a missing path or its limit), which a Linux container whose system refuses that call makes it do; FSEvents on macOS accepts any path that is there. Unit test: `tests::watching_what_cannot_be_watched_is_refused_in_lutes_words`
         notify::ErrorKind::Io(error) => uv_strerror(error),
         notify::ErrorKind::PathNotFound => "no such file or directory".to_owned(),
         // coverage-unit-only: inotify's limit of watches, which only Linux has and a test cannot lower for the system. Unit test: `tests::watching_what_cannot_be_watched_is_refused_in_lutes_words`

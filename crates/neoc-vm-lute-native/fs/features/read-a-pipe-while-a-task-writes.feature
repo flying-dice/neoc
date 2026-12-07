@@ -18,7 +18,8 @@ Feature: Keep the other tasks running while a file call waits
     macOS can lose the end of a FIFO's input when its only writer closes while a read is starting
     (`.issues/macos/a-fifo-read-can-miss-its-only-writers-close.md`). The script gives the reader its end again
     when it has not come a second after the writer closed: it opens the pipe to write once more, which the waiting
-    reader makes possible, and closes it. And the shell `exec`s neoc, so a run that never ends is the deadline's to
+    reader makes possible, and closes it. The reader's handle stays open until the loop has ended, so the pipe always has a reader to
+    open it against. And the shell `exec`s neoc, so a run that never ends is the deadline's to
     kill, not a shell's.
 
     Given a file `main.luau` containing:
@@ -26,10 +27,10 @@ Feature: Keep the other tasks running while a file call waits
       local fs = require("@lute/fs")
       local task = require("@lute/task")
       local done = false
+      local reader
       task.spawn(function()
-          local reader = fs.open("pipe")
+          reader = fs.open("pipe")
           print("read", fs.read(reader))
-          fs.close(reader)
           done = true
       end)
       local writer = fs.open("pipe", "w")
@@ -45,6 +46,7 @@ Feature: Keep the other tasks running while a file call waits
           end
       end
       assert(done, "the reader never read to the end")
+      fs.close(reader)
       """
     And a file `run.sh` containing:
       """

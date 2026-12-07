@@ -155,3 +155,21 @@ Feature: Watch a folder for changes
     When I run neoc run --allow @lute/fs --allow @lute/task main.luau
     Then it exits with status 0
     And stdout is `ready.txt`
+
+  @linux @needs-docker
+  Scenario: Where the system refuses inotify_add_watch, a watch is refused in libuv's words
+    libuv takes the system's refusal of the watch as its error and Lute raises its text. Both run in Lute's image under
+    a seccomp filter that refuses the call.
+
+    Given the environment variable `NEOC_ALLOW` is `@lute/fs`
+    And the container's system refuses the call `inotify_add_watch`
+    And a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      fs.mkdir("w")
+      print(pcall(fs.watch, "w", function() end))
+      """
+    When I compare the script `main.luau` under neoc and under Lute in Lute's image
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And stdout is `false	operation not permitted`

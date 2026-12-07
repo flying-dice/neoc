@@ -843,15 +843,6 @@ fn a_destination_that_cannot_be_truncated_fails_a_copy_unless_empty_and_refused(
     assert!(super::truncation_refused(&Error::from(ErrorKind::InvalidInput), 0));
 }
 
-/// An entry of a folder that cannot be read is worded as Lute words it.
-#[test]
-fn an_unreadable_entry_is_worded_as_lute_words_it() {
-    let error = super::entry_error(&std::io::Error::from(std::io::ErrorKind::PermissionDenied));
-    assert!(
-        matches!(error, super::LuteError::Plain(text) if text == "listdir: Error reading directory entry (permission denied)")
-    );
-}
-
 /// An access alone is not an event; watching with no callback, or what cannot be watched, is refused in Lute's
 /// words; a watch error is worded as libuv words it.
 #[test]

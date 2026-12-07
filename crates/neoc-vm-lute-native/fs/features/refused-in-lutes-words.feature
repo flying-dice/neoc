@@ -7,7 +7,7 @@ Feature: A call that cannot be done is refused in Lute's words
   is the message alone, naming the call, the path and libuv's text for the error (`Error opening file none.txt: no
   such file or directory`); a bad argument is `luaL_error`'s, or Lute's own wording of it (`Error: no file supplied`,
   `rmdir: too many arguments supplied`, `Error: expected file handle`). A message that ends in a line break keeps it.
-  Each scenario gives each entry point one example of each class of error (`exists`'s refusal of a path under a file is in `measure-a-file`, where each system answers it its own way): the variants of a class (each argument,
+  Each scenario gives each entry point one example of each class of error (a file where a folder is wanted is answered in each system's own way: `exists` in `measure-a-file`, `rmdir` and `listdir` in the last scenarios here): the variants of a class (each argument,
   each error code) are unit tests. Each expected output is what the pinned macOS Lute prints for the same script.
 
   Scenario: Opening and using a handle
@@ -65,7 +65,7 @@ Feature: A call that cannot be done is refused in Lute's words
       try(fs.mkdir, "f.txt")
       try(fs.rmdir)
       try(fs.rmdir, "a", "b")
-      try(fs.rmdir, "f.txt")
+      try(fs.rmdir, "nope")
       try(fs.stat)
       try(fs.stat, "nope")
       try(fs.type)
@@ -84,7 +84,7 @@ Feature: A call that cannot be done is refused in Lute's words
       false	Error creating directory f.txt: file already exists
       false	rmdir: no path supplied\n
       false	rmdir: too many arguments supplied\n
-      false	Error removing directory f.txt: not a directory
+      false	Error removing directory nope: no such file or directory
       false	missing argument #1 to 'stat' (string expected)
       false	Error getting metadata of file nope: no such file or directory
       false	missing argument #1 to 'type' (string expected)
@@ -111,7 +111,7 @@ Feature: A call that cannot be done is refused in Lute's words
       try(fs.copy, "nope", "x")
       try(fs.listdir)
       try(fs.listdir, "a", "b")
-      try(fs.listdir, "f.txt")
+      try(fs.listdir, "nope")
       try(fs.watch)
       try(fs.watch, "f.txt")
       try(fs.watch, "f.txt", 1)
@@ -130,11 +130,48 @@ Feature: A call that cannot be done is refused in Lute's words
       false	copy: Error copying file from nope to x: no such file or directory
       false	missing argument #1 to 'listdir' (string expected)
       false	listdir: too many arguments supplied\n
-      false	listdir: Error listing directory f.txt (not a directory)
+      false	listdir: Error listing directory nope (no such file or directory)
       false	missing argument #1 to 'watch' (string expected)
       false	missing argument #2 to 'watch' (function expected)
       false	invalid argument #2 to 'watch' (function expected, got number)
       false	no such file or directory
+      """
+
+  @unix
+  Scenario: On Unix a file is not a folder to rmdir or listdir
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      fs.close(fs.open("f.txt", "w"))
+      print(pcall(fs.rmdir, "f.txt"))
+      print(pcall(fs.listdir, "f.txt"))
+      """
+    When I run neoc run --allow @lute/fs main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	Error removing directory f.txt: not a directory
+      false	listdir: Error listing directory f.txt (not a directory)
+      """
+
+  @windows
+  Scenario: On Windows a file is no such folder to rmdir or listdir
+    The system's `ERROR_DIRECTORY` (and `ERROR_PATH_NOT_FOUND`, for the listing of `f.txt\*`) is libuv's no such
+    entry (`src/windows.rs`).
+
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      fs.close(fs.open("f.txt", "w"))
+      print(pcall(fs.rmdir, "f.txt"))
+      print(pcall(fs.listdir, "f.txt"))
+      """
+    When I run neoc run --allow @lute/fs main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	Error removing directory f.txt: no such file or directory
+      false	listdir: Error listing directory f.txt (no such file or directory)
       """
 
   Scenario: An error nobody catches ends the run with Lute's message
