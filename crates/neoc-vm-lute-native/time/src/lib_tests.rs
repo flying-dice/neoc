@@ -193,8 +193,9 @@ fn timespecs_order_by_seconds_then_nanoseconds() {
     let two = Spec { sec: 2, nsec: 0 };
     assert!(one_five.lt(one_six) && one_five.lt(two) && one_five.le(one_six) && one_five.le(two));
     assert!(!one_six.lt(one_five) && !two.lt(one_five) && !one_six.le(one_five) && !two.le(one_five));
-    assert!(!one_five.lt(one_five) && one_five.le(one_five));
-    assert!(one_five == one_five && one_five != one_six);
+    let same = Spec { sec: 1, nsec: 5 };
+    assert!(!one_five.lt(same) && one_five.le(same));
+    assert!(one_five == Spec { sec: 1, nsec: 5 } && one_five != one_six && one_five != two);
 }
 
 /// `diffTimespecs` borrows a second when the nanoseconds of the right side are the larger.
@@ -458,6 +459,14 @@ fn instants_compare_by_seconds_then_nanoseconds() -> mlua::Result<()> {
         return table.concat(parts, '|')",
     )?;
     assert_eq!(text, "true|false|true|false|false|true|false|true|false|true");
+    // Two distinct userdata of the same time are equal through `__eq`, not through identity.
+    let same = Spec { sec: 4, nsec: 2 };
+    let text = with_instants(
+        same,
+        same,
+        "return tostring(first == second) .. '|' .. tostring(rawequal(first, second))",
+    )?;
+    assert_eq!(text, "true|false");
     let text = with_instants(
         Spec { sec: 1, nsec: 9 },
         Spec { sec: 2, nsec: 0 },

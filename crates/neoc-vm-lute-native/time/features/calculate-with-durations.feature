@@ -109,8 +109,11 @@ Feature: Add, subtract, scale and compare durations
       1s - 1s5ns 0.999999995
       """
 
-  Scenario: Dividing by zero reaches the largest span
-    The quotient is infinite and Lute converts it to its largest 64-bit count of nanoseconds, the same on both systems.
+  @neoc-only
+  Scenario: Dividing by zero reaches the largest span (neoc's answer; Lute's is undefined)
+    The quotient is infinite, and Lute converts it to `int64_t`, which C++ leaves undefined: arm64 saturates to the largest
+    count, as neoc does, and x86-64 can give the smallest, which Lute then raises to `0.000000000`
+    (`.issues/lute/dividing-a-duration-by-zero-is-undefined.md`). This scenario pins neoc's answer and is not compared with Lute.
 
     Given a file `main.luau` containing:
       """
