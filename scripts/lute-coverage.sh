@@ -14,7 +14,9 @@
 #                                      the black box reaches the line (a container's seccomp filter or user id) and it
 #                                      counts there.
 # The reason names the system condition, and a unit-only reason names its unit test by its full name: "Unit test:
-# `<path::to::test>`" (the run fails unless `cargo test -p <package> --lib -- --list` lists exactly that name).
+# `<path::to::test>`" (the run fails unless `cargo test -p <package> --lib -- --list` lists exactly that name, on a
+# system that compiles the line and leaves it out of the black box; elsewhere the name is listed as not checked here).
+# The list is written by a gate run and kept under <out-dir>/tests, so `summary` builds nothing.
 # A marker at the end of a line marks that line; on lines of its own (the reason may run on over further comment lines)
 # it marks the first code line after it. Each marked line is listed with its reason and test, and each crate's markers
 # are counted for each system (`excluded`; `unit-only`: out of the black box there; `black-box`: unit-only elsewhere,
@@ -181,7 +183,8 @@ inventory_of() {
 
 # Lists each crate's unit tests, as the test harness names them (`cargo test -p <package> --lib -- --list`), into its
 # inventory_of file, for every crate whose markers name a test. Run before the gates, in the caller's own build (not
-# the instrumented one, whose variables the black box exports).
+# the instrumented one, whose variables the black box exports), and kept beside the reports: `summary` reads them and
+# builds nothing.
 list_unit_tests() {
   local crate package
   mkdir -p "$out/tests"
@@ -196,12 +199,28 @@ list_unit_tests() {
   done < <(awk -F'\t' '$3 != "excluded" { print $1 }' <<<"$markers" | sort -u)
 }
 
-# Lists each marked line with its kind, reason and unit test (a unit-only line whose test is not named, or is not, by
-# its full name, in its crate's unit tests, fails the run), then counts each crate's markers, for each system, into
+# The lines this system compiles: each file:line with a line record in this run's reports (the gates run, or the
+# reports `summary` reads), one per line, in $out/compiled.txt.
+compiled_lines() {
+  local gate reports=()
+  for gate in ${gates[@]+"${gates[@]}"}; do [ -s "$out/$gate.lcov" ] && reports+=("$out/$gate.lcov"); done
+  : >"$out/compiled.txt"
+  [ "${#reports[@]}" -gt 0 ] || return 0
+  awk -F, '/^SF:/ { file = substr($0, 4); sub(/^.*\/crates\//, "crates/", file) }
+    /^DA:/ { print file ":" substr($1, 4) }' "${reports[@]}" | sort -u >"$out/compiled.txt"
+}
+
+# Lists each marked line with its kind, reason and unit test, then counts each crate's markers, for each system, into
 # $out/markers.tsv (crate, os, excluded, unit-only: out of the black box there, black-box: unit-only elsewhere and in the
 # black box there), one line per crate and system, so that the counts of several crates' runs add up.
+# A unit-only line must name its unit test, and the name is checked, by its full name, against the crate's unit tests
+# on a system that needs the test: one that compiles the line (it has a line record in this run's reports) and leaves
+# it out of the black box (no `except` for this system). There the test must reach the line, so it must be compiled
+# there too, and a stale name fails. Elsewhere the name is listed as not checked here: the line is not compiled here (a
+# `cfg` for another system, whose tests are not compiled here either), or the black box reaches it here.
 report_markers() {
   local label
+  compiled_lines
   echo "==> lines not counted on $os, with their reasons (excluded: neither gate; unit-only: the black box;"
   echo "    black-box-here: an \`except $os\` marker, unit-only elsewhere and counted in both gates here)"
   while IFS=$'\t' read -r crate at kind on reason test; do
@@ -213,10 +232,17 @@ report_markers() {
     if [ "$test" = - ]; then
       echo "      unit test: none named"
       failed=1
-    elif grep -qxF "$test" "$(inventory_of "$crate")" 2>/dev/null; then
+    elif [ "$kind" = black-box-here ]; then
+      echo "      unit test: $test (not checked here: the black box reaches the line on $os)"
+    elif ! grep -qxF "$at" "$out/compiled.txt"; then
+      echo "      unit test: $test (not checked here: $os does not compile the line)"
+    elif [ ! -f "$(inventory_of "$crate")" ]; then
+      echo "      unit test: $test (not checked: no list of $crate's unit tests in $out/tests; a gate run writes it)"
+      failed=1
+    elif grep -qxF "$test" "$(inventory_of "$crate")"; then
       echo "      unit test: $test"
     else
-      echo "      unit test: $test (not a unit test of $crate: cargo test --lib -- --list names no such test)"
+      echo "      unit test: $test (not a unit test of $crate on $os: cargo test --lib -- --list names no such test)"
       failed=1
     fi
   done <<<"$markers"
@@ -283,7 +309,10 @@ failed=0
 gates=()
 # the markers, read once (the source does not change during the run), and the unit tests they may name
 markers="$(marker_rows)"
-list_unit_tests
+if [ "$only" != summary ]; then
+  rm -rf "$out/tests"
+  list_unit_tests
+fi
 
 if [ "$only" = both ] || [ "$only" = white ]; then
   echo "==> white box: unit tests of the scoped crates"

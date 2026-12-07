@@ -123,7 +123,13 @@ template; copy its shape.
     condition the built binary cannot be put in from outside, and why not ("hard to set up" is no reason), and ends
     with ``Unit test: `<path::to::test>` ``, the full name the test harness gives the test that reaches the line
     through a seam and asserts it (`spawn::tests::...`; the run fails unless `cargo test -p <package> --lib -- --list`
-    lists exactly that name, so a stale path or a helper's name fails).
+    lists exactly that name, so a stale path or a helper's name fails). The name is checked on each system that needs
+    the test: one that compiles the line (it has a line record in that run's reports) and leaves it out of the black
+    box (its `except` list does not name the system). There the test must reach the line, so it must be compiled
+    there too. On any other system the name is listed as "not checked here": a line under `cfg(unix)` is not
+    compiled on Windows, and neither is its `#[cfg(unix)]` test. A line compiled on a system whose unit tests cannot
+    reach it there (a Unix-only seam) fails that system's white box anyway, and its name check fails with it. The
+    list of tests is written by a gate run and kept under `<out>/tests`, so `summary` reads it and builds nothing.
   - `// coverage-unit-only except linux[, windows]: <reason>` is the same where the black box reaches the line on the
     systems named (a container on Linux) and counts it there; the reason says why the others cannot. After a
     black-box run the script checks each line whose marker names that system: one the black box there does not hit,
