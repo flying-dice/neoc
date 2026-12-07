@@ -1096,15 +1096,11 @@ impl Callbacks {
     }
 }
 
-/// An engine's scheduler (app data, [`install_runtime_state`](crate::install_runtime_state)).
+/// An engine's scheduler (app data). The only way to give an engine one is
+/// [`install_runtime_state`](crate::install_runtime_state), which also makes its loop function: a scheduler set as app
+/// data without it could never start a loop, so none can be made outside this crate.
 pub struct Scheduler {
     shared: Arc<Shared>,
-}
-
-impl Default for Scheduler {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 impl Drop for Scheduler {
@@ -1154,15 +1150,17 @@ async fn wait_for_event(shared: &Shared) {
 }
 
 impl Scheduler {
-    /// A scheduler with a registry of its own.
+    /// Tests only: a scheduler with a registry of its own.
+    #[cfg(test)]
     #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::with_life(Life::new())
     }
 
-    /// A scheduler whose loop registers with `life`: shutting the script down stops its threads.
+    /// A scheduler whose loop registers with `life`: shutting the script down stops its threads. Not installed yet:
+    /// [`install_runtime_state`](crate::install_runtime_state) makes its loop function and sets it as app data.
     #[must_use]
-    pub fn with_life(life: Life) -> Self {
+    pub(crate) fn with_life(life: Life) -> Self {
         Self {
             shared: Arc::new(Shared {
                 state: Mutex::new(State::default()),
@@ -1450,14 +1448,14 @@ fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) {
     shared.keep(handle);
 }
 
-/// Make the loop's step function of `lua`'s scheduler, as the scheduler is installed
+/// Make the loop's step function of `scheduler`, in `lua`, before the scheduler is installed
 /// ([`install_runtime_state`](crate::install_runtime_state)): starting a loop then only reuses it, so a loop never
 /// fails to start for want of memory, after a script has queued work for it.
 ///
 /// # Errors
-/// The engine has no scheduler, or cannot allocate the function (a memory limit).
-pub(crate) fn install_step(lua: &Lua) -> mlua::Result<()> {
-    step_function(lua, &shared(lua)?).map(drop)
+/// The engine cannot allocate the function (a memory limit).
+pub(crate) fn install_step(lua: &Lua, scheduler: &Scheduler) -> mlua::Result<()> {
+    step_function(lua, &scheduler.shared).map(drop)
 }
 
 /// The loop of an engine the embedder drives: step while threads are ready, wait for a continuation or the next timer

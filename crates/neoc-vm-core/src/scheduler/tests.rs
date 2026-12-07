@@ -852,7 +852,7 @@ fn a_step_that_fails_in_a_driven_engine_is_said_and_the_loop_goes_on() {
 #[test]
 fn the_loop_ends_once_the_engine_or_its_scheduler_is_gone() {
     let lua = engine();
-    let scheduler = Scheduler::default();
+    let scheduler = Scheduler::new();
     let step = step_function(&lua, &scheduler.shared).expect("step");
     assert!(Arc::ptr_eq(&scheduler.shared, &scheduler.shared));
     assert_eq!(
@@ -1952,6 +1952,35 @@ fn the_loops_step_function_is_made_when_the_scheduler_is_installed() {
     NO_STEP.with(|no_step| no_step.set(false));
     assert_eq!(log(&lua), ["deferred", "lute", "waited"]);
     assert!(shared_of(&lua).state.lock().timers.is_empty());
+}
+
+/// An install that fails (the loop function cannot be allocated) leaves the engine as it was: a fresh engine has no
+/// scheduler, and one that had a working scheduler keeps it, and it still drives a wait. The install once set the new
+/// registry and scheduler before the allocation, so a failure left a scheduler that could never start a loop in place
+/// of one that worked.
+#[test]
+fn an_install_that_fails_leaves_the_engine_as_it_was() {
+    let fresh = crate::engine::make_bare_engine().expect("engine");
+    NO_STEP.with(|no_step| no_step.set(true));
+    crate::install_runtime_state(&fresh, Life::new()).expect_err("the install succeeded");
+    assert!(!installed(&fresh), "a failed install left a scheduler");
+
+    let lua = engine();
+    let before = shared_of(&lua);
+    NO_STEP.with(|no_step| no_step.set(true));
+    crate::install_runtime_state(&lua, Life::new()).expect_err("the reinstall succeeded");
+    assert!(Arc::ptr_eq(&before, &shared_of(&lua)), "a failed reinstall replaced the working scheduler");
+    let waited: String = runtime()
+        .block_on(async {
+            tokio::time::timeout(
+                Duration::from_secs(10),
+                lua.load("wait(0.01) return 'waited'").eval_async::<String>(),
+            )
+            .await
+        })
+        .expect("the kept scheduler drove the wait")
+        .expect("wait");
+    assert_eq!(waited, "waited");
 }
 
 /// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not
