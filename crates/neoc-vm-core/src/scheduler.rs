@@ -35,8 +35,9 @@
 //! - **One tokio runtime per VM** is an embedder rule (decided 2026-12-07), documented, not checked: drive each VM
 //!   from one runtime at a time. A second runtime driving the same VM is unsupported and may hang (a loop started on a
 //!   runtime the embedder leaves idle, once its `block_on` has returned, is never polled again, and a wait from
-//!   another runtime waits on it). Runtimes used one after another, each dropped before the next, are fine: a dropped
-//!   runtime drops its loop, and the next wait starts another.
+//!   another runtime waits on it). Runtimes used one after another work only once the VM is drained (no task, timer,
+//!   watcher or server left): a dropped runtime drops its loop, and the next wait starts another, but work left behind
+//!   by a dropped runtime is not carried over (a parked `@neoc/time.sleep` still holds the old runtime's timer).
 //!
 //! A thread a script closes (`coroutine.close`), or a `@neoc/task` task it cancels, leaves the scheduler and lets go of
 //! what it waited on at once, whether it was parked or a wake had queued it: the in-flight host call's future is
@@ -730,6 +731,9 @@ struct Shared {
     /// Tests only: each driver that went on to a step of a loop ([`drive`]).
     #[cfg(test)]
     stepped: Mutex<Vec<Driver>>,
+    /// Tests only: the next step function cannot be made, as under a memory limit ([`step_function`]).
+    #[cfg(test)]
+    no_step: AtomicBool,
 }
 
 impl Shared {
@@ -1175,6 +1179,8 @@ impl Scheduler {
                 reserved: Mutex::new(None),
                 #[cfg(test)]
                 stepped: Mutex::new(Vec::new()),
+                #[cfg(test)]
+                no_step: AtomicBool::new(false),
             }),
         }
     }
@@ -1386,6 +1392,10 @@ fn let_go(lua: &Lua, shared: &Shared, thread: &Thread) {
 fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
     if let Some(step) = shared.step.get() {
         return Ok(step.clone());
+    }
+    #[cfg(test)]
+    if shared.no_step.swap(false, Ordering::SeqCst) {
+        return Err(mlua::Error::MemoryError("not enough memory".to_owned()));
     }
     let weak = Arc::downgrade(shared);
     let step = lua.create_function(move |lua, looping: Option<u64>| match weak.upgrade() {
@@ -1793,7 +1803,10 @@ pub fn next_turn() -> impl Future<Output = ()> + Send {
 /// handler) is woken when its wait's place in the queue has its turn ([`Turn::Host`]); the embedder resumes it then,
 /// so threads queued after that place may run before it does. Dropping the wait takes its timer out. In an engine with
 /// no scheduler, tokio's sleep.
-pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = ()> + Send + use<> {
+///
+/// The wait fails, and its timer is taken out, when the loop that would fire it cannot be started (the engine cannot
+/// allocate its step function, under a memory limit).
+pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = mlua::Result<()>> + Send + use<> {
     let Ok(shared) = shared(lua) else {
         return Sleep::Tokio(Box::pin(tokio::time::sleep(after)));
     };
@@ -1802,7 +1815,11 @@ pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = ()> + Send + us
     let at = shared.state.lock().add_timer(after, timer);
     shared.wake.notify_one();
     // a loop to fire it, in an engine the embedder drives
-    let _ = ensure_driven(lua, &shared);
+    if let Err(error) = ensure_driven(lua, &shared) {
+        let removed = shared.state.lock().timers.remove(&at);
+        drop(removed);
+        return Sleep::Failed(Some(error));
+    }
     Sleep::Timer { shared: Arc::downgrade(&shared), at: Some(at) }
 }
 
@@ -1824,16 +1841,19 @@ enum Sleep {
         at: Option<TimerKey>,
     },
     Tokio(Pin<Box<tokio::time::Sleep>>),
+    /// Failed before it began: no loop could be started to fire its timer.
+    Failed(Option<mlua::Error>),
 }
 
 impl Future for Sleep {
-    type Output = ();
+    type Output = mlua::Result<()>;
 
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<mlua::Result<()>> {
         match &mut *self {
-            Self::Tokio(sleep) => sleep.as_mut().poll(cx),
+            Self::Tokio(sleep) => sleep.as_mut().poll(cx).map(Ok),
+            Self::Failed(error) => Poll::Ready(error.take().map_or(Ok(()), Err)),
             Self::Timer { shared, at } => {
-                let (Some(shared), Some(key)) = (shared.upgrade(), *at) else { return Poll::Ready(()) };
+                let (Some(shared), Some(key)) = (shared.upgrade(), *at) else { return Poll::Ready(Ok(())) };
                 let mut state = shared.state.lock();
                 if let Some(Timer::Waker(waker) | Timer::Host(waker)) = state.timers.get_mut(&key) {
                     waker.clone_from(cx.waker());
@@ -1846,7 +1866,7 @@ impl Future for Sleep {
                 }
                 drop(state);
                 *at = None;
-                Poll::Ready(())
+                Poll::Ready(Ok(()))
             }
         }
     }
@@ -1914,7 +1934,12 @@ pub(crate) async fn wait_yielding<F: Future>(
             (generation, old)
         };
         drop(old);
-        ensure_driven(&lua, &shared)?;
+        if let Err(error) = ensure_driven(&lua, &shared) {
+            // no loop will resume the coroutine: its entry goes, so a later wake cannot resume it where it is then
+            let gone = shared.state.lock().take_parked(key, generation);
+            drop(gone);
+            return Err(error);
+        }
         let waker = Waker::from(Arc::new(ThreadWaker { shared: Arc::downgrade(&shared), key, generation }));
         if let Poll::Ready(done) = work.as_mut().poll(&mut Context::from_waker(&waker)) {
             let gone = shared.state.lock().take_parked(key, generation);
@@ -1963,8 +1988,10 @@ pub fn hold(lua: &Lua, callback: Function) -> mlua::Result<(Hold, Callbacks)> {
         state.holds += 1;
         state.callbacks.insert(id, callback);
     }
+    let hold = Hold { shared: Arc::downgrade(&shared), id };
+    // with no loop started, the handle is let go of (dropped here), and a run is not kept going by it
     ensure_driven(lua, &shared)?;
-    Ok((Hold { shared: Arc::downgrade(&shared), id }, Callbacks { shared: Arc::downgrade(&shared), id }))
+    Ok((hold, Callbacks { shared: Arc::downgrade(&shared), id }))
 }
 
 /// Park `managed` on a timer of `after`, then queue it with `args`.

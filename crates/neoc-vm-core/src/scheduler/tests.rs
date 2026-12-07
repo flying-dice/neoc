@@ -126,11 +126,7 @@ fn install(lua: &Lua) {
     set(
         "wait",
         crate::lifecycle::async_function(lua, Role::Timer, |lua, secs: Option<f64>| {
-            let timer = sleep(&lua, Duration::from_secs_f64(secs.unwrap_or(0.0)));
-            async move {
-                timer.await;
-                Ok(())
-            }
+            sleep(&lua, Duration::from_secs_f64(secs.unwrap_or(0.0)))
         }),
     );
     let queue = lua.create_function(|lua, ()| defer_current(lua)).expect("queue");
@@ -595,7 +591,7 @@ fn a_wait_without_a_scheduler_is_tokios_sleep() {
     let lua = crate::engine::make_bare_engine().expect("engine");
     assert!(!installed(&lua));
     let started = std::time::Instant::now();
-    runtime().block_on(async { sleep(&lua, Duration::from_millis(20)).await });
+    runtime().block_on(async { sleep(&lua, Duration::from_millis(20)).await }).expect("tokio's sleep");
     assert!(started.elapsed() >= Duration::from_millis(20));
 }
 
@@ -1901,6 +1897,62 @@ fn a_registration_after_coroutine_yield_is_replaced_yields_through_the_new_one()
     });
     let yields: i64 = lua.globals().get("yields").expect("yields");
     assert!(yields > 0, "the second binding yielded through the old coroutine.yield");
+}
+
+/// Runtimes used one after another work once the VM is drained: runtime 1 runs and drains the VM (its deferred task
+/// and its wait are done) and is dropped, which drops its loop; runtime 2 then drives the VM with a loop of its own.
+/// (Work a dropped runtime leaves behind is not carried over: that is not supported.)
+#[test]
+fn a_drained_vm_is_driven_by_the_next_runtime_after_the_first_is_dropped() {
+    let lua = engine();
+    let first = runtime();
+    first.block_on(async {
+        lua.load("log = {} defer(function() table.insert(log, 'deferred') end) wait(0.01)")
+            .exec_async()
+            .await
+            .expect("the first runtime");
+    });
+    drop(first);
+    assert_eq!(shared_of(&lua).state.lock().driver, None, "the dropped runtime's loop still drives");
+    let waits = lua.load("wait(0.01) table.insert(log, 'waited')").into_function().expect("waits");
+    runtime()
+        .block_on(async { tokio::time::timeout(Duration::from_secs(10), waits.call_async::<()>(())).await })
+        .expect("the second runtime's wait ended")
+        .expect("the second runtime");
+    assert_eq!(log(&lua), ["deferred", "waited"]);
+}
+
+/// A loop that cannot be started (its step function cannot be allocated, under a memory limit) fails what needed it,
+/// and leaves nothing behind for a loop that may never come: a wait raises and takes its timer out, a watcher's
+/// handle is let go of, and a wait in a coroutine the script resumed takes its entry out. The first wait once dropped
+/// the error and left its timer pending with no driver, so it never ended.
+#[test]
+fn a_loop_that_cannot_start_fails_what_needed_it_and_leaves_nothing_behind() {
+    let lua = engine();
+    let _given = with_hold(&lua);
+    with_never(&lua);
+    let shared = shared_of(&lua);
+    let rt = runtime();
+    let fails = |source: &str| {
+        shared.no_step.store(true, std::sync::atomic::Ordering::SeqCst);
+        let call = lua.load(source).into_function().expect("call");
+        let error = rt
+            .block_on(async {
+                tokio::time::timeout(Duration::from_secs(10), call.call_async::<()>(())).await
+            })
+            .expect("it failed at once, not left waiting")
+            .expect_err("the loop's failure was dropped");
+        assert!(error.to_string().contains("not enough memory"), "{source}: {error}");
+        let state = shared.state.lock();
+        assert!(state.timers.is_empty(), "{source}: a timer was left pending");
+        assert_eq!((state.holds, state.parked.len(), state.driver), (0, 0, None), "{source}");
+    };
+    fails("wait(0.01)");
+    fails("watch(function() end)");
+    fails("local co = coroutine.wrap(function() never() end) co()");
+    let waits = lua.load("wait(0.01) return 'waited'").into_function().expect("waits");
+    let waited: String = rt.block_on(waits.call_async(())).expect("a wait once the loop can start");
+    assert_eq!(waited, "waited");
 }
 
 /// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not
