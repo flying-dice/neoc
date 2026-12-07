@@ -136,41 +136,20 @@ fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
             },
         },
         mlua::Error::CallbackError { traceback, cause } => {
-            let (mut root, mut tracebacks) = (cause, vec![traceback.as_str()]);
-            while let mlua::Error::CallbackError { traceback, cause } = &**root {
-                tracebacks.push(traceback);
+            let mut root = cause;
+            while let mlua::Error::CallbackError { cause, .. } = &**root {
                 root = cause;
             }
             let message = match carried(root) {
                 mlua::Error::RuntimeError(text) => text.clone(),
                 other => other.to_string(),
             };
-            (message, merged(&tracebacks))
+            (message, traceback.clone())
         }
         other => (other.to_string(), String::new()),
     };
     let frames = traceback.lines().skip(1).filter_map(parse_line).collect();
     (message, frames)
-}
-
-/// One traceback from those of nested callback errors, outermost first: the deepest that has frames (the stack where
-/// the failure was, with the Luau frames between a native function and one it called through Luau), then, from each
-/// outer one, the frames it holds that the deeper ones do not. A synchronous call shares the bottom of the stack, so
-/// the frames where the two end alike are written once; a call that ran on a coroutine of its own (`in_scope`) shares
-/// none, so the caller's frames follow in full.
-fn merged(tracebacks: &[&str]) -> String {
-    let mut lines: Vec<&str> = Vec::new();
-    for traceback in tracebacks.iter().rev().filter(|traceback| !traceback.is_empty()) {
-        let outer: Vec<&str> = traceback.lines().skip(1).collect();
-        let shared =
-            lines.iter().rev().zip(outer.iter().rev()).take_while(|(inner, outer)| inner == outer).count();
-        lines.truncate(lines.len() - shared);
-        lines.extend(outer);
-    }
-    if lines.is_empty() {
-        return String::new();
-    }
-    format!("stack traceback:\n{}", lines.join("\n"))
 }
 
 /// The error a [`ModuleFailure`] carries, when `error` is one; otherwise `error`.
@@ -597,10 +576,11 @@ mod tests {
         );
     }
 
-    /// A native function that fails inside Luau that another native function called: the report names the Luau line
-    /// where the inner one failed, with context or without (the context first, then the same report).
+    /// A known limit, as before PR 20: a native function that fails inside Luau another native function called is
+    /// reported with the outermost callback's traceback, so the Luau line it failed at is not listed (with context, the
+    /// context comes first, then the same report). Called on a coroutine of its own, the caller's line is listed.
     #[test]
-    fn a_nested_native_failure_keeps_the_line_it_failed_at() -> mlua::Result<()> {
+    fn a_nested_native_failure_is_reported_with_the_outermost_traceback() -> mlua::Result<()> {
         let lua = mlua::Lua::new();
         let globals = lua.globals();
         let inner =
@@ -613,24 +593,20 @@ mod tests {
         let main = lua.load("outer()").set_name("@./main.luau").into_function()?;
         let error = main.call::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
         let report = lute_report(&error);
-        assert_eq!(
-            report,
-            "inner failed\nstacktrace:\n[C] function inner\n./middle.luau:3 function middle\n[C] function outer\n\
-             ./main.luau:1\n",
-            "the frames the two traces share are written once"
-        );
-        let with_context = mlua::ErrorContext::context(error.clone(), "job 7");
+        assert_eq!(report, "inner failed\nstacktrace:\n[C] function outer\n./main.luau:1\n");
+        let with_context = mlua::ErrorContext::context(error, "job 7");
         assert_eq!(lute_report(&with_context), format!("job 7\n{report}"));
-        // the inner function called on a coroutine of its own: its stack holds none of the caller's frames, which follow
+        // on a coroutine of its own (as `in_scope` runs its body): the caller's line is listed
         let on_its_own = lua.create_function(|lua, ()| {
             lua.create_thread(lua.globals().get::<mlua::Function>("middle")?)?.resume::<()>(())
         })?;
         globals.set("on_its_own", on_its_own)?;
         let main = lua.load("\non_its_own()").set_name("@./main.luau").into_function()?;
         let error = main.call::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
-        let report = lute_report(&error);
-        assert!(report.contains("[C] function inner\n./middle.luau:3"), "{report}");
-        assert!(report.ends_with("./main.luau:2\n"), "{report}");
+        assert_eq!(
+            lute_report(&error),
+            "inner failed\nstacktrace:\n[C] function on_its_own\n./main.luau:2\n"
+        );
         Ok(())
     }
 
