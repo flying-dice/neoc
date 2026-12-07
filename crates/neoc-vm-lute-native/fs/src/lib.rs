@@ -1192,41 +1192,88 @@ mod tests {
     }
 
     /// Run `code` as `neoc run` runs a script: on the scheduler, until no work is left. A run still going after a
-    /// minute fails the test rather than hanging it (each of these runs ends in well under a second).
+    /// minute fails the test rather than hanging it (each of these runs ends in well under a second), and so does a
+    /// thread that raised with nothing waiting for it (a callback), which the run reports without returning.
     fn run_scheduled(lua: &mlua::Lua, code: &str) {
+        let raised = run_scheduled_within(lua, code, std::time::Duration::from_secs(60));
+        let raised = raised.expect("the run ended within a minute");
+        assert!(!raised, "a thread of the run raised (said above)");
+    }
+
+    /// Run `code` on the scheduler until no work is left or `deadline` passes. Whether a thread raised with nothing
+    /// waiting for it, as `neoc run` asks to choose its exit status; `None` when the deadline passed. The runtime is
+    /// then shut down within a second: dropping it would wait for ever for a blocking call still at work.
+    fn run_scheduled_within(lua: &mlua::Lua, code: &str, deadline: std::time::Duration) -> Option<bool> {
         let main = lua.load(code).set_name("@main.luau").into_function().unwrap();
         let run = neoc_vm_core::scheduler::Scheduler::run(lua, main);
-        let ran = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(60), run).await });
-        ran.expect("the run ended within a minute").unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let Ok(ran) = runtime.block_on(async { tokio::time::timeout(deadline, run).await }) else {
+            runtime.shutdown_timeout(std::time::Duration::from_secs(1));
+            return None;
+        };
+        ran.unwrap();
+        Some(lua.app_data_ref::<neoc_vm_core::scheduler::Scheduler>().unwrap().had_task_errors())
+    }
+
+    /// A run that has not ended by its deadline is reported, even while a call is blocked in the system for good (a
+    /// FIFO opened to read that no writer opens), rather than hanging the test as dropping the runtime would.
+    #[cfg(unix)]
+    #[test]
+    fn a_scheduled_run_past_its_deadline_is_reported_not_waited_for() {
+        let (lua, dir) = scheduled("deadline");
+        let pipe = dir.join("pipe");
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        let code = r#"fs.open(dir .. "/pipe", "r")"#;
+        assert_eq!(run_scheduled_within(&lua, code, std::time::Duration::from_millis(200)), None);
+        // the open is still blocked on the runtime's abandoned thread: a writer lets it go
+        drop(std::fs::OpenOptions::new().write(true).open(&pipe).unwrap());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The script `a_watcher_calls_back_until_it_is_closed` runs: the callback records each name, checks the event,
+    /// and closes the watch when it is told of `watched.txt`. `first.txt`, which the script writes first when
+    /// `first` is set, makes the callback raise after it has recorded the name.
+    const WATCH: &str = r#"
+        seen = {}
+        local handle
+        handle = fs.watch(dir, function(name, event)
+            table.insert(seen, name)
+            assert(name ~= "first.txt", "a malformed event")
+            assert(type(event.change) == "boolean" and type(event.rename) == "boolean")
+            assert(event.change or event.rename)
+            if name == "watched.txt" then handle:close() end
+        end)
+        assert(typeof(handle) == "WatchHandle")
+        if first then
+            local h = fs.open(dir .. "/first.txt", "w") fs.close(h)
+        end
+        local h = fs.open(dir .. "/watched.txt", "w") fs.write(h, "hi") fs.close(h)
+    "#;
+
+    /// A callback that raises fails the run's check even when a later event closes the watch and every name is one
+    /// the test accepts: the run reports the failure, it does not return it.
+    #[test]
+    fn a_watch_callback_that_raised_is_seen_after_the_run() {
+        let (lua, dir) = scheduled("watch-raised");
+        lua.globals().set("first", true).unwrap();
+        let raised = run_scheduled_within(&lua, WATCH, std::time::Duration::from_secs(60));
+        assert_eq!(raised, Some(true));
+        let seen: Vec<String> = lua.load("return seen").eval().unwrap();
+        assert!(seen.iter().any(|name| name == "first.txt"), "{seen:?}");
+        assert!(seen.iter().any(|name| name == "watched.txt"), "{seen:?}");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// `watch` calls its callback on a thread of its own with the entry's name and what happened, and keeps the run
     /// alive until it is closed. The callback closes the watch when it is told of the file it waits for; the only
     /// other name it may be given is the watched folder's own: on macOS, `FSEvents` can report the folder's creation,
     /// made just before the watch began, and Lute (libuv's `FSEvents` backend) passes that on under the folder's name
-    /// as neoc does (`.issues/macos/fsevents-reports-a-folder-made-just-before-it-is-watched.md`).
+    /// as neoc does (`.issues/macos/fsevents-reports-a-folder-made-just-before-it-is-watched.md`). No callback may
+    /// raise ([`run_scheduled`] checks).
     #[test]
     fn a_watcher_calls_back_until_it_is_closed() {
         let (lua, dir) = scheduled("watch");
-        run_scheduled(
-            &lua,
-            r#"
-            seen = {}
-            local handle
-            handle = fs.watch(dir, function(name, event)
-                table.insert(seen, name)
-                assert(type(event.change) == "boolean" and type(event.rename) == "boolean")
-                assert(event.change or event.rename)
-                if name == "watched.txt" then handle:close() end
-            end)
-            assert(typeof(handle) == "WatchHandle")
-            local h = fs.open(dir .. "/watched.txt", "w") fs.write(h, "hi") fs.close(h)
-            "#,
-        );
+        run_scheduled(&lua, WATCH);
         let seen: Vec<String> = lua.load("return seen").eval().unwrap();
         let folder = dir.file_name().unwrap().to_string_lossy().into_owned();
         assert!(seen.iter().any(|name| name == "watched.txt"), "{seen:?}");
