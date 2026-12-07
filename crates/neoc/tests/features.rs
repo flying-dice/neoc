@@ -1612,7 +1612,11 @@ fn check_the_input() {
     let report = |why: &str| {
         eprintln!(
             "warning: the `--input` probe failed{}: {why} (temp folder {})",
-            if fatal { "" } else { ", and the run goes on to the requested selection" },
+            if fatal {
+                ""
+            } else {
+                ", and the run goes on to the requested selection"
+            },
             std::env::temp_dir().display()
         );
         assert!(!fatal, "the `--input` probe failed with {SELFCHECK} set");
@@ -1678,7 +1682,9 @@ fn probe_the_input() {
     }
     let whole = selected(lexical);
     assert!(
-        whole.len() == 2 && whole.contains(&file) && whole.iter().all(|path| path.starts_with(&folder)),
+        whole.len() == 2
+            && whole.contains(&file)
+            && whole.iter().all(|path| path.starts_with(&folder)),
         "a relative folder selects every feature file in it: {whole:?}"
     );
     let glob = selected(&format!("{plain}/030-*.feature"));
