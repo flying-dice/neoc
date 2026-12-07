@@ -1,0 +1,99 @@
+{
+  "note": "working-tree paired measurement, not the runner's archived compare",
+  "binaries": {
+    "baseline": {
+      "path": "base/neoc",
+      "sha256": "24c6c167bf5fc0c1a2a9ee869b540af1e9d053e027b163b71879fd7b056d0cce"
+    },
+    "candidate": {
+      "path": "candidate/neoc",
+      "sha256": "b6ebfd57914dac712a7d1939f193babd1bc60f0239088a67f0540eb4288b2249"
+    }
+  },
+  "host": {
+    "os": "Linux-6.18.44-fc-v1300-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "logical_cpus": 4,
+    "affinity": [
+      2
+    ],
+    "cgroup_limits": {}
+  },
+  "cases": {
+    "package-standalone-script": {
+      "iterations": 8,
+      "pairs_ns": [
+        {
+          "baseline": 2076238222,
+          "candidate": 1478300584
+        },
+        {
+          "candidate": 1509297748,
+          "baseline": 1988759952
+        },
+        {
+          "baseline": 2079775077,
+          "candidate": 1539292300
+        },
+        {
+          "candidate": 1487633950,
+          "baseline": 2236423640
+        },
+        {
+          "baseline": 2635914314,
+          "candidate": 1882839684
+        },
+        {
+          "candidate": 1642729530,
+          "baseline": 2235165250
+        },
+        {
+          "baseline": 1978093668,
+          "candidate": 1533416269
+        }
+      ],
+      "gain_pct": 26.505231324619064,
+      "faster_pairs": 7,
+      "baseline_ns_per_op": 259971884.625,
+      "candidate_ns_per_op": 191677033.625
+    },
+    "reject-missing-entrypoint": {
+      "iterations": 323138,
+      "pairs_ns": [
+        {
+          "baseline": 1901112020,
+          "candidate": 2017936456
+        },
+        {
+          "candidate": 2021283416,
+          "baseline": 2187627445
+        },
+        {
+          "baseline": 2066830004,
+          "candidate": 2038194406
+        },
+        {
+          "candidate": 1909373068,
+          "baseline": 1960541280
+        },
+        {
+          "baseline": 1901006408,
+          "candidate": 1978634102
+        },
+        {
+          "candidate": 1985437640,
+          "baseline": 1953473752
+        },
+        {
+          "baseline": 1983532874,
+          "candidate": 2019471071
+        }
+      ],
+      "gain_pct": -1.636258893536441,
+      "faster_pairs": 3,
+      "baseline_ns_per_op": 6067.195068360886,
+      "candidate_ns_per_op": 6244.813225309311
+    }
+  }
+}

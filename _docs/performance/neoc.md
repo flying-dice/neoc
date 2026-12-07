@@ -11,6 +11,8 @@ Pick a fixture whose input resembles yours. An application that opens a fresh ZI
 
 [Journal: where time went](log/2026-12-04-time-at-the-runtime-boundary.md) · [All workload definitions, controls and paired samples](../../crates/neoc/benchmarks/modules/results/module-tuning-20261204-sol.md)
 
+Since 7 December 2026, `read_all` on a reader from `io.from_string` frees the reader's bytes as soon as it has read them, and takes about a third of the time it did for 56 KiB. A reader read only partly keeps its bytes until Luau collects it. `compile.bundle` copies the running binary file to file instead of through memory, a quarter to two fifths faster on Linux; its time grows with the size of the `neoc` that runs it. [Journal: read-all and packaging](log/2026-12-07-read-all-and-compile-costs.md)
+
 ## How close is neoc to Lute?
 
 Since 6 December 2026, Lute v1.0.0 is neoc's performance reference: on a paired workload neoc fails above 1.5 times Lute's time and warns above 1.1 times. The same Luau script runs on both runtimes, in one Linux container, and must give the same output on both before it is timed. The reference binary is Lute v1.0.0 built from its tag as a release, the way Lute's release workflow intends. The published Linux arm64 binary is not used: it was built without optimisation by mistake and runs Luau 4 to 5 times slower. The reading is local evidence from Docker Desktop on Apple silicon (aarch64), two CPUs, 11 rotated pairs, run and repeat; there is no GitHub reference yet.

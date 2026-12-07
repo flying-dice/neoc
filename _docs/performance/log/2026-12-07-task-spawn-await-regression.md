@@ -15,7 +15,7 @@ A script that spawns a short task and awaits its result now pays about 2.98 µs 
 | `@neoc/task/spawn-await-return-value`, ns per call | 1,892 | 2,986 | 2,973 |
 | The same, ratio to OpenResty | 4.13 | 6.51 | 6.64 |
 
-The same runs moved no other workload because of the rename of `std:*` and `lib:*` to `@neoc/*`. Two others grew less: `@neoc/compile/package-standalone-script` (ratio +27%, with the control 11% faster) and `@neoc/io/read-all-56-kib-string` (neoc 12 to 15% slower). Module ratios to OpenResty are reported, not gated.
+The same runs moved no other workload because of the rename of `std:*` and `lib:*` to `@neoc/*`. Two others grew less: `@neoc/compile/package-standalone-script` (ratio +27%, with the control 11% faster) and `@neoc/io/read-all-56-kib-string` (neoc 12 to 15% slower). Both were followed up the same day ([journal](2026-12-07-read-all-and-compile-costs.md)). Module ratios to OpenResty are reported, not gated.
 
 ## Consequence
 
