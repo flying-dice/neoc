@@ -281,10 +281,9 @@ jobs:
           python3 -B crates/neocloud/benchmarks/features/platform/grade_hosted.py \
             "$platform" "$platform/accepted.json" --plan "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
-        with:
-          submodules: true
         if: steps.platform_control.outputs.source != ''
         with:
+          submodules: true
           ref: ${{ steps.platform_control.outputs.source }}
           path: platform-control-src
           persist-credentials: false
@@ -328,10 +327,9 @@ jobs:
         if: matrix.suite == 'modules' && env.MODE == 'check'
         run: python3 crates/neocloud/benchmarks/features/grade_libraries.py "$RUNNER_TEMP/perf" crates/neocloud/benchmarks/features/references --plan "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
-        with:
-          submodules: true
         if: steps.control.outputs.source != ''
         with:
+          submodules: true
           ref: ${{ steps.control.outputs.source }}
           path: control-src
           persist-credentials: false

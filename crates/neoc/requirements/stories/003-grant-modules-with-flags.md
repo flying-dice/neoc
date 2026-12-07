@@ -11,7 +11,7 @@ As a product engineer or a CI author, I want to allow modules on the command lin
 
 - `--allow lib:http` allows `lib:http` for this run and nothing else.
 - `--allow` can be repeated or given comma-separated names (`--allow lib:http,std:fs`) with the same result.
-- `--allow` adds to what `neoc.json` allows; the order of flags does not matter.
+- `--allow` adds to what `neoc.json` allows; the order of neoc's flags does not matter. neoc's flags come before the script: every argument after the script is the script's, so `neoc run main.luau --allow x` gives the script `--allow` and `x` and grants nothing, as `lute run` hands them over ([decision 037](../decisions/037-arguments-after-the-script-are-the-scripts.md)).
 - `-A` (`--allow-all`) allows every module for the run without asking.
 - `--no-prompt` makes an unallowed module a refusal even at a terminal.
 - When `-A` and `--no-prompt` are given together, everything is allowed: `-A` wins.
@@ -23,7 +23,7 @@ As a product engineer or a CI author, I want to allow modules on the command lin
 - A namespaced module in `NEOC_ALLOW` that does not exist is an error that names `NEOC_ALLOW` and lists the closest names, and the script does not start. An empty `NEOC_ALLOW` allows nothing.
 - A compiled executable loads only what it was built with, as it ignores `--allow`: `NEOC_ALLOW` does not reach it.
 
-**Status today:** met 1 to 13, checked by [the feature](../../features/003-grant-modules-with-flags.feature) for 10 to 13. A bare name is not checked: a typo in a native library's name is found only when it is required, and the README says so.
+**Status today:** met 1 to 13 (criterion 3's flag order by [feature 021](../../features/021-pass-arguments-to-a-script.feature)), checked by [the feature](../../features/003-grant-modules-with-flags.feature) for 10 to 13. A bare name is not checked: a typo in a native library's name is found only when it is required, and the README says so.
 
 ## Notes
 

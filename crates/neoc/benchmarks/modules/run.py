@@ -92,7 +92,7 @@ if not cleaned then error(cleanup_failure, 0) end
 
 def command(binary, driver, module, case, iterations, grants):
     allow = ",".join(dict.fromkeys([module, "std:time", *grants]))
-    return [str(binary), "run", "--allow", allow, str(driver), "--", str(case), str(iterations)]
+    return [str(binary), "run", "--allow", allow, str(driver), str(case), str(iterations)]
 
 
 def trial(binary, driver, module, case, iterations, grants):

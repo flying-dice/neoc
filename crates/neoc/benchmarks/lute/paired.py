@@ -44,7 +44,7 @@ def load_manifest(path=os.path.join(HERE, "workloads.json")):
 def command(runtime, binary, script, args):
     """The argv that runs `script` with `args` (`key=value` strings) on one runtime."""
     if runtime == "neoc":
-        return [binary, "run", "--no-prompt", script, "--", *args]
+        return [binary, "run", "--no-prompt", script, *args]  # every argument after the script is its own
     return [binary, "run", script, *args]
 
 

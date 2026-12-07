@@ -167,61 +167,12 @@ fn run_passes_script_args_as_neoc_args() {
     let out = Command::new(BIN)
         .arg("run")
         .arg(&src)
-        .arg("--")
         .arg("a")
         .arg("b")
         .output()
         .unwrap();
     assert!(out.status.success());
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "a,b");
-}
-
-#[test]
-fn run_glob_runs_every_match() {
-    let dir = tempdir().unwrap();
-    write(dir.path(), "a.lua", "print(\"from a\")\n");
-    write(dir.path(), "b.lua", "print(\"from b\")\n");
-
-    let pattern = format!("{}/*.lua", dir.path().display());
-    let out = Command::new(BIN).arg("run").arg(&pattern).output().unwrap();
-    assert!(out.status.success());
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        stdout.contains("from a") && stdout.contains("from b"),
-        "{stdout}"
-    );
-}
-
-#[test]
-fn run_glob_with_no_match_is_an_error() {
-    let dir = tempdir().unwrap();
-    let pattern = format!("{}/none-*.lua", dir.path().display());
-
-    let out = Command::new(BIN).arg("run").arg(&pattern).output().unwrap();
-    assert!(!out.status.success());
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("no matches for pattern"),
-        "stderr: {stderr}"
-    );
-}
-
-/// A pattern whose regex is too big for the engine (a thousand nested braces) is an invalid pattern, not a crash.
-#[test]
-fn run_glob_too_large_to_compile_is_an_error_not_a_crash() {
-    let dir = tempdir().unwrap();
-    let pattern = format!("{}a{}*", "{".repeat(1000), "}".repeat(1000));
-
-    let out = Command::new(BIN)
-        .current_dir(dir.path())
-        .arg("run")
-        .arg(&pattern)
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("invalid pattern"), "stderr: {stderr}");
-    assert!(!stderr.contains("panicked"), "stderr: {stderr}");
 }
 
 #[test]
@@ -236,28 +187,6 @@ fn run_neoc_path_is_rejected_with_a_plain_message() {
         stderr.contains("runs Lua (`.lua`) scripts only"),
         "stderr: {stderr}"
     );
-}
-
-#[test]
-fn run_neoc_path_among_lua_paths_runs_nothing() {
-    let dir = tempdir().unwrap();
-    let ok = write(dir.path(), "a.lua", "print(\"must not run\")\n");
-    let old = write(dir.path(), "old.neoc", "fn main() {}\n");
-
-    let out = Command::new(BIN)
-        .arg("run")
-        .arg(&ok)
-        .arg(&old)
-        .output()
-        .unwrap();
-    assert!(!out.status.success());
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        !stdout.contains("must not run"),
-        "no script may run when a `.neoc` path is given: {stdout}"
-    );
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("old.neoc"), "stderr: {stderr}");
 }
 
 #[test]
@@ -311,18 +240,20 @@ fn run_eval_fault_reports_eval_chunk() {
     assert!(stderr.contains("<eval>"), "stderr: {stderr}");
 }
 
+/// What follows `--eval <source>` is the snippet's arguments, a path included (decision 037): there is one source of
+/// program text.
 #[test]
-fn run_eval_conflicts_with_paths() {
-    // `--eval` and file paths are mutually exclusive: one source of program
-    // text, not two.
+fn run_eval_takes_a_path_after_it_as_an_argument() {
     let out = Command::new(BIN)
         .arg("run")
         .arg("-e")
-        .arg("print(1)")
+        .arg("print(table.concat(_NEOC_ARGS, '|'))")
         .arg("script.lua")
+        .arg("--")
         .output()
         .unwrap();
-    assert!(!out.status.success());
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "script.lua|--");
 }
 
 /// `lib:compile` bundles a script into a standalone executable; running it
@@ -522,6 +453,8 @@ fn a_process_a_script_started_does_not_outlive_the_run() {
 }
 
 /// Waits in Luau for the shell that `@lute/process` started to write its id to the file `_NEOC_ARGS[1]`, and gives it.
+// Used only by the Unix process tests below; unused on Windows, where `-D warnings` refuses dead code.
+#[cfg(unix)]
 const WAITS_FOR_THE_PID: &str = r#"local fs = require("std:fs")
 local task = require("std:task")
 local file = _NEOC_ARGS[1]
@@ -568,7 +501,6 @@ error("the process outlived its worker: " .. pid)
     let out = Command::new(BIN)
         .args(["run", "-A"])
         .arg(&worker)
-        .arg("--")
         .arg(&pid_file)
         .output()
         .unwrap();
@@ -599,7 +531,6 @@ error("boom")
     let out = Command::new(BIN)
         .args(["run", "-A"])
         .arg(&fails)
-        .arg("--")
         .arg(&pid_file)
         .output()
         .unwrap();

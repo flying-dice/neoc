@@ -30,7 +30,7 @@ def test_native_libraries_are_kept_under_the_cache_folder_by_hash(sandbox, nativ
     if where == "xdg":
         base = sandbox.root / "xdg"
         env = {"XDG_CACHE_HOME": str(base)}
-    res = sandbox.run(archive, "--allow", "hello_native", env=env)
+    res = sandbox.run("--allow", "hello_native", archive, env=env)
     assert res.returncode == 0 and res.stdout.strip() == "3", res
     digest = hashlib.sha256(native_libs.good.read_bytes()).hexdigest()
     assert (base / "neoc" / "native" / digest / ("hello_native." + nat.ext())).is_file()
@@ -66,7 +66,7 @@ def test_trust_answers_are_kept_under_the_config_folder_by_hash(sandbox, where):
 def test_an_empty_xdg_variable_counts_as_not_set(sandbox, native_libs):
     """An XDG variable that is set but empty counts as not set."""
     archive = native_package(sandbox, native_libs)
-    res = sandbox.run(archive, "--allow", "hello_native", env={"XDG_CACHE_HOME": ""})
+    res = sandbox.run("--allow", "hello_native", archive, env={"XDG_CACHE_HOME": ""})
     assert res.returncode == 0 and (sandbox.home / ".cache" / "neoc" / "native").is_dir(), res
     trusted = sandbox.make_zip("t.zip", {"main.luau": 'require("std:fs")'})
     child = sandbox.spawn("run", trusted, env={"XDG_CONFIG_HOME": ""})
@@ -100,16 +100,16 @@ def test_the_cache_variable_is_named_when_the_cache_is_what_is_needed(sandbox, n
 def test_a_library_is_written_once_per_hash_and_never_overwritten(sandbox, native_libs):
     """A library is written once per content hash and never overwritten, written beside its final name and renamed so that two runs at once never see half a file."""
     archive = native_package(sandbox, native_libs)
-    assert sandbox.run(archive, "--allow", "hello_native").returncode == 0
+    assert sandbox.run("--allow", "hello_native", archive).returncode == 0
     folder = next((sandbox.cache_dir / "native").iterdir())
     target = folder / ("hello_native." + nat.ext())
     before = target.stat().st_mtime_ns
     original = target.read_bytes()
-    assert sandbox.run(archive, "--allow", "hello_native").returncode == 0
+    assert sandbox.run("--allow", "hello_native", archive).returncode == 0
     assert target.stat().st_mtime_ns == before  # written once
     assert [p.name for p in folder.iterdir()] == [target.name]  # no half-written leftovers beside it
     target.write_bytes(b"tampered")  # a file already there under the hash is never overwritten
-    sandbox.run(archive, "--allow", "hello_native")
+    sandbox.run("--allow", "hello_native", archive)
     assert target.read_bytes() == b"tampered"
     target.write_bytes(original)
 
@@ -124,7 +124,7 @@ def test_two_runs_at_once_never_see_half_a_file(sandbox, native_libs):
         pytest.skip("docker target on Docker Desktop for Mac: six containers sharing one bind-mounted cache do not see each other's "
                     "renames atomically (the share's cache, not neoc); it runs on Linux hosts and in the local target")
     archive = native_package(sandbox, native_libs)
-    procs = [subprocess.Popen([str(sandbox.neoc_bin), "run", str(archive), "--allow", "hello_native"], cwd=str(sandbox.work),
+    procs = [subprocess.Popen([str(sandbox.neoc_bin), "run", "--allow", "hello_native", str(archive)], cwd=str(sandbox.work),
                               env=sandbox.env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True) for _ in range(6)]
     outs = [p.communicate(timeout=120) for p in procs]
@@ -138,9 +138,9 @@ def test_deleting_the_cache_is_safe(sandbox, native_libs):
     """Deleting the cache is safe: libraries are extracted again at the next start."""
     import shutil
     archive = native_package(sandbox, native_libs)
-    assert sandbox.run(archive, "--allow", "hello_native").returncode == 0
+    assert sandbox.run("--allow", "hello_native", archive).returncode == 0
     shutil.rmtree(str(sandbox.cache_dir))
-    res = sandbox.run(archive, "--allow", "hello_native")
+    res = sandbox.run("--allow", "hello_native", archive)
     assert res.returncode == 0 and res.stdout.strip() == "3" and (sandbox.cache_dir / "native").is_dir(), res
 
 
@@ -171,8 +171,8 @@ def test_apart_from_those_two_folders_neoc_writes_only_what_was_asked(sandbox, n
     before = (tree(sandbox.work), tree(sandbox.home))
     assert sandbox.run("a.luau").returncode == 0
     assert sandbox.eval('print(1)').returncode == 0
-    assert sandbox.run("a.luau", "nomatch*").returncode == 1  # a failure writes nothing either
-    assert sandbox.run(archive, "--allow", "hello_native").returncode == 0
+    assert sandbox.run("nothere.luau").returncode == 1  # a failure writes nothing either
+    assert sandbox.run("--allow", "hello_native", archive).returncode == 0
     after_work, after_home = tree(sandbox.work), tree(sandbox.home)
     assert after_work == before[0]  # nothing in the working directory
     new_home = [p for p in after_home if p not in before[1]]

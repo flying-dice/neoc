@@ -341,7 +341,7 @@ def record(args):
                     grants = ','.join(dict.fromkeys([row['module'], 'std:time', *row['neoc'].get('grants', [])]))
                     resty_flags = ['--main-conf','thread_pool bench threads=2;'] if row.get('worker_thread_pool') else []
                     def sample(side, iterations):
-                        cmd = (['/tmp/neoc','run','--no-prompt','--allow',grants,files[side][0],'--']
+                        cmd = (['/tmp/neoc','run','--no-prompt','--allow',grants,files[side][0]]
                                if side == 'neoc' else [resty,*resty_flags,files[side][0]])
                         p = subprocess.run(['docker','exec',ids[side],*cmd,str(iterations)],
                                            capture_output=True, text=True, timeout=120)

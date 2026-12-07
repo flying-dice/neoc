@@ -32,6 +32,9 @@ const EXTENSIONS: &[&str] = &["luau", "lua"];
 /// The configuration files Luau reads aliases from, in the order they are looked for.
 const CONFIGS: &[&str] = &[".luaurc", ".config.luau"];
 
+/// The mount only Lute's own library may require by its alias.
+const BATTERIES: &str = "batteries";
+
 /// Whether `name` is a path for Luau's require-by-string rather than a module name of the Lua 5.1 loaders.
 #[must_use]
 pub fn is_path(name: &str) -> bool {
@@ -76,7 +79,63 @@ pub struct LuteRequirer {
 pub const REQUIRE_CHUNK: &str = "=__neoc_require";
 
 /// Where the engine's `require` notes the chunk that called it, for the requirer to stand at that chunk's file.
-pub type Caller = Arc<std::sync::Mutex<Option<String>>>;
+pub type Caller = Arc<std::sync::Mutex<Option<Noted>>>;
+
+/// The chunk that called the engine's `require`, and where its code came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Noted {
+    /// The chunk's name (`@./main.luau`, `@@std/fs.luau`).
+    pub chunk: String,
+    /// Whether the code is Lute's library, as the engine loaded it from its embedded copy ([`is_library_code`]):
+    /// only then may a chunk named `@@<mount>/...` stand in Lute's library. A chunk `luau.load` gave such a name does
+    /// not.
+    pub library: bool,
+}
+
+/// The registry key of the global tables the engine gave the files of Lute's library it loaded, with weak keys.
+const LIBRARY_GLOBALS: &str = "neoc.luau_require.library_globals";
+
+/// The global tables of Lute's library's files, as a table with weak keys (made the first time).
+fn library_globals(lua: &Lua) -> mlua::Result<mlua::Table> {
+    if let Some(globals) = lua.named_registry_value::<Option<mlua::Table>>(LIBRARY_GLOBALS)? {
+        return Ok(globals);
+    }
+    let globals = lua.create_table()?;
+    let weak = lua.create_table()?;
+    weak.raw_set("__mode", "k")?;
+    globals.set_metatable(Some(weak))?;
+    lua.set_named_registry_value(LIBRARY_GLOBALS, &globals)?;
+    Ok(globals)
+}
+
+/// The global table a file of Lute's library runs on: the one every module found by path gets in a read-only engine,
+/// else one that reads and writes the engine's globals. Either way it is recorded as the library's, so its functions
+/// (each runs on its file's global table, and a script cannot reach that table) are known to be Lute's
+/// ([`is_library_code`]).
+fn library_environment(lua: &Lua) -> mlua::Result<mlua::Table> {
+    let globals = if let Some(own) = module_environment(lua)? {
+        own
+    } else {
+        let through = lua.create_table()?;
+        let engine = lua.globals();
+        through.raw_set("__index", &engine)?;
+        through.raw_set("__newindex", engine)?;
+        let globals = lua.create_table()?;
+        globals.set_metatable(Some(through))?;
+        globals
+    };
+    library_globals(lua)?.raw_set(&globals, true)?;
+    Ok(globals)
+}
+
+/// Whether `function` is code the engine loaded from Lute's embedded library: whether it runs on a global table the
+/// engine gave one of the library's files. No, when the record of those tables cannot be read or made.
+#[must_use]
+pub fn is_library_code(lua: &Lua, function: &Function) -> bool {
+    function
+        .environment()
+        .is_some_and(|globals| library_globals(lua).and_then(|known| known.raw_get(globals)).unwrap_or(false))
+}
 
 impl LuteRequirer {
     /// A requirer reading the script's files from `source`.
@@ -117,7 +176,8 @@ impl LuteRequirer {
 
     fn is_file(&self, root: Root, path: &str) -> bool {
         match root {
-            Root::Source => self.source.exists(path),
+            // a file that cannot be read is not there, as Lute's resolver has it: "could not resolve child component"
+            Root::Source => self.source.readable(path),
             Root::Mount(mount) => neoc_vm_lute::file(mount, path).is_some(),
             Root::Native => crate::lute::file(path).is_some_and(|module| self.offers(module.name)),
         }
@@ -174,11 +234,12 @@ impl LuteRequirer {
     }
 
     /// The chunk name a module file runs under, as Lute names it (`RequireVfs::getChunkname`): `@` and its path for the
-    /// script's files, so an error reads `lib/a.luau:3:`, and `@@std/...` / `@@batteries/...` / `@@lute/...` for Lute's,
-    /// so it reads `@std/test/init.luau:3:` and is never taken for a file of the script.
+    /// script's files as Luau's `normalizePath` writes it ([`lute_path`](crate::resolve::lute_path)), so an error reads
+    /// `./lib/a.luau:3:`, and `@@std/...` / `@@batteries/...` / `@@lute/...` for Lute's, so it reads
+    /// `@std/test/init.luau:3:` and is never taken for a file of the script.
     fn chunk_name(&self, file: &str) -> String {
         match self.root {
-            Root::Source => format!("@{file}"),
+            Root::Source => format!("@{}", crate::resolve::lute_path(file)),
             Root::Mount(mount) => format!("@@{mount}/{file}"),
             Root::Native => format!("@@{}/{file}", crate::lute::ALIAS),
         }
@@ -233,7 +294,10 @@ impl Require for LuteRequirer {
             .then_some(self.caller.as_ref())
             .flatten()
             .and_then(|caller| caller.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone());
-        let chunk_name = without_line(noted.as_deref().unwrap_or(chunk_name));
+        // only code the engine loaded from Lute's library stands in it, whatever its chunk is named; a requirer that is
+        // told no caller (one an embedder made itself) has only the chunk's name to go by
+        let library = self.caller.is_none() || noted.as_ref().is_some_and(|noted| noted.library);
+        let chunk_name = without_line(noted.as_ref().map_or(chunk_name, |noted| noted.chunk.as_str()));
         if chunk_name.starts_with('=') {
             // A chunk with no file (`--eval`, a compiled script): it stands at the source's root.
             (self.root, self.path, self.resolved, self.native) =
@@ -249,6 +313,11 @@ impl Require for LuteRequirer {
                     .find(|mount| **mount == alias)
                     .map(|mount| (Root::Mount(mount), normalize(rest)))
             });
+        if mounted.is_some() && !library {
+            // a name of Lute's library on code that is not (`luau.load(code, "@@std/x")`): Lute's "could not reset to
+            // requiring context"
+            return Err(NavigateError::NotFound);
+        }
         let (root, file) = mounted
             .unwrap_or_else(|| (Root::Source, normalize(chunk_name.strip_prefix('@').unwrap_or(chunk_name))));
         // A chunk's name is its file; the requirer stands at the file's module, which `@self` names and whose parent
@@ -271,6 +340,11 @@ impl Require for LuteRequirer {
         }
         let mount =
             neoc_vm_lute::MOUNTS.iter().find(|mount| **mount == alias).ok_or(NavigateError::NotFound)?;
+        // `@batteries` is Lute's own: only its library reaches it (`RequireVfs::toAliasOverride`), and a script's
+        // `require("@batteries/...")` goes on to its own configuration, where it is not a valid alias unless defined
+        if *mount == BATTERIES && !matches!(self.root, Root::Mount(_)) {
+            return Err(NavigateError::NotFound);
+        }
         self.go(Root::Mount(mount), String::new())
     }
 
@@ -329,12 +403,19 @@ impl Require for LuteRequirer {
             Root::Mount(mount) => neoc_vm_lute::file(mount, file).map(String::into_bytes),
             Root::Source | Root::Native => self.source.read(file),
         };
-        let bytes = found.ok_or_else(|| {
-            mlua::Error::runtime(format!("module file '{}' could not be read", self.chunk_name(file)))
-        })?;
+        let Some(bytes) = found else {
+            // found, and gone or unreadable since: Lute's words, raised as its plain string
+            let message = format!("could not read file '{}'", self.chunk_name(file));
+            return lua.load("error((...), 0)").set_name(REQUIRE_CHUNK).into_function()?.bind(message);
+        };
         let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
-        // In an engine made read-only, each module runs on a global table of its own, as Lute runs it.
-        let chunk = match module_environment(lua)? {
+        // In an engine made read-only, each module runs on a global table of its own, as Lute runs it; a file of Lute's
+        // library always does, so its code is known to be the library's
+        let globals = match self.root {
+            Root::Mount(_) => Some(library_environment(lua)?),
+            Root::Source | Root::Native => module_environment(lua)?,
+        };
+        let chunk = match globals {
             Some(globals) => chunk.set_environment(globals),
             None => chunk,
         }
@@ -358,7 +439,9 @@ mod tests {
     use std::sync::Arc;
 
     use super::LuteModule;
-    use super::{LuteRequirer, is_path, module_of};
+    use super::{
+        Caller, LuteRequirer, Noted, REQUIRE_CHUNK, is_library_code, is_path, library_environment, module_of,
+    };
     use crate::modules::{CallSite, PolicyHandle, RequirePolicy};
     use crate::resolve::MemorySource;
 
@@ -407,6 +490,77 @@ mod tests {
             run(&files, "return type(require('@std/json').serialize)").ok().as_deref(),
             Some("function")
         );
+    }
+
+    /// Only code the engine loaded from Lute's library stands in it: a chunk the engine's `require` notes as not the
+    /// library's, or does not note at all, is refused under a library name, as Lute refuses a chunk it cannot reset to
+    /// ("could not reset to requiring context"); a script's chunk stands at its file either way.
+    #[test]
+    fn only_code_loaded_from_lutes_library_stands_in_it() {
+        use mlua::luau::Require;
+        let caller = Caller::default();
+        let mut requirer = LuteRequirer::new(Arc::new(MemorySource::default())).noting(caller.clone());
+        let note = |chunk: &str, library: bool| {
+            *caller.lock().unwrap() = Some(Noted { chunk: chunk.to_owned(), library });
+        };
+        note("@@std/fs.luau", true);
+        assert!(requirer.reset(REQUIRE_CHUNK).is_ok());
+        assert!(requirer.to_alias_override("batteries").is_ok());
+        note("@@std/x", false);
+        assert!(requirer.reset(REQUIRE_CHUNK).is_err());
+        assert!(requirer.reset("@@std/fs.luau").is_err(), "nothing noted vouches for it");
+        note("@main.luau", false);
+        assert!(requirer.reset(REQUIRE_CHUNK).is_ok());
+        assert!(requirer.to_alias_override("batteries").is_err());
+    }
+
+    /// In an engine, a file of Lute's library runs on a global table the engine records, so its functions are known to
+    /// be the library's; a chunk that only takes the library's name is not, and cannot reach `@batteries`.
+    #[test]
+    fn a_chunk_named_after_lutes_library_is_not_its_code() {
+        let lua = crate::package::make_engine(crate::Life::new(), &crate::package::PackageConfig::default())
+            .unwrap();
+        let spoofed =
+            lua.load("return require('@batteries/base64')").set_name("@@std/x").eval::<mlua::Value>();
+        let refused = spoofed.unwrap_err().to_string();
+        assert!(refused.contains("could not reset to requiring context"), "{refused}");
+        let named = lua.load("return 1").set_name("@@std/x").into_function().unwrap();
+        assert!(!is_library_code(&lua, &named));
+        assert!(!is_library_code(&lua, &lua.create_function(|_, ()| Ok(())).unwrap()));
+        // a function of a file the engine loaded from Lute's library
+        let loaded: mlua::Function = lua.load("return require('@std/stringext').hasPrefix").eval().unwrap();
+        assert!(is_library_code(&lua, &loaded));
+    }
+
+    /// In an engine whose built-ins stay writable, a file of Lute's library reads and writes the engine's globals
+    /// through its own global table.
+    #[test]
+    fn a_library_file_in_a_writable_engine_reads_and_writes_the_engines_globals() {
+        let lua = crate::engine::make_bare_engine().unwrap();
+        crate::engine::install_runtime_state(&lua, crate::Life::new());
+        crate::package::install(&lua, &crate::package::PackageConfig::default()).unwrap();
+        lua.globals().set("seen", "engine's").unwrap();
+        let globals = library_environment(&lua).unwrap();
+        assert_eq!(globals.get::<String>("seen").unwrap(), "engine's");
+        globals.set("written", 1).unwrap();
+        assert_eq!(lua.globals().get::<i64>("written").unwrap(), 1);
+    }
+
+    /// `@batteries` is Lute's own: its library reaches it, a script does not, unless its configuration defines it.
+    #[test]
+    fn batteries_is_an_alias_of_lutes_library_alone() {
+        use mlua::luau::Require;
+        let refused = run(&[], "return require('@batteries/base64')").unwrap_err().to_string();
+        assert!(refused.contains("@batteries is not a valid alias"), "{refused}");
+        // a file of Lute's library (`@std/fs` requires `@batteries/collections/deque`)
+        let mut requirer = LuteRequirer::new(Arc::new(MemorySource::default()));
+        assert!(requirer.reset("@@std/fs.luau").is_ok());
+        assert!(requirer.to_alias_override("batteries").is_ok());
+        assert!(requirer.reset("@main.luau").is_ok());
+        assert!(requirer.to_alias_override("batteries").is_err());
+        let files =
+            [(".luaurc", r#"{"aliases": {"batteries": "./mine"}}"#), ("mine/base64.luau", "return 'mine'")];
+        assert_eq!(run(&files, "return require('@batteries/base64')").ok().as_deref(), Some("mine"));
     }
 
     #[test]
@@ -555,7 +709,7 @@ mod tests {
             .set("require", lua.create_require_function(LuteRequirer::new(Arc::new(Unreadable))).unwrap())
             .unwrap();
         let error = lua.load("return require('./x')").set_name("main.luau").eval::<String>().unwrap_err();
-        assert!(error.to_string().contains("module file '@x.luau' could not be read"), "{error}");
+        assert!(error.to_string().contains("could not read file '@./x.luau'"), "{error}");
     }
 
     #[test]

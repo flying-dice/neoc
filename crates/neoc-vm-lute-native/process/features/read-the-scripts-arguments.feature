@@ -12,7 +12,7 @@ Feature: Read the script's arguments
       local process = require("@lute/process")
       print(#process.args, table.concat(process.args, "|"))
       """
-    When I run neoc run --allow @lute/process main.luau -- one "two words"
+    When I run neoc run --allow @lute/process main.luau one "two words"
     Then it exits with status 0
     And stdout is `3	main.luau|one|two words`
 

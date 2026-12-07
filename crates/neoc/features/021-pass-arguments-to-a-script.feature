@@ -13,23 +13,18 @@ Feature: Pass arguments to a script
       """
 
   @ac-1
-  Scenario: Arguments after -- reach the script in _NEOC_ARGS, counted from 1
+  Scenario: The arguments after the script reach it in _NEOC_ARGS, counted from 1
     Given a file `main.luau` containing:
       """
       print(#_NEOC_ARGS .. "," .. _NEOC_ARGS[1] .. "," .. _NEOC_ARGS[2] .. "," .. tostring(_NEOC_ARGS[0]) .. "," .. type(_NEOC_ARGS))
       """
-    When I run neoc run main.luau -- a b
+    When I run neoc run main.luau a b
     Then stdout is `2,a,b,nil,table`
 
   @ac-2
-  Scenario Outline: With no arguments _NEOC_ARGS is nil, not an empty table
-    When I run neoc run show.luau <separator>
+  Scenario: With no arguments _NEOC_ARGS is nil, not an empty table
+    When I run neoc run show.luau
     Then stdout is `nil`
-
-    Examples:
-      | separator |
-      |           |
-      | --        |
 
   @ac-3
   Scenario: A package receives arguments the way a script does
@@ -37,12 +32,12 @@ Feature: Pass arguments to a script
       """
       print(_NEOC_ARGS == nil and "nil" or table.concat(_NEOC_ARGS, "|"))
       """
-    When I run neoc run app.zip -- a b
+    When I run neoc run app.zip a b
     Then stdout is `a|b`
 
   @ac-3
   Scenario: An inline snippet receives arguments the way a script does
-    When I run neoc run -e 'print(table.concat(_NEOC_ARGS, "|"))' -- a b
+    When I run neoc run -e 'print(table.concat(_NEOC_ARGS, "|"))' a b
     Then stdout is `a|b`
 
   # a compiled executable is `app` on Unix and `app.exe` on Windows
@@ -64,19 +59,55 @@ Feature: Pass arguments to a script
       |                  | nil            |
 
   @ac-5
-  Scenario: Arguments after -- are not read as neoc flags
+  Scenario Outline: Every argument after the script is the script's, neoc's own flags and -- included, as lute run hands them over
     Given a file `main.luau` containing:
       """
       print(table.concat(_NEOC_ARGS, "|"))
       print((pcall(require, "std:fs")))
       """
-    When I run neoc run main.luau -- --allow std:fs -A --no-prompt
+    When I run neoc run --no-prompt main.luau <arguments>
     Then it exits with status 0
     And stdout is:
       """
-      --allow|std:fs|-A|--no-prompt
+      <printed>
       false
       """
+
+    Examples:
+      | arguments                          | printed                              |
+      | --allow std:fs -A                  | --allow\|std:fs\|-A                   |
+      | -- a                               | --\|a                                |
+      | -h --help -e x other.luau          | -h\|--help\|-e\|x\|other.luau          |
+      | --allow=std:fs --no-prompt --eval  | --allow=std:fs\|--no-prompt\|--eval   |
+
+  @ac-5
+  Scenario: An inline snippet takes every argument after its source, a path or -- included
+    When I run neoc run -e 'print(table.concat(_NEOC_ARGS, "|"))' -- show.luau --allow
+    Then it exits with status 0
+    And stdout is `--|show.luau|--allow`
+
+  @ac-3 @ac-5
+  Scenario: neoc's own flags go before the script, in any order among them
+    Given a file `main.luau` containing:
+      """
+      print(tostring((pcall(require, "std:fs"))) .. "," .. tostring(_NEOC_ARGS == nil))
+      """
+    When I run neoc run --no-prompt --allow std:fs main.luau
+    Then it exits with status 0
+    And stdout is `true,true`
+
+  @ac-8
+  Scenario: The main chunk's ... is what was run, as given, then its arguments; -e is <eval>
+    Given a file `dots.luau` containing:
+      """
+      print(select("#", ...) .. "|" .. table.concat({ ... }, "|"))
+      """
+    When I run neoc run ./dots.luau a "b c"
+    Then it exits with status 0
+    And stdout is `3|./dots.luau|a|b c`
+    When I run neoc run -e 'print(select("#", ...) .. "|" .. table.concat({ ... }, "|"))' x
+    Then it exits with status 0
+    And stdout is `2|<eval>|x`
 
   @ac-7
   Scenario Outline: @lute/process.args starts with what is run, as given, then the arguments, as Lute's does
@@ -90,7 +121,7 @@ Feature: Pass arguments to a script
 
     Examples:
       | command                                    | printed         |
-      | run --allow @lute/process lute.luau -- a b | lute.luau\|a\|b |
+      | run --allow @lute/process lute.luau a b    | lute.luau\|a\|b |
       | run --allow @lute/process ./lute.luau      | ./lute.luau     |
 
   @ac-7
@@ -102,13 +133,13 @@ Feature: Pass arguments to a script
       _NEOC_ARGS = { "replaced" }
       print(table.concat(require("@lute/process").args, "|"))
       """
-    When I run neoc run --allow @lute/process lute.luau -- a b
+    When I run neoc run --allow @lute/process lute.luau a b
     Then it exits with status 0
     And stdout is `lute.luau|a|b`
 
   @ac-7
   Scenario: An inline snippet is <eval> in @lute/process.args, as it is in its errors
-    When I run neoc run --allow @lute/process -e 'print(table.concat(require("@lute/process").args, "|"))' -- a
+    When I run neoc run --allow @lute/process -e 'print(table.concat(require("@lute/process").args, "|"))' a
     Then it exits with status 0
     And stdout is `<eval>|a`
 
@@ -129,6 +160,6 @@ Feature: Pass arguments to a script
       """
       print(table.concat(require("@lute/process").args, "|"))
       """
-    When I run neoc run --allow @lute/process app.zip -- a
+    When I run neoc run --allow @lute/process app.zip a
     Then it exits with status 0
     And stdout is `app.zip|a`

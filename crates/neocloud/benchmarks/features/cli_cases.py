@@ -24,7 +24,7 @@ def plan(case, work):
         (work / "args.lua").write_text(
             'local values = _NEOC_ARGS or arg\nprint(values[1] .. ":" .. values[2])\n', encoding="utf-8",
         )
-        return ["run", "args.lua", "--", "alpha", "beta"], ["args.lua", "alpha", "beta"], "alpha:beta\n"
+        return ["run", "args.lua", "alpha", "beta"], ["args.lua", "alpha", "beta"], "alpha:beta\n"
     if case == "cli-require":
         (work / "fixture").mkdir()
         (work / "fixture/values").mkdir()

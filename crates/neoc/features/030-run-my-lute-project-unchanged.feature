@@ -24,32 +24,17 @@ Feature: Run my Lute project on neoc unchanged
   what Lute v1.0.0 printed for the same script, run as `./main.luau`, when the scenario was written (checked again
   whenever its script changes), so they run without Docker.
 
-  Where the two runtimes differ, the example is not rewritten to hide it. The differences found so far are
-  compatibility bugs, kept out of the rows and scripts until they are fixed:
-  - a script run by a bare name (`neoc run main.luau`) is named `main.luau` in an error message, where `lute run
-    main.luau` names it `./main.luau`; run as `./main.luau` the two agree;
-  - `@batteries` is an alias only inside Lute's own source: `lute run` on a script that requires
-    `@batteries/base64` fails with "@batteries is not a valid alias" (Lute's `@std` libraries use it internally),
-    where neoc resolves it, so the example scripts use no `@batteries` (Lute's own test files cover it);
-  - an uncaught error is framed differently on stderr (neoc: `runtime error: ...` and `stack traceback:`, which also
-    lists neoc's own frames such as `lute:7: in function 'finish'`; Lute: the message, then `stacktrace:`), so the
-    error scenario compares the message line, not the whole of stderr;
-  - `@lute/net`: a request to a port nothing listens on fails with `network request failed: tcp connect error:
-    Connection refused (os error 61)` on neoc, `network request failed: Failed to connect to 127.0.0.1 port <port>
-    after 0 ms: Could not connect to server` on Lute;
-  - `@lute/vm`: Lute's forwarded call returns the call's arguments before its results (`child.add(2, 3)` gives `2 3
-    5`), neoc's the results alone (`5`); a missing module in `pcall(vm.create, ...)` fails with `require is not
-    supported in this context` on Lute, with `could not resolve child component` and a stacktrace of neoc's own
-    frames (`__mlua_require`, `__neoc_require`) on neoc;
-  - `@lute/crypto`: `digest` and `secretbox.seal` take a number as the string it makes (`digest(md5, 1)` is the
-    digest of `"1"`) on Lute, where neoc refuses it (`string or buffer expected, got number`); a ciphertext shorter
-    than its tag fails with `memory allocation error: block too big` on Lute, `open: failed to verify the message` on
-    neoc;
-  - `@lute/time`: an argument left out is `missing argument #1 to 'minutes' (number expected)` on Lute, `invalid
-    argument #1 to 'minutes' (number expected, got no value)` on neoc; a duration times a duration says `got
-    duration` on Lute, `got userdata` on neoc;
-  - `require` of a file that cannot be read fails with `could not resolve child component` on Lute, with `runtime
-    error: module file '@<file>' could not be read` and a stack traceback inside the message on neoc.
+  Where the two runtimes differ, the example is not rewritten to hide it. Step 13 of story 030 closed the differences
+  found so far (the naming of a script run by a bare name, `@batteries` from a script, the uncaught error's report,
+  the `@lute/net`, `@lute/vm`, `@lute/crypto` and `@lute/time` wordings, an unreadable module, a script's arguments
+  after its path); each has a scenario below that compares the whole of stdout and stderr with Lute's image. Those
+  left, kept out of the rows and scripts, are story 030's known differences:
+  - a ciphertext shorter than its tag fails with `memory allocation error: block too big` on Lute (its C++ computes
+    a negative length), `open: failed to verify the message` on neoc;
+  - in an uncaught error's stacktrace, a native function of a `@lute` module that raised is `[C]` on neoc, where Lute
+    names it (`[C] function open`);
+  - `@lute/net`: how many milliseconds a refused connection took is the machine's, so that scenario compares the
+    message with the number taken out.
 
   # AC 1: one command runs the test files and says which pass, with the count
 
@@ -218,12 +203,338 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same stderr
 
   @ac-3 @needs-docker
-  Scenario: An uncaught error gives the same stdout, the same message and the same exit status under neoc as under Lute
+  Scenario: An uncaught error prints as Lute prints it: the message, stacktrace: and the frames
     Given the example script `uncaught-error.luau` from the Lute compatibility examples
-    When I compare the script `./uncaught-error.luau` under neoc and under Lute with arguments ``
+    When I compare the script `uncaught-error.luau` under neoc and under Lute with arguments ``
     Then both exit with status 1
     And both print the same, non-empty stdout
-    And both report `./uncaught-error.luau:2: boom` on stderr
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: An uncaught error lists the script's frames as Lute does, named functions and inlined ones alike
+    Given a file `mod.luau` containing:
+      """
+      local M = {}
+      function M.fail(x)
+      	local y = x + 1
+      	error("bad " .. y)
+      end
+      return M
+      """
+    And a file `main.luau` containing:
+      """
+      local m = require("./mod")
+      local T = {}
+      function T.go(x) return m.fail(x) end
+      function T:meth(x) return T.go(x) end
+      local function outer() return T:meth(3) end
+      print("start")
+      outer()
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A module that raises at its top level adds its own frames to the message, as Lute's require does
+    Given a file `mod.luau` containing:
+      """
+      local x = {}
+      error("top level " .. #x)
+      return x
+      """
+    And a file `main.luau` containing:
+      """
+      print(pcall(function() return require("./mod") end))
+      print("then uncaught")
+      require("./mod")
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A require that cannot be resolved, uncaught, prints as under Lute
+    Given a file `main.luau` containing:
+      """
+      print("before")
+      require("./missing")
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: Every argument after the script, neoc's flags and -- included, is the script's own, in ... and in process.args, as under Lute
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And a file `main.luau` containing:
+      """
+      print(select("#", ...), ...)
+      print(table.concat(require("@lute/process").args, "|"))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments `--flag a -A --allow b.luau -h -- --help -e x --no-prompt`
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A script sees no frame of neoc's below its main chunk, as under Lute
+    Given a file `main.luau` containing:
+      """
+      local function check(x) if not x then error("bad arg", 2) end end
+      local function use() check(false) end
+      print(pcall(use))
+      print(pcall(function() error("top level", 2) end))
+      print(debug.traceback("tb"))
+      print("L2", debug.info(2, "sl"))
+      local function depth(n) return if debug.info(n, "l") then depth(n + 1) else n end
+      print("levels", depth(1))
+      check(false)
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A stack overflow in the main script lists as many frames as under Lute
+    Given a file `main.luau` containing:
+      """
+      local function deeper(n)
+      	return deeper(n + 1) + 1
+      end
+      print("start")
+      deeper(1)
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A failed assert carries the caller's position, as Luau's does
+    Given a file `main.luau` containing:
+      """
+      local function check(v) assert(v, "assertion msg") end
+      print(pcall(check, false))
+      print(pcall(assert, false))
+      print(pcall(function() assert(false, 42) end))
+      print(pcall(function() assert(nil) end))
+      assert(false)
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A script run by a bare name, and the files it requires, are named as Lute names them
+    Given a file `sub/mod.luau` containing:
+      """
+      return {
+      	where = function()
+      		return debug.info(1, "s")
+      	end,
+      	fail = function()
+      		error("failed here")
+      	end,
+      }
+      """
+    And a file `main.luau` containing:
+      """
+      local sub = require("./sub/mod")
+      print(debug.info(1, "s"), sub.where())
+      print(pcall(sub.fail))
+      print(pcall(function() error("in main") end))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: @batteries is not a valid alias for a script, as under Lute, unless its configuration defines it
+    Given a file `main.luau` containing:
+      """
+      print(pcall(require, "@batteries/base64"))
+      print(pcall(function() return require("@batteries/base64") end))
+      print(require("./tools/use"))
+      """
+    And a file `tools/.luaurc` containing:
+      """
+      {"aliases": {"batteries": "./mine"}}
+      """
+    And a file `tools/mine/base64.luau` containing:
+      """
+      return "my own batteries"
+      """
+    And a file `tools/use.luau` containing:
+      """
+      return require("@batteries/base64")
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: Code that only names itself after Lute's library cannot reach @batteries, as under Lute
+    Given the environment variable `NEOC_ALLOW` is `@lute/luau`
+    And a file `main.luau` containing:
+      """
+      local luau = require("@lute/luau")
+      local code = luau.compile("return require('@batteries/base64')")
+      print(pcall(luau.load(code, "@@std/x")))
+      print(pcall(luau.load(code, "@@batteries/x")))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker @unix
+  Scenario: A module file that cannot be read is not found, as under Lute
+    Given a file `secret.luau` containing:
+      """
+      return "secret"
+      """
+    And the file `secret.luau` cannot be read
+    And a file `main.luau` containing:
+      """
+      print(pcall(function() return require("./secret") end))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A function of a child VM answers with its arguments and then its results, as under Lute
+    Given the environment variable `NEOC_ALLOW` is `@lute/vm`
+    And a file `child.luau` containing:
+      """
+      return {
+      	add = function(a, b)
+      		return a + b
+      	end,
+      	bump = function(t)
+      		t.n += 1
+      		return "bumped"
+      	end,
+      	none = function() end,
+      }
+      """
+    And a file `main.luau` containing:
+      """
+      local vm = require("@lute/vm")
+      local child = vm.create("./child")
+      print(child.add(2, 3))
+      local given, said = child.bump({ n = 1 })
+      print(given.n, said)
+      local t = setmetatable({ n = 1 }, { __index = { kind = "mine" } })
+      local same, again = child.bump(t)
+      print(rawequal(same, t), same.kind, t.n, again)
+      print(select("#", child.none(7, 8)), select("#", child.none()))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: @lute/vm refuses a module it cannot require, and a call it has no script to require from, as Lute does
+    Given the environment variable `NEOC_ALLOW` is `@lute/vm`
+    And a file `child.luau` containing:
+      """
+      return { ok = function() return true end }
+      """
+    And a file `bad.luau` containing:
+      """
+      local x = 1
+      error("top " .. x)
+      return {}
+      """
+    And a file `main.luau` containing:
+      """
+      local vm = require("@lute/vm")
+      print(pcall(function() return vm.create("./missing") end))
+      print(pcall(function() return vm.create("./bad") end))
+      print(pcall(function() return vm.create("./child.luau") end))
+      print(pcall(vm.create, "./child"))
+      print(pcall(vm.create))
+      print(vm.create("./child").ok())
+      """
+    When I compare the script `./main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: @lute/net words a refused connection and a name that does not resolve as Lute's curl does
+    Given the environment variable `NEOC_ALLOW` is `@lute/net`
+    And a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      -- how long the attempt took differs from run to run: the shape of the message is compared
+      local function shape(ok, message)
+      	return ok, (string.gsub(message, "after %d+ ms", "after <n> ms"))
+      end
+      print(shape(pcall(net.client.request, "http://127.0.0.1:1/")))
+      print(shape(pcall(net.client.request, "http://localhost:1/path")))
+      print(shape(pcall(net.client.request, "127.0.0.1:1")))
+      print(shape(pcall(net.client.request, "http://nothere.invalid/")))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: @lute/crypto takes a number where it takes a string, as its string form, as under Lute
+    Given the environment variable `NEOC_ALLOW` is `@lute/crypto`
+    And a file `main.luau` containing:
+      """
+      local crypto = require("@lute/crypto")
+      local function hex(b)
+      	local out = {}
+      	for i = 0, buffer.len(b) - 1 do
+      		table.insert(out, string.format("%02x", buffer.readu8(b, i)))
+      	end
+      	return table.concat(out)
+      end
+      print(pcall(function() return hex(crypto.digest(crypto.hash.md5, 1)) end))
+      print(pcall(function() return hex(crypto.digest(crypto.hash.sha256, 1.5)) end))
+      print(pcall(function() return buffer.tostring(crypto.secretbox.open(crypto.secretbox.seal(12))) end))
+      print(pcall(crypto.password.verify, buffer.create(128), 7))
+      print(pcall(crypto.digest, crypto.hash.md5, true))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: @lute/time words a missing argument and a wrong one as Lute does
+    Given the environment variable `NEOC_ALLOW` is `@lute/time`
+    And a file `main.luau` containing:
+      """
+      local time = require("@lute/time")
+      local duration = time.duration
+      print(pcall(duration.minutes))
+      print(pcall(duration.create, 1))
+      print(pcall(time.since))
+      print(pcall(time.since, duration.seconds(1)))
+      print(pcall(duration.seconds, time.now()))
+      print(pcall(function() return duration.seconds(1) * duration.seconds(1) end))
+      print(pcall(function() return time.now() - duration.seconds(1) end))
+      """
+    When I compare the script `./main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
 
   # AC 3, module by module: the output Lute v1.0.0 gives for the same script, recorded when the scenario was written
 

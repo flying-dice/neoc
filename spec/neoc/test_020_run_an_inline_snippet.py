@@ -15,11 +15,13 @@ def test_eval_runs_the_snippet_and_prints(sandbox, flag):
 
 
 @pytest.mark.story(*STORY, ac=2)
-def test_eval_with_script_paths_is_a_usage_error(sandbox):
-    """`-e` together with script paths is a command-line usage error: there is one source of program text, not two."""
-    sandbox.write("a.luau", 'print("script")')
-    res = sandbox.neoc("run", "-e", "print(1)", "a.luau")
-    assert res.returncode == 2 and "cannot be used with" in res.stderr and "script" not in res.stdout, res
+def test_eval_stands_where_a_script_would(sandbox):
+    """There is one source of program text: `-e <source>` stands where a script would, so every argument after the source is the snippet's, a script path included (`neoc run -e 'print(...)' a.luau` hands the snippet `a.luau`), and an `-e` after a script is the script's argument ([decision 037](../decisions/037-arguments-after-the-script-are-the-scripts.md))."""
+    sandbox.write("a.luau", 'print("script", table.concat(_NEOC_ARGS, "|"))')
+    res = sandbox.eval('print(table.concat(_NEOC_ARGS, "|"))', "a.luau")
+    assert res.returncode == 0 and res.stdout.strip() == "a.luau", res  # the path is the snippet's, not run
+    res = sandbox.run("a.luau", "-e", "print(1)")
+    assert res.returncode == 0 and res.stdout.strip() == "script\t-e|print(1)", res  # the -e is the script's
 
 
 @pytest.mark.story(*STORY, ac=3)
@@ -41,14 +43,16 @@ def test_permissions_work_as_for_a_script_with_call_site_eval_line(sandbox):
     prompt = answer_prompt(child, "n")
     finish(child)
     assert "<eval>:2" in flat(prompt) and 'local fs = require("std:fs")' in prompt
-    assert sandbox.eval('require("std:fs") print("ok")', "--allow", "std:fs").stdout.strip() == "ok"
+    assert sandbox.run("--allow", "std:fs", "-e", 'require("std:fs") print("ok")').stdout.strip() == "ok"
 
 
 @pytest.mark.story(*STORY, ac=5)
-def test_arguments_after_dashdash_reach_the_snippet(sandbox):
-    """Arguments after `--` are available to the snippet as for a script."""
-    res = sandbox.eval('print(table.concat(_NEOC_ARGS, "|"))', "--", "x", "y")
+def test_arguments_after_the_source_reach_the_snippet(sandbox):
+    """The arguments after the source are the snippet's, as for a script ([Pass arguments to a script](021-pass-arguments-to-a-script.md)): `neoc run -e 'print(...)' a b`."""
+    res = sandbox.eval('print(table.concat(_NEOC_ARGS, "|"))', "x", "y")
     assert res.returncode == 0 and res.stdout.strip() == "x|y", res
+    res = sandbox.eval('print(table.concat(_NEOC_ARGS, "|"))', "--", "x", "--allow")
+    assert res.returncode == 0 and res.stdout.strip() == "--|x|--allow", res
     assert sandbox.eval("print(_NEOC_ARGS)").stdout.strip() == "nil"
 
 

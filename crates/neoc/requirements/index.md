@@ -43,7 +43,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Embed the runtime with my own policy and source](stories/019-embed-the-runtime.md)
 - [Run an inline snippet](stories/020-run-an-inline-snippet.md)
 - [Pass arguments to a script](stories/021-pass-arguments-to-a-script.md)
-- [Run many scripts and globs in one command](stories/022-run-many-scripts-and-globs.md)
+- [Run a script by naming it](stories/022-run-many-scripts-and-globs.md) (several scripts and globs retired by [decision 037](decisions/037-arguments-after-the-script-are-the-scripts.md))
 - [Run test files and read the verdict](stories/023-run-tests.md)
 - [Rely on the exit status and a clean shutdown](stories/024-rely-on-exit-status.md)
 - [Workers never get more than the script that started them](stories/025-workers-inherit-permissions.md)
@@ -107,6 +107,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [neoc's own and third-party modules keep fd-build's error model](decisions/034-neoc-modules-keep-fd-builds-error-model.md) (decided by the product owner, 2026-12-06)
 - [Type definitions are one `.luau` file per module](decisions/035-type-definitions-are-one-luau-file-per-module.md) (decided by the product owner, 2026-12-06)
 - [External modules move to the new process after `lute` lands, as v0.3.0](decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md) (decided by the product owner, 2026-12-06)
+- [Every argument after the script is the script's, and NeoCloud keeps full frames](decisions/037-arguments-after-the-script-are-the-scripts.md) (decided by the coordinator, approved by the overnight supervisor, 2026-12-07)
 
 ## Scope
 

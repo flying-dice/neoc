@@ -4,7 +4,7 @@
 --
 -- Repository tooling is Luau (story 030, "Decisions made along the way"): this runs on the pinned Lute
 -- (scripts/lute.sh, scripts/lute.ps1), which stays the runner for this gate because it judges neoc, and it runs
--- unchanged on neoc too (`neoc run --allow <the @lute modules> scripts/lute-tests.luau -- [args]`).
+-- unchanged on neoc too (`neoc run --allow <the @lute modules> scripts/lute-tests.luau [args]`).
 --
 -- Mirrors `lute test` (crates/neoc-vm-lute/lute/lute/cli/commands/test/init.luau) for ONE file per process:
 --   cwd = the root (the Lute checkout unless --root says otherwise); load the file; take test._registered();

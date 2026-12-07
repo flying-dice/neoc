@@ -48,7 +48,7 @@ async fn run_as(parent: &Parent, files: &[(&str, &str)], main: &str) -> mlua::Re
         lua
     };
     let wrapped = format!("package.__out = (function()\n{main}\nend)()");
-    let function = lua.load(wrapped).set_name("main.luau").into_function()?;
+    let function = lua.load(wrapped).set_name("@main.luau").into_function()?;
     Scheduler::run(&lua, function).await?;
     lua.globals().get::<mlua::Table>("package")?.get::<String>("__out")
 }
@@ -134,14 +134,17 @@ async fn values_cross_by_copy_and_functions_run_in_the_child() {
         )],
         r##"local vm = require("@lute/vm")
         local c = vm.create("./child")
-        local t = { n = 1, s = "x" }
-        local back, counter = c.bump(t)
-        local _, second = c.bump({ n = 0 })
-        return table.concat({ tostring(t.n), tostring(back.n), back.s, tostring(counter), tostring(second),
-            tostring(c.skipped), tostring(select("#", c.nothing())) }, ",")"##,
+        local t = setmetatable({ n = 1, s = "x" }, { __index = { kind = "mine" } })
+        local given, back, counter = c.bump(t)
+        local _, _, second = c.bump({ n = 0 })
+        return table.concat({ tostring(t.n), tostring(given.n), tostring(back.n), back.s, tostring(counter),
+            tostring(second), tostring(c.skipped), tostring(select("#", c.nothing())),
+            tostring(select("#", c.nothing(1, 2))), tostring(rawequal(given, t)), given.kind }, ",")"##,
     )
     .await;
-    assert_eq!(out.unwrap(), "1,2,x,1,2,nil,0");
+    // what a call answers is what is left on the caller's stack, as in Lute: the caller's own arguments (the same
+    // table, metatable and all, which the child's change did not reach), then the child's results
+    assert_eq!(out.unwrap(), "1,1,2,x,1,2,nil,0,2,true,mine");
 }
 
 /// A module that raises, one that returns no table, an argument that cannot be copied and a function that raises.
@@ -157,20 +160,35 @@ async fn failures_read_as_lutes() {
             ),
         ],
         r#"local vm = require("@lute/vm")
-        local _, raises = pcall(vm.create, "./raises")
-        local _, notable = pcall(vm.create, "./notable")
+        local _, raises = pcall(function() return vm.create("./raises") end)
+        local _, notable = pcall(function() return vm.create("./notable") end)
+        local _, missing = pcall(function() return vm.create("./missing") end)
+        local _, native = pcall(vm.create, "./calls")
         local c = vm.create("./calls")
         local _, refused = pcall(c.same, function() end)
         local _, failed = pcall(c.fail)
-        return table.concat({ raises:match("^[^\n]*"), notable, refused, failed }, "|")"#,
+        return table.concat({ raises, notable, missing, native, refused, failed }, "|")"#,
     )
     .await
     .unwrap();
     let parts: Vec<&str> = out.split('|').collect();
-    assert_eq!(parts[0], "Failed to spawn, target module error: boom");
-    assert_eq!(parts[1], "Module ./notable did not return a table");
-    assert!(parts[2].ends_with("Failed to copy arguments between VMs"), "{}", parts[2]);
-    assert_eq!(parts[3], "bad");
+    // the module's own frames follow its message, as Lute's `require` adds them
+    assert_eq!(
+        parts[0],
+        "main.luau:3: Failed to spawn, target module error: boom[C] function error\n./raises.luau:1\n\nstacktrace:\n"
+    );
+    assert_eq!(parts[1], "main.luau:4: Module ./notable did not return a table");
+    assert_eq!(
+        parts[2],
+        "main.luau:5: Failed to spawn, target module error: error requiring module \"./missing\": could not resolve \
+         child component \"missing\"\nstacktrace:\n"
+    );
+    assert_eq!(
+        parts[3],
+        "Failed to spawn, target module error: require is not supported in this context\nstacktrace:\n"
+    );
+    assert!(parts[4].ends_with("Failed to copy arguments between VMs"), "{}", parts[4]);
+    assert_eq!(parts[5], "bad");
 }
 
 /// A path that is not a string is refused as `luaL_checkstring` refuses it; a number is the path it spells.
@@ -189,7 +207,7 @@ async fn a_path_is_read_as_luau_reads_a_string() {
     assert_eq!(
         out,
         "invalid argument #1 to 'create' (string expected, got boolean)|\
-         invalid argument #1 to 'create' (string expected, got no value)|\
+         missing argument #1 to 'create' (string expected)|\
          invalid argument #1 to 'create' (string expected, got userdata)|twelve"
     );
 }
@@ -224,8 +242,8 @@ async fn calls_into_a_child_overlap() {
         r#"local vm, task = require("@lute/vm"), require("@lute/task")
         local c = vm.create("./slow")
         local order = {}
-        task.spawn(function() table.insert(order, c.after("long", 0.3)) end)
-        task.spawn(function() table.insert(order, c.after("short", 0.05)) end)
+        task.spawn(function() table.insert(order, (select(3, c.after("long", 0.3)))) end)
+        task.spawn(function() table.insert(order, (select(3, c.after("short", 0.05)))) end)
         while #order < 2 do task.wait(0.01) end
         return table.concat(order, ",")"#,
     )

@@ -112,9 +112,11 @@ jobs:
       - name: Clean workspace crates
         if: env.ARGS != ''
         run: |
-          crates=$(cargo tree --workspace --depth 0 --prefix none | awk 'NF {print $1}')
-          test -n "$crates"
-          cargo clean $(printf -- '-p %s ' $crates) $CLEAN_ARGS
+          args=()
+          while read -r crate; do args+=(-p "$crate"); done < <(cargo tree --workspace --depth 0 --prefix none | awk 'NF {print $1}')
+          test "${#args[@]}" -gt 0
+          read -r -a extra <<< "$CLEAN_ARGS"
+          cargo clean "${args[@]}" "${extra[@]}"
       - if: env.ARGS != ''
         run: cargo fmt --check
       - if: env.ARGS != ''
@@ -189,9 +191,11 @@ jobs:
       - name: Clean workspace crates
         if: env.ARGS != ''
         run: |
-          crates=$(cargo tree --workspace --depth 0 --prefix none | awk 'NF {print $1}')
-          test -n "$crates"
-          cargo clean $(printf -- '-p %s ' $crates) $CLEAN_ARGS
+          args=()
+          while read -r crate; do args+=(-p "$crate"); done < <(cargo tree --workspace --depth 0 --prefix none | awk 'NF {print $1}')
+          test "${#args[@]}" -gt 0
+          read -r -a extra <<< "$CLEAN_ARGS"
+          cargo clean "${args[@]}" "${extra[@]}"
       - if: env.ARGS != ''
         run: |
           # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words

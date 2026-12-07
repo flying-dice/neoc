@@ -460,10 +460,11 @@ end
 /// loading thread waits, through others, for it is a loop across threads: an error naming `label`, at once. A loading
 /// thread that is closed or cancelled before its module's top level ends ([`abandon`]) wakes the threads waiting for
 /// it with an error, and the next `require` loads the module again. `wrap(key, label, run)` is `run` behind `once`,
-/// for the loaders of modules found by path.
+/// for the loaders of modules found by path. A module found by path that raises has its own frames written after its
+/// message ([`report::module_error`](crate::report::module_error)), as Lute's `require` writes them.
 const ONCE: &str = r"
-local running, status, pcall, error, setmetatable, signal, fire, wait, abandoned =
-    coroutine.running, coroutine.status, pcall, error, setmetatable, ...
+local running, status, pcall, xpcall, error, setmetatable, signal, fire, wait, abandoned, module_error =
+    coroutine.running, coroutine.status, pcall, xpcall, error, setmetatable, ...
 -- what stands for the main thread, which `coroutine.running` gives as nil
 local MAIN = {}
 -- the modules being loaded now, by key: the thread that runs each and its signal, then how it ended
@@ -495,7 +496,8 @@ local function loops(entry, me)
         end
         seen[owner] = true
         local next = waiting[owner]
-        owner = if next ~= nil and not gone(next) then next.thread else nil
+        -- a module that has settled is waited for no longer, even by a thread that has not run again yet
+        owner = if next ~= nil and next.ok == nil and not gone(next) then next.thread else nil
     end
     return false
 end
@@ -516,8 +518,12 @@ local function once(key, name, label, run, ...)
             error(`loop or previous error loading module '{label}'`, 0)
         end
         waiting[me] = entry
-        wait(entry.signal)
+        -- whatever the wait ends with, this thread waits for the module no longer
+        local waited, why = pcall(wait, entry.signal)
         waiting[me] = nil
+        if not waited then
+            error(why, 0)
+        end
         if entry.ok == nil then
             if loading[key] == entry then
                 loading[key] = nil
@@ -531,6 +537,10 @@ local function once(key, name, label, run, ...)
     end
     entry = { thread = me, signal = signal() }
     loading[key] = entry
+    if name == nil then
+        -- a module found by path: its error gets its own frames after the message, as Lute's `require` adds them
+        return settle(key, entry, xpcall(run, module_error, ...))
+    end
     return settle(key, entry, pcall(run, ...))
 end
 local function wrap(key, label, run)
@@ -649,7 +659,7 @@ fn once(lua: &Lua) -> mlua::Result<(Function, Function)> {
         // named as the engine's `require`: its frames are neither a `require`'s call site nor where an error came from
         .set_name(crate::luau_require::REQUIRE_CHUNK)
         .set_environment(crate::engine::built_ins(lua)?)
-        .call((signal, fire, wait, abandoned))
+        .call((signal, fire, wait, abandoned, lua.create_function(crate::report::module_error)?))
 }
 
 fn require(
@@ -677,21 +687,21 @@ fn require(
     // the chunk that called `require`: the first frame above it that is not a native function, as mlua's
     // require-by-string looks for it (level 0 is this function, 1 the Luau `require`)
     let note = lua.create_function(move |lua, ()| {
-        let mut found = None;
-        for level in 2..64 {
-            let frame = lua.inspect_stack(level, |debug| {
-                let source = debug.source();
-                (source.what != "C").then(|| source.source.map(std::borrow::Cow::into_owned))
-            });
-            match frame {
-                None => break,
-                Some(None) => {}
-                Some(Some(source)) => {
-                    found = source;
-                    break;
-                }
-            }
-        }
+        let frame = (2..64)
+            .map_while(|level| {
+                lua.inspect_stack(level, |debug| {
+                    let source = debug.source();
+                    (source.what != "C")
+                        .then(|| (source.source.map(std::borrow::Cow::into_owned), debug.function()))
+                })
+            })
+            .flatten()
+            .next();
+        // and whether its code is Lute's library's, as the engine loaded it, whatever its chunk is named
+        let found = frame.and_then(|(source, function)| {
+            let library = crate::luau_require::is_library_code(lua, &function);
+            source.map(|chunk| crate::luau_require::Noted { chunk, library })
+        });
         *caller.lock().unwrap_or_else(PoisonError::into_inner) = found;
         Ok(())
     })?;
@@ -778,6 +788,94 @@ fn finish(value: Value, loaded: &Table, name: &str) -> mlua::Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [`ONCE`] on stand-ins the script drives itself: a signal is a table, `wait` yields its coroutine until the
+    /// script resumes it (and raises instead when `raise_next` is set), and a module's error is left as it is.
+    fn once_driven_by_hand(script: &str) -> String {
+        let lua = Lua::new();
+        let stand_ins = r"
+            raise_next = false
+            local function signal() return {} end
+            local function fire(signal) signal.fired = true end
+            local function wait(signal)
+                if raise_next then
+                    raise_next = false
+                    error('the wait failed', 0)
+                end
+                coroutine.yield('waiting')
+            end
+            local function abandoned() return false end
+            local function module_error(e) return e end
+            return signal, fire, wait, abandoned, module_error
+        ";
+        let args: MultiValue = lua.load(stand_ins).eval().expect("stand-ins");
+        let (once, _wrap): (Function, Function) = lua.load(ONCE).call(args).expect("once");
+        lua.globals().set("once", once).expect("global");
+        lua.load(script).eval().expect("script")
+    }
+
+    /// A thread that waited for a module that has settled since, and has not run again yet, waits for nothing: the
+    /// thread that loaded that module may wait for the first thread's own module without a loop being reported.
+    #[test]
+    fn a_settled_module_is_not_a_loop() {
+        let said = once_driven_by_hand(
+            r"
+            local said = {}
+            local t1 = coroutine.create(function()
+                said.a = once('A', nil, 'A', function() coroutine.yield('A pauses') return 'a' end)
+                local ok, b = pcall(once, 'B', nil, 'B', function() return 'not this' end)
+                said.b = if ok then b else 'error: ' .. b
+            end)
+            local t2 = coroutine.create(function()
+                return once('B', nil, 'B', function()
+                    once('A', nil, 'A', function() return 'not this' end)
+                    return 'b'
+                end)
+            end)
+            coroutine.resume(t1) -- loads A, which pauses
+            coroutine.resume(t2) -- loads B, which waits for A
+            coroutine.resume(t1) -- A settles; t1 asks for B, which t2 loads
+            coroutine.resume(t2) -- A is there: B settles
+            coroutine.resume(t1)
+            return `{said.a} | {said.b}`
+            ",
+        );
+        assert_eq!(said, "a | b");
+    }
+
+    /// A thread whose wait for a module raised (and that caught it) waits for nothing: the thread loading that module
+    /// may wait for the first thread's own module without a loop being reported.
+    #[test]
+    fn a_wait_that_raised_is_not_a_loop() {
+        let said = once_driven_by_hand(
+            r"
+            local said = {}
+            local t1 = coroutine.create(function()
+                said.a = once('A', nil, 'A', function()
+                    coroutine.yield('A pauses')
+                    local ok, b = pcall(once, 'B', nil, 'B', function() return 'not this' end)
+                    said.b = if ok then b else 'error: ' .. b
+                    return 'a'
+                end)
+            end)
+            local t2 = coroutine.create(function()
+                return once('B', nil, 'B', function()
+                    raise_next = true
+                    said.wait = select(2, pcall(once, 'A', nil, 'A', function() return 'not this' end))
+                    coroutine.yield('B pauses')
+                    return 'b'
+                end)
+            end)
+            coroutine.resume(t1) -- loads A, which pauses
+            coroutine.resume(t2) -- loads B, whose wait for A raises; B pauses
+            coroutine.resume(t1) -- A asks for B, which t2 loads
+            coroutine.resume(t2) -- B settles
+            coroutine.resume(t1)
+            return `{said.wait} | {said.b} | {said.a}`
+            ",
+        );
+        assert_eq!(said, "the wait failed | b | a");
+    }
 
     fn files(files: &[(&str, &str)]) -> Arc<dyn ModuleSource> {
         Arc::new(MemorySource::new(
@@ -923,7 +1021,7 @@ mod tests {
             .expect("script");
         assert_eq!(
             said,
-            "module 'm.luau' was not loaded: the thread loading it was closed or cancelled | loaded | \
+            "module './m.luau' was not loaded: the thread loading it was closed or cancelled | loaded | \
              module 'named' was not loaded: the thread loading it was closed or cancelled | loaded"
         );
         assert_eq!(runs, 4);
@@ -959,9 +1057,11 @@ mod tests {
             .eval_async()
             .await
             .expect("script");
+        // a module found by path that raised has its own frames after the message, as Lute's `require` adds them
         assert_eq!(
             said,
-            "loop or previous error loading module 'a.luau' | loop or previous error loading module 'a.luau' | \
+            "loop or previous error loading module './a.luau'[C] function require\n./b.luau:1\n[C] function require\n\
+             ./a.luau:1\n | loop or previous error loading module './a.luau'[C] function require\n./b.luau:1\n | \
              loop or previous error loading module 'na' | loop or previous error loading module 'na'"
         );
     }

@@ -6,14 +6,18 @@
 //!   built-ins read-only exactly when the parent's are) and run on the same tokio runtime. It has no state in common
 //!   with the parent: its globals, its `require` cache and its modules are its own.
 //! - `path` is resolved as the requiring script's own `require` would resolve it, from the script that called
-//!   `create`. A module that raises fails the call: `Failed to spawn, target module error: <error>` and a stacktrace;
-//!   one that returns anything but a table: `Module <path> did not return a table`.
+//!   `create`. A module that cannot be required fails the call: `Failed to spawn, target module error: <error>`, then
+//!   `stacktrace:` and an empty line (Lute prints the child's stack after its `pcall` unwound it); one that returns
+//!   anything but a table: `Module <path> did not return a table`. Called by native code rather than Luau
+//!   (`pcall(vm.create, path)`), there is no script to require from, and the call fails as Lute's does: `require is
+//!   not supported in this context`.
 //! - Each returned function calls the module's function as it was when `create` returned, as Lute's do: replacing
 //!   or removing an entry of the module's table afterwards does not change what is called.
 //! - Calling one of the returned functions copies the arguments into the child (`nil`, booleans, numbers, strings and
 //!   tables of those; anything else, a function, a userdata, a thread, is refused: `Failed to copy arguments between
 //!   VMs`, after the calling line), runs the function on a new thread of the child's scheduler, and resumes the caller
-//!   with a copy of what it returned. The caller waits for the answer; other threads run meanwhile. Tables are copied
+//!   with a copy of what was left on that thread, as Lute's does: the arguments as they were copied in, then what
+//!   it returned (`add(2, 3)` gives `2, 3, 5`). The caller waits for the answer; other threads run meanwhile. Tables are copied
 //!   by value and without their metatables.
 //! - A child lives as long as the table does: when the table and its functions are gone the child's loop ends.
 //!
@@ -30,7 +34,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use neoc_vm_core::engine::{WorkerEngineFn, worker_engine};
 use neoc_vm_core::lifecycle::{Life, Role, async_function as host_async_function};
 use neoc_vm_core::log_sink::{LogFn, log_sink, set_log_sink};
-use neoc_vm_core::lute::{LuteError, LuteResult, async_function};
+use neoc_vm_core::lute::{LuteError, LuteResult, async_function, type_error};
 use neoc_vm_core::mlua::{self, Lua, MultiValue, Table, Value};
 use neoc_vm_core::scheduler::{Scheduler, defer_thread};
 use tokio::sync::{Mutex as AsyncMutex, mpsc, oneshot};
@@ -47,6 +51,7 @@ const MAX_DEPTH: usize = 200;
 const CALLER: usize = 3;
 
 /// A value as Lute copies it between VMs (`copyLuauObject`).
+#[derive(Clone)]
 enum Data {
     Nil,
     Boolean(bool),
@@ -136,27 +141,30 @@ fn position(lua: &Lua, level: usize) -> String {
     .unwrap_or_default()
 }
 
-/// `luaL_checkstring` on the first argument.
-fn path_argument(args: &MultiValue) -> LuteResult<String> {
+/// `luaL_checkstring` on the first argument: a string, or a number's string form.
+fn path_argument(lua: &Lua, args: &MultiValue) -> LuteResult<String> {
     match args.front() {
         Some(Value::String(text)) => Ok(text.to_string_lossy()),
-        Some(Value::Integer(number)) => Ok(number.to_string()),
-        Some(Value::Number(number)) => Ok(number.to_string()),
-        other => Err(LuteError::Located(format!(
-            "invalid argument #1 to 'create' (string expected, got {})",
-            match other {
-                None => "no value",
-                Some(Value::UserData(_) | Value::LightUserData(_)) => "userdata",
-                Some(value) => value.type_name(),
-            }
-        ))),
+        Some(number @ (Value::Integer(_) | Value::Number(_))) => {
+            Ok(lua.coerce_string(number.clone())?.map_or_else(String::new, |text| text.to_string_lossy()))
+        }
+        other => Err(type_error(other, 1, "create", "string")),
     }
 }
+
+/// What `create` fails with when the code that called it is not Luau code (`pcall(vm.create, path)`): Lute requires
+/// the module as the calling chunk would, and a native caller has no chunk to require from.
+const NO_REQUIRER: &str =
+    "Failed to spawn, target module error: require is not supported in this context\nstacktrace:\n";
 
 /// `vm.create(path)`: start the child, wait for it to load the module, and return the table of functions that call
 /// into it.
 fn create(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<Table>> + use<>> {
-    let path = path_argument(&args)?;
+    let path = path_argument(lua, &args)?;
+    let native_caller = lua.inspect_stack(CALLER, |debug| debug.source().what == "C").unwrap_or(true);
+    if native_caller {
+        return Err(LuteError::Located(NO_REQUIRER.to_owned()));
+    }
     let build = worker_engine(lua).ok_or_else(|| {
         LuteError::Located("Failed to spawn, this engine cannot build a VM for the module".to_owned())
     })?;
@@ -205,17 +213,23 @@ fn forwarder(
     calls: Arc<mpsc::UnboundedSender<Call>>,
 ) -> mlua::Result<mlua::Function> {
     async_function(lua, move |lua, args: MultiValue| -> LuteResult<_> {
-        let args = pack_all(&args)
+        let copied = pack_all(&args)
             .ok_or_else(|| LuteError::Located("Failed to copy arguments between VMs".to_owned()))?;
         let (reply, answer) = oneshot::channel();
-        let sent = calls.send(Call { name: name.clone(), args, reply }).is_ok();
+        let sent = calls.send(Call { name: name.clone(), args: copied, reply }).is_ok();
         let lua = lua.clone();
         Ok(async move {
             if !sent {
                 return Err(LuteError::Plain("the VM is no longer running".to_owned()));
             }
             match answer.await {
-                Ok(Ok(values)) => Ok(unpack_all(&lua, &values)?),
+                Ok(Ok(values)) => {
+                    // Lute answers with what is left on the caller's stack: the caller's own arguments (the same
+                    // values: a table keeps its identity and metatable), then the child's results
+                    let mut answer = args;
+                    answer.extend(unpack_all(&lua, &values)?);
+                    Ok(answer)
+                }
                 Ok(Err(message)) => Err(LuteError::Plain(message)),
                 Err(_) => Err(LuteError::Plain("the VM stopped before it answered".to_owned())),
             }
@@ -264,18 +278,15 @@ return function()
 end
 ";
 
-/// The Luau that requires the module as a script of the caller's would, with a stacktrace when it raises.
+/// The Luau that requires the module as a script of the caller's would. When it raises, the message is followed by
+/// `stacktrace:` and nothing: Lute's `lua_spawn` adds the stack of the child's main state after its `lua_pcall` has
+/// unwound it, which is empty.
 const REQUIRE: &str = r#"
 local path = ...
-local function handler(e)
-    if type(e) == "string" then
-        return e .. "\nstacktrace:\n" .. debug.traceback()
-    end
-    return e
+local ok, result = pcall(require, path)
+if not ok and type(result) == "string" then
+    result ..= "\nstacktrace:\n"
 end
-local ok, result = xpcall(function()
-    return require(path)
-end, handler)
 return ok, result
 "#;
 

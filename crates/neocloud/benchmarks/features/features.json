@@ -87,7 +87,7 @@
       },
       "022": {
         "kind": "product-only",
-        "scope": "Accepting several scripts and globs in one isolated neoc run is a neoc CLI contract."
+        "scope": "Running one script by naming it, with every later argument the script's, is a neoc CLI contract taken from Lute."
       },
       "023": {
         "kind": "analogue",

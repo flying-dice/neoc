@@ -240,10 +240,12 @@ class Sandbox:
     def eval(self, source: str, *args: Union[str, Path], **kw) -> Result:
         return self.neoc("run", "-e", source, *args, **kw)
 
-    def script(self, source: str, *args: Union[str, Path], name: str = "main.luau", **kw) -> Result:
-        """Write `source` to a script and `neoc run` it."""
+    def script(self, source: str, *flags: Union[str, Path], args: Sequence[Union[str, Path]] = (),
+               name: str = "main.luau", **kw) -> Result:
+        """Write `source` to a script and `neoc run` it: `neoc run <flags> <name> <args>`. neoc reads its own flags only
+        before the script; every argument after it is the script's (decision 037)."""
         self.write(name, source)
-        return self.neoc("run", name, *args, **kw)
+        return self.neoc("run", *flags, name, *args, **kw)
 
     def spawn(self, *args: Union[str, Path], cwd: Union[str, Path, None] = None,
               env: Optional[Mapping[str, Optional[str]]] = None, timeout: float = 20,
