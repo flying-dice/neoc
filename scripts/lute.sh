@@ -46,10 +46,11 @@ set -eu
 # so the rule is one that cannot be bypassed: the run is gated when any argument names a gate script, that is, when its
 # last path component, less trailing slashes and a `.luau` extension, is `lute-tests` or `lute-tests.check`. Two things
 # run no script and are left alone: a first argument that is another Lute command (`lint`, `check`, `compile`, `setup`,
-# `pkg`, ...: anything but `run` or a path), and `--help`, `-h` or `--version` before the gate script (after it, such a
+# ...: anything but `run`, `pkg run` or a path), and `--help`, `-h` or `--version` before the gate script (after it, such a
 # word is the script's or an option's operand, `--json -h`, and the run is still gated).
 lute_gate_applies() {
   case "${1:-}" in
+    pkg) [ "${2:-}" = run ] || return 1 ;;
     run | */* | *.luau) ;;
     -*) ;;
     lute-tests | lute-tests.check) ;;
