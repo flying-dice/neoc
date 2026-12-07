@@ -1481,6 +1481,7 @@ fn run_the_suite() -> usize {
     // the Rule counts for each scenario under it, as it does in a `--tags` expression.
     let unix = cfg!(unix);
     let (ran, failed) = run_features(None, move |feature, rule, scenario| {
+        check_lute_bug_scenario(feature, rule, scenario);
         feature
             .tags
             .iter()
@@ -1493,6 +1494,12 @@ fn run_the_suite() -> usize {
                 _ => true,
             })
     });
+    let problems = LUTE_BUG_PROBLEMS.lock().unwrap();
+    assert!(
+        problems.is_empty(),
+        "every @lute-bug scenario must cite a bug logged in .issues/lute/: {problems:#?}"
+    );
+    drop(problems);
     assert!(!failed, "the features failed");
     assert!(
         selection_is_valid(ran),
@@ -1501,12 +1508,243 @@ fn run_the_suite() -> usize {
     ran
 }
 
+/// Where the comment, tag and blank lines that sit above the line holding `at` begin: they belong to what follows.
+fn with_lines_above(source: &str, at: usize) -> usize {
+    let mut start = source[..at.min(source.len())]
+        .rfind('\n')
+        .map_or(0, |i| i + 1);
+    while start > 0 {
+        let above = source[..start - 1].rfind('\n').map_or(0, |i| i + 1);
+        let line = source[above..start].trim();
+        if line.is_empty() || line.starts_with('@') || line.starts_with('#') {
+            start = above;
+        } else {
+            break;
+        }
+    }
+    start
+}
+
+/// `end`, moved back over the trailing comment, tag and blank lines: they belong to what follows.
+fn without_lines_below(source: &str, start: usize, end: usize) -> usize {
+    let mut end = end.min(source.len()).max(start);
+    while end > start {
+        let line_start = source[..end]
+            .trim_end_matches('\n')
+            .rfind('\n')
+            .map_or(0, |i| i + 1)
+            .max(start);
+        let line = source[line_start..end].trim();
+        if line.is_empty() || line.starts_with('@') || line.starts_with('#') {
+            end = line_start;
+        } else {
+            break;
+        }
+    }
+    end
+}
+
+/// The text a `@lute-bug` scenario may cite in: its own lines, from its comments and tags down to just before the next
+/// scenario's. For an expanded Scenario Outline row that is the outline's own text and the Examples block the row
+/// came from, never a sibling block (`scenario.span` covers the whole outline; `scenario.examples` holds the one block).
+fn scenario_text(scenario: &Scenario, source: &str) -> String {
+    let start = with_lines_above(source, scenario.span.start);
+    let slice =
+        |from: usize, to: usize| source[from..without_lines_below(source, from, to)].to_string();
+    let [active] = scenario.examples.as_slice() else {
+        return slice(start, scenario.span.end);
+    };
+    // the outline's text ends where its first Examples block (with the comments and tags above it) begins
+    let outline =
+        cucumber::gherkin::Feature::parse(source, cucumber::gherkin::GherkinEnv::default())
+            .ok()
+            .and_then(|feature| {
+                let rules = feature.rules.into_iter().flat_map(|rule| rule.scenarios);
+                feature
+                    .scenarios
+                    .into_iter()
+                    .chain(rules)
+                    .find(|s| s.span.start == scenario.span.start)
+            });
+    let first_block = outline
+        .iter()
+        .flat_map(|outline| &outline.examples)
+        .map(|block| with_lines_above(source, block.span.start))
+        .chain([with_lines_above(source, active.span.start)])
+        .min()
+        .unwrap_or(start);
+    let block = with_lines_above(source, active.span.start);
+    format!(
+        "{}\n{}",
+        slice(start, first_block),
+        slice(block, active.span.end)
+    )
+}
+
+/// Why a scenario tagged `@lute-bug` (on itself, its Rule or its Feature: the tags Cucumber applies) is not allowed:
+/// it must cite a `.issues/lute/<file>.md` that `exists`, in its own text or comments, or in the description of the
+/// Feature or Rule that carries the tag. `source` is the text of the feature file the scenario was parsed from.
+fn lute_bug_problem(
+    feature: &cucumber::gherkin::Feature,
+    rule: Option<&cucumber::gherkin::Rule>,
+    scenario: &Scenario,
+    source: &str,
+    exists: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    let tagged = |tags: &[String]| tags.iter().any(|tag| tag == "lute-bug");
+    let (on_feature, on_rule) = (tagged(&feature.tags), rule.is_some_and(|r| tagged(&r.tags)));
+    if !(on_feature || on_rule || tagged(&scenario.tags)) {
+        return None;
+    }
+    let mut text = scenario_text(scenario, source);
+    if on_feature {
+        text.push_str(feature.description.as_deref().unwrap_or_default());
+    }
+    if on_rule {
+        text.push_str(
+            rule.and_then(|r| r.description.as_deref())
+                .unwrap_or_default(),
+        );
+    }
+    let cited: Vec<&str> = text
+        .split(".issues/lute/")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(".md").map(|(file, _)| file))
+        .collect();
+    let name = &scenario.name;
+    if cited.is_empty() {
+        return Some(format!("{name}: cites no .issues/lute/<file>.md"));
+    }
+    cited
+        .into_iter()
+        .find(|file| !exists(&format!("{file}.md")))
+        .map(|file| format!("{name}: .issues/lute/{file}.md does not exist"))
+}
+
+/// The scenarios of the feature file `source` that [`lute_bug_problem`] refuses.
+fn uncited_lute_bugs(source: &str, exists: &dyn Fn(&str) -> bool) -> Vec<String> {
+    use cucumber::feature::Ext as _;
+    let feature =
+        cucumber::gherkin::Feature::parse(source, cucumber::gherkin::GherkinEnv::default())
+            .expect("a feature that parses")
+            .expand_examples()
+            .expect("examples that expand");
+    let in_rules = feature.rules.iter().flat_map(|rule| {
+        rule.scenarios
+            .iter()
+            .map(move |scenario| (Some(rule), scenario))
+    });
+    feature
+        .scenarios
+        .iter()
+        .map(|scenario| (None, scenario))
+        .chain(in_rules)
+        .filter_map(|(rule, scenario)| lute_bug_problem(&feature, rule, scenario, source, exists))
+        .collect()
+}
+
+/// What the loaded scenarios broke, found by the filter of `run_the_suite`: every feature file Cucumber loads is
+/// checked, in the full run and in a run of one crate's features alike (`--input`, `--child-run-only`).
+static LUTE_BUG_PROBLEMS: Mutex<std::collections::BTreeSet<String>> =
+    Mutex::new(std::collections::BTreeSet::new());
+
+fn check_lute_bug_scenario(
+    feature: &cucumber::gherkin::Feature,
+    rule: Option<&cucumber::gherkin::Rule>,
+    scenario: &Scenario,
+) {
+    let Some(source) = feature
+        .path
+        .as_ref()
+        .and_then(|path| fs::read_to_string(path).ok())
+    else {
+        return;
+    };
+    let exists = |file: &str| {
+        PathBuf::from(REPO)
+            .join(".issues/lute")
+            .join(file)
+            .is_file()
+    };
+    if let Some(problem) = lute_bug_problem(feature, rule, scenario, &source, &exists) {
+        let path = feature.path.as_ref().unwrap().display();
+        LUTE_BUG_PROBLEMS
+            .lock()
+            .unwrap()
+            .insert(format!("{path}: {problem}"));
+    }
+}
+
+/// The lint is seen to catch what it must: no citation, a file that is not there, a tag on the Feature or on a Rule,
+/// a tag set apart from its `Scenario:` by a blank line or a comment; and to accept a citation in a comment or in the
+/// description of the Feature or Rule that carries the tag.
+fn check_the_lute_bug_lint() {
+    let real = |file: &str| file == "real.md";
+    let sample = "Feature: f\n\n@lute-bug\nScenario: a\n  Given x\n\n@lute-bug\nScenario: b\n  See `.issues/lute/real.md`.\n\n\
+                  @neoc-only\nScenario: c\n\n@lute-bug\n# `.issues/lute/gone.md`\nScenario: d\n\n\
+                  @lute-bug\n\nScenario: e\n  Given x\n\n@lute-bug\n\n# `.issues/lute/real.md`\n\nScenario: f\n";
+    assert_eq!(
+        uncited_lute_bugs(sample, &real),
+        [
+            "a: cites no .issues/lute/<file>.md".to_string(),
+            "d: .issues/lute/gone.md does not exist".to_string(),
+            "e: cites no .issues/lute/<file>.md".to_string(),
+        ],
+        "the @lute-bug lint must catch a missing citation, a missing file, and a tag set apart from its scenario"
+    );
+    let next = "Feature: f\n\n@lute-bug\nScenario: g\n  Given x\n\n# `.issues/lute/real.md`\n@neoc-only\nScenario: h\n  Given y\n";
+    assert_eq!(
+        uncited_lute_bugs(next, &real),
+        ["g: cites no .issues/lute/<file>.md".to_string()],
+        "the next scenario's citation must not count for this one"
+    );
+    let outline = "Feature: f\n\nScenario Outline: o\n  Given <x>\n\n  @lute-bug\n  Examples:\n    | x |\n    | 1 |\n\n  \
+                   # `.issues/lute/real.md`\n  Examples:\n    | x |\n    | 2 |\n";
+    assert_eq!(
+        uncited_lute_bugs(outline, &real),
+        ["o: cites no .issues/lute/<file>.md".to_string()],
+        "a sibling Examples block's citation must not count for the tagged block's rows"
+    );
+    let cited_outline = "Feature: f\n\nScenario Outline: o\n  Given <x>\n\n  # `.issues/lute/real.md`\n  @lute-bug\n  Examples:\n    | x |\n    | 1 |\n    | 2 |\n\n  \
+                         Examples:\n    | x |\n    | 3 |\n";
+    assert!(
+        uncited_lute_bugs(cited_outline, &real).is_empty(),
+        "a citation above the tagged block counts for its rows"
+    );
+    let on_feature = "@lute-bug\nFeature: f\n  A bug, `.issues/lute/real.md`.\n\nScenario: a\n\nScenario: b\n  Given x\n";
+    assert!(
+        uncited_lute_bugs(on_feature, &real).is_empty(),
+        "a Feature's description cites for its scenarios"
+    );
+    let uncited_feature =
+        "@lute-bug\nFeature: f\n\nScenario: a\n\nRule: r\n  Scenario: b\n    Given x\n";
+    assert_eq!(
+        uncited_lute_bugs(uncited_feature, &real),
+        [
+            "a: cites no .issues/lute/<file>.md".to_string(),
+            "b: cites no .issues/lute/<file>.md".to_string(),
+        ],
+        "a @lute-bug on the Feature applies to every scenario, in a Rule too"
+    );
+    let on_rule = "Feature: f\n\nScenario: fine\n\n@lute-bug\nRule: r\n  A bug, `.issues/lute/gone.md`.\n\n  Scenario: a\n    Given x\n\n\
+                   @lute-bug\nRule: s\n  Scenario: b\n    Given x\n";
+    assert_eq!(
+        uncited_lute_bugs(on_rule, &real),
+        [
+            "a: .issues/lute/gone.md does not exist".to_string(),
+            "b: cites no .issues/lute/<file>.md".to_string(),
+        ],
+        "a @lute-bug on a Rule applies to its scenarios, and its description is where it cites"
+    );
+}
+
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some(CHILD_GUARDS) => return check_the_guards(),
         Some(CHILD_RUN) => return println!("{} scenarios ran", run_the_suite()),
         _ => {}
     }
+    check_the_lute_bug_lint();
     check_the_guards();
     check_the_process_probe();
     guards_ignore_the_environment();
