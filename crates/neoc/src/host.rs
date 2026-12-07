@@ -363,6 +363,27 @@ pub fn exit_code(outcome: &Result<(), String>) -> i32 {
     i32::from(outcome.is_err())
 }
 
+/// Starts the trace of a run, if `NEOC_TRACE_ENDPOINT` asks for one (a trace that cannot start is reported, and the run
+/// goes on untraced). The first trace of a process installs its global tracing subscriber and a second one panics, so
+/// a unit test that runs `neoc run` in this process more than once never traces, even when the environment sets
+/// `NEOC_TRACE_ENDPOINT` (`unsafe_code` is denied, so a test cannot clear it): the traced runs are checked end to end,
+/// as a process of their own, in `spec/neoc/test_024_trace_capture.py`.
+#[cfg(not(test))]
+fn start_trace(mode: &'static str) -> Option<neoc_diagnostics::CliRun> {
+    match neoc_diagnostics::CliRun::start(mode) {
+        Ok(run) => run,
+        Err(error) => {
+            eprintln!("error: could not start runtime tracing: {error}");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+fn start_trace(_mode: &'static str) -> Option<neoc_diagnostics::CliRun> {
+    None
+}
+
 /// [`block_on_runtime`] for a run that reports its failure instead of exiting: the outcome comes back to the caller,
 /// and the trace of the run (`NEOC_TRACE_ENDPOINT`) ends with the status the process will exit with
 /// ([`exit_code`]), not 0.
@@ -371,8 +392,8 @@ where
     F: std::future::Future<Output = Result<(), String>> + Send + 'static,
 {
     static PROFILE: OnceLock<neoc_diagnostics::CliRun> = OnceLock::new();
-    let profile = match neoc_diagnostics::CliRun::start(mode) {
-        Ok(Some(run)) => {
+    let profile = match start_trace(mode) {
+        Some(run) => {
             let profile = PROFILE.get_or_init(|| run);
             neoc_vm::set_exit_hook(|code| {
                 if let Some(profile) = PROFILE.get() {
@@ -381,11 +402,7 @@ where
             });
             Some(profile)
         }
-        Ok(None) => None,
-        Err(error) => {
-            eprintln!("error: could not start runtime tracing: {error}");
-            None
-        }
+        None => None,
     };
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
