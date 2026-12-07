@@ -96,7 +96,8 @@ Feature: Digest a message
     Then it exits with status 0
     And stdout is `cdc76e5c`
 
-  @neoc-differs-from-lute
+  # Lute bug: .issues/lute/the-crypto-hash-table-is-writable.md
+  @lute-bug
   Scenario: The module's tables are frozen
     Lute leaves `crypto.hash` writable although its definition freezes it (`.issues/lute/the-crypto-hash-table-is-writable.md`);
     neoc freezes it as the definition says, so a script that works under Lute never depends on writing to it.

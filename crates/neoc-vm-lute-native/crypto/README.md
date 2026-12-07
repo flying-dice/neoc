@@ -54,5 +54,5 @@ cargo test -p neoc --test features -- --input "$PWD/crates/neoc-vm-lute-native/c
 scripts/lute-coverage.sh target/coverage-crypto both neoc-vm-lute-crypto
 ```
 
-A scenario tagged `@neoc-differs-from-lute` records a difference from Lute that is on purpose (and logged); its
+A scenario tagged `@lute-bug` pins neoc's behaviour where Lute is buggy (the issue is logged under `.issues/lute/`); its
 expected output is neoc's.
