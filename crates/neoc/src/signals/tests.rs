@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use neoc_vm::modules::std::workers::workers::ShutdownSignal;
 
-use super::{Signals, Stops, listen, on_signals, say_unlistened};
+#[cfg(unix)]
+use super::Signals;
+use super::{Stops, listen, on_signals, say_unlistened};
 
 /// Requests to stop that the test sends.
 struct Sent(tokio::sync::mpsc::UnboundedReceiver<i32>);
@@ -166,6 +168,7 @@ async fn a_signal_not_taken_over_is_never_received() {
 }
 
 /// Which scenario a child process of [`real_signals_end_the_run_as_a_shell_reports_them`] runs.
+#[cfg(unix)]
 const CHILD: &str = "NEOC_SIGNALS_TEST_CHILD";
 
 /// The real handlers, in a child process: the test runs itself again in the child (which [`child`] is when
