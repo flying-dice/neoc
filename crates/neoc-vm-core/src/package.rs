@@ -765,6 +765,9 @@ pub fn install_yielding_require(lua: &Lua) -> mlua::Result<()> {
         crate::lifecycle::async_function(lua, crate::lifecycle::Role::Vm, move |lua, name: String| {
             let (package, loaded, loading) = (package.clone(), loaded.clone(), loading.clone());
             async move {
+                if let Some(found) = built_in_by_name(&lua, &name) {
+                    return found;
+                }
                 if crate::luau_require::is_path(&name) {
                     let by_path = lua.app_data_ref::<ByPath>().map(|by_path| by_path.0.clone());
                     if let Some(by_path) = by_path {
@@ -781,6 +784,29 @@ pub fn install_yielding_require(lua: &Lua) -> mlua::Result<()> {
             }
         })?;
     lua.globals().set("require", require)
+}
+
+/// A built-in module (`@neoc/fs`) asked of [`install_yielding_require`]'s `require`, which calls from Rust, where Luau's
+/// require-by-string cannot tell the requiring file and refuses: the module as the `@neoc` mount gives it (its loader
+/// asks the policy), or the mount's error for a name below `@neoc` that is no module offered. `None` for any other name.
+fn built_in_by_name(lua: &Lua, name: &str) -> Option<mlua::Result<Value>> {
+    let prefix = format!("@{}/", crate::modules::ALIAS);
+    // the alias in any case, as Luau's navigator takes it
+    let module = name
+        .get(prefix.len()..)
+        .filter(|_| name.get(..prefix.len()).is_some_and(|scope| scope.eq_ignore_ascii_case(&prefix)))?;
+    let name = format!("{prefix}{module}");
+    if let Some(loader) = built_in(lua, &name) {
+        return Some(loader.call::<Value>(name.as_str()));
+    }
+    let mut known: Vec<String> = Vec::new();
+    if let Some(offered) = lua.named_registry_value::<Option<Table>>(BUILT_INS).ok().flatten() {
+        let names = offered.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key));
+        known.extend(names.filter(|known| known.starts_with(&prefix)));
+    }
+    known.sort_unstable();
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    Some(Err(crate::modules::unknown_module(&name, &known)))
 }
 
 /// Finds the loader of `name` among `package.loaders`.

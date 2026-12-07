@@ -1,5 +1,6 @@
 """Story 011: Start with no modules and grant what an app needs."""
 import time
+from urllib.parse import quote
 
 import pytest
 
@@ -87,7 +88,7 @@ def test_revoking_a_grant_stops_the_next_require_on_every_node_within_a_second(n
     node.deploy(app, {"main.luau": TRY}, apis=HTTP + ["@neoc/time"])
     for n in (node, node_b):
         assert n.wait_app(app, lambda r: r.status == 200, "/@neoc/time").data["ok"] is True
-    assert node.delete("/api/apps/%s/grants/%40neoc%2Ftime" % app).status == 200
+    assert node.delete("/api/apps/%s/grants/%%40neoc%%2Ftime" % app).status == 200
     began = time.time()
     for n in (node, node_b):
         assert until(lambda: n.app(app, "/@neoc/time").data["ok"] is False, 3, 0.05), "%s still allows it" % n.name
@@ -115,9 +116,9 @@ def test_every_grant_revoke_and_acceptance_is_logged_with_who_made_it(node):
     `install`)."""
     app = node.unique("who")
     node.deploy(app, {"main.luau": TRY}, apis=HTTP)
-    node.post("/api/apps/%s/grants/%40neoc%2Fjson?by=cli" % app)
-    node.delete("/api/apps/%s/grants/%40neoc%2Fjson?by=dev" % app)
-    node.post("/api/apps/%s/grants/%40neoc%2Fcsv" % app)
+    node.post("/api/apps/%s/grants/%%40neoc%%2Fjson?by=cli" % app)
+    node.delete("/api/apps/%s/grants/%%40neoc%%2Fjson?by=dev" % app)
+    node.post("/api/apps/%s/grants/%%40neoc%%2Fcsv" % app)
     node.mcp("grant_module", app=app, module="@neoc/time")
     node.mcp("revoke_module", app=app, module="@neoc/time")
     for pattern in (r"cli added to the grants: @neoc/json", r"dev revoked @neoc/json", r"console added to the grants: @neoc/csv",
@@ -138,7 +139,7 @@ def test_apps_are_never_offered_the_host(node):
     offered = {o["module"] for o in node.grants(app)["offered"]}
     for banned in ("@neoc/fs", "@neoc/process", "@neoc/net", "@neoc/env", "@neoc/os", "@neoc/socket", "@neoc/compile"):
         assert banned not in offered, banned
-        r = node.post("/api/apps/%s/grants/%s" % (app, banned))
+        r = node.post("/api/apps/%s/grants/%s" % (app, quote(banned, safe="")))
         assert r.status == 400, (banned, r)
     assert "neocloud:http" in offered and len(offered) >= 39
 
@@ -151,10 +152,10 @@ def test_a_module_neocloud_never_offers_cannot_be_declared_granted_or_required(n
     r = node.deploy(app, {"main.luau": TRY}, apis=HTTP + ["@neoc/compile", "@neoc/fs"])
     assert r.status == 400 and "`@neoc/compile`" in r.error and "`@neoc/fs`" in r.error, r
     node.deploy(app, {"main.luau": TRY}, apis=HTTP)
-    g = node.post("/api/apps/%s/grants/%40neoc%2Fcompile" % app)
+    g = node.post("/api/apps/%s/grants/%%40neoc%%2Fcompile" % app)
     assert g.status == 400 and "`@neoc/compile`" in g.error, g
     for module in ("@neoc/compile", "@neoc/fs"):
         got = try_require(node, app, module)
-        assert got["ok"] is False and "not found" in got["err"]
+        assert got["ok"] is False and module in got["err"]
     with pytest.raises(McpError, match="@neoc/compile"):
         node.mcp("grant_module", app=app, module="@neoc/compile")

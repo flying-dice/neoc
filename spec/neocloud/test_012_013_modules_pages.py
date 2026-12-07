@@ -44,10 +44,10 @@ def test_the_history_of_module_changes_names_who_made_each(node):
     """The Environment page shows, per app, the history of changes to its modules with who or what made each."""
     app = node.unique("hist")
     node.deploy(app)
-    node.post("/api/apps/%s/grants/%40neoc%2Fjson?by=cli" % app)
-    node.post("/api/apps/%s/grants/%40neoc%2Fcsv?by=dev" % app)
+    node.post("/api/apps/%s/grants/%%40neoc%%2Fjson?by=cli" % app)
+    node.post("/api/apps/%s/grants/%%40neoc%%2Fcsv?by=dev" % app)
     node.mcp("grant_module", app=app, module="@neoc/time")
-    node.delete("/api/apps/%s/grants/%40neoc%2Fjson" % app)
+    node.delete("/api/apps/%s/grants/%%40neoc%%2Fjson" % app)
     h = node.history(app)
     assert h[0]["module"] == "@neoc/json" and h[0]["action"] == "revoked" and h[0]["by"] == "console" and isinstance(h[0]["at"], float)
     by = {(e["module"], e["action"]): e["by"] for e in h}

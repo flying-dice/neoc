@@ -53,7 +53,7 @@ def test_deploys_rollbacks_and_dead_letters_are_logged_for_the_app(node):
     b = node.deploy(name, {"main.luau": code + "\n-- b"}, apis=HTTP + ["neocloud:queue"], queues={"q": {"max_retries": 0}}).data["revision"]
     node.post("/api/apps/%s/rollback" % name, {"revision": a})
     node.post("/api/apps/%s/queues/q/messages" % name, {"body": {"x": 1}})
-    node.post("/api/apps/%s/grants/%40neoc%2Fjson" % name)
+    node.post("/api/apps/%s/grants/%%40neoc%%2Fjson" % name)
     assert node.wait_log(name, r"deployed %s" % a[:8]) and node.wait_log(name, r"deployed %s" % b[:8])
     assert node.wait_log(name, r"%s" % a[:8] + r".*roll|roll.*%s" % a[:8])
     assert node.wait_log(name, r"dead", timeout=20), node.log_text(name)

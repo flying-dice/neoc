@@ -31,7 +31,7 @@ def live(source_node, hosts):
 def test_a_release_declaring_the_granted_modules_or_fewer_deploys_as_usual(live):
     """A release declaring the granted modules or fewer deploys as usual."""
     n, h, app = live
-    n.post("/api/apps/%s/grants/%40neoc%2Fjson" % app)
+    n.post("/api/apps/%s/grants/%%40neoc%%2Fjson" % app)
     pub(h, "v1.1.0", apis=HTTP_ONLY + ["@neoc/json"])
     assert sync(n, app)["live"] == "v1.1.0"
     pub(h, "v1.2.0", apis=HTTP_ONLY)
@@ -71,7 +71,7 @@ def test_accepting_makes_the_grants_exactly_what_the_release_declares(live):
     """Accepting makes the app's grants exactly the modules that release declares and deploys it; nothing in a release
     grants itself."""
     n, h, app = live
-    n.post("/api/apps/%s/grants/%40neoc%2Ftime" % app)
+    n.post("/api/apps/%s/grants/%%40neoc%%2Ftime" % app)
     pub(h, "v1.1.0", apis=HTTP_ONLY + ["@neoc/regex"])
     sync(n, app)
     assert "@neoc/regex" not in n.grants(app)["granted"], "nothing grants itself"
