@@ -154,6 +154,8 @@ fn not_found_at_alias(world: &mut Spec) {
     // Luau's own diagnostic for a child that is not there: the library's file stem, as the script wrote it
     let missing = format!("could not resolve child component \"lib{}\"", config().module);
     assert!(stderr.contains(&missing), "{missing} not in {stderr}");
+    // Luau appends " (ambiguous)" to the same text when two files answer: that is not a missing library
+    assert!(!stderr.contains("(ambiguous)"), "the library is ambiguous, not missing: {stderr}");
 }
 
 #[then(regex = r"^neoc refuses the library as built for another neoc$")]

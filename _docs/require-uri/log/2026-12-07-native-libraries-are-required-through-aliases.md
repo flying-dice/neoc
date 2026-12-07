@@ -12,13 +12,16 @@ A native module (a Rust `.so` on Linux, `.dylib` on macOS, built with the module
 
 Evidence: [feature 010](../../../crates/neoc/features/010-use-a-native-module.feature), the module spec's [standard `require.feature`](../../../crates/neoc-module-spec/features/require.feature), [design 004](../../../crates/neoc/requirements/designs/004-native-module-contract.md).
 
+Start from the `hello_native` scaffold ([building a native module](../../extending-vm/neoc.md)). Cargo's own file `libhello_native.dylib` (`.so` on Linux) is named without its suffix, so the same lines work on both:
+
 ```sh
-mkdir -p /tmp/native-alias/native && cd /tmp/native-alias
-cp path/to/target/release/libmy_lib.dylib native/my_lib.dylib   # .so on Linux
-echo '{ "aliases": { "libs": "./native", "mine": "./native/my_lib" } }' > .luaurc
-echo 'print(require("@libs/my_lib") == require("@mine"))' > main.luau
-neoc run --no-prompt --allow my_lib main.luau
-# true
-neoc run --no-prompt --allow mine main.luau
-# permission denied for module "my_lib"
+neoc init hello_native --kind rust-lib
+cd hello_native
+cargo build --release
+echo '{ "aliases": { "libs": "./target/release", "mine": "./target/release/libhello_native" } }' > .luaurc
+echo 'print(require("@libs/libhello_native") == require("@mine"), require("@mine").greet("alias"))' > main.luau
+neoc run --no-prompt main.luau
+# true	hello, alias
 ```
+
+The scaffold's `neoc.json` allows `hello_native`, the library's name, which is what lets both aliases load. Rename that entry to `mine` and the run is refused with `permission denied for module "hello_native"`.

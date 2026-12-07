@@ -115,6 +115,7 @@ Feature: Use a native module
     And stdout contains `before`
     And stdout does not contain `after`
     And stderr says `could not resolve child component "absent"`
+    And stderr does not contain `(ambiguous)`
 
   @ac-12
   Scenario: A library built for another neoc is refused through an alias, with both ABI strings

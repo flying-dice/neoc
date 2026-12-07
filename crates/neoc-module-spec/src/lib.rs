@@ -437,7 +437,8 @@ mod tests {
         assert!(super::command_path("./target/debug/neoc".into()).is_absolute());
         assert!(super::command_path("target/debug/neoc".into()).is_absolute());
         assert_eq!(super::command_path("neoc".into()), std::path::PathBuf::from("neoc"));
-        assert_eq!(super::command_path("/usr/bin/neoc".into()), std::path::PathBuf::from("/usr/bin/neoc"));
+        let absolute = std::env::current_dir().unwrap().join("neoc");
+        assert_eq!(super::command_path(absolute.clone()), absolute);
     }
 
     #[test]
