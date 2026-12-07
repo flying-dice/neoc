@@ -62,9 +62,8 @@ Feature: Use Lute's JSON library unchanged
     And stdout is `hello ada!`
 
   # AC 3, the edges of require by path: what Lute v1.0.0 prints for the same script, run as `./main.luau`, recorded
-  # when the scenario was written. One difference is kept out until it is fixed: a file that cannot be read fails with
-  # `could not resolve child component` on Lute, with `runtime error: module file '@<file>' could not be read` and a
-  # stack traceback inside the message on neoc.
+  # when the scenario was written. A file that cannot be read is left out: Lute v1.0.0 reads it as empty (a Lute bug,
+  # .issues/lute/an-unreadable-module-is-read-as-empty.md), and neoc names it with the reason (feature 030).
 
   @ac-3
   Scenario: A snippet run with -e requires paths from the folder it runs in
