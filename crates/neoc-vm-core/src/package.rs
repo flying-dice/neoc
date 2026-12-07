@@ -263,27 +263,38 @@ fn message(lua: &Lua, text: &str) -> mlua::Result<Value> {
     Ok(Value::String(lua.create_string(text)?))
 }
 
+/// The hint the preload loader gave with its last answer, for `require` to carry into its [`NotFound`]: worked out once,
+/// from the one read of `package.preload` the answer came from.
+struct PreloadHint {
+    name: String,
+    hint: Hint,
+}
+
 fn preload_loader(lua: &Lua, package: &Table) -> mlua::Result<Function> {
     let package = package.clone();
     lua.create_function(move |lua, name: String| {
-        let entry: Value = table_of(&package, "preload")?.get(name.as_str())?;
+        // read once: a `package` whose `__index` gives `preload` may give something else the next time
+        let preload = table_of(&package, "preload")?;
+        let entry: Value = preload.get(name.as_str())?;
         if !entry.is_nil() {
             return Ok(entry);
         }
-        let hint = preload_hint(lua, &package, &name)?;
-        message(lua, &format!("\n\tno field package.preload['{name}']{hint}"))
+        let hint = preload_hint(lua, preload, &name)?;
+        let said = format!("\n\tno field package.preload['{name}']{hint}");
+        lua.set_app_data(PreloadHint { name, hint });
+        message(lua, &said)
     })
 }
 
-/// What the preload loader says was meant by a name it has no entry for, among the preload entries and the built-in
-/// modules offered (`@neoc/base64` for `base64`): a former built-in name's new name, or the closest names.
-fn preload_hint(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Hint> {
+/// What the preload loader says was meant by a name it has no entry for, among the entries of `preload` and the
+/// built-in modules offered (`@neoc/base64` for `base64`): a former built-in name's new name, or the closest names.
+fn preload_hint(lua: &Lua, preload: Table, name: &str) -> mlua::Result<Hint> {
     if let Some(now) = crate::modules::renamed(name) {
         return Ok(Hint { meant: Some(format!("{name} is now {now}")), available: None });
     }
     let offered = lua.named_registry_value::<Option<Table>>(BUILT_INS)?;
     let mut known: Vec<String> = Vec::new();
-    for table in [Some(table_of(package, "preload")?), offered].into_iter().flatten() {
+    for table in [Some(preload), offered].into_iter().flatten() {
         known.extend(table.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)));
     }
     known.sort_unstable();
@@ -842,7 +853,9 @@ fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function>
                 Value::String(text) => {
                     let text = text.to_string_lossy();
                     if preload.as_ref() == Some(&loader) {
-                        hint = preload_hint(lua, package, name)?;
+                        // the hint that loader gave with this answer
+                        let given = lua.remove_app_data::<PreloadHint>().filter(|given| given.name == name);
+                        hint = given.map_or_default(|given| given.hint);
                     } else {
                         tried.extend(
                             text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned),
@@ -1348,6 +1361,22 @@ mod tests {
             hint,
             Some(Hint { meant: Some("lib:neoctest is now @neoc/neoctest".to_owned()), available: None })
         );
+    }
+
+    #[test]
+    fn a_preload_miss_reads_package_preload_once() {
+        // `package.preload` that a stateful `__index` gives, a table on the first read only; a later loader has the module
+        let script = "local preload = package.preload \
+                      rawset(package, 'preload', nil) \
+                      local reads = 0 \
+                      setmetatable(package, { __index = function(_, key) \
+                        if key == 'preload' then reads += 1 if reads == 1 then return preload end end \
+                      end }) \
+                      table.insert(package.loaders, function(name) \
+                        if name == 'late' then return function() return 'found' end end \
+                      end) \
+                      return require('late') .. ' ' .. reads";
+        assert_eq!(run(&config(&[]), script).ok().as_deref(), Some("found 1"));
     }
 
     #[test]
