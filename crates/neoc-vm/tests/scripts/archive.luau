@@ -1,9 +1,9 @@
 --!strict
--- lib:archive as a script sees it: its answers (archive.json), then what it asserts. How an archive is compressed is
+-- @neoc/archive as a script sees it: its answers (archive.json), then what it asserts. How an archive is compressed is
 -- read from its first bytes (`layer`) instead of from its length.
-local archive = require("lib:archive")
-local fs = require("std:fs")
-local tempfile = require("lib:tempfile")
+local archive = require("@neoc/archive")
+local fs = require("@neoc/fs")
+local tempfile = require("@neoc/tempfile")
 local out = {}
 
 -- one way to say each thing for both formats: `Tar` and `Zip` have the same functions, but a zip made in memory
@@ -253,7 +253,7 @@ do
   local _, not_a_tar = as_bytes:list()
   assert(not_a_tar ~= nil and not_a_tar.kind == "corrupt", "a path given as bytes is not read from disk")
   local _, no_file = archive.Tar.open(root .. "/nope.tar")
-  assert(no_file ~= nil and no_file.kind == "io" and no_file.op == "lib:archive.Tar.open")
+  assert(no_file ~= nil and no_file.kind == "io" and no_file.op == "@neoc/archive.Tar.open")
   if no_file.kind == "io" then
     assert(no_file.path == root .. "/nope.tar" and #no_file.reason > 0)
   end
@@ -275,7 +275,7 @@ do
   if missing.kind == "not_found" then
     assert(missing.name == "nope.txt")
   end
-  assert(tostring(missing) == 'lib:archive.Zip:read: not_found: entry "nope.txt" not found in archive')
+  assert(tostring(missing) == '@neoc/archive.Zip:read: not_found: entry "nope.txt" not found in archive')
 
   local evil = archive.Zip.from_bytes((assert(archive.Zip.create { ["../../evil.txt"] = "pwned" })))
   local _, unsafe = evil:extract(root .. "/out")
@@ -314,19 +314,19 @@ do
     local ok, err = pcall(f)
     assert(not ok and tostring(err):find(place, 1, true), tostring(err))
   end
-  refused("lib:archive.Tar.create: argument #2 'options'", function()
+  refused("@neoc/archive.Tar.create: argument #2 'options'", function()
     return archive.Tar.create({}, { compression = "lz4" } :: any)
   end)
-  refused("lib:archive.Tar.create: argument #1 'entries'", function()
+  refused("@neoc/archive.Tar.create: argument #1 'entries'", function()
     return archive.Tar.create({ "main.lua" } :: any)
   end)
-  refused("lib:archive.Zip.create: argument #1 'entries'", function()
+  refused("@neoc/archive.Zip.create: argument #1 'entries'", function()
     return archive.Zip.create({ a = 5 } :: any)
   end)
-  refused("lib:archive.Tar:extract: argument #2 'options'", function()
+  refused("@neoc/archive.Tar:extract: argument #2 'options'", function()
     return tar:extract(root, { max_output_size = -1 })
   end)
-  refused("lib:archive.Zip:extract: argument #2 'options'", function()
+  refused("@neoc/archive.Zip:extract: argument #2 'options'", function()
     return zip:extract(root, { include = "*.lua" } :: any)
   end)
   -- the functions that took a path or bytes are gone

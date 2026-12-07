@@ -1,6 +1,6 @@
 --!strict
--- lib:mime as a script sees it: its answers (mime.json), then what it asserts.
-local mime = require("lib:mime")
+-- @neoc/mime as a script sees it: its answers (mime.json), then what it asserts.
+local mime = require("@neoc/mime")
 local out = {}
 
 out.from_extension = {
@@ -54,8 +54,8 @@ do
 
   local value, err = mime.to_extension("not-a-mime")
   assert(value == nil and err ~= nil)
-  assert(err.kind == "invalid_mime" and err.mime_type == "not-a-mime" and err.op == "lib:mime.to_extension")
-  assert(tostring(err):find("lib:mime.to_extension: invalid_mime:", 1, true))
+  assert(err.kind == "invalid_mime" and err.mime_type == "not-a-mime" and err.op == "@neoc/mime.to_extension")
+  assert(tostring(err):find("@neoc/mime.to_extension: invalid_mime:", 1, true))
 
   local ok, refused = pcall(function()
     mime.to_extension("text/html", { ["text/html"] = 1 } :: any) -- deliberate refusal test: a preference is text

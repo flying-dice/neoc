@@ -39,8 +39,8 @@ For a module performance assignment, use the repository’s [tune-neoc-module sk
 Every runtime module is its own crate, so build and test the smallest crate that holds the change, never the
 workspace:
 
-- `std:*` is `neoc-vm-std`; a `lib:<m>` module is `neoc-vm-lib-<m>` (`crates/neoc-vm-lib/<m>`); the engine, lifecycle
-  and host are `neoc-vm-core`.
+- an `@neoc/<m>` module is in `neoc-vm-std` (the ones that mirror Rust's standard library, formerly `std:*`) or
+  `neoc-vm-lib-<m>` (`crates/neoc-vm-lib/<m>`, formerly `lib:<m>`); the engine, lifecycle and host are `neoc-vm-core`.
 - While iterating: `cargo check -p <crate> --all-targets`, then `cargo test -p <crate> <test name>` for the one test.
 - Before calling it done: `cargo clippy -p <crate> --all-targets -- -D warnings` and `cargo test -p <crate>`.
 - Once, at the end, the cross-module checks: `cargo test -p neoc-vm` (the scripts suite and the strict-Luau check,
@@ -81,8 +81,15 @@ is empty when there is nothing to do (`ci.yml` `test`: `env.ARGS != ''`). Never 
 
 Plugging in a new suite:
 
-- A per-crate `.feature` suite that is a cargo test target (next to the crate's README) runs with its crate in `test`
-  through `cargo test $ARGS`: nothing to add. Its crate's dependents run it again when the crate changes, as they should.
+- A runtime crate's features (the `features/` folder of a crate under `crates/neoc-vm*`, such as
+  `crates/neoc-vm-lute-native/process/features/`) run in `neoc`'s cucumber suite (`crates/neoc/tests/features.rs`),
+  which finds those folders by each crate's `Cargo.toml` and drives the built binary: nothing to add. A change to the
+  crate selects `neoc` through the dependent fan-out, so the suite runs. One crate's alone: `cargo test -p neoc --test
+  features -- --input "$PWD/<crate>/features/*.feature"`. The pattern (layout, coverage gates, seams, markers) is in
+  the [lute-compat skill](.agents/skills/lute-compat/SKILL.md#per-crate-features-and-coverage).
+- A per-crate `.feature` suite that is a cargo test target of its own (next to the crate's README) runs with its crate in
+  `test` through `cargo test $ARGS`: nothing to add. Its crate's dependents run it again when the crate changes, as they
+  should.
 - A suite that is its own step or job: `needs: [changes]` and `if: needs.changes.outputs.<neoc|neocloud|kit|bench|...> == 'true'`
   for a job, or `if: env.ARGS != ''` for a step of `test`. Expose a new output by adding a key in `select()` and the
   `ci.yml` `changes` outputs; add a unit test.
@@ -97,7 +104,7 @@ as `cargo test -p <crate>` while iterating); the nightly full run is what proves
 
 The runtime records most failures without the script doing anything. Don't log these again:
 
-- a `lib:` call that waits is a span, red when it raises, even when the script catches the error;
+- an `@neoc/*` call that waits is a span, red when it raises, even when the script catches the error;
 - in NeoCloud, each request is a span, and a handler that raises is logged as an error, with its location;
 - a background task that fails with nothing waiting for it is logged as an error.
 

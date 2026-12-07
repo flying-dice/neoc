@@ -1,4 +1,4 @@
-//! Command-line arguments: `lib:args` (the `clap` crate).
+//! Command-line arguments: `@neoc/args` (the `clap` crate).
 //!
 //! `parse(argv, config)` reads a script's arguments against the flags and subcommands `config` declares; `help`
 //! writes the help text without reading any. The rules are clap's: a boolean flag is its presence, `--out file` and
@@ -346,7 +346,7 @@ fn help(config: &Config) -> Result<String, ArgsError> {
     Ok(build_command(&CommandSpec::top(config), false).render_help().to_string())
 }
 
-#[mlua_ir::module("lib:args")]
+#[mlua_ir::module("@neoc/args")]
 pub mod args {
     use std::collections::BTreeMap;
 
@@ -566,7 +566,7 @@ mod tests {
 
     fn lua() -> Lua {
         let lua = make_engine().unwrap();
-        let module: Table = lua.load(r#"return require("lib:args")"#).eval().unwrap();
+        let module: Table = lua.load(r#"return require("@neoc/args")"#).eval().unwrap();
         lua.globals().set("args", module).unwrap();
         lua
     }
@@ -631,7 +631,7 @@ mod tests {
             }
         }
         let (_, twice) = error(&lua, &format!("help({})", configs[0]));
-        assert_eq!(twice, "lib:args.help: invalid_config: t: flag '--a' is declared twice");
+        assert_eq!(twice, "@neoc/args.help: invalid_config: t: flag '--a' is declared twice");
         // the valid neighbours still work
         let flags = flags(
             &lua,
@@ -723,7 +723,7 @@ mod tests {
         assert_eq!(flags(&lua, r#"{"--count", "1.5"}"#, config).get::<f64>("count").unwrap(), 1.5);
         let (kind, text) = error(&lua, &format!(r#"parse({{"--count=abc"}}, {config})"#));
         assert_eq!(kind, "invalid_value");
-        assert!(text.starts_with("lib:args.parse: invalid_value: ") && text.contains("abc"), "{text}");
+        assert!(text.starts_with("@neoc/args.parse: invalid_value: ") && text.contains("abc"), "{text}");
     }
 
     #[test]
@@ -857,13 +857,13 @@ mod tests {
                 .eval::<Value>()
                 .expect_err(config)
                 .to_string();
-            assert!(err.contains("lib:args.parse: argument #2 'config'"), "{config}: {err}");
+            assert!(err.contains("@neoc/args.parse: argument #2 'config'"), "{config}: {err}");
             let err = lua
                 .load(format!("return args.help({config})"))
                 .eval::<Value>()
                 .expect_err(config)
                 .to_string();
-            assert!(err.contains("lib:args.help: argument #1 'config'"), "{config}: {err}");
+            assert!(err.contains("@neoc/args.help: argument #1 'config'"), "{config}: {err}");
         }
         // flags keyed by name: read as a plain list it would be no flags at all
         let err = lua
@@ -880,7 +880,7 @@ mod tests {
             .eval::<Value>()
             .expect_err("argv is strings")
             .to_string();
-        assert!(err.contains("lib:args.parse: argument #1 'argv'"), "{err}");
+        assert!(err.contains("@neoc/args.parse: argument #1 'argv'"), "{err}");
     }
 
     #[test]

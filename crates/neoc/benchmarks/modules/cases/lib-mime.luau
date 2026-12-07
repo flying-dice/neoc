@@ -1,4 +1,4 @@
-local mime = require("lib:mime")
+local mime = require("@neoc/mime")
 
 local prefs = { ["text/html"] = ".xhtml", ["application/json"] = ".jsonld" }
 assert(mime.to_extension("text/html") == ".html")

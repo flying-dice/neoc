@@ -440,7 +440,7 @@ mod tests {
         assert_eq!(log(&lua), ["w1", "1", "d1", "1", "d2", "other", "w2", "dead dead"]);
     }
 
-    /// `spawn_task(f)`: a `std:task` task (the scheduler's own), and a function that cancels it.
+    /// `spawn_task(f)`: a `@neoc/task` task (the scheduler's own), and a function that cancels it.
     fn with_std_tasks(lua: &Lua) {
         let spawn_task = lua
             .create_function(|lua, body: mlua::Function| {
@@ -451,7 +451,7 @@ mod tests {
         lua.globals().set("spawn_task", spawn_task).expect("global");
     }
 
-    /// A cancelled `std:task` task never runs again, even when the script resumes its thread itself: its cancel closes
+    /// A cancelled `@neoc/task` task never runs again, even when the script resumes its thread itself: its cancel closes
     /// it at once, as Lute's `task.cancel` is `coroutine.close`, so `task.resume` refuses it as Lute refuses a dead
     /// thread (it once ran on, and took what its wait got: a chunk of standard input meant for the next reader).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

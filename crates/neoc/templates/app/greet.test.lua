@@ -1,4 +1,4 @@
-local t = require("lib:test")
+local t = require("@neoc/test")
 local greet = require("greet")
 
 t.describe("greet", function()

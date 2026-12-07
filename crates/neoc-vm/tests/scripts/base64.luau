@@ -1,6 +1,6 @@
 --!strict
--- lib:base64 as a script sees it: its answers (base64.json), then what it asserts.
-local b64 = require("lib:base64")
+-- @neoc/base64 as a script sees it: its answers (base64.json), then what it asserts.
+local b64 = require("@neoc/base64")
 local out = {}
 
 out.encode = b64.encode("hello")
@@ -37,8 +37,8 @@ do
   local value, err = b64.decode("not*base64!")
   assert(value == nil and err ~= nil)
   assert(err.kind == "invalid_byte" and err.offset == 3 and err.byte == 42)
-  assert(err.op == "lib:base64.decode")
-  assert(tostring(err):find("^lib:base64%.decode: invalid_byte: "))
+  assert(err.op == "@neoc/base64.decode")
+  assert(tostring(err):find("^@neoc/base64%.decode: invalid_byte: "))
 
   local _, at = b64.decode("ab*d")
   assert(at ~= nil and at.kind == "invalid_byte" and at.offset == 2 and at.byte == 42)
@@ -46,7 +46,7 @@ do
   local _, padding = b64.decode_no_pad("aGVsbG8=")
   assert(padding ~= nil)
   assert(padding.kind == "invalid_padding", padding.kind)
-  assert(padding.op == "lib:base64.decode_no_pad")
+  assert(padding.op == "@neoc/base64.decode_no_pad")
 
   local _, length = b64.decode("a")
   assert(length ~= nil and length.kind == "invalid_length" and length.length == 1)
@@ -62,7 +62,7 @@ do
   local ok, refused = pcall(b64.encode, 1 :: any) -- deliberate refusal test: a number is not bytes
   assert(
     not ok
-      and tostring(refused):find("lib:base64.encode: argument #1 'input': expected a string or a buffer, got 1", 1, true)
+      and tostring(refused):find("@neoc/base64.encode: argument #1 'input': expected a string or a buffer, got 1", 1, true)
   )
 end
 

@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-hash"
-description = "lib:hash"
+description = "@neoc/hash"
 version.workspace = true
 edition.workspace = true
 publish = false

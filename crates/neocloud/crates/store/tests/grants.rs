@@ -57,28 +57,31 @@ async fn grants_change_announce_and_keep_their_history() {
     store
         .change_grants(
             app,
-            &GrantChange::Add { modules: &strings(&["std:time", "neocloud:http"]), by: "console" },
-        )
-        .await
-        .unwrap();
-    assert_eq!(changes.recv().await.unwrap(), app);
-    assert_eq!(store.granted_modules(app).await.unwrap(), set(&["neocloud:kv", "std:time", "neocloud:http"]));
-    store
-        .change_grants(
-            app,
-            &GrantChange::Replace { modules: &strings(&["neocloud:kv", "lib:json"]), by: "cli" },
+            &GrantChange::Add { modules: &strings(&["@neoc/time", "neocloud:http"]), by: "console" },
         )
         .await
         .unwrap();
     assert_eq!(changes.recv().await.unwrap(), app);
     assert_eq!(
-        (by("neocloud:kv").await.as_deref(), by("lib:json").await.as_deref(), by("std:time").await),
+        store.granted_modules(app).await.unwrap(),
+        set(&["neocloud:kv", "@neoc/time", "neocloud:http"])
+    );
+    store
+        .change_grants(
+            app,
+            &GrantChange::Replace { modules: &strings(&["neocloud:kv", "@neoc/json"]), by: "cli" },
+        )
+        .await
+        .unwrap();
+    assert_eq!(changes.recv().await.unwrap(), app);
+    assert_eq!(
+        (by("neocloud:kv").await.as_deref(), by("@neoc/json").await.as_deref(), by("@neoc/time").await),
         (Some("install"), Some("cli"), None)
     );
-    assert!(store.revoke_grant(app, "lib:json", "mcp").await.unwrap());
+    assert!(store.revoke_grant(app, "@neoc/json", "mcp").await.unwrap());
     assert_eq!(changes.recv().await.unwrap(), app);
     assert!(
-        !store.revoke_grant(app, "lib:json", "mcp").await.unwrap(),
+        !store.revoke_grant(app, "@neoc/json", "mcp").await.unwrap(),
         "revoking what isn't granted is a no-op"
     );
     assert_eq!(store.all_granted().await.unwrap().get(app), Some(&set(&["neocloud:kv"])));
@@ -87,10 +90,10 @@ async fn grants_change_announce_and_keep_their_history() {
     let history = store.grant_history(app, 100).await.unwrap();
     let latest: Vec<(&str, &str, &str)> =
         history.iter().take(2).map(|e| (e.module.as_str(), e.action.as_str(), e.by.as_str())).collect();
-    assert_eq!(latest, [("lib:json", "revoked", "mcp"), ("lib:json", "granted", "cli")]);
+    assert_eq!(latest, [("@neoc/json", "revoked", "mcp"), ("@neoc/json", "granted", "cli")]);
     assert!(
         history.iter().any(|e| e.module == "neocloud:http" && e.action == "revoked" && e.by == "cli"),
         "what the replace left out was revoked"
     );
-    assert!(history.iter().any(|e| e.module == "std:time" && e.action == "granted" && e.by == "console"));
+    assert!(history.iter().any(|e| e.module == "@neoc/time" && e.action == "granted" && e.by == "console"));
 }

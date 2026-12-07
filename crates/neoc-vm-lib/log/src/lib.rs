@@ -1,4 +1,4 @@
-//! Structured logging: `lib:log`, after Go's `log/slog`.
+//! Structured logging: `@neoc/log`, after Go's `log/slog`.
 //!
 //! A logger is a value: its level and format are set when it is made and never change, and `logger:with(fields)`
 //! gives a child that carries those fields on every line. There is no global `set_level`: with concurrent tasks,
@@ -194,7 +194,7 @@ fn emit_tracing(level: Level, message: &str, fields: &Map<String, Json>) {
     }
 }
 
-#[mlua_ir::module("lib:log")]
+#[mlua_ir::module("@neoc/log")]
 pub mod log {
     use std::collections::{BTreeMap, HashSet};
     use std::io;
@@ -397,7 +397,7 @@ mod tests {
     /// The lines a sink was given: each level and line.
     type Lines = Arc<Mutex<Vec<(String, String)>>>;
 
-    /// An engine whose `lib:log` lines are kept, and the lines.
+    /// An engine whose `@neoc/log` lines are kept, and the lines.
     fn capturing() -> (Lua, Lines) {
         let lua = make_engine().unwrap();
         let lines = Arc::new(Mutex::new(Vec::new()));
@@ -412,7 +412,7 @@ mod tests {
     /// The lines `code` logs, each JSON line parsed.
     fn logged(code: &str) -> Vec<(String, Json)> {
         let (lua, lines) = capturing();
-        lua.load(format!("local log = require(\"lib:log\")\n{code}")).exec().unwrap();
+        lua.load(format!("local log = require(\"@neoc/log\")\n{code}")).exec().unwrap();
         let lines = lines.lock().unwrap();
         lines.iter().map(|(level, line)| (level.clone(), serde_json::from_str(line).expect(line))).collect()
     }
@@ -513,7 +513,7 @@ mod tests {
         let (lua, lines) = capturing();
         lua.load(
             r#"
-            local logger = require("lib:log").new({ format = "text" })
+            local logger = require("@neoc/log").new({ format = "text" })
             logger:warn("disk nearly full", { free = 12, path = "/var/log", note = "a b", eq = "x=y", ok = true })
         "#,
         )
@@ -639,7 +639,7 @@ mod tests {
     #[test]
     fn module_table_exposes_new_and_levels() {
         let lua = make_engine().unwrap();
-        let module: Table = lua.load(r#"return require("lib:log")"#).eval().unwrap();
+        let module: Table = lua.load(r#"return require("@neoc/log")"#).eval().unwrap();
         for name in ["new", "trace", "debug", "info", "warn", "error"] {
             assert!(matches!(module.get::<Value>(name).unwrap(), Value::Function(_)), "{name} missing");
         }
@@ -656,11 +656,11 @@ mod tests {
             r#"{ levle = "info" }"#,
         ] {
             let err = lua
-                .load(format!(r#"return require("lib:log").new({options})"#))
+                .load(format!(r#"return require("@neoc/log").new({options})"#))
                 .eval::<Value>()
                 .expect_err(options)
                 .to_string();
-            assert!(err.contains("lib:log.new: argument #1 'options'"), "{options}: {err}");
+            assert!(err.contains("@neoc/log.new: argument #1 'options'"), "{options}: {err}");
         }
     }
 
@@ -669,11 +669,11 @@ mod tests {
         let lua = make_engine().unwrap();
         for fields in ["5", r#""text""#, r#"{ [true] = "v" }"#, r#"{ "a", "b" }"#] {
             let err = lua
-                .load(format!(r#"require("lib:log").new({{ level = "off" }}):info("m", {fields})"#))
+                .load(format!(r#"require("@neoc/log").new({{ level = "off" }}):info("m", {fields})"#))
                 .exec()
                 .expect_err(fields)
                 .to_string();
-            assert!(err.contains("lib:log.Logger:info: argument #2 'fields'"), "{fields}: {err}");
+            assert!(err.contains("@neoc/log.Logger:info: argument #2 'fields'"), "{fields}: {err}");
         }
     }
 
@@ -684,7 +684,7 @@ mod tests {
             .unwrap()
             .load(
                 r#"
-                local log = require("lib:log")
+                local log = require("@neoc/log")
                 local logger = log.new({ level = "off", format = "text" })
                 logger:error("hidden", { a = { b = { c = { d = 1 } } } })
                 log.trace("hidden")

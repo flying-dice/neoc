@@ -3,13 +3,16 @@
 //! Luau's own navigator (shipped by mlua) does the resolving: `./` and `../` against the requiring file, `@self`, and
 //! aliases from `.luaurc` and `.config.luau`. [`LuteRequirer`] tells it what is where: the script's files come from
 //! the engine's [`ModuleSource`], Lute's own library is mounted at `@std` and `@batteries` from [`neoc_vm_lute`], and
-//! Lute's native modules at `@lute` from [`lute`](crate::lute), whatever a project's configuration says, as Lute
-//! reserves them. A native module is offered only when the engine offers it, as a built-in module is
+//! Lute's native modules at `@lute` from [`lute`](crate::lute), and neoc's own library at `@neoc` from the
+//! [`modules`](crate::modules) registry, whatever a project's configuration says, as Lute reserves its own. A native module is offered only when the engine offers it, as a built-in module is
 //! ([`PackageConfig::allowed`](crate::package::PackageConfig::allowed) names it, or names nothing), and it is the one
 //! a policy is then asked about (`@lute/process`); Luau files are neither.
 //!
-//! A name is a path when it starts with `./`, `../` or `@` ([`is_path`]); the runtime's other names (`std:fs`, a
-//! native module) still go to the Lua 5.1 loaders of [`package`](crate::package).
+//! A built-in module (`@neoc/fs`) is a virtual `fs.luau` below `@neoc`, offered when the engine offers it and granted
+//! under its `@neoc/` name; a name below `@neoc` that is no module is an error that lists the closest ones.
+//!
+//! A name is a path when it starts with `./`, `../` or `@` ([`is_path`]); the runtime's other names (a native module,
+//! `a.b`) still go to the Lua 5.1 loaders of [`package`](crate::package).
 //!
 //! In an engine whose built-ins are read-only ([`make_read_only`](crate::engine::make_read_only)), each module file
 //! runs on a global table of its own over the built-ins, as Lute runs each module on its own sandboxed thread
@@ -50,6 +53,8 @@ enum Root {
     Mount(&'static str),
     /// Lute's native modules, at `@lute`: virtual `.luau` files, each built in Rust when it loads.
     Native,
+    /// neoc's own library, at `@neoc`: a virtual `<name>.luau` for each built-in module the engine offers.
+    BuiltIn,
 }
 
 /// Luau's navigator's view of the files: where the requiring module or the folder being walked is, and the file it
@@ -63,6 +68,8 @@ pub struct LuteRequirer {
     resolved: Option<String>,
     /// The native module `resolved` stands for, below `@lute` (found once, when the path resolved).
     native: Option<&'static LuteModule>,
+    /// The built-in module `resolved` stands for, below `@neoc`, by its name (`@neoc/fs`).
+    built_in: Option<&'static str>,
     /// The configuration file [`has_config`](Require::has_config) found, read, for [`config`](Require::config) to hand
     /// over: mlua asks for it right after.
     config: std::sync::Mutex<Option<Vec<u8>>>,
@@ -147,6 +154,7 @@ impl LuteRequirer {
             path: String::new(),
             resolved: None,
             native: None,
+            built_in: None,
             config: std::sync::Mutex::default(),
             allowed: None,
             caller: None,
@@ -174,11 +182,28 @@ impl LuteRequirer {
         self.allowed.as_deref().is_none_or(|allowed| allowed.contains(&crate::lute::grant_name(name)))
     }
 
+    /// The built-in module offered that a virtual file below `@neoc` stands for: `fs.luau` is `@neoc/fs`.
+    fn built_in_of(&self, path: &str) -> Option<&'static str> {
+        let name = format!("@{}/{}", crate::modules::ALIAS, path.strip_suffix(".luau")?);
+        self.built_ins().find(|known| *known == name)
+    }
+
+    /// The built-in modules offered, by name (`@neoc/fs`), as
+    /// [`PackageConfig::allowed`](crate::package::PackageConfig::allowed) offers them.
+    fn built_ins(&self) -> impl Iterator<Item = &'static str> + '_ {
+        let prefix = format!("@{}/", crate::modules::ALIAS);
+        crate::modules::names().filter(move |name| {
+            name.starts_with(&prefix)
+                && self.allowed.as_deref().is_none_or(|allowed| allowed.iter().any(|offered| offered == name))
+        })
+    }
+
     fn is_file(&self, root: Root, path: &str) -> bool {
         match root {
             Root::Source => self.source.exists(path),
             Root::Mount(mount) => neoc_vm_lute::file(mount, path).is_some(),
             Root::Native => crate::lute::file(path).is_some_and(|module| self.offers(module.name)),
+            Root::BuiltIn => self.built_in_of(path).is_some(),
         }
     }
 
@@ -187,6 +212,8 @@ impl LuteRequirer {
             Root::Source => self.source.is_dir(path),
             Root::Mount(mount) => neoc_vm_lute::is_dir(mount, path),
             Root::Native => crate::lute::is_dir_of(path, |name| self.offers(name)),
+            // the mount is one folder of modules
+            Root::BuiltIn => path.is_empty(),
         }
     }
 
@@ -223,6 +250,11 @@ impl LuteRequirer {
         // a native file resolves only when it is offered (`is_file`), so it names a module
         self.native =
             if root == Root::Native { resolved.as_deref().and_then(crate::lute::file) } else { None };
+        self.built_in = if root == Root::BuiltIn {
+            resolved.as_deref().and_then(|file| self.built_in_of(file))
+        } else {
+            None
+        };
         (self.root, self.path, self.resolved) = (root, path, resolved);
         Ok(())
     }
@@ -241,6 +273,7 @@ impl LuteRequirer {
             Root::Source => format!("@{}", crate::resolve::lute_path(file)),
             Root::Mount(mount) => format!("@@{mount}/{file}"),
             Root::Native => format!("@@{}/{file}", crate::lute::ALIAS),
+            Root::BuiltIn => format!("@@{}/{file}", crate::modules::ALIAS),
         }
     }
 
@@ -299,8 +332,8 @@ impl Require for LuteRequirer {
         let chunk_name = without_line(noted.as_ref().map_or(chunk_name, |noted| noted.chunk.as_str()));
         if chunk_name.starts_with('=') {
             // A chunk with no file (`--eval`, a compiled script): it stands at the source's root.
-            (self.root, self.path, self.resolved, self.native) =
-                (Root::Source, "(chunk)".to_owned(), None, None);
+            (self.root, self.path, self.resolved, self.native, self.built_in) =
+                (Root::Source, "(chunk)".to_owned(), None, None, None);
             return Ok(());
         }
         // `@@std/...` is a file of Lute's library, `@<path>` a file of the script (as Lute names them); a name with
@@ -324,7 +357,8 @@ impl Require for LuteRequirer {
         // name says.
         let path = module_of(&file).to_owned();
         let resolved = self.is_file(root, &file).then_some(file);
-        (self.root, self.path, self.resolved, self.native) = (root, path, resolved, None);
+        (self.root, self.path, self.resolved, self.native, self.built_in) =
+            (root, path, resolved, None, None);
         Ok(())
     }
 
@@ -336,6 +370,9 @@ impl Require for LuteRequirer {
         let alias = alias.to_ascii_lowercase();
         if alias == crate::lute::ALIAS {
             return self.go(Root::Native, String::new());
+        }
+        if alias == crate::modules::ALIAS {
+            return self.go(Root::BuiltIn, String::new());
         }
         let mount =
             neoc_vm_lute::MOUNTS.iter().find(|mount| **mount == alias).ok_or(NavigateError::NotFound)?;
@@ -357,7 +394,16 @@ impl Require for LuteRequirer {
     }
 
     fn to_child(&mut self, name: &str) -> Result<(), NavigateError> {
-        self.go(self.root, join(&self.path, name))
+        let path = join(&self.path, name);
+        if self.root != Root::BuiltIn {
+            return self.go(self.root, path);
+        }
+        // a name below `@neoc` that is no module offered: what was meant, and what there is
+        let missing = format!("@{}/{path}", crate::modules::ALIAS);
+        self.go(Root::BuiltIn, path).map_err(|_| {
+            let offered: Vec<&str> = self.built_ins().collect();
+            NavigateError::Other(crate::modules::unknown_module(&missing, &offered))
+        })
     }
 
     fn has_module(&self) -> bool {
@@ -397,12 +443,17 @@ impl Require for LuteRequirer {
         if let Some(module) = self.native {
             return Self::native_loader(lua, module);
         }
+        if let Some(name) = self.built_in {
+            // resolved only when the engine offers it, so its loader is there
+            return crate::package::built_in(lua, name)
+                .ok_or_else(|| mlua::Error::runtime(format!("module '{name}' is not offered here")));
+        }
         // a native path with no module (a folder of modules) has no module to load, so is never asked for one
         let found = match self.root {
             Root::Mount(mount) => {
                 neoc_vm_lute::file(mount, file).map(String::into_bytes).ok_or_else(gone_or_unreadable)
             }
-            Root::Source | Root::Native => self.source.read_or_why(file),
+            Root::Source | Root::Native | Root::BuiltIn => self.source.read_or_why(file),
         };
         let bytes = match found {
             Ok(bytes) => bytes,
@@ -423,7 +474,7 @@ impl Require for LuteRequirer {
         // library always does, so its code is known to be the library's
         let globals = match self.root {
             Root::Mount(_) => Some(library_environment(lua)?),
-            Root::Source | Root::Native => module_environment(lua)?,
+            Root::Source | Root::Native | Root::BuiltIn => module_environment(lua)?,
         };
         let chunk = match globals {
             Some(globals) => chunk.set_environment(globals),
@@ -472,7 +523,7 @@ mod tests {
     #[test]
     fn a_path_is_told_from_a_module_name() {
         assert!(is_path("./x") && is_path("../x") && is_path("@std/json"));
-        assert!(!is_path("std:fs") && !is_path("a.b") && !is_path("x"));
+        assert!(is_path("@neoc/fs") && !is_path("std:fs") && !is_path("a.b") && !is_path("x"));
     }
 
     #[test]
@@ -651,8 +702,155 @@ mod tests {
         let script = "return tostring(require('@lute/neoc-test/answer').answer)";
         let refused = run_offering(&[], script).unwrap_err().to_string();
         assert!(refused.contains("@lute/neoc-test/answer"), "{refused}");
-        assert!(run_offering(&["std:fs"], script).is_err());
+        assert!(run_offering(&["@neoc/fs"], script).is_err());
         assert_eq!(run_offering(&["@lute/neoc-test/answer"], script).ok().as_deref(), Some("42"));
+    }
+
+    // A built-in module only the tests link, at `@neoc/neoctest`.
+    #[allow(clippy::module_inception, clippy::must_use_candidate, clippy::missing_const_for_fn)]
+    #[mlua_ir::module("@neoc/neoctest")]
+    pub mod neoctest {
+        /// The answer.
+        pub fn answer() -> i64 {
+            42
+        }
+    }
+
+    // An embedder's built-in module with a namespaced name, as NeoCloud's `neocloud:http` is.
+    #[allow(clippy::module_inception, clippy::must_use_candidate, clippy::missing_const_for_fn)]
+    #[mlua_ir::module("neoctest:named")]
+    pub mod named {
+        /// The answer.
+        pub fn answer() -> i64 {
+            7
+        }
+    }
+
+    #[test]
+    fn an_embedders_namespaced_module_is_still_required_by_name_through_preload() {
+        let script = "return tostring(require('neoctest:named').answer()) .. type(package.preload['neoctest:named']) \
+                      .. type(package.preload['@neoc/neoctest'])";
+        assert_eq!(
+            run_on(crate::PackageConfig::default(), &[], script).ok().as_deref(),
+            Some("7functionnil")
+        );
+        let refused = crate::PackageConfig::default().policed(Arc::new(Only(&[])));
+        let error = run_on(refused, &[], "return require('neoctest:named')").unwrap_err().to_string();
+        assert!(error.contains("permission denied for module \"neoctest:named\""), "{error}");
+    }
+
+    #[test]
+    fn a_bare_name_not_found_is_told_the_built_in_it_may_mean() {
+        let config = crate::PackageConfig::default;
+        let error = run_on(config(), &[], "return require('neoctest')").unwrap_err().to_string();
+        assert!(
+            error.contains(r#"no field package.preload['neoctest'] — did you mean "@neoc/neoctest"?"#),
+            "{error}"
+        );
+        // a namespaced built-in is both a preload entry and offered, and is listed once
+        let error = run_on(config(), &[], "return require('neoctest:nam')").unwrap_err().to_string();
+        assert_eq!(error.matches("neoctest:named").count(), 2, "{error}");
+    }
+
+    /// Who may load what: everything, or nothing but `allowed`, refused with the module's name.
+    struct Only(&'static [&'static str]);
+
+    impl RequirePolicy for Only {
+        fn permit(&self, module: &str, site: &CallSite) -> Result<(), String> {
+            if self.0.contains(&module) { Ok(()) } else { Err(format!("{module} refused at {site}")) }
+        }
+    }
+
+    /// `script` on an engine `config` makes, reading `files`.
+    fn run_on(config: crate::PackageConfig, files: &[(&str, &str)], script: &str) -> mlua::Result<String> {
+        let source = MemorySource::new(
+            files.iter().map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec())),
+        );
+        let lua = mlua::Lua::new();
+        crate::package::install(&lua, &config.reading(Arc::new(source)))?;
+        lua.load(script).set_name("main.luau").eval()
+    }
+
+    #[test]
+    fn a_built_in_module_is_mounted_at_neoc_whatever_the_project_says_and_loads_once() {
+        let files = [
+            (".luaurc", r#"{"aliases": {"neoc": "./mine", "NEOC": "./mine"}}"#),
+            ("mine/neoctest.luau", "return { answer = function() return 'mine' end }"),
+        ];
+        let script = "local m = require('@neoc/neoctest') \
+                      return tostring(m.answer()) .. tostring(m == require('@neoc/neoctest')) \
+                      .. tostring(m == require('@NEOC/neoctest'))";
+        assert_eq!(
+            run_on(crate::PackageConfig::default(), &files, script).ok().as_deref(),
+            Some("42truetrue")
+        );
+        // nor through a `.config.luau`
+        let files = [
+            (".config.luau", "return { luau = { aliases = { neoc = './mine' } } }"),
+            ("mine/neoctest.luau", "return { answer = function() return 'mine' end }"),
+        ];
+        let script = "return tostring(require('@neoc/neoctest').answer())";
+        assert_eq!(run_on(crate::PackageConfig::default(), &files, script).ok().as_deref(), Some("42"));
+    }
+
+    #[test]
+    fn a_name_below_neoc_that_is_no_module_lists_the_closest() {
+        let config = crate::PackageConfig::default;
+        let error = run_on(config(), &[], "return require('@neoc/neoctst')").unwrap_err().to_string();
+        assert!(
+            error.contains(r#"unknown module "@neoc/neoctst" — did you mean "@neoc/neoctest"?"#),
+            "{error}"
+        );
+        assert!(error.contains("available: @neoc/neoctest"), "{error}");
+        let error = run_on(config(), &[], "return require('@neoc/neoctest/deeper')").unwrap_err().to_string();
+        assert!(error.contains(r#"unknown module "@neoc/neoctest/deeper""#), "{error}");
+        // the mount itself is a folder, not a module
+        let error = run_on(config(), &[], "return require('@neoc')").unwrap_err().to_string();
+        assert!(error.contains("no module present at resolved path"), "{error}");
+    }
+
+    #[test]
+    fn a_built_in_module_is_there_only_when_the_engine_offers_it() {
+        let script = "return tostring(require('@neoc/neoctest').answer())";
+        let refused = run_offering(&[], script).unwrap_err().to_string();
+        assert!(refused.contains(r#"unknown module "@neoc/neoctest""#), "{refused}");
+        // offered under any other name, it is not offered under its own
+        let refused = run_offering(&["@lute/neoc-test/answer", "neoctest", "lib:neoctest"], script)
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains(r#"unknown module "@neoc/neoctest""#), "{refused}");
+        assert_eq!(run_offering(&["@neoc/neoctest"], script).ok().as_deref(), Some("42"));
+        // a requirer an embedder made without the engine's `package` has no built-in module to hand over
+        let refused = run(&[], script).unwrap_err().to_string();
+        assert!(refused.contains("module '@neoc/neoctest' is not offered here"), "{refused}");
+    }
+
+    #[test]
+    fn a_built_in_module_is_granted_by_the_policy_under_its_neoc_name() {
+        let script = "\nreturn tostring(require('@neoc/neoctest').answer())";
+        let denied = crate::PackageConfig::default().policed(Arc::new(Only(&[])));
+        let error = run_on(denied, &[], script).unwrap_err().to_string();
+        assert!(error.contains("permission denied for module \"@neoc/neoctest\" at main.luau:2"), "{error}");
+        let granted = crate::PackageConfig::default().policed(Arc::new(Only(&["@neoc/neoctest"])));
+        assert_eq!(run_on(granted, &[], script).ok().as_deref(), Some("42"));
+        // refused, it is not remembered: a later grant is asked again
+        let refused_then = "local ok = pcall(require, '@neoc/neoctest') return tostring(ok)";
+        let denied = crate::PackageConfig::default().policed(Arc::new(Only(&[])));
+        assert_eq!(run_on(denied, &[], refused_then).ok().as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn a_former_built_in_name_says_its_new_name() {
+        let config = crate::PackageConfig::default;
+        let error = run_on(config(), &[], "return require('lib:neoctest')").unwrap_err().to_string();
+        assert!(error.contains("lib:neoctest is now @neoc/neoctest"), "{error}");
+        let error = run_on(config(), &[], "return require('std:neoctest')").unwrap_err().to_string();
+        assert!(error.contains("std:neoctest is now @neoc/neoctest"), "{error}");
+        // a former namespace with no module of that name now, or another namespace, is only not found
+        let error = run_on(config(), &[], "return require('std:nothing')").unwrap_err().to_string();
+        assert!(error.contains("module 'std:nothing' not found") && !error.contains("is now"), "{error}");
+        let error = run_on(config(), &[], "return require('vnd:neoctest')").unwrap_err().to_string();
+        assert!(!error.contains("is now"), "{error}");
     }
 
     #[test]
@@ -664,7 +862,7 @@ mod tests {
             LuteRequirer::new(Arc::new(MemorySource::default())).offering(Some(&allowed)).offers("process")
         };
         assert!(!offering(&[]));
-        assert!(!offering(&["process", "lute/process", "std:process"]));
+        assert!(!offering(&["process", "lute/process", "@neoc/process"]));
         assert!(offering(&["@lute/process"]));
         assert!(LuteRequirer::new(Arc::new(MemorySource::default())).offers("process"));
     }

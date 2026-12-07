@@ -64,7 +64,7 @@ export type CatalogApp = {
 };
 
 /** `native` modules are shared libraries the node's operator installed: grantable like any other, never carried by an app. */
-export type ModuleKind = "platform" | "std" | "lib" | "native";
+export type ModuleKind = "platform" | "neoc" | "native";
 export type OfferedModule = { module: string; kind: ModuleKind; summary: string };
 /** An app's module grants: what is switched on, what the live revision declares, and the declared ones still off. */
 export type Grants = { granted: string[]; declared: string[]; pending: string[]; offered: OfferedModule[] };

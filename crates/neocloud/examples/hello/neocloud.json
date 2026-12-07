@@ -17,6 +17,6 @@
     "neocloud:cron",
     "neocloud:env",
     "neocloud:node",
-    "lib:json"
+    "@neoc/json"
   ]
 }

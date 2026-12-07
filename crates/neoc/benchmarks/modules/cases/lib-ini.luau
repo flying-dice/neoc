@@ -1,4 +1,4 @@
-local ini = require("lib:ini")
+local ini = require("@neoc/ini")
 
 local sections = {}
 for i = 1, 128 do

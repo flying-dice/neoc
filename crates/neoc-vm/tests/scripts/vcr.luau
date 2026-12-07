@@ -1,11 +1,11 @@
 --!strict
--- lib:vcr as a script sees it: its answers (vcr.json), then what it asserts.
-local vcr = require("lib:vcr")
-local base64 = require("lib:base64")
-local fs = require("std:fs")
-local path = require("std:path")
-local env = require("std:env")
-local random = require("lib:random")
+-- @neoc/vcr as a script sees it: its answers (vcr.json), then what it asserts.
+local vcr = require("@neoc/vcr")
+local base64 = require("@neoc/base64")
+local fs = require("@neoc/fs")
+local path = require("@neoc/path")
+local env = require("@neoc/env")
+local random = require("@neoc/random")
 
 local out = {}
 
@@ -112,7 +112,7 @@ out.wrong_arguments = {
 
 -- what it asserts
 do
-  local time = require("std:time")
+  local time = require("@neoc/time")
 
   local function raised(call: () -> ...unknown): string
     local ok, err = pcall(call)
@@ -131,10 +131,10 @@ do
     -- a cassette that cannot be opened is a returned, typed error
     local none, not_found = vcr.cassette { mode = "replay", path = file }
     assert(none == nil and not_found ~= nil and not_found.kind == "not_found" and not_found.path == file)
-    assert(tostring(not_found) == `lib:vcr.cassette: not_found: no cassette at {file}`)
+    assert(tostring(not_found) == `@neoc/vcr.cassette: not_found: no cassette at {file}`)
     assert(fs.write(file, "{ not json"))
     local _, malformed = vcr.cassette { mode = "replay", path = file }
-    assert(malformed ~= nil and malformed.kind == "malformed" and malformed.op == "lib:vcr.cassette")
+    assert(malformed ~= nil and malformed.kind == "malformed" and malformed.op == "@neoc/vcr.cassette")
     local _, unwritable = vcr.cassette { mode = "record", path = path.join(path.join(dir, "no-dir"), "tape.json") }
     assert(unwritable ~= nil and unwritable.kind == "io")
 
@@ -165,7 +165,7 @@ do
           return "again"
         end)
       end),
-      'lib:vcr.Cassette:play: duplicate_key: duplicate key "decode"'
+      '@neoc/vcr.Cassette:play: duplicate_key: duplicate key "decode"'
     )
     has(
       raised(function()
@@ -173,7 +173,7 @@ do
           return 1, 2, 3
         end)
       end),
-      'lib:vcr.Cassette:play: too_many_results: the call "three" returned 3 values'
+      '@neoc/vcr.Cassette:play: too_many_results: the call "three" returned 3 values'
     )
     local not_plain: { [string]: any } = { ["function"] = print, handle = rec, buffer = { buffer.create(2) } }
     for key, value in not_plain do
@@ -183,7 +183,7 @@ do
             return value
           end)
         end),
-        `lib:vcr.Cassette:play: not_plain_data: the call "{key}" returned what is not plain data: `
+        `@neoc/vcr.Cassette:play: not_plain_data: the call "{key}" returned what is not plain data: `
       )
     end
 
@@ -195,18 +195,18 @@ do
     local again, again_err = rep:play("decode", never)
     assert(again == "hello" and again_err == nil)
     local replayed, replayed_err = rep:play("invalid", never)
-    assert(replayed == nil and replayed_err.kind == "invalid_byte" and replayed_err.op == "lib:base64.decode")
+    assert(replayed == nil and replayed_err.kind == "invalid_byte" and replayed_err.op == "@neoc/base64.decode")
     has(
       raised(function()
         return rep:play("decode", never)
       end),
-      'lib:vcr.Cassette:play: duplicate_key: duplicate key "decode"'
+      '@neoc/vcr.Cassette:play: duplicate_key: duplicate key "decode"'
     )
     has(
       raised(function()
         return rep:play("three", never)
       end),
-      'lib:vcr.Cassette:play: missing_key: no cassette entry for key "three"'
+      '@neoc/vcr.Cassette:play: missing_key: no cassette entry for key "three"'
     )
 
     -- a null inside a table is nil
@@ -244,14 +244,14 @@ do
       raised(function()
         return vcr.cassette(config)
       end),
-      "lib:vcr.cassette: argument #1 'config'"
+      "@neoc/vcr.cassette: argument #1 'config'"
     )
   end
   has(
     raised(function()
       return tape:play("key", "not a call" :: any) -- deliberate refusal test: text is not a call
     end),
-    "lib:vcr.Cassette:play: argument #2 'call'"
+    "@neoc/vcr.Cassette:play: argument #2 'call'"
   )
 end
 

@@ -64,8 +64,15 @@ class Selector(unittest.TestCase):
         self.assertIn("neoc-vm-lib-json", run("crates/neoc-vm-lib/json/features/parse.feature")["packages"])
 
     def test_documentation_only(self):
-        r = run("README.md", "crates/neoc/requirements/designs/a.md", "_docs/x/neoc.md", ".issues/lute/a.md")
+        r = run("README.md", "crates/neoc/requirements/designs/a.md", "_docs/x/neoc.md", ".issues/README.md", ".issues/mlua/a.md")
         self.assertTrue(r["docs_only"] and not r["rust"] and not r["images"] and not r["spec_neoc"] and not r["full"])
+
+    def test_a_change_to_the_log_of_lutes_bugs_runs_neocs_features(self):
+        # feature files cite `.issues/lute/<file>.md`, and the features suite (neoc's test target) checks the file is there
+        for path in (".issues/lute/a-bug.md", ".issues/lute/new-bug.md"):
+            r = run(path)
+            self.assertIn("neoc", r["packages"], path)
+            self.assertTrue(r["rust"] and not r["docs_only"] and not r["full"], path)
 
     def test_a_readme_in_a_crate_selects_no_rust(self):
         self.assertFalse(run("crates/neoc-vm-lib/json/README.md")["rust"])
@@ -168,8 +175,10 @@ class Selector(unittest.TestCase):
         self.assertTrue(run(full="nightly")["lute"])
 
     def test_inert_script_runs_nothing(self):
-        r = run("scripts/install.sh")
-        self.assertFalse(r["rust"] or r["full"] or r["images"])
+        for path in ("scripts/install.sh", "scripts/lute-coverage.sh", "scripts/lute-coverage.check.sh",
+                     "scripts/lute.check.sh"):
+            r = run(path)
+            self.assertFalse(r["rust"] or r["full"] or r["images"] or r["lute"], path)
 
     def test_unknown_base_is_full(self):
         self.assertIsNone(affected.git_files("0" * 40, "HEAD", False))

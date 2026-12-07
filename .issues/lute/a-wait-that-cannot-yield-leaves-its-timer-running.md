@@ -13,5 +13,5 @@
   ```
 
   The `task.wait(3)` ends after 1 s, resumed by the refused wait's timer; the loop then stays alive until the second timer fires. Without the last line the script still takes the full second to exit.
-- **neoc:** the wait fails with Lute's message and lets go of its timer at once (the call is released when the yield is refused), so on neoc the script above prints `slept	3.002` (the full wait), and without its last line it ends at once (0.1 s against Lute's 2.3 s for a refused `task.wait(2)`). `std:task.wait` does the same. Recorded in [story 030](../../crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md), PR 21.
+- **neoc:** the wait fails with Lute's message and lets go of its timer at once (the call is released when the yield is refused), so on neoc the script above prints `slept	3.002` (the full wait), and without its last line it ends at once (0.1 s against Lute's 2.3 s for a refused `task.wait(2)`). `@neoc/task.wait` does the same. Recorded in [story 030](../../crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md), PR 21.
 - **Found:** reviewing local PR 21 (the scheduler's order), 2026-12-07.

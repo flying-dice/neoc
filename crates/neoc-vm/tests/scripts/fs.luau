@@ -1,10 +1,10 @@
 --!strict
--- std:fs as a script sees it: its answers (fs.json), then what it asserts. It works in a directory of its own under the
+-- @neoc/fs as a script sees it: its answers (fs.json), then what it asserts. It works in a directory of its own under the
 -- system's temporary directory and removes it at the end.
-local fs = require("std:fs")
-local path = require("std:path")
-local env = require("std:env")
-local random = require("lib:random")
+local fs = require("@neoc/fs")
+local path = require("@neoc/path")
+local env = require("@neoc/env")
+local random = require("@neoc/random")
 
 local dir = path.join(env.temp_dir(), "neoc-scripts-fs-" .. random.uuid_v4())
 local function p(name: string): string
@@ -137,9 +137,9 @@ out.cleaned = answer(fs.exists(dir))
 
 -- what it asserts
 do
-  local io = require("std:io")
-  local time = require("std:time")
-  local csv = require("lib:csv")
+  local io = require("@neoc/io")
+  local time = require("@neoc/time")
+  local csv = require("@neoc/csv")
 
   local windows = env.family == "windows"
   local dir = path.join(env.temp_dir(), "neoc-scripts-fs-asserts-" .. random.uuid_v4())
@@ -153,9 +153,9 @@ do
     -- a typed error: the kind, the path, the operating system's words
     local value, err = fs.read(p("nope"))
     assert(value == nil and err ~= nil)
-    assert(err.kind == "not_found" and err.op == "std:fs.read" and err.path == p("nope") and err.to == nil)
+    assert(err.kind == "not_found" and err.op == "@neoc/fs.read" and err.path == p("nope") and err.to == nil)
     assert(err.message == p("nope") .. ": " .. err.reason)
-    assert(tostring(err) == "std:fs.read: not_found: " .. err.message)
+    assert(tostring(err) == "@neoc/fs.read: not_found: " .. err.message)
     local _, both = fs.rename(p("nope"), p("x"))
     assert(both ~= nil and both.kind == "not_found" and both.path == p("nope") and both.to == p("x"))
     local _, nul = fs.read("a\0b")
@@ -181,14 +181,14 @@ do
     local copied = assert(fs.create(p("copy")))
     assert(io.copy((assert(fs.open(p("w")))), copied) == 3 and copied:flush())
     local _, no_file = fs.open(p("nope"))
-    assert(no_file ~= nil and no_file.kind == "not_found" and no_file.op == "std:fs.open")
+    assert(no_file ~= nil and no_file.kind == "not_found" and no_file.op == "@neoc/fs.open")
     assert(not pcall(function()
       fs.open({ path = p("f"), mode = "r" } :: any) -- deliberate refusal test: the table open took
     end))
 
     -- a file is a reader for the modules that take one
     assert(fs.write(p("rows.csv"), "name,age\nada,36\ngrace,45\n"))
-    local types: { [string]: lib_csv_ColumnType } = { age = "number" }
+    local types: { [string]: neoc_csv_ColumnType } = { age = "number" }
     local people = assert(csv.reader((assert(fs.open(p("rows.csv")))), { types = types }))
     local total = 0
     for person in people:records():items() do
@@ -238,7 +238,7 @@ do
     assert(fs.exists(p("w")) == false and fs.read(p("moved")) == "xyz")
     assert(fs.move(p("sub"), p("sub2")) and fs.read(p("sub2/inner")) == "i")
     local _, missing = fs.move(p("nope"), p("x"))
-    assert(missing ~= nil and missing.kind == "not_found" and missing.op == "std:fs.move")
+    assert(missing ~= nil and missing.kind == "not_found" and missing.op == "@neoc/fs.move")
 
     -- a wrong option is a wrong argument
     -- deliberate refusal tests: the casts are options that do not exist or have the wrong type
@@ -277,7 +277,7 @@ do
       end
       event, late = watcher:receive(time.Duration.zero())
     end
-    assert(late ~= nil and late.kind == "timed_out" and late.op == "std:fs.Watcher:receive" and late.path == dir)
+    assert(late ~= nil and late.kind == "timed_out" and late.op == "@neoc/fs.Watcher:receive" and late.path == dir)
     assert(fs.write(p("seen"), "1"))
     local seen = false
     for _ = 1, 100 do

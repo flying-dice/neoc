@@ -15,7 +15,7 @@
 //! raised in the call, after the calling line. A call that is abandoned (a worker terminated, an engine shut down)
 //! kills its process.
 //!
-//! **Lifetime.** A process belongs to the script that started it, as `std:process`'s do: it is killed when the call
+//! **Lifetime.** A process belongs to the script that started it, as `@neoc/process`'s do: it is killed when the call
 //! waiting for it is abandoned, when the engine shuts down, and when neoc exits ([`neoc_vm_std::exit`] kills what
 //! [`neoc_vm_std::process::track`] was given). Only the process itself: Lute starts it in neoc's own process group,
 //! so a Ctrl-C at the terminal reaches it as it reaches neoc.
@@ -149,14 +149,18 @@ fn start_system(lua: &Lua, args: MultiValue) -> LuteResult<Started> {
     let (variable, fallback, flag) = ("COMSPEC", "cmd.exe", "/c");
     #[cfg(not(windows))]
     let (variable, fallback, flag) = ("SHELL", "/bin/sh", "-c");
-    let shell = match &options.shell {
-        Some(shell) if !shell.is_empty() => shell.clone(),
-        // `uv_os_getenv` into Lute's 1024-byte buffer: a longer value does not fit, and the fallback is used
-        _ => env::get(variable.as_bytes())
-            .filter(|shell| shell.len() < 1024)
-            .unwrap_or_else(|| fallback.into()),
-    };
+    let shell = shell(options.shell.as_deref(), env::get(variable.as_bytes()), fallback);
     start(lua, shell, vec![flag.into(), command], &options)
+}
+
+/// The shell `system` runs: the options' `system` when it is not empty, else the variable's value (`SHELL`,
+/// `COMSPEC`) as `uv_os_getenv` reads it into Lute's 1024-byte buffer, where a longer value does not fit and counts as
+/// none, else the fallback.
+fn shell(named: Option<&[u8]>, variable: Option<Vec<u8>>, fallback: &str) -> Vec<u8> {
+    match named {
+        Some(named) if !named.is_empty() => named.to_vec(),
+        _ => variable.filter(|value| value.len() < 1024).unwrap_or_else(|| fallback.into()),
+    }
 }
 
 /// `executionHelper`, up to the wait: starts `program` with `args` as `options` say and registers it with the engine
@@ -186,15 +190,28 @@ fn start(lua: &Lua, program: Vec<u8>, args: Vec<Vec<u8>>, options: &Options) -> 
         }
         Some(kind) => return located(format!("Invalid stdio kind: {}", String::from_utf8_lossy(kind))),
     };
-    // what modules wrote through Rust's streams goes out before what the process writes to a stream it shares
-    // (`print` writes through C's `stdout`, buffered as in Lute)
-    flush();
+    #[cfg(unix)]
+    keep_children_for_the_wait();
     let child =
         command.spawn().or_else(|error| located(format!("Failed to spawn process: {}", strerror(&error))))?;
     let started = Started::new(child, captured);
     neoc_vm_std::process::track(&started.live);
     Life::of(lua).on_shutdown_with(&started.live, |live| live.kill());
     Ok(started)
+}
+
+/// As libuv's `uv_spawn` does before it starts a child on Linux (`uv_signal_start(&loop->child_watcher, uv__chld,
+/// SIGCHLD)`): `SIGCHLD` gets a handler, once. With `SIGCHLD` ignored, a disposition neoc inherits from whoever started
+/// it, Linux reaps each child the moment it ends and the wait finds nothing to reap (`ECHILD`); with a handler the
+/// system keeps the child for the wait, as it does for Lute. The handler does nothing, and a program neoc starts begins
+/// with the default disposition (`exec` resets a handled signal), as libuv's children do. A handler that cannot be
+/// installed is no error, as in libuv: the wait then says what it finds.
+#[cfg(unix)]
+fn keep_children_for_the_wait() {
+    static HANDLED: std::sync::Once = std::sync::Once::new();
+    HANDLED.call_once(|| {
+        let _ = signal_hook::flag::register(signal_hook::consts::SIGCHLD, Arc::new(AtomicBool::new(false)));
+    });
 }
 
 /// How a process ended and what it wrote.
@@ -212,18 +229,21 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 ///
 /// A kill must never reach a process that was reaped: its id is then the system's to give to another. So the reap
 /// and every kill take the same lock, and the standard library's `Child` remembers that it reaped the process: a kill
-/// after that does nothing. On Unix the wait blocks without reaping (`waitid` with `WNOWAIT`) and reaps under the
-/// lock once the process has ended; elsewhere the process's handle keeps its id from being given away, and the wait
-/// looks under the lock, more and more seldom, whether it has ended.
+/// after that does nothing. The wait looks under the lock whether the process has ended, and reaps it there once it
+/// has; between looks it waits outside the lock: on Unix blocked in `waitid` with `WNOWAIT`, which does not reap, until
+/// the process ended; elsewhere, and on Unix when the system refuses that `waitid`, for a pause that grows (the
+/// process's handle, or its not being reaped yet, keeps its id from being given away meanwhile).
 struct Live {
     child: Mutex<Child>,
 }
 
 impl Live {
-    /// Kill the process if it still runs. One that has just ended is no error: the wait says how it ended.
+    /// Kill the process unless it was reaped. One that has just ended is no error: the wait says how it ended. The kill
+    /// does not wait for the reap: it runs where a run is being stopped (a signal, the engine's shutdown, an exit), and
+    /// the wait, or the drop of [`Started`], reaps.
     fn kill(&self) {
         let mut child = lock(&self.child);
-        if matches!(child.try_wait(), Ok(None)) {
+        if may_signal(&child.try_wait()) {
             let _ = child.kill();
         }
     }
@@ -231,30 +251,90 @@ impl Live {
     /// Wait for the process to end, and reap it.
     fn wait(&self) -> io::Result<ExitStatus> {
         #[cfg(unix)]
-        {
-            use rustix::io::Errno;
+        let blocked = {
             use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
             let pid = Pid::from_child(&lock(&self.child));
-            loop {
-                match waitid(WaitId::Pid(pid), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT) {
-                    Err(Errno::INTR) => {}
-                    // ended (or reaped already, by a kill that found it ended): the reap below says how
-                    Ok(_) | Err(Errno::CHILD) => break,
-                    Err(error) => return Err(error.into()),
-                }
-            }
-            lock(&self.child).wait()
-        }
+            let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+            move || until_ended(|| waitid(WaitId::Pid(pid), options).map(drop))
+        };
         #[cfg(not(unix))]
-        {
-            let mut pause = Duration::from_millis(1);
-            loop {
-                if let Some(status) = lock(&self.child).try_wait()? {
-                    return Ok(status);
-                }
-                std::thread::sleep(pause);
-                pause = (pause * 2).min(Duration::from_millis(20));
+        let blocked = || {};
+        self.wait_until(blocked)
+    }
+
+    /// The wait: blocks outside the lock, so a kill is never kept waiting, in `blocked`, which returns once the process
+    /// ended (or at once, where it cannot block); then looks under the lock whether the process has ended, and reaps it
+    /// once it has. A look that finds the process still running (the wait could not block) is made again after a pause
+    /// that doubles from 1 ms to 20 ms. The wait blocks before it looks, so a look the system refuses (`wait4`, under a
+    /// sandbox that allows `waitid`) comes once the process has ended, and the call that fails leaves nothing running.
+    ///
+    /// A process reaped already (the drop of [`Started`] waits again after the call's own wait) gives the status the
+    /// standard library kept, and the wait never blocks: its id is the system's to give to another child of neoc, whose
+    /// end a wait by that id would be waiting for. A first look the system refuses is no answer, and the wait goes on.
+    fn wait_until(&self, mut blocked: impl FnMut()) -> io::Result<ExitStatus> {
+        if let Ok(Some(status)) = lock(&self.child).try_wait() {
+            return Ok(status);
+        }
+        let mut pause = Duration::from_millis(1);
+        loop {
+            blocked();
+            // the look takes the lock and lets it go before the pause (a guard in the `match` would hold it there)
+            let looked = lock(&self.child).try_wait()?;
+            match looked {
+                Some(status) => return Ok(status),
+                // coverage-unit-only except linux, windows: the process runs on after the wait only where the wait
+                // cannot block (Unix: the system refuses `waitid`, as a seccomp filter makes it). Linux's black box
+                // runs neoc under such a filter; macOS has none. Unit test:
+                // `spawn::tests::a_refused_wait_looks_for_the_end_instead_and_reaps_the_process`
+                None => std::thread::sleep(pause),
             }
+            // coverage-unit-only except linux, windows: the wait cannot block, as above. Unit test:
+            // `spawn::tests::a_refused_wait_looks_for_the_end_instead_and_reaps_the_process`
+            pause = (pause * 2).min(Duration::from_millis(20));
+        }
+    }
+}
+
+/// The error number of a look at a process that is no longer this program's child to reap (`ECHILD`); none elsewhere,
+/// where the process's handle keeps it this program's until the handle is closed.
+#[cfg(unix)]
+const REAPED_ELSEWHERE: Option<i32> = Some(rustix::io::Errno::CHILD.raw_os_error());
+/// The error number of a look at a process that is no longer this program's to reap: none here, where the process's
+/// handle keeps it this program's until the handle is closed.
+#[cfg(not(unix))]
+const REAPED_ELSEWHERE: Option<i32> = None;
+
+/// Whether a kill may signal the process, from what the look under the lock (`try_wait`) found: not once it was reaped,
+/// by the wait or behind its back ([`REAPED_ELSEWHERE`]: Linux reaps each child itself under an ignored `SIGCHLD`),
+/// since its id is then the system's to give to another; otherwise yes, a look the system refuses included (a sandbox
+/// that refuses `wait4`), since nothing else could reap the process meanwhile and it may still run.
+fn may_signal(looked: &io::Result<Option<ExitStatus>>) -> bool {
+    match looked {
+        Ok(None) => true,
+        Ok(Some(_)) => false,
+        // coverage-unit-only except linux: the look fails only where the system refuses `wait4` (a seccomp filter) or
+        // the process was reaped behind the wait's back (which neoc's `SIGCHLD` handler prevents). Linux's black box
+        // runs neoc under such a filter; macOS has none. Unit test:
+        // `spawn::tests::a_kill_signals_unless_the_process_was_reaped`
+        Err(error) => REAPED_ELSEWHERE.is_none_or(|child| error.raw_os_error() != Some(child)),
+    }
+}
+
+/// Blocks in `ended` (the system's `waitid` without reaping) until the process ended: a call a signal handler
+/// interrupted is made again; one the system refuses (a sandbox's policy) cannot block, and returns at once, leaving
+/// the wait to look for the end between pauses.
+#[cfg(unix)]
+fn until_ended(mut ended: impl FnMut() -> rustix::io::Result<()>) {
+    use rustix::io::Errno;
+    loop {
+        match ended() {
+            // coverage-unit-only: `waitid` fails with `EINTR` only when a handler without `SA_RESTART` runs on this
+            // thread while it blocks, and every handler neoc installs asks for `SA_RESTART`, so no signal sent from
+            // outside can. Unit test: `spawn::tests::an_interrupted_wait_is_tried_again`
+            Err(Errno::INTR) => {}
+            // ended; reaped already, behind the wait's back (`ECHILD`); or refused (a sandbox's policy), so this wait
+            // cannot block: the look under the lock says which
+            _ => return,
         }
     }
 }
@@ -298,17 +378,24 @@ impl Started {
     /// dropped (the worker that waits is terminated), the process is killed, which ends that thread's wait.
     async fn ended(self) -> LuteResult<Ended> {
         let _kill = KillOnDrop(Arc::clone(&self.live));
-        tokio::task::spawn_blocking(move || self.finish())
-            .await
-            .unwrap_or_else(|error| Err(LuteError::Plain(format!("Process error: {error}"))))
+        match tokio::task::spawn_blocking(move || self.finish()).await {
+            Ok(ended) => ended,
+            // coverage-excluded: tokio fails the join only when `finish` panics (it has no panic) or when the runtime
+            // shuts down before the task ran, and then nothing awaits this future to see it
+            Err(error) => Err(LuteError::Plain(format!("Process error: {error}"))),
+        }
     }
 
     /// Wait for the process to end, then for its output (see [`DRAIN`]).
     fn finish(mut self) -> LuteResult<Ended> {
-        let status = self
-            .live
-            .wait()
-            .map_err(|error| LuteError::Plain(format!("Process error: {}", strerror(&error))))?;
+        let status = match self.live.wait() {
+            Ok(status) => status,
+            // coverage-unit-only except linux: the system refuses the ordinary wait for a child (`wait4`, as a seccomp
+            // filter makes it), or the child was reaped behind the wait's back (by Linux, with `SIGCHLD` ignored and
+            // unhandled, which neoc prevents). Linux's black box runs neoc under such a filter; macOS has none. Unit
+            // test: `spawn::tests::a_process_reaped_behind_the_waits_back_fails_the_call`
+            Err(error) => return Err(LuteError::Plain(format!("Process error: {}", strerror(&error)))),
+        };
         drop(self.stdin.take());
         let Some((stdout, stderr)) = self.readers.take() else {
             return Ok(Ended { status, stdout: Vec::new(), stderr: Vec::new() });
@@ -325,17 +412,19 @@ impl Started {
         let take = |reader: Option<Reader>, stream: &str| {
             reader.map_or(Ok(Vec::new()), |reader| reader.take(stream))
         };
-        let stdout = take(stdout, "stdout");
-        let stderr = take(stderr, "stderr");
-        let plain = |error: String| LuteError::Plain(format!("Process error: {error}"));
-        Ok(Ended { status, stdout: stdout.map_err(plain)?, stderr: stderr.map_err(plain)? })
+        Ok(Ended { status, stdout: take(stdout, "stdout")?, stderr: take(stderr, "stderr")? })
     }
 }
 
 impl Drop for Started {
-    /// A process whose wait never ran or never ended (the call failed, or was abandoned) is killed.
+    /// A process whose wait never ran or never ended (the call failed, or was abandoned) is killed, and reaped, since
+    /// nothing waits for it any more: no zombie is left. After `SIGKILL` the reap comes at once; after the wait, the
+    /// process was reaped already and the wait gives what it found. Where the system refuses the wait (`wait4`), the
+    /// kill still reaches the process, so none runs on after its call; it stays a zombie, which has ended, until neoc
+    /// does.
     fn drop(&mut self) {
         self.live.kill();
+        let _ = self.live.wait();
     }
 }
 
@@ -365,27 +454,28 @@ impl Reader {
         let (into, failure, stopped) = (Arc::clone(&buffer), Arc::clone(&failed), Arc::clone(&stop));
         std::thread::spawn(move || {
             let mut chunk = vec![0; READ_CHUNK];
-            while !stopped.load(Ordering::Acquire) {
-                #[cfg(unix)]
-                match readable(&pipe) {
-                    Ok(true) => {}
-                    Ok(false) => continue,
-                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(error) => {
-                        *lock(&failure) = Some(error);
-                        break;
-                    }
+            let failed = loop {
+                if stopped.load(Ordering::Acquire) {
+                    break None;
                 }
-                match pipe.read(&mut chunk) {
-                    Ok(0) => break,
-                    Ok(n) => lock(&into).extend_from_slice(&chunk[..n]),
+                match read_some(&mut pipe, &mut chunk) {
+                    Ok(Some(0)) => break None,
+                    Ok(Some(n)) => lock(&into).extend_from_slice(&chunk[..n]),
+                    Ok(None) => {}
+                    // coverage-unit-only: `poll` fails with `EINTR` when a handled signal reaches this reader's thread
+                    // while it waits, but the kernel picks which of neoc's threads takes a signal sent to the process,
+                    // so nothing outside can aim one here (a seccomp filter answering `EINTR` would answer it to every
+                    // call, and the reader would wait forever). Unit test:
+                    // `spawn::tests::an_interrupted_read_is_tried_again_and_loses_nothing`
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                    Err(error) => {
-                        *lock(&failure) = Some(error);
-                        break;
-                    }
+                    // coverage-unit-only: the read of a pipe fails with anything but `EINTR` only for a bad buffer or
+                    // descriptor, which this code never passes; a seccomp filter can refuse `read` only by descriptor
+                    // number, and the pipe's number depends on what else neoc holds open. Unit test:
+                    // `spawn::tests::a_failed_read_is_reported_in_lutes_words`
+                    Err(error) => break Some(error),
                 }
-            }
+            };
+            *lock(&failure) = failed;
             // the pipe is closed here, as the thread ends
             drop(pipe);
             let _ = done.send(());
@@ -393,12 +483,14 @@ impl Reader {
         Self { buffer, failed, stop }
     }
 
-    /// What was read so far, or the read's failure as Lute words it (`stdout read error: <libuv's text>`).
-    fn take(&self, stream: &str) -> Result<Vec<u8>, String> {
-        if let Some(error) = lock(&self.failed).as_ref() {
-            return Err(format!("{stream} read error: {}", strerror(error)));
-        }
-        Ok(std::mem::take(&mut *lock(&self.buffer)))
+    /// What was read so far, or the read's failure as Lute words it (`Process error: stdout read error: <libuv's
+    /// text>`).
+    fn take(&self, stream: &str) -> LuteResult<Vec<u8>> {
+        let failed = lock(&self.failed);
+        let Some(error) = failed.as_ref() else { return Ok(std::mem::take(&mut *lock(&self.buffer))) };
+        // coverage-unit-only: only a read that failed leaves a failure to report, and no outside condition fails one
+        // (see `Reader::start`). Unit test: `spawn::tests::a_failed_read_is_reported_in_lutes_words`
+        Err(LuteError::Plain(format!("Process error: {stream} read error: {}", strerror(error))))
     }
 }
 
@@ -406,6 +498,16 @@ impl Drop for Reader {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
     }
+}
+
+/// One read of `pipe`: how much it read (0 once it closed), or `None` when nothing came within [`POLL`] (Unix; a
+/// read waits elsewhere).
+fn read_some(pipe: &mut impl Pipe, chunk: &mut [u8]) -> io::Result<Option<usize>> {
+    #[cfg(unix)]
+    if !readable(pipe)? {
+        return Ok(None);
+    }
+    pipe.read(chunk).map(Some)
 }
 
 /// Whether a read of `pipe` would not block (it holds data, or is closed), looked at for at most [`POLL`].
@@ -465,20 +567,6 @@ fn crlf_to_lf(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Writes out what Rust's standard streams hold.
-fn flush() {
-    use std::io::Write as _;
-    let _ = std::io::stdout().flush();
-    let _ = std::io::stderr().flush();
-}
-
 #[cfg(test)]
-mod tests {
-    use super::crlf_to_lf;
-
-    #[test]
-    fn crlf_becomes_lf_and_a_lone_cr_stays() {
-        assert_eq!(crlf_to_lf(b"a\r\nb\rc\r"), b"a\nb\rc\r");
-        assert_eq!(crlf_to_lf(b"\r\r\n"), b"\r\n");
-    }
-}
+#[path = "spawn_tests.rs"]
+mod tests;

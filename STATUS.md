@@ -77,7 +77,7 @@ Each is a **Decision** issue in Jira (project NEOC), assigned to the product own
 1. [NEOC-560](https://flying-dice.atlassian.net/browse/NEOC-560): what Ctrl-C does to a script that ignores the shutdown signal (the one remaining xfail): keep, exit on a second Ctrl-C, or a grace period.
 2. [NEOC-561](https://flying-dice.atlassian.net/browse/NEOC-561): whether `*.test.luau` files are summarised and fail the run like `*.test.lua`.
 3. [NEOC-562](https://flying-dice.atlassian.net/browse/NEOC-562): whether `neoc run <dir>` skips a Rust `target/` folder.
-4. [NEOC-563](https://flying-dice.atlassian.net/browse/NEOC-563): whether `neoc compile` accepts `--allow` (and how `lib:compile` should match it).
+4. [NEOC-563](https://flying-dice.atlassian.net/browse/NEOC-563): whether `neoc compile` accepts `--allow` (and how `@neoc/compile` should match it).
 
 **NeoCloud**
 5. [NEOC-564](https://flying-dice.atlassian.net/browse/NEOC-564): cron: keep at-most-once (a run claimed by a node that dies is lost), or at-least-once with leases.

@@ -1,6 +1,6 @@
 --!strict
--- lib:text as a script sees it: its answers (text.json), then what it asserts.
-local text = require("lib:text")
+-- @neoc/text as a script sees it: its answers (text.json), then what it asserts.
+local text = require("@neoc/text")
 local out = {}
 
 out.camel = text.to_camel_case("hello_world")
@@ -49,8 +49,8 @@ out.ansi = { text.strip_ansi("\27[31mred\27[0m"), text.strip_ansi("a\r\nb\tc"), 
 -- what it asserts
 do
   local _, zero = text.word_wrap("hi", 0)
-  assert(zero ~= nil and zero.kind == "zero_width" and zero.op == "lib:text.word_wrap")
-  assert(tostring(zero) == "lib:text.word_wrap: zero_width: width must be greater than 0")
+  assert(zero ~= nil and zero.kind == "zero_width" and zero.op == "@neoc/text.word_wrap")
+  assert(tostring(zero) == "@neoc/text.word_wrap: zero_width: width must be greater than 0")
 
   local _, wide = text.pad_left("x", 4000000000)
   assert(wide ~= nil and wide.kind == "too_large" and wide.requested == 4000000000 and wide.max == 1073741824)

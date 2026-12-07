@@ -1,4 +1,4 @@
-local text = require("lib:text")
+local text = require("@neoc/text")
 local input = string.rep("a界e\u{301}", 2048)
 local ending = { boundary = "char" }
 return {

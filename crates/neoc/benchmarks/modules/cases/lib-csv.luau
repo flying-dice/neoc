@@ -1,4 +1,4 @@
-local csv = require("lib:csv")
+local csv = require("@neoc/csv")
 
 local count = 512
 local records = "name,age,admin\n" .. string.rep('"Doe, Ada",36,true\n', count)

@@ -1,9 +1,9 @@
 --!strict
--- lib:diff as a script sees it: its answers (diff.json), then what it asserts.
-local diff = require("lib:diff")
+-- @neoc/diff as a script sees it: its answers (diff.json), then what it asserts.
+local diff = require("@neoc/diff")
 local out = {}
 
-local function summary(changes: { lib_diff_Change })
+local function summary(changes: { neoc_diff_Change })
   local rows = {}
   for i, c in ipairs(changes) do
     rows[i] = c.op .. ":" .. c.value
@@ -102,7 +102,7 @@ do
   assert(diff.format(diff.unified("a\nb\n", "a\nb\nc\n", { context = 0 })):find("@@ -2,0 +3,1 @@", 1, true))
 
   -- a patch a script built formats and applies
-  local built: lib_diff_Patch = {
+  local built: neoc_diff_Patch = {
     old_label = "a",
     new_label = "b",
     hunks = {
@@ -131,7 +131,7 @@ do
   end
 
   -- typed errors
-  local function failure(patch_text: string, original: string?): lib_diff_ApplyError
+  local function failure(patch_text: string, original: string?): neoc_diff_ApplyError
     local value, err = diff.apply(original or "a\n", patch_text)
     assert(value == nil and err ~= nil)
     return err
@@ -140,7 +140,7 @@ do
   assert(
     not_unified ~= nil
       and not_unified.kind == "not_unified"
-      and tostring(not_unified):find("lib:diff.parse_unified: not_unified:", 1, true)
+      and tostring(not_unified):find("@neoc/diff.parse_unified: not_unified:", 1, true)
   )
   local _, truncated = diff.parse_unified("--- a\n+++ b\n")
   assert(truncated ~= nil and truncated.kind == "truncated")
@@ -160,7 +160,7 @@ do
   local patch_text = diff.format(diff.unified("alpha\nbravo\ncharlie\n", "alpha\nBRAVO\ncharlie\n"))
   local mismatch = failure(patch_text, "alpha\nNOT\ncharlie\n")
   assert(mismatch.kind == "mismatch" and mismatch.hunk == 1 and mismatch.line == 2 and mismatch.change == "delete")
-  assert(mismatch.expected == "bravo\n" and mismatch.found == "NOT\n" and mismatch.op == "lib:diff.apply")
+  assert(mismatch.expected == "bravo\n" and mismatch.found == "NOT\n" and mismatch.op == "@neoc/diff.apply")
   assert(failure(patch_text, "alpha\n").kind == "overrun")
   assert(failure("--- a\n+++ b\n@@ -9,1 +9,1 @@\n-x\n+y\n").kind == "starts_past_end")
   assert(
@@ -180,7 +180,7 @@ do
   -- unions and counts are refused as arguments
   -- deliberate refusal tests: an algorithm and an op that do not exist
   local ok, refused = pcall(diff.lines, "a", "b", { algorithm = "wagner" :: any })
-  assert(not ok and tostring(refused):find("lib:diff.lines: argument #3 'opts'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/diff.lines: argument #3 'opts'", 1, true))
   local ok2, refused2 = pcall(function()
     diff.apply_changes("x", { { op = "swap" :: any, value = "x" } })
   end)

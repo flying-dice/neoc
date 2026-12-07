@@ -1,10 +1,10 @@
-//! Network primitives: `std:net`.
+//! Network primitives: `@neoc/net`.
 //!
 //! `TcpListener.bind(addr)` binds a socket. The script binds it and hands it to what serves on it, so the script
 //! decides the topology: one listener for one server, or one listener shared by several workers.
 //!
 //! ```lua
-//! local net = require("std:net")
+//! local net = require("@neoc/net")
 //! local listener = assert(net.TcpListener.bind("127.0.0.1:0"))
 //! print(listener:addr()) -- 127.0.0.1:49152
 //! ```
@@ -16,7 +16,7 @@
 //! - A failure to bind is a typed `NetError` whose kind is the operating system's (`addr_in_use`, `addr_not_available`,
 //!   `permission_denied`, ...), with the address.
 //! - `addr()` of a listener the engine has closed returns a typed `closed` error.
-//! - A listener is handed to a `std:thread` worker as one of `std:thread`'s `Shared` handles.
+//! - A listener is handed to a `@neoc/thread` worker as one of `@neoc/thread`'s `Shared` handles.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -176,7 +176,7 @@ fn bind(addr: &str) -> std::io::Result<Socket> {
     Socket::from_std(listener)
 }
 
-#[mlua_ir::module("std:net")]
+#[mlua_ir::module("@neoc/net")]
 pub mod net {
     use std::sync::Arc;
 
@@ -401,7 +401,7 @@ mod tests {
 
     fn engine(life: Life) -> mlua::Lua {
         let lua = neoc_vm_core::make_engine_in(life).unwrap();
-        let net: mlua::Table = lua.load(r#"return require("std:net")"#).eval().unwrap();
+        let net: mlua::Table = lua.load(r#"return require("@neoc/net")"#).eval().unwrap();
         lua.globals().set("net", net).unwrap();
         lua
     }
@@ -435,7 +435,7 @@ mod tests {
                 held = assert(net.TcpListener.bind("127.0.0.1:0"))
                 local addr = assert(held:addr())
                 local value, err = net.TcpListener.bind(addr)
-                assert(value == nil and err.op == "std:net.TcpListener.bind")
+                assert(value == nil and err.op == "@neoc/net.TcpListener.bind")
                 assert(err.message == addr .. ": " .. err.reason)
                 return addr, err.kind, err.addr, tostring(err)
                 "#,
@@ -443,7 +443,7 @@ mod tests {
             .eval()
             .unwrap();
         assert_eq!((kind.as_str(), named.as_str()), ("addr_in_use", addr.as_str()));
-        assert!(text.starts_with(&format!("std:net.TcpListener.bind: addr_in_use: {addr}: ")), "{text}");
+        assert!(text.starts_with(&format!("@neoc/net.TcpListener.bind: addr_in_use: {addr}: ")), "{text}");
 
         let kinds: Vec<String> = lua
             .load(
@@ -468,7 +468,7 @@ mod tests {
         let lua = engine(Life::new());
         for call in ["net.TcpListener.bind()", "net.TcpListener.bind(8080)", "net.TcpListener.bind({})"] {
             let refused = lua.load(format!("return {call}")).eval::<mlua::Value>().unwrap_err().to_string();
-            assert!(refused.contains("std:net.TcpListener.bind: argument #1 'addr'"), "{call}: {refused}");
+            assert!(refused.contains("@neoc/net.TcpListener.bind: argument #1 'addr'"), "{call}: {refused}");
         }
     }
 
@@ -493,7 +493,7 @@ mod tests {
                 .unwrap();
             assert!(value.is_nil());
             assert_eq!(kind, "closed");
-            assert_eq!(text, "std:net.TcpListener:addr: closed: the listener is closed");
+            assert_eq!(text, "@neoc/net.TcpListener:addr: closed: the listener is closed");
         }
 
         let lua = engine(Life::new());

@@ -10,7 +10,8 @@
 //!   default, see [`resolve`](crate::resolve)); a script may assign them, and the loaders use what they hold then.
 //! - `package.loadlib` and `package.seeall`.
 //!
-//! The runtime's own modules (`std:*`, `lib:*`) are entries of `package.preload`. Where `require` finds files
+//! The runtime's own modules are the `@neoc` mount of Luau's require-by-string (`@neoc/fs`, see
+//! [`luau_require`](crate::luau_require)), not entries of `package.preload`. Where `require` finds files
 //! is the [`ModuleSource`] of the [`PackageConfig`]; whether a built-in module or a native library may be loaded is the
 //! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Files the Lua
 //! loader finds run on the script's globals, shared as Lua 5.1 shares them between a script and its modules (a module
@@ -30,7 +31,8 @@ use mlua::{Function, Lua, MultiValue, Table, Value};
 
 use crate::engine::{install_runtime_state, load_source, make_bare_engine, make_read_only};
 use crate::modules::{
-    CallSite, PolicyHandle, RequirePolicy, call_site, entries, hint, permission_denied, policy,
+    CallSite, Hint, NotFound, PolicyHandle, RequirePolicy, call_site, closest, entries, permission_denied,
+    policy,
 };
 use crate::resolve::{
     DEFAULT_CPATH, DEFAULT_PATH, MemorySource, ModuleSource, NativeLoader, expand, initial_path,
@@ -127,7 +129,7 @@ impl PackageConfig {
 
 /// The engine `config` describes: the curated standard library, the runtime's state, and `package` and `require`,
 /// with the built-ins then made read-only as Lute has them ([`make_read_only`]). A worker the script starts
-/// (`std:thread`) is built the same way.
+/// (`@neoc/thread`) is built the same way.
 ///
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
@@ -146,7 +148,7 @@ fn make_writable_engine(life: crate::Life, config: &PackageConfig) -> mlua::Resu
     Ok(lua)
 }
 
-/// Installs `package` and `require` as `config` says, and makes the engine of a `std:thread` worker the script starts
+/// Installs `package` and `require` as `config` says, and makes the engine of a `@neoc/thread` worker the script starts
 /// the same: offered the same, and with built-ins writable or read-only as this engine's are (a worker is made
 /// read-only when this engine is, by [`make_read_only`]).
 ///
@@ -167,12 +169,26 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
         }
     }
     package.raw_set("loaded", loaded.clone())?;
-    package.raw_set("preload", preload(lua, config)?)?;
+    let built_ins = built_ins(lua, config)?;
+    // a built-in module with a namespaced name (an embedder's `neocloud:http`) is still required by that name, through
+    // `package.preload`; neoc's own (`@neoc/fs`) are the resolver's `@neoc` mount
+    let preload = lua.create_table()?;
+    for pair in built_ins.pairs::<String, Function>() {
+        let (name, entry) = pair?;
+        if !crate::modules::is_scoped(&name) {
+            preload.raw_set(name, entry)?;
+        }
+    }
+    lua.set_named_registry_value(BUILT_INS, built_ins)?;
+    package.raw_set("preload", preload)?;
     package.raw_set("path", config.path())?;
     package.raw_set("cpath", config.cpath())?;
     let loaders = lua.create_table()?;
     let natives = Arc::new(Natives { native: config.native.clone(), policy: config.policy.clone() });
-    loaders.raw_push(preload_loader(lua, &package)?)?;
+    let preload_loader = preload_loader(lua, &package)?;
+    lua.set_named_registry_value(PRELOAD_LOADER, &preload_loader)?;
+    lua.set_named_registry_value(PRELOAD_PACKAGE, &package)?;
+    loaders.raw_push(preload_loader)?;
     loaders.raw_push(lua_loader(lua, &package, config.source.clone())?)?;
     loaders.raw_push(c_loader(lua, &package, &natives)?)?;
     loaders.raw_push(all_in_one_loader(lua, &package, &natives)?)?;
@@ -195,9 +211,31 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     Ok(())
 }
 
-/// `package.preload`: one entry for each built-in module offered. The policy is asked when the entry runs, which is
-/// when a `require` loads the module.
-fn preload(lua: &Lua, config: &PackageConfig) -> mlua::Result<Table> {
+/// The registry key of the loaders of the built-in modules offered, by name (`@neoc/fs`): out of the script's reach.
+const BUILT_INS: &str = "neoc.package.built_ins";
+
+/// The registry key of the preload loader neoc made, so `require` knows that loader's word (the hint) from the others'
+/// by which loader said it, not by what it said.
+const PRELOAD_LOADER: &str = "neoc.package.preload_loader";
+
+/// The registry key of the `package` that loader was made with, whose `preload` it reads, whichever `package` the
+/// `require` that asks it was given.
+const PRELOAD_PACKAGE: &str = "neoc.package.preload_package";
+
+/// The loader of the built-in module `name` (`@neoc/fs`) the engine offers, which the `@neoc` mount of the resolver
+/// calls: it asks the policy, then gives the module's one table. `None` when the engine does not offer it.
+pub(crate) fn built_in(lua: &Lua, name: &str) -> Option<Function> {
+    lua.named_registry_value::<Option<Table>>(BUILT_INS)
+        .ok()
+        .flatten()?
+        .raw_get::<Option<Function>>(name)
+        .ok()
+        .flatten()
+}
+
+/// One loader for each built-in module offered, by name. The policy is asked when the loader runs, which is when a
+/// `require` loads the module; the module's table is built here, once for the engine.
+fn built_ins(lua: &Lua, config: &PackageConfig) -> mlua::Result<Table> {
     let preload = lua.create_table()?;
     let offered = entries().filter(|entry| {
         config.allowed.as_ref().is_none_or(|allowed| allowed.iter().any(|name| name == entry.name))
@@ -230,19 +268,66 @@ fn message(lua: &Lua, text: &str) -> mlua::Result<Value> {
     Ok(Value::String(lua.create_string(text)?))
 }
 
+/// What the preload loader answers for a name, from one read of `package.preload` (a `package` whose `__index` gives
+/// `preload` may give something else the next time).
+struct PreloadAnswer {
+    /// The entry, or the loader's own line saying there is none.
+    value: Value,
+    /// When the answer is no module (no entry, or a string saying why not): what was meant and what exists, from the same
+    /// read, for `require` to carry into its [`NotFound`] with this answer.
+    hint: Option<Hint>,
+    /// Whether `value` is the loader's own line (`no field package.preload['x']` and the hint), which a [`NotFound`]
+    /// tells as its hint rather than as a place tried.
+    own: bool,
+}
+
+fn preload_answer(lua: &Lua, package: &Table, name: &str) -> mlua::Result<PreloadAnswer> {
+    let preload = table_of(package, "preload")?;
+    let entry: Value = preload.get(name)?;
+    match entry {
+        Value::Nil => {
+            let hint = preload_hint(lua, &preload, name)?;
+            let value = message(lua, &format!("\n\tno field package.preload['{name}']{hint}"))?;
+            Ok(PreloadAnswer { value, hint: Some(hint), own: true })
+        }
+        Value::String(_) => {
+            Ok(PreloadAnswer { value: entry, hint: Some(preload_hint(lua, &preload, name)?), own: false })
+        }
+        entry => Ok(PreloadAnswer { value: entry, hint: None, own: false }),
+    }
+}
+
+/// Whether `require` can load a preload entry: a function, the only kind `find_loader` takes as a loader (a table
+/// with `__call` is refused there, so it is not offered either).
+fn callable(value: &Value) -> bool {
+    matches!(value, Value::Function(_))
+}
+
 fn preload_loader(lua: &Lua, package: &Table) -> mlua::Result<Function> {
     let package = package.clone();
     lua.create_function(move |lua, name: String| {
-        let preload = table_of(&package, "preload")?;
-        let entry: Value = preload.get(name.as_str())?;
-        if !entry.is_nil() {
-            return Ok(entry);
-        }
-        let known: Vec<String> =
-            preload.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)).collect();
-        let known: Vec<&str> = known.iter().map(String::as_str).collect();
-        message(lua, &format!("\n\tno field package.preload['{name}']{}", hint(&name, &known)))
+        preload_answer(lua, &package, &name).map(|answer| answer.value)
     })
+}
+
+/// What the preload loader says was meant by a name it has no entry for, among the entries of `preload` and the
+/// built-in modules offered (`@neoc/base64` for `base64`): a former built-in name's new name, or the closest names.
+fn preload_hint(lua: &Lua, preload: &Table, name: &str) -> mlua::Result<Hint> {
+    if let Some(now) = crate::modules::renamed(name) {
+        return Ok(Hint { meant: Some(format!("{name} is now {now}")), available: None });
+    }
+    let offered = lua.named_registry_value::<Option<Table>>(BUILT_INS)?;
+    let mut known: Vec<String> = Vec::new();
+    // a preload entry is a module only when it can be called; a string there says why one is not
+    let entries = preload.pairs::<String, Value>().filter_map(Result::ok);
+    known.extend(entries.filter(|(_, entry)| callable(entry)).map(|(key, _)| key));
+    if let Some(offered) = offered {
+        known.extend(offered.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)));
+    }
+    known.sort_unstable();
+    known.dedup();
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    Ok(closest(name, &known))
 }
 
 fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua::Result<Function> {
@@ -270,8 +355,8 @@ fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua
     })
 }
 
-/// What a loader says of a name that cannot be a file: nothing for the runtime's `std:`/`lib:` names, and for a
-/// path, that a module name is not one.
+/// What a loader says of a name that cannot be a file: nothing for a former built-in name (`std:fs`), and for a path (a
+/// name with a slash, `@neoc/fs` included), that a module name is not one.
 fn not_a_file(lua: &Lua, name: &str) -> mlua::Result<Value> {
     if name.contains(['/', '\\']) {
         return message(
@@ -730,6 +815,9 @@ pub fn install_yielding_require(lua: &Lua) -> mlua::Result<()> {
         crate::lifecycle::async_function(lua, crate::lifecycle::Role::Vm, move |lua, name: String| {
             let (package, loaded, loading) = (package.clone(), loaded.clone(), loading.clone());
             async move {
+                if let Some(found) = built_in_by_name(&lua, &name) {
+                    return found;
+                }
                 if crate::luau_require::is_path(&name) {
                     let by_path = lua.app_data_ref::<ByPath>().map(|by_path| by_path.0.clone());
                     if let Some(by_path) = by_path {
@@ -748,24 +836,77 @@ pub fn install_yielding_require(lua: &Lua) -> mlua::Result<()> {
     lua.globals().set("require", require)
 }
 
+/// A built-in module (`@neoc/fs`) asked of [`install_yielding_require`]'s `require`, which calls from Rust, where Luau's
+/// require-by-string cannot tell the requiring file and refuses: the module as the `@neoc` mount gives it (its loader
+/// asks the policy), or the mount's error for a name below `@neoc` that is no module offered. `None` for any other name.
+fn built_in_by_name(lua: &Lua, name: &str) -> Option<mlua::Result<Value>> {
+    let prefix = format!("@{}/", crate::modules::ALIAS);
+    // the alias in any case, as Luau's navigator takes it, and as an embedder's grant checks take it
+    let name = crate::modules::canonical(name);
+    if !name.starts_with(&prefix) {
+        return None;
+    }
+    if let Some(loader) = built_in(lua, &name) {
+        return Some(loader.call::<Value>(name.as_ref()));
+    }
+    let mut known: Vec<String> =
+        lua.named_registry_value::<Option<Table>>(BUILT_INS).ok().flatten().map_or_default(|offered| {
+            offered.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)).collect()
+        });
+    known.retain(|known| known.starts_with(&prefix));
+    known.sort_unstable();
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    Some(Err(crate::modules::unknown_module(&name, &known)))
+}
+
 /// Finds the loader of `name` among `package.loaders`.
 fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function> {
     let loaders = table_of(package, "loaders")?;
-    let mut said = String::new();
+    // neoc's own preload loader and the `package` it was made with, read together before any searcher runs: one may
+    // install another pair
+    let preload = lua.named_registry_value::<Option<Function>>(PRELOAD_LOADER)?;
+    let preload = preload.zip(lua.named_registry_value::<Option<Table>>(PRELOAD_PACKAGE)?);
+    // all that was said, as it was said; the preload loader's hint; and the others' lines, in the order said
+    let (mut said, mut hint, mut tried) = (String::new(), Hint::default(), Vec::new());
     let mut index = 1;
     loop {
         match loaders.get::<Value>(index)? {
             Value::Nil => {
                 if let Some(advice) = policy(lua).and_then(|policy| policy.not_found(name)) {
                     let _ = write!(said, "\n\t{advice}");
+                    tried.push(advice);
                 }
-                return Err(mlua::Error::runtime(format!("module '{name}' not found:{said}")));
+                return Err(mlua::Error::external(NotFound::searched(name, hint, tried, said)));
             }
-            Value::Function(loader) => match loader.call::<Value>(name)? {
-                Value::Function(module) => return Ok(module),
-                Value::String(text) => said.push_str(&text.to_string_lossy()),
-                _ => {}
-            },
+            Value::Function(loader) => {
+                // neoc's own preload loader is asked directly, so its hint comes with its answer
+                let own = preload.as_ref().filter(|(preload, _)| *preload == loader);
+                let answer = if let Some((_, made_with)) = own {
+                    // from the `package` that loader was made with, as it reads it when it is called
+                    preload_answer(lua, made_with, name)?
+                } else {
+                    PreloadAnswer { value: loader.call::<Value>(name)?, hint: None, own: false }
+                };
+                match answer.value {
+                    Value::Function(module) => return Ok(module),
+                    Value::String(text) => {
+                        let text = text.to_string_lossy();
+                        if let Some(given) = answer.hint {
+                            hint = given;
+                        }
+                        if !answer.own {
+                            tried.extend(
+                                text.lines()
+                                    .map(str::trim)
+                                    .filter(|line| !line.is_empty())
+                                    .map(str::to_owned),
+                            );
+                        }
+                        said.push_str(&text);
+                    }
+                    _ => {}
+                }
+            }
             _ => return Err(mlua::Error::runtime(format!("'package.loaders[{index}]' must be a function"))),
         }
         index += 1;
@@ -1204,6 +1345,187 @@ mod tests {
         wanted.extend(native);
         let at = |part: &str| error.find(part).unwrap_or_else(|| panic!("{part:?} is not in {error}"));
         assert!(wanted.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{error}");
+    }
+
+    #[test]
+    fn a_search_that_found_nothing_is_a_not_found_with_every_loaders_word_in_order() {
+        struct Advises;
+        impl RequirePolicy for Advises {
+            fn permit(&self, _: &str, _: &CallSite) -> Result<(), String> {
+                Ok(())
+            }
+
+            fn not_found(&self, _: &str) -> Option<String> {
+                Some("build it first".to_owned())
+            }
+        }
+        let config = config(&[]).policed(Arc::new(Advises));
+        // a loader of the script's own, first, says a `no field` line of its own with no leading line break
+        let script = "table.insert(package.loaders, 1, function(name) return \"no field 'basee64' in the registry\" end) \
+                      return require('basee64')";
+        let error = run(&config, script).unwrap_err();
+        let Some(not_found) = error.downcast_ref::<NotFound>() else {
+            panic!("not a NotFound: {error:?}");
+        };
+        assert_eq!(not_found.name, "basee64");
+        assert_eq!(not_found.hint, Hint { meant: None, available: Some("@neoc/<name>".to_owned()) });
+        // the script's loader, the Luau files, the platform's libraries (`.so`, `.dylib` or `.dll`), the advice
+        let tried = &not_found.tried;
+        assert_eq!(
+            tried[..5],
+            [
+                "no field 'basee64' in the registry",
+                "no file './basee64.luau'",
+                "no file './basee64.lua'",
+                "no file './basee64/init.luau'",
+                "no file './basee64/init.lua'"
+            ]
+        );
+        assert!(
+            tried[5..tried.len() - 1].iter().all(|line| line.starts_with("no file './basee64.")),
+            "{tried:?}"
+        );
+        assert_eq!(tried.last().map(String::as_str), Some("build it first"));
+        // and it reads as it did: what each loader said, as it said it, the preload loader's line included
+        let text = not_found.to_string();
+        assert!(
+            text.starts_with(
+                "runtime error: module 'basee64' not found:no field 'basee64' in the registry\n\tno field \
+                 package.preload['basee64'] available: @neoc/<name>\n\tno file './basee64.luau'\n\tno file \
+                 './basee64.lua'\n\tno file './basee64/init.luau'\n\tno file './basee64/init.lua'\n\tno file"
+            ) && text.ends_with("\n\tbuild it first"),
+            "{text}"
+        );
+        // a former name says its new one, as the preload loader's hint
+        let error = run(&config, "return require('lib:neoctest')").unwrap_err();
+        let hint = error.downcast_ref::<NotFound>().map(|not_found| not_found.hint.clone());
+        assert_eq!(
+            hint,
+            Some(Hint { meant: Some("lib:neoctest is now @neoc/neoctest".to_owned()), available: None })
+        );
+    }
+
+    /// What an embedder keeps in the engine's app data and holds while it runs a script.
+    struct Held;
+
+    #[test]
+    fn a_require_writes_no_app_data_so_an_embedder_may_hold_its_own() {
+        let lua = engine(&config(&[("local_mod.luau", "return 'from the file'")]));
+        lua.set_app_data(Held);
+        let held = lua.app_data_ref::<Held>();
+        // a preload miss, then the file: nothing on the way borrows the app data mutably
+        let found = lua.load("return require('local_mod')").eval::<String>();
+        drop(held);
+        assert_eq!(found.ok().as_deref(), Some("from the file"));
+    }
+
+    #[test]
+    fn a_preload_answer_that_is_a_string_carries_the_hint_of_that_read_alone() {
+        let config = config(&[]);
+        // a string in `package.preload` says why the module is not there; a former name still says its new one
+        let error =
+            run(&config, "package.preload['lib:neoctest'] = 'kept elsewhere' return require('lib:neoctest')")
+                .unwrap_err();
+        let Some(not_found) = error.downcast_ref::<NotFound>() else {
+            panic!("not a NotFound: {error:?}");
+        };
+        assert_eq!(not_found.hint.meant.as_deref(), Some("lib:neoctest is now @neoc/neoctest"));
+        assert_eq!(not_found.tried.first().map(String::as_str), Some("kept elsewhere"));
+        // the hint of an earlier answer, to a direct call when `acme:json` was there, is not this one's; and a string
+        // saying why a module is not there is no module there: only an entry that can be called is available
+        let script = "package.preload['acme:json'] = function() end \
+                      local earlier = package.loaders[1]('acme:jsn') \
+                      package.preload['acme:json'] = nil \
+                      package.preload['acme:jsn'] = 'offline' \
+                      package.preload['acme:other'] = function() end \
+                      package.preload['acme:callable'] = setmetatable({}, { __call = function() end }) \
+                      package.preload['acme:plain'] = {} \
+                      return require('acme:jsn')";
+        let error = run(&config, script).unwrap_err();
+        let hint = error.downcast_ref::<NotFound>().map(|not_found| not_found.hint.clone());
+        assert_eq!(hint, Some(Hint { meant: None, available: Some("acme:other".to_owned()) }));
+    }
+
+    #[test]
+    fn the_preload_loader_reads_the_package_it_was_made_with() {
+        let lua = engine(&config(&[]));
+        lua.load("package.preload['pre'] = function() return 'from preload' end").exec().unwrap();
+        let stock: Table = lua.globals().get("package").unwrap();
+        // an embedder's own `package`, with no `preload`, that reuses the stock loaders
+        let replacement = lua.create_table().unwrap();
+        replacement.set("loaders", stock.get::<Table>("loaders").unwrap()).unwrap();
+        let found = find_loader(&lua, &replacement, "pre").and_then(|loader| loader.call::<String>("pre"));
+        assert_eq!(found.ok().as_deref(), Some("from preload"));
+    }
+
+    #[test]
+    fn the_preload_loader_answers_from_its_own_package_when_a_searcher_installs_another() {
+        let config = config(&[]);
+        let lua = engine(&config);
+        lua.load("package.preload['pre'] = function() return 'from the first' end").exec().unwrap();
+        let first: Table = lua.globals().get("package").unwrap();
+        // an embedder's searcher, ahead of the others, that installs a new `package` and finds nothing
+        let again = config.clone();
+        let reinstall = lua
+            .create_function(move |lua, _: String| {
+                install(lua, &again)?;
+                Ok(Value::Nil)
+            })
+            .unwrap();
+        first.get::<Table>("loaders").unwrap().raw_insert(1, reinstall).unwrap();
+        let found = find_loader(&lua, &first, "pre").and_then(|loader| loader.call::<String>("pre"));
+        assert_eq!(found.ok().as_deref(), Some("from the first"));
+    }
+
+    #[test]
+    fn a_require_in_flight_gets_the_original_preload_when_a_searcher_installs_another_package() {
+        let config = config(&[]);
+        let lua = engine(&config);
+        let again = config.clone();
+        let reinstall = lua
+            .create_function(move |lua, ()| {
+                install(lua, &again)?;
+                Ok(())
+            })
+            .unwrap();
+        lua.globals().set("reinstall", reinstall).unwrap();
+        // the script's searcher, first, installs a new `package` (and a new `require`) and finds nothing; the `require`
+        // already asking goes on with the loaders and the preload it began with
+        let script = "package.preload['pre'] = function() return 'from the first' end \
+                      table.insert(package.loaders, 1, function(name) reinstall() end) \
+                      return require('pre')";
+        let found = lua.load(script).set_name("main.luau").eval::<String>();
+        assert_eq!(found.ok().as_deref(), Some("from the first"));
+    }
+
+    #[test]
+    fn a_preload_miss_reads_package_preload_once() {
+        // `package.preload` that a stateful `__index` gives, a table on the first read only; a later loader has the module
+        let script = "local preload = package.preload \
+                      rawset(package, 'preload', nil) \
+                      local reads = 0 \
+                      setmetatable(package, { __index = function(_, key) \
+                        if key == 'preload' then reads += 1 if reads == 1 then return preload end end \
+                      end }) \
+                      table.insert(package.loaders, function(name) \
+                        if name == 'late' then return function() return 'found' end end \
+                      end) \
+                      return require('late') .. ' ' .. reads";
+        assert_eq!(run(&config(&[]), script).ok().as_deref(), Some("found 1"));
+    }
+
+    #[test]
+    fn a_loader_that_raises_is_its_own_failure_not_a_search_that_found_nothing() {
+        let config = config(&[]);
+        let script = "table.insert(package.loaders, 1, function(name) \
+                      error(\"module '\" .. name .. \"' not found: registry unavailable\", 0) end) \
+                      return require('plugin_thing')";
+        let error = run(&config, script).unwrap_err();
+        assert!(error.downcast_ref::<NotFound>().is_none(), "{error:?}");
+        assert!(
+            error.to_string().contains("module 'plugin_thing' not found: registry unavailable"),
+            "{error}"
+        );
     }
 
     #[test]

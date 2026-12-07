@@ -1,6 +1,6 @@
 --!strict
--- lib:ini as a script sees it: its answers (ini.json), then what it asserts.
-local ini = require("lib:ini")
+-- @neoc/ini as a script sees it: its answers (ini.json), then what it asserts.
+local ini = require("@neoc/ini")
 local out = {}
 
 local doc, err =
@@ -57,9 +57,9 @@ do
   -- typed errors
   local _, unclosed = ini.parse("a=1\n[bad")
   assert(
-    unclosed ~= nil and unclosed.kind == "unclosed_section" and unclosed.line == 2 and unclosed.op == "lib:ini.parse"
+    unclosed ~= nil and unclosed.kind == "unclosed_section" and unclosed.line == 2 and unclosed.op == "@neoc/ini.parse"
   )
-  assert(tostring(unclosed) == "lib:ini.parse: unclosed_section: line 2: unclosed section header")
+  assert(tostring(unclosed) == "@neoc/ini.parse: unclosed_section: line 2: unclosed section header")
   local _, empty = ini.parse("[]")
   assert(empty ~= nil and empty.kind == "empty_section_name" and empty.line == 1)
   local _, control = ini.parse("key=val\0ue")
@@ -81,12 +81,12 @@ do
   local ok, refused = pcall(function()
     ini.parse("a=1", { lowercase = true } :: any)
   end)
-  assert(not ok and tostring(refused):find("lib:ini.parse: argument #2 'opts'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/ini.parse: argument #2 'opts'", 1, true))
   assert(not pcall(function()
     ini.parse("a=1", { delimiters = "=" } :: any)
   end))
   local ok2, refused2 = pcall(ini.stringify, { s = { bad = {} } } :: any)
-  assert(not ok2 and tostring(refused2):find("lib:ini.stringify: argument #1 'config'", 1, true))
+  assert(not ok2 and tostring(refused2):find("@neoc/ini.stringify: argument #1 'config'", 1, true))
   assert(not pcall(function()
     ini.stringify({ s = { k = "v" } }, { spacing = "yes" } :: any)
   end))

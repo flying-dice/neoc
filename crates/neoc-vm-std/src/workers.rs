@@ -1,4 +1,4 @@
-//! Process-level coordination: `std:workers`.
+//! Process-level coordination: `@neoc/workers`.
 //!
 //! `workers.on_shutdown()` is the signal the program fires when it is asked to stop (Ctrl-C), so that what runs
 //! for ever (a server's `wait`) can end cleanly. The program can ask whether anything waits on it
@@ -6,13 +6,13 @@
 //! up, and ends one that does not.
 //!
 //! ```lua
-//! local workers = require("std:workers")
+//! local workers = require("@neoc/workers")
 //! workers.on_shutdown():wait() -- until Ctrl-C
 //! ```
 //!
 //! The program that embeds the runtime fires it: `ShutdownSignal::current().fire()`.
 
-#[mlua_ir::module("std:workers")]
+#[mlua_ir::module("@neoc/workers")]
 pub mod workers {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, OnceLock};
@@ -109,7 +109,7 @@ mod tests {
 
     fn engine() -> mlua::Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let workers: mlua::Table = lua.load(r#"return require("std:workers")"#).eval().unwrap();
+        let workers: mlua::Table = lua.load(r#"return require("@neoc/workers")"#).eval().unwrap();
         lua.globals().set("workers", workers).unwrap();
         lua
     }

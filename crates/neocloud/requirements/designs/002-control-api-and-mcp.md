@@ -69,8 +69,8 @@ None are public. Requests and responses only; the console polls (between 1 s and
 | `deploy_app` with a manifest asking for `neocloud:kv` and no grant | `{ "revision": "af6e32848b218a57", "granted": [], "pending": ["neocloud:kv"] }` |
 | `deploy_release` for a release that asks for more | `{ "needs_approval": true, "extra": ["neocloud:sql"], "live": false }` (202 over REST) |
 | `accept_release` | `{ "live": true, "revision": "9c01b7…" }`; the app's grants are now exactly what the release declares |
-| `grant_module` for a module NeoCloud does not offer | Error: `` `lib:compile` isn't a module NeoCloud offers to apps `` |
-| A `require` of an ungranted module | `std:time isn't granted to notes: declare it in neocloud.json "apis" and grant it (console: Environment)` |
+| `grant_module` for a module NeoCloud does not offer | Error: `` `@neoc/compile` isn't a module NeoCloud offers to apps `` |
+| A `require` of an ungranted module | `@neoc/time isn't granted to notes: declare it in neocloud.json "apis" and grant it (console: Environment)` |
 
 ### Decided by the user, and built
 

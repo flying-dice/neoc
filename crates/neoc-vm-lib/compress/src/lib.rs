@@ -1,4 +1,4 @@
-//! Compression and decompression of bytes: `lib:compress` (`flate2`, `zstd`, `brotli`).
+//! Compression and decompression of bytes: `@neoc/compress` (`flate2`, `zstd`, `brotli`).
 //!
 //! `encode(format, data, { level })` and `decode(format, data, { max_size })`, in memory. `decode` stops at
 //! `max_size` bytes of output (256 MiB when not given), so a small input that expands without end (a
@@ -126,7 +126,7 @@ fn decode(format: Format, data: &[u8], max_size: Option<u64>) -> Result<Vec<u8>,
     }
 }
 
-#[mlua_ir::module("lib:compress")]
+#[mlua_ir::module("@neoc/compress")]
 pub mod compress {
     use mlua_ir::{Bytes, LuaError, Options, Shape};
     use serde::{Deserialize, Serialize};
@@ -244,7 +244,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = make_engine().unwrap();
-        let module: mlua::Table = lua.load(r#"return require("lib:compress")"#).eval().unwrap();
+        let module: mlua::Table = lua.load(r#"return require("@neoc/compress")"#).eval().unwrap();
         lua.globals().set("compress", module).unwrap();
         lua
     }
@@ -316,7 +316,7 @@ mod tests {
                 .unwrap();
             assert!(value.is_nil(), "{format}");
             assert_eq!(kind, "empty", "{format}");
-            assert_eq!(text, "lib:compress.decode: empty: empty input is not a compressed stream");
+            assert_eq!(text, "@neoc/compress.decode: empty: empty input is not a compressed stream");
         }
     }
 
@@ -352,7 +352,7 @@ mod tests {
         assert_eq!((kind.as_str(), level, max), ("level_out_of_range", 99, 9));
         assert_eq!(
             text,
-            "lib:compress.encode: level_out_of_range: level out of range for gzip: 99 (it is from 0 to 9)"
+            "@neoc/compress.encode: level_out_of_range: level out of range for gzip: 99 (it is from 0 to 9)"
         );
     }
 
@@ -360,17 +360,23 @@ mod tests {
     fn an_option_or_a_format_that_is_not_one_is_refused() {
         let lua = engine();
         for (call, place) in [
-            (r#"encode("gzip", "hello", { level = 6.7 })"#, "lib:compress.encode: argument #3 'options'"),
-            (r#"encode("gzip", "hello", { level = "fast" })"#, "lib:compress.encode: argument #3 'options'"),
-            (r#"encode("gzip", "hello", { level = -1 })"#, "lib:compress.encode: argument #3 'options'"),
-            (r#"encode("gzip", "hello", { levle = 1 })"#, "lib:compress.encode: argument #3 'options'"),
-            (r#"encode("lz4", "hello")"#, "lib:compress.encode: argument #1 'format'"),
-            (r#"encode("GZIP", "hello")"#, "lib:compress.encode: argument #1 'format'"),
-            (r#"encode("gzip", 5)"#, "lib:compress.encode: argument #2 'data'"),
-            (r#"decode("lz4", "hello")"#, "lib:compress.decode: argument #1 'format'"),
-            (r#"decode("gzip", "data", { max_size = "1MB" })"#, "lib:compress.decode: argument #3 'options'"),
-            (r#"decode("gzip", "data", { max_size = 1.5 })"#, "lib:compress.decode: argument #3 'options'"),
-            (r#"decode("gzip", "data", { max_size = -1 })"#, "lib:compress.decode: argument #3 'options'"),
+            (r#"encode("gzip", "hello", { level = 6.7 })"#, "@neoc/compress.encode: argument #3 'options'"),
+            (
+                r#"encode("gzip", "hello", { level = "fast" })"#,
+                "@neoc/compress.encode: argument #3 'options'",
+            ),
+            (r#"encode("gzip", "hello", { level = -1 })"#, "@neoc/compress.encode: argument #3 'options'"),
+            (r#"encode("gzip", "hello", { levle = 1 })"#, "@neoc/compress.encode: argument #3 'options'"),
+            (r#"encode("lz4", "hello")"#, "@neoc/compress.encode: argument #1 'format'"),
+            (r#"encode("GZIP", "hello")"#, "@neoc/compress.encode: argument #1 'format'"),
+            (r#"encode("gzip", 5)"#, "@neoc/compress.encode: argument #2 'data'"),
+            (r#"decode("lz4", "hello")"#, "@neoc/compress.decode: argument #1 'format'"),
+            (
+                r#"decode("gzip", "data", { max_size = "1MB" })"#,
+                "@neoc/compress.decode: argument #3 'options'",
+            ),
+            (r#"decode("gzip", "data", { max_size = 1.5 })"#, "@neoc/compress.decode: argument #3 'options'"),
+            (r#"decode("gzip", "data", { max_size = -1 })"#, "@neoc/compress.decode: argument #3 'options'"),
         ] {
             let err = lua
                 .load(format!("return compress.{call}"))
@@ -417,7 +423,7 @@ mod tests {
         );
         assert!(value.is_nil());
         assert_eq!((kind.as_str(), max_size), ("too_large", 10));
-        assert_eq!(text, "lib:compress.decode: too_large: output exceeds max_size (10 bytes)");
+        assert_eq!(text, "@neoc/compress.decode: too_large: output exceeds max_size (10 bytes)");
 
         for format in FORMATS {
             let packed = encode(format, &[b'a'; 1000], None).unwrap();

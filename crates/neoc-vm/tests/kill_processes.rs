@@ -1,5 +1,5 @@
 //! `neoc_vm::kill_processes`: what a program does before it ends by `std::process::exit`. It kills every process
-//! any script of the program started, so it has a test binary of its own: beside the tests of `std:process` it
+//! any script of the program started, so it has a test binary of its own: beside the tests of `@neoc/process` it
 //! would end their processes too.
 
 // clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
@@ -36,8 +36,8 @@ fn alive(pid: u32) -> bool {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_process_is_killed_before_the_program_exits() {
     let start = r#"
-        local process = require("std:process")
-        local windows = require("std:env").family == "windows"
+        local process = require("@neoc/process")
+        local windows = require("@neoc/env").family == "windows"
         held = assert(process.spawn(if windows
             then { program = "ping.exe", args = { "-n", "1000", "127.0.0.1" } }
             else { program = "/bin/sh", args = { "-c", "echo ready; exec sleep 1000" } }))

@@ -1,8 +1,8 @@
-//! `lib:websocket`: a WebSocket client (RFC 6455), modelled on Swift's `URLSessionWebSocketTask` and Bun's
+//! `@neoc/websocket`: a WebSocket client (RFC 6455), modelled on Swift's `URLSessionWebSocketTask` and Bun's
 //! `WebSocket`.
 //!
 //! ```lua
-//! local websocket = require("lib:websocket")
+//! local websocket = require("@neoc/websocket")
 //! local ws = assert(websocket.connect("wss://example.com/socket", { protocols = { "chat" } }))
 //! assert(ws:send("hello"))                 -- a text message
 //! assert(ws:send_binary("\0\1\2"))         -- a binary message
@@ -38,7 +38,7 @@ mod socket;
 
 pub use socket::Lines;
 
-#[mlua_ir::module("lib:websocket")]
+#[mlua_ir::module("@neoc/websocket")]
 pub mod websocket {
     use std::collections::BTreeMap;
     use std::sync::Arc;

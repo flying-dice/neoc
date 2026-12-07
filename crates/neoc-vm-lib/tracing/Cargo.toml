@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-tracing"
-description = "lib:tracing"
+description = "@neoc/tracing"
 version.workspace = true
 edition.workspace = true
 publish = false

@@ -2,7 +2,7 @@
 # The `neoc` runtime as a container. Build from the repository root:
 #   docker build -t neoc .
 #   docker run --rm neoc --version
-#   docker run --rm -v "$PWD:/app" neoc run --allow std:time main.luau
+#   docker run --rm -v "$PWD:/app" neoc run --allow @neoc/time main.luau
 #
 # Libraries: mount them and point LUA_PATH (Luau) or LUA_CPATH (native modules, Lua 5.1 section 5.3 templates) at them,
 #   docker run --rm -v "$PWD/libs:/opt/neoc/native:ro" -e LUA_CPATH='/opt/neoc/native/?.so;;' -v "$PWD:/app" neoc run --allow my_lib main.luau

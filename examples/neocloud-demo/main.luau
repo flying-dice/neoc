@@ -1,6 +1,6 @@
 -- GET /?title=Héllo, Wörld!  ->  { title, slug, words, short, shard, hash }
 local http = require("neocloud:http")
-local json = require("lib:json")
+local json = require("@neoc/json")
 local text_utils = require("text_utils") -- Luau library: its source is ../text_utils, bundled in by `neoc bundle`
 local fast_hash = require("fast_hash") -- native library: installed on the node by its operator, granted to this app
 

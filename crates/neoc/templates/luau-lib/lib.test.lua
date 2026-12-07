@@ -1,4 +1,4 @@
-local t = require("lib:test")
+local t = require("@neoc/test")
 local lib = require("{{module}}")
 
 t.describe("{{module}}", function()

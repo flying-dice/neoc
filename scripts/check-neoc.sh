@@ -23,7 +23,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 step "cargo test -p neoc -p 'neoc-*'"
 cargo test -p neoc -p 'neoc-*'
 
-# No test reaches the internet (the lib:http and lib:websocket ones run against servers in the process); `cargo deny check` below needs
+# No test reaches the internet (the @neoc/http and @neoc/websocket ones run against servers in the process); `cargo deny check` below needs
 # network.
 
 step "scripts/check-toolchain-pin.sh"

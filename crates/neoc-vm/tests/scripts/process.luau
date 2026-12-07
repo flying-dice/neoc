@@ -1,11 +1,11 @@
 --!strict
--- std:process as a script sees it: its answers, then what it asserts. Real processes, in each platform's words (`sh`
+-- @neoc/process as a script sees it: its answers, then what it asserts. Real processes, in each platform's words (`sh`
 -- on Unix, `cmd` and `ping` on Windows; `sort` is on both), so the answers are a file per platform
 -- (process.unix.json, process.windows.json).
-local process = require("std:process")
-local windows = require("std:env").family == "windows"
+local process = require("@neoc/process")
+local windows = require("@neoc/env").family == "windows"
 
-local function sh(script: string, streams: { [string]: string }?): std_process_Child
+local function sh(script: string, streams: { [string]: string }?): neoc_process_Child
   local opts: any = streams or {}
   opts.program = if windows then "cmd.exe" else "/bin/sh"
   opts.args = if windows then { "/D", "/C", script } else { "-c", script }
@@ -14,7 +14,7 @@ local function sh(script: string, streams: { [string]: string }?): std_process_C
   return child
 end
 
-local function read_all(child: std_process_Child, method: string?): string
+local function read_all(child: neoc_process_Child, method: string?): string
   local seen = ""
   while true do
     local output, err = (child :: any)[method or "read"](child)
@@ -91,8 +91,8 @@ do
   -- a program that is not there, and a directory that is not
   local child, err = process.spawn { program = "/nowhere/neoc-no-such-program" }
   assert(child == nil and err ~= nil)
-  assert(err.kind == "spawn" and err.cause == "not_found" and err.op == "std:process.spawn")
-  assert(err.message == err.reason and tostring(err) == "std:process.spawn: spawn: " .. err.reason)
+  assert(err.kind == "spawn" and err.cause == "not_found" and err.op == "@neoc/process.spawn")
+  assert(err.message == err.reason and tostring(err) == "@neoc/process.spawn: spawn: " .. err.reason)
   local no_dir_child, no_dir = process.spawn { program = "sort", cwd = "/nowhere/neoc-no-such-directory" }
   assert(no_dir_child == nil and no_dir ~= nil and no_dir.kind == "spawn" and no_dir.cause == "no_directory")
 
@@ -100,7 +100,7 @@ do
   local empty_child, empty = process.spawn { program = "" }
   assert(empty_child == nil and empty ~= nil and empty.kind == "invalid_input")
   assert(
-    tostring(empty) == 'std:process.spawn: invalid_input: option "program" must be the name or the path of a program'
+    tostring(empty) == '@neoc/process.spawn: invalid_input: option "program" must be the name or the path of a program'
   )
   local nul_child, nul = process.spawn { program = "sort", args = { "a\0b" } }
   assert(nul_child == nil and nul ~= nil and nul.kind == "invalid_input" and nul.reason:find('"args"', 1, true))
@@ -113,10 +113,10 @@ do
     local ok, raised = pcall(function()
       process.spawn(command)
     end)
-    assert(not ok and tostring(raised):find("std:process.spawn: argument #1 'command'", 1, true), tostring(raised))
+    assert(not ok and tostring(raised):find("@neoc/process.spawn: argument #1 'command'", 1, true), tostring(raised))
   end
 
-  local function sh(script: string, stdio: std_process_Stdio?): std_process_Child
+  local function sh(script: string, stdio: neoc_process_Stdio?): neoc_process_Child
     local started, why = process.spawn {
       program = if windows then "cmd.exe" else "/bin/sh",
       args = if windows then { "/D", "/C", script } else { "-c", script },
@@ -134,7 +134,7 @@ do
   local quiet = sh("echo lost", "null")
   local _, written = quiet:write("x")
   assert(written ~= nil and written.kind == "not_piped" and written.stream == "stdin")
-  assert(tostring(written) == "std:process.Child:write: not_piped: stdin is not a pipe")
+  assert(tostring(written) == "@neoc/process.Child:write: not_piped: stdin is not a pipe")
   local _, closed = quiet:close_stdin()
   assert(closed ~= nil and closed.kind == "not_piped" and closed.stream == "stdin")
   local _, read = quiet:read()
@@ -150,7 +150,7 @@ do
     local ok, raised = pcall(function()
       counted:read(max)
     end)
-    assert(not ok and tostring(raised):find("std:process.Child:read: argument #1 'max'", 1, true), tostring(raised))
+    assert(not ok and tostring(raised):find("@neoc/process.Child:read: argument #1 'max'", 1, true), tostring(raised))
   end
   local none, range = counted:read(0)
   assert(none == nil and range ~= nil and range.kind == "invalid_input")
@@ -160,7 +160,7 @@ do
   counted:close()
   local _, late = counted:write("x")
   assert(late ~= nil and late.kind == "closed" and late.what == "stdin")
-  assert(tostring(late) == "std:process.Child:write: closed: stdin is closed")
+  assert(tostring(late) == "@neoc/process.Child:write: closed: stdin is closed")
 end
 
 return {

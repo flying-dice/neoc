@@ -1,7 +1,7 @@
 --!strict
--- lib:crypto as a script sees it: its answers (crypto.json), then what it asserts.
-local crypto = require("lib:crypto")
-local hex = require("lib:hex")
+-- @neoc/crypto as a script sees it: its answers (crypto.json), then what it asserts.
+local crypto = require("@neoc/crypto")
+local hex = require("@neoc/hex")
 local out = {}
 
 local function unhex(text: string): string
@@ -79,8 +79,8 @@ do
   assert(
     short_key ~= nil and short_key.kind == "invalid_key_length" and short_key.expected == 32 and short_key.got == 5
   )
-  assert(short_key.op == "lib:crypto.encrypt")
-  assert(tostring(short_key):find("^lib:crypto%.encrypt: invalid_key_length: "))
+  assert(short_key.op == "@neoc/crypto.encrypt")
+  assert(tostring(short_key):find("^@neoc/crypto%.encrypt: invalid_key_length: "))
 
   local _, short_nonce = crypto.encrypt("aes_256_gcm", key, "short", "msg")
   assert(
@@ -110,7 +110,7 @@ do
 
   -- deliberate refusal tests: an algorithm that does not exist
   local ok, refused = pcall(crypto.key_size, "aes_512_gcm" :: any)
-  assert(not ok and tostring(refused):find("lib:crypto.key_size: argument #1 'algorithm'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/crypto.key_size: argument #1 'algorithm'", 1, true))
   local ok2, refused2 = pcall(function()
     crypto.encrypt("aes_512_gcm" :: any, key, nonce, "msg")
   end)

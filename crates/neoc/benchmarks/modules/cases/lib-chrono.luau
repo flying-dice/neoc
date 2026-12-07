@@ -1,4 +1,4 @@
-local chrono = require("lib:chrono")
+local chrono = require("@neoc/chrono")
 
 local input = "2026-01-20T16:30:00-05:00[America/New_York]"
 local zoned = assert(chrono.ZonedDateTime.parse(input))

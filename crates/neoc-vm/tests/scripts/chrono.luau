@@ -1,6 +1,6 @@
 --!strict
--- lib:chrono as a script sees it: its answers (chrono.json), then what it asserts.
-local chrono = require("lib:chrono")
+-- @neoc/chrono as a script sees it: its answers (chrono.json), then what it asserts.
+local chrono = require("@neoc/chrono")
 local out = {}
 
 local function fails(value, err)
@@ -98,7 +98,7 @@ for name, text in
 do
   out["parse_" .. name] = tostring((chrono.parse(text)))
 end
-local parsed = assert(chrono.parse("2026-05-20T16:30:00Z")) :: lib_chrono_ZonedDateTime
+local parsed = assert(chrono.parse("2026-05-20T16:30:00Z")) :: neoc_chrono_ZonedDateTime
 out.parse_utc_fields = { parsed.timezone, parsed.offset_seconds, parsed.hour } :: { any }
 out.parse_unknown = { fails(chrono.parse("xx")), fails(chrono.parse("not a timestamp")), fails(chrono.parse("25:99")) }
 
@@ -127,7 +127,7 @@ do
   assert(tostring((assert(a:minus(ten)))) == "2026-05-10")
   assert(assert(a:plus(ten)):equals(b))
   local _, sub_day = a:plus(chrono.Duration.of { hours = 25 })
-  assert(sub_day ~= nil and sub_day.kind == "sub_day_units" and sub_day.op == "lib:chrono.Date:plus")
+  assert(sub_day ~= nil and sub_day.kind == "sub_day_units" and sub_day.op == "@neoc/chrono.Date:plus")
   local _, sub_day_minus = a:minus(chrono.Duration.of { minutes = 60 })
   assert(sub_day_minus ~= nil and sub_day_minus.kind == "sub_day_units")
   local _, past = a:plus(chrono.Duration.of { years = 19000 })
@@ -151,8 +151,8 @@ do
 
   -- typed errors
   local _, range = chrono.Date.new(2026, 2, 30)
-  assert(range ~= nil and range.kind == "out_of_range" and range.op == "lib:chrono.Date.new")
-  assert(tostring(range):find("lib:chrono.Date.new: out_of_range: ", 1, true) == 1)
+  assert(range ~= nil and range.kind == "out_of_range" and range.op == "@neoc/chrono.Date.new")
+  assert(tostring(range):find("@neoc/chrono.Date.new: out_of_range: ", 1, true) == 1)
   local _, large = chrono.Date.new(2026, 300, 1)
   assert(large ~= nil and large.kind == "out_of_range" and large.reason == "month 300 is out of range")
   local _, hour = chrono.Time.new(25, 0, 0)
@@ -164,12 +164,12 @@ do
   assert(unrecognised ~= nil and unrecognised.kind == "unrecognised" and unrecognised.text == "xx")
   assert(
     tostring(unrecognised)
-      == 'lib:chrono.parse: unrecognised: cannot recognise "xx" as a Date, Time, DateTime or ZonedDateTime'
+      == '@neoc/chrono.parse: unrecognised: cannot recognise "xx" as a Date, Time, DateTime or ZonedDateTime'
   )
 
   local _, zone = dt:in_zone("Mars/Olympus_Mons")
   assert(zone ~= nil and zone.kind == "unknown_timezone" and zone.name == "Mars/Olympus_Mons")
-  assert(zone.op == "lib:chrono.DateTime:in_zone")
+  assert(zone.op == "@neoc/chrono.DateTime:in_zone")
 
   local _, pattern = a:format("%@@@invalid")
   assert(pattern ~= nil and pattern.kind == "invalid_pattern" and pattern.pattern == "%@@@invalid")
@@ -180,10 +180,10 @@ do
   -- Duration.of: its units are whole numbers it knows, and a unit too large is raised
   for _, units in { { hours = 1.5 }, { hours = "one" }, { hour = 1 }, 5 } :: { any } do
     local ok, refused = pcall(chrono.Duration.of, units)
-    assert(not ok and tostring(refused):find("lib:chrono.Duration.of: argument #1 'units'", 1, true))
+    assert(not ok and tostring(refused):find("@neoc/chrono.Duration.of: argument #1 'units'", 1, true))
   end
   local ok, raised = pcall(chrono.Duration.of, { years = 1000000 })
-  assert(not ok and tostring(raised):find("lib:chrono.Duration.of: out_of_range: years: ", 1, true))
+  assert(not ok and tostring(raised):find("@neoc/chrono.Duration.of: out_of_range: years: ", 1, true))
 
   -- durations compare by their units
   local span = chrono.Duration.of { hours = 2 }

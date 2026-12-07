@@ -1,12 +1,12 @@
 --!strict
--- std:thread as a script sees it: its answers (thread.json), then what it asserts.
-local thread = require("std:thread")
+-- @neoc/thread as a script sees it: its answers (thread.json), then what it asserts.
+local thread = require("@neoc/thread")
 
 local cores = thread.available_parallelism()
 
 -- what it asserts
 do
-  local collections = require("std:collections")
+  local collections = require("@neoc/collections")
 
   -- a script that is not a worker
   assert(thread.parent() == nil and next(thread.shared()) == nil)
@@ -20,11 +20,11 @@ do
   -- the result is taken once
   local again, already = worker:await()
   assert(again == nil and already ~= nil)
-  assert(already.kind == "already_awaited" and already.op == "std:thread.Worker:await")
+  assert(already.kind == "already_awaited" and already.op == "@neoc/thread.Worker:await")
 
   -- messages both ways, through parent()
   local echo = assert(thread.spawn([[
-  	local parent = require("std:thread").parent()
+  	local parent = require("@neoc/thread").parent()
   	parent:send({ got = parent:receive() })
   	return "done"
   ]]))
@@ -37,15 +37,15 @@ do
   local sent, raised = pcall(function(): ...unknown
     echo:send("late")
   end)
-  assert(not sent and tostring(raised):find("std:thread.Worker:send: closed:", 1, true), tostring(raised))
+  assert(not sent and tostring(raised):find("@neoc/thread.Worker:send: closed:", 1, true), tostring(raised))
 
   -- shared handles are the same state on both sides, under the name they were given
   local hits, seen = collections.Counter.new(), collections.Map.new()
   -- annotated: the checker takes each field of a literal for its own type, not for the union
-  local shared: { [string]: std_thread_Shared } = { hits = hits, seen = seen }
+  local shared: { [string]: neoc_thread_Shared } = { hits = hits, seen = seen }
   local counting = assert(thread.spawn(
     [[
-  	local shared = require("std:thread").shared()
+  	local shared = require("@neoc/thread").shared()
   	shared.seen:set("worker", shared.hits:increment())
   ]],
     nil,
@@ -57,16 +57,16 @@ do
   local ok, err = pcall(function()
     thread.spawn("return 1", nil, { n = 42 } :: any) -- deliberate refusal test: a number is not shared
   end)
-  assert(not ok and tostring(err):find("std:thread.spawn: argument #3 'shared'", 1, true), tostring(err))
+  assert(not ok and tostring(err):find("@neoc/thread.spawn: argument #3 'shared'", 1, true), tostring(err))
   ok, err = pcall(function()
     thread.spawn("return 1", { buffer.create(2) })
   end)
-  assert(not ok and tostring(err):find("std:thread.spawn: argument #2 'args'", 1, true), tostring(err))
+  assert(not ok and tostring(err):find("@neoc/thread.spawn: argument #2 'args'", 1, true), tostring(err))
   ok, err = pcall(function()
     thread.spawn({ source = "return 1" } :: any) -- deliberate refusal test: the table spawn took
   end)
   assert(
-    not ok and tostring(err):find("std:thread.spawn: argument #1 'source': expected a string", 1, true),
+    not ok and tostring(err):find("@neoc/thread.spawn: argument #1 'source': expected a string", 1, true),
     tostring(err)
   )
 
@@ -75,10 +75,10 @@ do
   local value, failed = failing:await()
   assert(value == nil and failed ~= nil and failed.kind == "failed")
   assert(failed.reason:find("boom", 1, true) and failed.reason:find("sums", 1, true), failed.reason)
-  assert(tostring(failed):find("std:thread.Worker:await: failed: ", 1, true) == 1)
+  assert(tostring(failed):find("@neoc/thread.Worker:await: failed: ", 1, true) == 1)
 
   -- a terminated worker
-  local stuck = assert(thread.spawn([[require("std:thread").parent():receive()]]))
+  local stuck = assert(thread.spawn([[require("@neoc/thread").parent():receive()]]))
   stuck:terminate()
   local _, terminated = stuck:await()
   assert(terminated ~= nil and terminated.kind == "terminated")
@@ -87,7 +87,7 @@ do
   local none, unreadable = thread.spawn_file("no/such/worker.luau")
   assert(none == nil and unreadable ~= nil)
   assert(unreadable.kind == "unreadable" and unreadable.path == "no/such/worker.luau")
-  assert(type(unreadable.reason) == "string" and unreadable.op == "std:thread.spawn_file")
+  assert(type(unreadable.reason) == "string" and unreadable.op == "@neoc/thread.spawn_file")
 end
 
 return {

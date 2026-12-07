@@ -1,6 +1,6 @@
 --!strict
--- lib:template as a script sees it: its answers (template.json), then what it asserts.
-local template = require("lib:template")
+-- @neoc/template as a script sees it: its answers (template.json), then what it asserts.
+local template = require("@neoc/template")
 
 local out = {}
 
@@ -110,8 +110,8 @@ out.after = {
 do
   -- compile: what is wrong with the source
   local _, syntax = template.compile("{% if %}")
-  assert(syntax ~= nil and syntax.kind == "syntax" and syntax.op == "lib:template.compile")
-  assert(tostring(syntax) == "lib:template.compile: syntax: " .. syntax.reason and syntax.message == syntax.reason)
+  assert(syntax ~= nil and syntax.kind == "syntax" and syntax.op == "@neoc/template.compile")
+  assert(tostring(syntax) == "@neoc/template.compile: syntax: " .. syntax.reason and syntax.message == syntax.reason)
   local _, deep = template.compile(string.rep("{% if true %}", 25) .. "x" .. string.rep("{% endif %}", 25))
   assert(deep ~= nil and deep.kind == "too_complex" and deep.reason == "blocks are nested more than 24 deep")
   local _, operators = template.compile("{{ 1" .. string.rep(" + 1", 49) .. " }}")
@@ -128,7 +128,7 @@ do
   -- the one-shot render has the same three, and its own
   local function render_kind(source: string, context: { [string]: any }?): string
     local rendered, err = template.render(source, context or {})
-    assert(rendered == nil and err ~= nil and err.op == "lib:template.render", source)
+    assert(rendered == nil and err ~= nil and err.op == "@neoc/template.render", source)
     return err.kind
   end
   assert(render_kind("{% for x in xs %}") == "syntax")
@@ -144,7 +144,7 @@ do
   -- a compiled template fails on its data alone
   local compiled = assert(template.compile("{{ who }}"))
   local _, missing = compiled:render {}
-  assert(missing ~= nil and missing.kind == "failed" and missing.op == "lib:template.Template:render")
+  assert(missing ~= nil and missing.kind == "failed" and missing.op == "@neoc/template.Template:render")
   assert(missing.reason:find("who", 1, true))
 
   -- filters: the name, what one is given, and a render inside one
@@ -154,7 +154,7 @@ do
   assert(
     unnamed ~= nil
       and unnamed.kind == "empty_name"
-      and tostring(unnamed) == "lib:template.add_filter: empty_name: filter name must be non-empty"
+      and tostring(unnamed) == "@neoc/template.add_filter: empty_name: filter name must be non-empty"
   )
   assert(template.add_filter("describe", function(value, args)
     return `{type(value)}/{type(args.flag)}/{type(args.items)}`
@@ -178,28 +178,28 @@ do
     local ok, err = pcall(call)
     assert(not ok and tostring(err):find(place, 1, true), tostring(err))
   end
-  refused("lib:template.render: argument #2 'context'", function()
+  refused("@neoc/template.render: argument #2 'context'", function()
     return template.render("{{ x }}", 42 :: any)
   end)
-  refused("lib:template.render: argument #2 'context'", function()
+  refused("@neoc/template.render: argument #2 'context'", function()
     return template.render("{{ x }}", { 1, 2 } :: any)
   end)
-  refused("lib:template.render: argument #2 'context'", function()
+  refused("@neoc/template.render: argument #2 'context'", function()
     return template.render("x", { data = { buffer.create(2) } })
   end)
-  refused("lib:template.render: argument #3 'options'", function()
+  refused("@neoc/template.render: argument #3 'options'", function()
     return template.render("x", {}, { autoescape = "yes" } :: any)
   end)
-  refused("lib:template.render: argument #3 'options'", function()
+  refused("@neoc/template.render: argument #3 'options'", function()
     return template.render("x", {}, { escape = true } :: any)
   end)
-  refused("lib:template.Template:render: argument #1 'context'", function()
+  refused("@neoc/template.Template:render: argument #1 'context'", function()
     return compiled:render(42 :: any)
   end)
-  refused("lib:template.add_filter: argument #2 'filter'", function()
+  refused("@neoc/template.add_filter: argument #2 'filter'", function()
     return template.add_filter("f", "upper" :: any)
   end)
-  refused("lib:template.compile: takes 1 argument, got more", function()
+  refused("@neoc/template.compile: takes 1 argument, got more", function()
     return (template.compile :: any)("x", {})
   end)
 end

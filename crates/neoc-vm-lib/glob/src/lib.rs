@@ -1,4 +1,4 @@
-//! File pattern matching: `lib:glob`.
+//! File pattern matching: `@neoc/glob`.
 //!
 //! `Glob` and `GlobSet` are compiled, reusable patterns; `is_match` and `scan` compile one for a single use.
 //! Backed by `globset` for matching and `walkdir` for the walk.
@@ -111,7 +111,7 @@ fn is_dotfile_filtered(pattern: &str, path: &str) -> bool {
     path_has_dotfile(path) && !pattern_allows_dotfiles(pattern)
 }
 
-#[mlua_ir::module("lib:glob")]
+#[mlua_ir::module("@neoc/glob")]
 pub mod glob {
     use std::path::{Path, PathBuf};
 
@@ -452,7 +452,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: Table = lua.load(r#"return require("lib:glob")"#).eval().unwrap();
+        let m: Table = lua.load(r#"return require("@neoc/glob")"#).eval().unwrap();
         lua.globals().set("glob", m).unwrap();
         lua
     }
@@ -512,11 +512,11 @@ mod tests {
         let pattern = format!("{}a{}", "{a,".repeat(130), "}".repeat(130));
         lua.globals().set("pattern", pattern).unwrap();
         for (call, op) in [
-            ("glob.is_match(pattern, 'a')", "lib:glob.is_match"),
-            ("glob.Glob.new(pattern)", "lib:glob.Glob.new"),
-            ("glob.GlobSet.new({ 'ok', pattern })", "lib:glob.GlobSet.new"),
-            ("glob.scan(pattern, { cwd = '.' })", "lib:glob.scan"),
-            ("glob.scan('*', { cwd = '.', ignore = { pattern } })", "lib:glob.scan"),
+            ("glob.is_match(pattern, 'a')", "@neoc/glob.is_match"),
+            ("glob.Glob.new(pattern)", "@neoc/glob.Glob.new"),
+            ("glob.GlobSet.new({ 'ok', pattern })", "@neoc/glob.GlobSet.new"),
+            ("glob.scan(pattern, { cwd = '.' })", "@neoc/glob.scan"),
+            ("glob.scan('*', { cwd = '.', ignore = { pattern } })", "@neoc/glob.scan"),
         ] {
             let (value, kind, shown, reason, at): (Value, String, String, String, String) = lua
                 .load(format!(
@@ -535,9 +535,9 @@ mod tests {
     fn an_invalid_pattern_is_a_typed_error() {
         let lua = engine();
         for (call, op) in [
-            (r#"glob.is_match("src/[*.rs", "src/foo.rs")"#, "lib:glob.is_match"),
-            (r#"glob.Glob.new("src/[*.rs")"#, "lib:glob.Glob.new"),
-            (r#"glob.GlobSet.new({ "valid", "src/[*.rs" })"#, "lib:glob.GlobSet.new"),
+            (r#"glob.is_match("src/[*.rs", "src/foo.rs")"#, "@neoc/glob.is_match"),
+            (r#"glob.Glob.new("src/[*.rs")"#, "@neoc/glob.Glob.new"),
+            (r#"glob.GlobSet.new({ "valid", "src/[*.rs" })"#, "@neoc/glob.GlobSet.new"),
         ] {
             let (value, kind, pattern, text): (Value, String, String, String) = lua
                 .load(format!(
@@ -632,7 +632,7 @@ mod tests {
         assert!(value.is_nil());
         assert_eq!(kind, "not_found");
         assert!(path.contains("place_xyzzy"), "{path}");
-        assert!(text.starts_with("lib:glob.scan: not_found: directory not found: "), "{text}");
+        assert!(text.starts_with("@neoc/glob.scan: not_found: directory not found: "), "{text}");
         let (kind, op): (String, String) = lua
             .load(
                 r#"
@@ -642,7 +642,7 @@ mod tests {
             )
             .eval()
             .unwrap();
-        assert_eq!((kind.as_str(), op.as_str()), ("not_a_directory", "lib:glob.Glob:scan"));
+        assert_eq!((kind.as_str(), op.as_str()), ("not_a_directory", "@neoc/glob.Glob:scan"));
     }
 
     #[test]
@@ -702,15 +702,15 @@ mod tests {
     fn a_wrong_option_is_refused_as_an_argument() {
         let lua = engine();
         for (call, place) in [
-            (r#"glob.scan("*", { type = "block" })"#, "lib:glob.scan: argument #2 'opts'"),
-            (r#"glob.scan("*", { limit = -1 })"#, "lib:glob.scan: argument #2 'opts'"),
-            (r#"glob.scan("*", { limit = 1.5 })"#, "lib:glob.scan: argument #2 'opts'"),
-            (r#"glob.scan("*", { cwd = 5 })"#, "lib:glob.scan: argument #2 'opts'"),
-            (r#"glob.scan("*", { ignore = "x" })"#, "lib:glob.scan: argument #2 'opts'"),
-            (r#"glob.scan("*", { absolut = true })"#, "lib:glob.scan: argument #2 'opts'"),
-            (r#"glob.Glob.new("*"):scan({ type = "block" })"#, "lib:glob.Glob:scan: argument #1 'opts'"),
-            (r#"glob.GlobSet.new({ "a", 5 })"#, "lib:glob.GlobSet.new: argument #1 'patterns'"),
-            (r#"glob.is_match("*")"#, "lib:glob.is_match: argument #2 'path'"),
+            (r#"glob.scan("*", { type = "block" })"#, "@neoc/glob.scan: argument #2 'opts'"),
+            (r#"glob.scan("*", { limit = -1 })"#, "@neoc/glob.scan: argument #2 'opts'"),
+            (r#"glob.scan("*", { limit = 1.5 })"#, "@neoc/glob.scan: argument #2 'opts'"),
+            (r#"glob.scan("*", { cwd = 5 })"#, "@neoc/glob.scan: argument #2 'opts'"),
+            (r#"glob.scan("*", { ignore = "x" })"#, "@neoc/glob.scan: argument #2 'opts'"),
+            (r#"glob.scan("*", { absolut = true })"#, "@neoc/glob.scan: argument #2 'opts'"),
+            (r#"glob.Glob.new("*"):scan({ type = "block" })"#, "@neoc/glob.Glob:scan: argument #1 'opts'"),
+            (r#"glob.GlobSet.new({ "a", 5 })"#, "@neoc/glob.GlobSet.new: argument #1 'patterns'"),
+            (r#"glob.is_match("*")"#, "@neoc/glob.is_match: argument #2 'path'"),
         ] {
             let refused = lua.load(format!("return {call}")).eval::<Value>().unwrap_err().to_string();
             assert!(refused.contains(place), "{call}: {refused}");

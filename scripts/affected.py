@@ -55,6 +55,9 @@ STORY_VAULT = re.compile(r"^crates/([^/]+)/requirements/(?:index\.md|stories/.+)
 # Except where the content is test input: an example project's README is read by the spec (spec/neoc/test_examples.py).
 NOT_DOCS = ["examples/*"]
 
+# The log of Lute's bugs: feature files cite its files, and the features suite fails a citation of a file that is gone.
+LUTE_ISSUES = ".issues/lute/"
+
 # A shared root: it changes how every crate builds, is linted or is checked, so everything runs.
 FULL = [
     "Cargo.toml",
@@ -76,8 +79,18 @@ FULL = [
 # Paths that touch an image or a benchmark and no Rust package, even when they sit inside a package's directory.
 IMAGE_FILES = ["Dockerfile", ".dockerignore", "crates/neocloud/Dockerfile", "crates/neocloud/compose.yaml", "crates/neocloud/nginx.conf"]
 BENCH = ["crates/neocloud/benchmarks/*", "crates/neoc/benchmarks/*"]
-# Installers are shipped, not built or tested here.
-INERT = ["scripts/install.sh", "scripts/install.ps1", "scripts/check-neoc.sh", "scripts/check-slow.sh", "STATUS.md"]
+# Installers are shipped, not built or tested here; the coverage tool is run by hand, and its rules are checked by the
+# lint job (scripts/lute-coverage.check.sh, scripts/lute.check.sh), which runs on every change.
+INERT = [
+    "scripts/install.sh",
+    "scripts/install.ps1",
+    "scripts/check-neoc.sh",
+    "scripts/check-slow.sh",
+    "scripts/lute-coverage.sh",
+    "scripts/lute-coverage.check.sh",
+    "scripts/lute.check.sh",
+    "STATUS.md",
+]
 
 KIT = "tooling/module-kit/"
 CONSOLE = "crates/neocloud/console/"
@@ -197,6 +210,12 @@ def select(ws: Workspace, files: list[str], full_reason: str | None = None) -> d
             other += 1
             flags["spec_neocloud" if story.group(1) == "neocloud" else "spec_neoc"] = True
             flags["bench_path"] = True
+            continue
+        if path.startswith(LUTE_ISSUES):
+            # a `@lute-bug` scenario must cite a file here, and the features suite (a test target of `neoc`) checks that it
+            # is there, so a change to the log is not prose: it runs neoc's features
+            other += 1
+            changed.add("neoc")
             continue
         if ws.is_docs(path):
             docs += 1

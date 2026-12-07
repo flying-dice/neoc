@@ -52,9 +52,9 @@ fn an_app_granted_nothing_cannot_load_lutes_native_modules() {
 
 #[test]
 fn an_app_granted_platform_modules_still_cannot_load_lutes_native_modules() {
-    assert_eq!(require_in_app(Some(&["lib:json"]), "lib:json").as_deref(), Ok("table"));
+    assert_eq!(require_in_app(Some(&["@neoc/json"]), "@neoc/json").as_deref(), Ok("table"));
     for module in LUTE {
-        let error = require_in_app(Some(&["lib:json", "std:time", "std:task"]), module).unwrap_err();
+        let error = require_in_app(Some(&["@neoc/json", "@neoc/time", "@neoc/task"]), module).unwrap_err();
         assert!(error.contains(module), "{module}: {error}");
     }
 }

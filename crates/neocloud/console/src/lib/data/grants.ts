@@ -3,8 +3,7 @@ import type { Grants, ModuleGroup, ModuleKind, ModuleView, OfferedModule } from 
 /** The groups in the order the Environment page shows them. */
 const kinds: { kind: ModuleKind; title: string }[] = [
   { kind: "platform", title: "Platform" },
-  { kind: "std", title: "Standard" },
-  { kind: "lib", title: "Library" },
+  { kind: "neoc", title: "neoc" },
   { kind: "native", title: "Native" },
 ];
 

@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-template"
-description = "lib:template"
+description = "@neoc/template"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -19,8 +19,8 @@ mlua = { workspace = true, features = ["async", "send", "macros"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 parking_lot = { workspace = true }
-# `lib:template`. Without the default features: `builtins` drags chrono and tz data in for `date`.
-# Held at 1.x on purpose: tera 2 rewrites the template language, so moving to it is a deliberate `lib:template` change.
+# `@neoc/template`. Without the default features: `builtins` drags chrono and tz data in for `date`.
+# Held at 1.x on purpose: tera 2 rewrites the template language, so moving to it is a deliberate `@neoc/template` change.
 tera = { version = "1.20", default-features = false }
 
 [dev-dependencies]

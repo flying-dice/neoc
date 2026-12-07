@@ -1,4 +1,4 @@
-//! Spans and events, after Rust's `tracing`: `lib:tracing`.
+//! Spans and events, after Rust's `tracing`: `@neoc/tracing`.
 //!
 //! A script writes events (`tracing.info("read the overview", { units = 212 })`) and opens spans
 //! (`tracing.span("parse units", { n = #raw }):in_scope(function() ... end)`), and they are the host's own `tracing`
@@ -8,12 +8,12 @@
 //!
 //! The API's rules:
 //! - The message comes first, then the fields (Rust's macros put the fields first; a script reads better this way, and
-//!   it is `lib:log`'s order).
+//!   it is `@neoc/log`'s order).
 //! - A span is put in scope once: `in_scope` runs the function in it and ends it when the function returns or raises
 //!   (a raise is recorded as the span's failure, and raised again). A span never put in scope ends when it is
 //!   collected.
 //! - A field's value is written as JSON; what is not plain data (a function, userdata) is written as a placeholder.
-//! - An event goes where `lib:log`'s lines go, whatever its level (the embedder's filter decides what it keeps): the embedder's sink when there is one ([`set_log_sink`]), else a JSON
+//! - An event goes where `@neoc/log`'s lines go, whatever its level (the embedder's filter decides what it keeps): the embedder's sink when there is one ([`set_log_sink`]), else a JSON
 //!   line on stderr and a `tracing` event at target `lua::lib::tracing`.
 //!
 //! [`set_log_sink`]: neoc_vm_core::log_sink::set_log_sink
@@ -42,7 +42,7 @@ fn object_of(lua: &Lua, fields: impl IntoIterator<Item = (String, Value)>) -> Ma
     fields.into_iter().filter(|(_, v)| !v.is_nil()).map(|(k, v)| (k, json_of(lua, v))).collect()
 }
 
-/// The line an event is written as: `level`, `ts`, `msg`, then the fields, as `lib:log` writes it.
+/// The line an event is written as: `level`, `ts`, `msg`, then the fields, as `@neoc/log` writes it.
 fn line_of(level: &str, message: &str, fields: &Map<String, Json>) -> String {
     let mut line = Map::new();
     line.insert("level".into(), Json::String(level.into()));
@@ -59,7 +59,7 @@ fn line_of(level: &str, message: &str, fields: &Map<String, Json>) -> String {
     Json::Object(line).to_string()
 }
 
-#[mlua_ir::module("lib:tracing")]
+#[mlua_ir::module("@neoc/tracing")]
 pub mod tracing {
     use std::collections::BTreeMap;
     use std::sync::Arc;
@@ -205,7 +205,7 @@ pub mod tracing {
         }
     }
 
-    /// An event goes to the sink or stderr whatever the level, as a `lib:log` line does: the embedder's filter
+    /// An event goes to the sink or stderr whatever the level, as a `@neoc/log` line does: the embedder's filter
     /// decides what it keeps.
     fn emit(lua: &Lua, level: Level, message: &str, fields: Option<Fields>) {
         let fields = object_of(lua, fields.unwrap_or_default().into_iter().map(|(k, v)| (k, v.value)));
@@ -313,7 +313,7 @@ mod tests {
                 kept.lock().unwrap().push((level.to_owned(), serde_json::from_str(line).unwrap()));
             }),
         );
-        let tracing: mlua::Table = lua.load(r#"return require("lib:tracing")"#).eval().unwrap();
+        let tracing: mlua::Table = lua.load(r#"return require("@neoc/tracing")"#).eval().unwrap();
         lua.globals().set("tracing", tracing).unwrap();
         (lua, lines)
     }

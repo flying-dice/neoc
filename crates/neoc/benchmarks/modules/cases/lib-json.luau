@@ -1,4 +1,4 @@
-local json = require("lib:json")
+local json = require("@neoc/json")
 
 local book = json.object()
 book:set("catalogue", { products = { { versions = { { number = 42 } } } } })

@@ -44,8 +44,8 @@ def test_modules_are_listed_as_declared_and_granted_with_pending_ones_marked(ui,
 
 @pytest.mark.story("neocloud", STORY, ac=2)
 def test_adding_a_module_opens_a_dialog_with_a_search_box_and_grouped_modules(ui, node):
-    """Adding a module opens a dialog with a search box and the offered modules grouped (Platform, Standard, Library, Vendor,
-    Native)."""
+    """Adding a module opens a dialog with a search box and the offered modules grouped (Platform, neoc, Native: neoc's built-in
+    `@neoc/*` modules are one group)."""
     app = app_with_pending(node)
     ui.open_app(app, "environment")
     expect(ui.t("add-module-dialog")).to_have_count(0)
@@ -53,8 +53,7 @@ def test_adding_a_module_opens_a_dialog_with_a_search_box_and_grouped_modules(ui
     expect(ui.t("add-module-dialog")).to_be_visible()
     expect(ui.t("add-module-dialog-search")).to_be_visible()
     expect(ui.t("add-module-dialog-group-platform")).to_contain_text("Platform")
-    expect(ui.t("add-module-dialog-group-std")).to_contain_text("Standard")
-    expect(ui.t("add-module-dialog-group-lib")).to_contain_text("Library")
+    expect(ui.t("add-module-dialog-group-neoc")).to_contain_text("neoc")
 
 
 @pytest.mark.story("neocloud", STORY, ac=3)

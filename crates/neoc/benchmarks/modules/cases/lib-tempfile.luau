@@ -1,4 +1,4 @@
-local tempfile = require("lib:tempfile")
+local tempfile = require("@neoc/tempfile")
 local owner = assert(tempfile.tempdir())
 local root = owner:path()
 local file_config = { dir = root, prefix = "benchmark-", suffix = ".tmp" }

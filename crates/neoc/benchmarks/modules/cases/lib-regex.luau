@@ -1,4 +1,4 @@
-local regex = require("lib:regex")
+local regex = require("@neoc/regex")
 
 local count = 256
 local source = "(?P<key>[a-z]+)=(?P<value>[0-9]+)"

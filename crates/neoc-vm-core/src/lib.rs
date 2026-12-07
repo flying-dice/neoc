@@ -5,7 +5,7 @@
 //! - [`make_engine`] gives a ready VM; [`package`] is its `package` and `require`, and [`modules`] the registry of the
 //!   built-in modules they offer; [`lifecycle`] is what a script starts and how its async host functions run;
 //!   [`host`] makes every module call a traced one.
-//! - [`scheduler`] runs a script's tasks (`std:task`); [`panics`] ends a host function's panic as an error of the
+//! - [`scheduler`] runs a script's tasks (`@neoc/task`); [`panics`] ends a host function's panic as an error of the
 //!   call that reached it.
 //! - [`osstr`], [`byte_stream`], [`child_exit`], [`command_options`], [`log_sink`] and [`random`] are what the
 //!   modules share.

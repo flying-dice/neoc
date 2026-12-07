@@ -20,7 +20,7 @@ As a product engineer, a core engineer or someone reading a CI log, I want every
 - A failure of the command line itself (not of a script) is one line starting `error:`.
 - Module, permission, configuration and payload failures carry a stable code (`neoc::E0001` module not found, `E0002` corrupt payload, `E0003` engine start-up, `E0004` permission denied, `E0005` unknown allowed module, `E0006` configuration).
 
-**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 (8 by [the feature](../../features/017-understand-a-failure.feature); `neoc compile` says to run `cargo build --release`; a `require` at run time of a name that was allowed by name lists the files tried and adds the same advice).
+**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 (8, and 2 and 10 for a misspelt `@neoc/` name, by [the feature](../../features/017-understand-a-failure.feature); `neoc compile` says to run `cargo build --release`; a `require` at run time of a name that was allowed by name lists the files tried and adds the same advice).
 
 ## Related
 

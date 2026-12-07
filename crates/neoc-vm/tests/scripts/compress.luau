@@ -1,7 +1,7 @@
 --!strict
--- lib:compress as a script sees it: its answers (compress.json), then what it asserts.
-local compress = require("lib:compress")
-local hex = require("lib:hex")
+-- @neoc/compress as a script sees it: its answers (compress.json), then what it asserts.
+local compress = require("@neoc/compress")
+local hex = require("@neoc/hex")
 local out: { [string]: any } = {}
 
 local formats = { "gzip", "zlib", "zstd", "brotli" }
@@ -13,7 +13,7 @@ local text = string.rep("neoc byte-stability probe 0123456789\n", 20)
 local large = string.rep("The quick brown fox jumps over the lazy dog. ", 5000)
 
 for _, name in formats do
-  local format: lib_compress_Format = name :: any
+  local format: neoc_compress_Format = name :: any
   local packed = assert(compress.encode(format, "hello world"))
   out[format] = {
     round_trip = compress.decode(format, packed),
@@ -39,7 +39,7 @@ end
 -- every level each format has, byte for byte
 local levels: { [string]: { number } } = { gzip = { 0, 9 }, zlib = { 0, 9 }, zstd = { 1, 22 }, brotli = { 0, 11 } }
 for name, range in levels do
-  local format: lib_compress_Format = name :: any
+  local format: neoc_compress_Format = name :: any
   local bytes = {}
   for level = range[1], range[2] do
     local packed = assert(compress.encode(format, text, { level = level }))
@@ -65,10 +65,10 @@ do
     assert(level.format == "gzip" and level.level == 99 and level.min == 0 and level.max == 9)
   end
   assert(
-    tostring(level) == "lib:compress.encode: level_out_of_range: level out of range for gzip: 99 (it is from 0 to 9)"
+    tostring(level) == "@neoc/compress.encode: level_out_of_range: level out of range for gzip: 99 (it is from 0 to 9)"
   )
   local _, zstd_zero = compress.encode("zstd", "hello", { level = 0 })
-  assert(zstd_zero ~= nil and zstd_zero.kind == "level_out_of_range" and zstd_zero.op == "lib:compress.encode")
+  assert(zstd_zero ~= nil and zstd_zero.kind == "level_out_of_range" and zstd_zero.op == "@neoc/compress.encode")
 
   local _, empty = compress.decode("gzip", "")
   assert(empty ~= nil and empty.kind == "empty")
@@ -79,9 +79,9 @@ do
   if large.kind == "too_large" then
     assert(large.max_size == 10)
   end
-  assert(tostring(large) == "lib:compress.decode: too_large: output exceeds max_size (10 bytes)")
-  local formats: { lib_compress_Format } = { "gzip", "zlib", "zstd", "brotli" }
-  for _, format: lib_compress_Format in formats do
+  assert(tostring(large) == "@neoc/compress.decode: too_large: output exceeds max_size (10 bytes)")
+  local formats: { neoc_compress_Format } = { "gzip", "zlib", "zstd", "brotli" }
+  for _, format: neoc_compress_Format in formats do
     local _, corrupt = compress.decode(format, "not compressed data")
     assert(corrupt ~= nil and corrupt.kind == "corrupt")
     if corrupt.kind == "corrupt" then
@@ -97,24 +97,24 @@ do
     assert(not ok and tostring(err):find(place, 1, true), tostring(err))
   end
   for _, format in { "lz4", "GZIP", "", 5 } :: { any } do
-    refused("lib:compress.encode: argument #1 'format'", function()
+    refused("@neoc/compress.encode: argument #1 'format'", function()
       return compress.encode(format, "hello")
     end)
-    refused("lib:compress.decode: argument #1 'format'", function()
+    refused("@neoc/compress.decode: argument #1 'format'", function()
       return compress.decode(format, "hello")
     end)
   end
   for _, options in { { level = 6.7 }, { level = "fast" }, { level = -1 }, { levle = 1 }, { max_size = 10 } } :: { any } do
-    refused("lib:compress.encode: argument #3 'options'", function()
+    refused("@neoc/compress.encode: argument #3 'options'", function()
       return compress.encode("gzip", "hello", options)
     end)
   end
   for _, options in { { max_size = "1MB" }, { max_size = 1.5 }, { max_size = -1 }, { level = 1 } } :: { any } do
-    refused("lib:compress.decode: argument #3 'options'", function()
+    refused("@neoc/compress.decode: argument #3 'options'", function()
       return compress.decode("gzip", packed, options)
     end)
   end
-  refused("lib:compress.encode: argument #2 'data'", function()
+  refused("@neoc/compress.encode: argument #2 'data'", function()
     return compress.encode("gzip", 5 :: any)
   end)
 end

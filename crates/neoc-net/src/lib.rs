@@ -1,6 +1,6 @@
 //! The network clients under neoc's modules: HTTP/1.1 requests and WebSocket connections, over TCP and TLS.
 //!
-//! No Lua: a module (`lib:http`, `lib:websocket`) reads its script's arguments,
+//! No Lua: a module (`@neoc/http`, `@neoc/websocket`) reads its script's arguments,
 //! hands the values here, and gives the result back in its own types. What every client shares is decided once:
 //!
 //! - **TLS** is rustls over the `ring` provider; the certificate is checked by the platform verifier (the operating

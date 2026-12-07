@@ -93,7 +93,7 @@ fn script_cache() -> &'static LevelCache {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// An unentered span a script opened (`lib:tracing`): named `name` at `target` and `level`, with `fields` (a JSON
+/// An unentered span a script opened (`@neoc/tracing`): named `name` at `target` and `level`, with `fields` (a JSON
 /// object) recorded at once. Record more with `span.record("fields", json)`, and how it ended with `outcome` and
 /// `error`. The metadata of a `(target, name, level)` is interned once, as [`dyn_span`]'s is; a script names its
 /// spans in its source, so the set is bounded by the script.

@@ -66,11 +66,11 @@ local function stopwatch(runtime)
       end
     end
   elseif runtime == "neoc" then
-    -- neoc: std:time's Instant is its monotonic clock.
-    local found, time = pcall(require, "std:time")
+    -- neoc: @neoc/time's Instant is its monotonic clock.
+    local found, time = pcall(require, "@neoc/time")
     if not found then
       error(
-        "harness: runtime=neoc needs std:time (neoc run --allow std:time); a Lute script runs as runtime=lute and "
+        "harness: runtime=neoc needs @neoc/time (neoc run --allow @neoc/time); a Lute script runs as runtime=lute and "
           .. "passes process.args: harness.run(operations, process.args)",
         0
       )

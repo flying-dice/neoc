@@ -53,7 +53,7 @@ pub(super) const CAPACITY: usize = 4096;
 /// What happened to a path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Shape)]
 #[serde(rename_all = "snake_case")]
-#[shape(module = "std:fs")]
+#[shape(module = "@neoc/fs")]
 pub enum Change {
     /// The path was made.
     Create,
@@ -71,7 +71,7 @@ pub enum Change {
 
 /// One change inside a watched directory.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Shape)]
-#[shape(module = "std:fs")]
+#[shape(module = "@neoc/fs")]
 pub struct Event {
     /// What happened.
     pub kind: Change,
@@ -325,7 +325,7 @@ impl Drop for Sink {
     }
 }
 
-/// A `notify` error as an `std:fs` error about `root` (or the path the error names).
+/// A `notify` error as an `@neoc/fs` error about `root` (or the path the error names).
 fn watch_error(e: &notify::Error, root: &Path) -> FsError {
     let path = e.paths.first().map_or(root, PathBuf::as_path);
     match &e.kind {

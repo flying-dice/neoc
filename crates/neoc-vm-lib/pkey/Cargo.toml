@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-pkey"
-description = "lib:pkey"
+description = "@neoc/pkey"
 version.workspace = true
 edition.workspace = true
 publish = false

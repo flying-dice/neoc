@@ -11,7 +11,7 @@ As a product engineer, I want to turn a script and the Luau files it requires in
 
 - `neoc bundle main.luau -o app.luau` writes one `.luau` file that holds the script and every Luau file it requires by a literal `require("name")`, found through `package.path`, and prints `built app.luau`.
 - `neoc run app.luau` runs the bundle with no `LUA_PATH` and no neighbouring files, and each bundled file runs once however often it is required.
-- `std:`, `lib:` and native requires inside a bundle go to the loaders as always, and are checked against the allowed modules.
+- `@neoc/*` and native requires inside a bundle go to the loaders as always, and are checked against the allowed modules.
 - No native library is ever written into a bundle.
 - The bundle's header comment carries the project's manifest: `neoc.json`'s `allow`, and the contents of a `neocloud.json` beside the script (without `main` or `entry`).
 - The header is information for a host such as NeoCloud: `neoc run app.luau` takes its permissions from flags, the nearest `neoc.json` and the prompt, as for any script.

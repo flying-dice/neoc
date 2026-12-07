@@ -8,7 +8,7 @@ Feature: Store values by key
   # features can start more than one node.
 
   Background:
-    * callonce read('support/deploy.feature') { url: '#(nodeUrl)', app: 'kv-notes', code: '#(read("apps/kv.luau"))', apis: ['neocloud:http', 'neocloud:kv', 'lib:json'] }
+    * callonce read('support/deploy.feature') { url: '#(nodeUrl)', app: 'kv-notes', code: '#(read("apps/kv.luau"))', apis: ['neocloud:http', 'neocloud:kv', '@neoc/json'] }
     * url nodeUrl
 
   @ac-2

@@ -1,4 +1,4 @@
-local task = require("std:task")
+local task = require("@neoc/task")
 local function add(a, b)
     return a + b
 end

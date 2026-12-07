@@ -270,7 +270,7 @@ impl Public {
     }
 }
 
-#[mlua_ir::module("lib:pkey")]
+#[mlua_ir::module("@neoc/pkey")]
 pub mod pkey {
     use std::sync::Arc;
 
@@ -459,7 +459,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:pkey")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/pkey")"#).eval().unwrap();
         lua.globals().set("pkey", m).unwrap();
         lua
     }
@@ -557,7 +557,7 @@ mod tests {
         let err =
             engine().load(r#"return pkey.KeyPair.generate("rsa-1024")"#).eval::<mlua::Value>().unwrap_err();
         let err = err.to_string();
-        assert!(err.contains("lib:pkey.KeyPair.generate: argument #1 'algorithm'"), "{err}");
+        assert!(err.contains("@neoc/pkey.KeyPair.generate: argument #1 'algorithm'"), "{err}");
         assert!(err.contains("rsa-1024"), "{err}");
     }
 
@@ -572,8 +572,8 @@ mod tests {
             return e.kind, e.op, tostring(e)
             "#,
         );
-        assert_eq!((kind.as_str(), op.as_str()), ("invalid_key", "lib:pkey.KeyPair.from_pem"));
-        assert!(text.starts_with("lib:pkey.KeyPair.from_pem: invalid_key:"), "{text}");
+        assert_eq!((kind.as_str(), op.as_str()), ("invalid_key", "@neoc/pkey.KeyPair.from_pem"));
+        assert!(text.starts_with("@neoc/pkey.KeyPair.from_pem: invalid_key:"), "{text}");
     }
 
     #[test]
@@ -587,10 +587,10 @@ mod tests {
             return pem.kind .. pem.op, der.kind .. der.op, public_pem.kind .. public_pem.op, public_der.kind .. public_der.op
             "#,
         );
-        assert_eq!(a, "invalid_keylib:pkey.KeyPair.from_pem");
-        assert_eq!(b, "invalid_keylib:pkey.KeyPair.from_der");
-        assert_eq!(c, "invalid_keylib:pkey.PublicKey.from_pem");
-        assert_eq!(d, "invalid_keylib:pkey.PublicKey.from_der");
+        assert_eq!(a, "invalid_key@neoc/pkey.KeyPair.from_pem");
+        assert_eq!(b, "invalid_key@neoc/pkey.KeyPair.from_der");
+        assert_eq!(c, "invalid_key@neoc/pkey.PublicKey.from_pem");
+        assert_eq!(d, "invalid_key@neoc/pkey.PublicKey.from_der");
     }
 
     #[test]

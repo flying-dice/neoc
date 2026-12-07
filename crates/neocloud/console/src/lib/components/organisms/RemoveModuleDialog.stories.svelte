@@ -12,4 +12,4 @@
 </script>
 
 <Story name="Confirming" />
-<Story name="Without a summary" args={{ module: "lib:json", summary: "" }} />
+<Story name="Without a summary" args={{ module: "@neoc/json", summary: "" }} />

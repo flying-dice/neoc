@@ -1,4 +1,4 @@
-//! The scheduler behind `std:task` and `@lute/task`: Lute's run loop (`lute/runtime/src/runtime.cpp`), on tokio.
+//! The scheduler behind `@neoc/task` and `@lute/task`: Lute's run loop (`lute/runtime/src/runtime.cpp`), on tokio.
 //!
 //! Lute keeps one FIFO of threads that are ready to run (`runningThreads`) and loops: it lets the event loop run, takes
 //! in what finished meanwhile (each finished timer or native call puts its thread at the back of the FIFO), then
@@ -6,15 +6,15 @@
 //!
 //! - **The FIFO** is [`State::ready`]. `task.defer` puts a thread at its back; `task.spawn` resumes one inside the
 //!   call instead (until its first yield), as Lute does.
-//! - **A thread that waits** in an async host function (`task.wait`, a file read, any `std:*` call that waits) is
+//! - **A thread that waits** in an async host function (`task.wait`, a file read, any `@neoc/*` call that waits) is
 //!   *parked*, one entry per thread: its future holds a waker of the scheduler's ([`ThreadWaker`]), and when the
 //!   future can go on the waker records a continuation; the next step puts the thread at the back of the FIFO and, in
 //!   its turn, resumes it, which polls the future to its end inside the thread. A thread parked again (resumed by
 //!   something else meanwhile: `task.resume`, `coroutine.resume`) replaces its entry, and a wake for the entry it
 //!   replaced is passed over.
-//! - **Timers** are the scheduler's own, one ordered queue as libuv's: `std:task`'s `delay` parks its new thread on
+//! - **Timers** are the scheduler's own, one ordered queue as libuv's: `@neoc/task`'s `delay` parks its new thread on
 //!   one, each `@lute/task.delay` is a timer that queues its thread when it fires (two delays of a thread resume it
-//!   twice, as Lute's two timers do), and `@lute/task.wait` and `std:task`'s `wait` wait on one ([`sleep`]). Each
+//!   twice, as Lute's two timers do), and `@lute/task.wait` and `@neoc/task`'s `wait` wait on one ([`sleep`]). Each
 //!   step first fires the timers that are due, in the order of their deadlines and then of their making, so a
 //!   `task.delay(0, f)` made before a `task.wait()` runs `f` first. A wait in a thread the embedder resumes itself (a
 //!   `NeoCloud` handler) is a place in the FIFO once its timer fires ([`Turn::Host`]): the embedder is woken when that
@@ -33,11 +33,11 @@
 //!   here. One thing drives an engine's threads at a time ([`Driver`]), and only while it runs: once a run has ended,
 //!   or the embedder has stopped the loop ([`Scheduler::wait_all`]), the next thread that waits starts a loop again.
 //!
-//! A thread a script closes (`coroutine.close`), or a `std:task` task it cancels, leaves the scheduler and lets go of
+//! A thread a script closes (`coroutine.close`), or a `@neoc/task` task it cancels, leaves the scheduler and lets go of
 //! what it waited on at once, whether it was parked or a wake had queued it: the in-flight host call's future is
 //! dropped ([`Release`]: a child process is killed, a request closed, a timer removed), its places in the FIFO and its
 //! delayed resumes are dropped, and the module top levels it was running are given up (`package`'s `abandon`). A
-//! `std:task` task stays that task wherever its thread is (queued, parked, or resumed by the script itself), so closing
+//! `@neoc/task` task stays that task wherever its thread is (queued, parked, or resumed by the script itself), so closing
 //! its thread ends it as cancelled and cancelling it closes its thread, whatever entry came first: at once, in the
 //! call, as Lute's `task.cancel` is `coroutine.close`, unless the thread is running (it cancelled itself), when it is
 //! closed once it stops. A thread resumes in the tracing span it was started in.
@@ -174,7 +174,7 @@ impl TaskInner {
     }
 }
 
-/// The log line of a thread that failed while nothing waited for it, as `lib:log` writes one (JSON: `level`, `msg`,
+/// The log line of a thread that failed while nothing waited for it, as `@neoc/log` writes one (JSON: `level`, `msg`,
 /// then the fields).
 fn failed_task_line(error: &str) -> String {
     let error = error
@@ -187,7 +187,7 @@ stack traceback:",
     serde_json::json!({ "level": "error", "msg": "a background task failed", "error": error }).to_string()
 }
 
-/// A task a script started with `std:task`. Clones are the same task.
+/// A task a script started with `@neoc/task`. Clones are the same task.
 #[derive(Clone)]
 pub struct TaskHandle {
     inner: Arc<TaskInner>,
@@ -238,7 +238,7 @@ fn key(thread: &Thread) -> Key {
 enum Kind {
     /// The main chunk of a [`Scheduler::run`].
     Main,
-    /// A `std:task` task: how it ends goes to its handle.
+    /// A `@neoc/task` task: how it ends goes to its handle.
     Task(Arc<TaskInner>),
     /// A thread of `@lute/task` (or a callback a native module scheduled): its failure is reported, as Lute's are.
     Lute,
@@ -324,7 +324,7 @@ type TimerKey = (Instant, u64);
 
 /// What a timer does when it is due.
 enum Timer {
-    /// Queue the thread parked on it with this generation (`std:task`'s `delay`).
+    /// Queue the thread parked on it with this generation (`@neoc/task`'s `delay`).
     Thread { key: Key, generation: u64 },
     /// Queue this thread with these arguments, whatever it waits on meanwhile (`@lute/task`'s `delay`): each delay of a
     /// thread is a resume of its own, as each of Lute's is a libuv timer of its own.
@@ -563,7 +563,7 @@ struct State {
     continuations: Vec<Continuation>,
     /// The threads that wait, one entry per thread.
     parked: HashMap<Key, Parked>,
-    /// The `std:task` tasks whose threads have not ended or been let go, by thread: a task keeps what it is wherever
+    /// The `@neoc/task` tasks whose threads have not ended or been let go, by thread: a task keeps what it is wherever
     /// its thread is (queued, or resumed by the script itself), not only while it is parked or running.
     task_threads: HashMap<Key, Managed>,
     /// The timers, in the order they fire.
@@ -705,7 +705,7 @@ struct Shared {
     life: Life,
     /// The loop of an engine the embedder drives: what [`Scheduler::wait_all`] aborts.
     handles: Mutex<Pruned<tokio::task::AbortHandle>>,
-    /// `std:task` tasks that are running, or that failed and nobody has awaited yet.
+    /// `@neoc/task` tasks that are running, or that failed and nobody has awaited yet.
     tasks: Mutex<Pruned<Arc<TaskInner>>>,
     /// A thread failed and nothing was waiting for it.
     had_errors: AtomicBool,
@@ -1178,7 +1178,7 @@ impl Scheduler {
     }
 
     /// Stop this scheduler's work (its loop; servers, workers and listeners the script started stay up), then report
-    /// the `std:task` tasks that failed and that nobody awaited, to stderr, those not said already. What an embedder
+    /// the `@neoc/task` tasks that failed and that nobody awaited, to stderr, those not said already. What an embedder
     /// that drives the engine itself calls when the script is done; after [`Scheduler::run`] there is nothing left to
     /// stop.
     ///
@@ -1196,7 +1196,7 @@ impl Scheduler {
         }
     }
 
-    /// Whether a thread failed while nothing waited for it: a `std:task` task [`Scheduler::wait_all`] counted, or a
+    /// Whether a thread failed while nothing waited for it: a `@neoc/task` task [`Scheduler::wait_all`] counted, or a
     /// thread of `@lute/task` (reported when it failed).
     #[must_use]
     pub fn had_task_errors(&self) -> bool {
@@ -1211,7 +1211,7 @@ fn shared(lua: &Lua) -> mlua::Result<Arc<Shared>> {
         .ok_or_else(|| mlua::Error::runtime("this engine has no task scheduler (`install_runtime_state`)"))
 }
 
-/// Make `coroutine.close` tell the scheduler: a thread the script closes leaves it at once (a parked `std:task` task
+/// Make `coroutine.close` tell the scheduler: a thread the script closes leaves it at once (a parked `@neoc/task` task
 /// ends as cancelled, and whoever awaits it goes on; what it waited on is let go of). Called when the scheduler is
 /// installed, before the built-ins are made read-only; the engine's frozen copy of them
 /// ([`built_ins`](crate::engine::built_ins)), which the host's own Luau runs on, gets the same `close`.
@@ -1614,7 +1614,7 @@ fn resume(
             drop(old);
         }
         Resumed::Yielded => {
-            // a `std:task` task that yields by itself (`coroutine.yield`) goes on in its next turn, as it always has,
+            // a `@neoc/task` task that yields by itself (`coroutine.yield`) goes on in its next turn, as it always has,
             // unless it waits (a wait that yields to its resumer parks it first); a thread of Lute's waits for
             // whoever made it yield (`deferSelf` queued it already)
             if matches!(managed.kind, Kind::Task(_)) {
@@ -1662,7 +1662,7 @@ fn report(lua: &Lua, shared: &Shared, error: &mlua::Error) {
 
 // ---- @lute/task ----
 
-/// The scheduler's record of `thread` (a thread it knows keeps what it is: a `std:task` task resumed with
+/// The scheduler's record of `thread` (a thread it knows keeps what it is: a `@neoc/task` task resumed with
 /// `task.resume` is still that task), or a new thread of Lute's.
 fn managed_for(shared: &Shared, thread: Thread) -> Managed {
     let key = key(&thread);
@@ -1826,7 +1826,7 @@ pub fn nested(lua: &Lua) -> bool {
 /// Wait for `work` in the calling thread as Lute waits in a coroutine the script resumed itself (inside a scheduler
 /// thread, [`nested`], or in the main chunk of an engine the embedder drives): the coroutine yields (nothing) to
 /// whoever resumed it, and the scheduler resumes it when `work` can go on, as Lute's loop resumes the thread a
-/// finished request belongs to. The thread keeps what it is to the scheduler (a `std:task` task resumed by the script
+/// finished request belongs to. The thread keeps what it is to the scheduler (a `@neoc/task` task resumed by the script
 /// is still that task), and `call` is let go of if the thread leaves the scheduler meanwhile. The async host functions
 /// wait this way where they have to ([`lifecycle`](crate::lifecycle)).
 ///
@@ -1916,16 +1916,16 @@ fn park_for(shared: &Arc<Shared>, managed: Managed, args: MultiValue, after: Dur
     shared.wake.notify_one();
 }
 
-// ---- std:task ----
+// ---- @neoc/task ----
 
-/// A `std:task` task that is not running yet: the scheduler it joins, its thread and its handle.
+/// A `@neoc/task` task that is not running yet: the scheduler it joins, its thread and its handle.
 struct Admitted {
     shared: Arc<Shared>,
     managed: Managed,
     handle: TaskHandle,
 }
 
-/// A `std:task` task that is not running yet, in the span that is current now; `Err` holds the handle of a task that
+/// A `@neoc/task` task that is not running yet, in the span that is current now; `Err` holds the handle of a task that
 /// was cancelled on the spot because the script was shut down.
 fn admit(lua: &Lua, body: Function) -> mlua::Result<Result<Admitted, TaskHandle>> {
     let shared = shared(lua)?;

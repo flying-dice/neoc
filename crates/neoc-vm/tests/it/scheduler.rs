@@ -1,12 +1,12 @@
-//! `std:task` on the scheduler. [`install_task_functions`] spells it as the scripts here do.
+//! `@neoc/task` on the scheduler. [`install_task_functions`] spells it as the scripts here do.
 
 use neoc_vm::mlua::{self, Lua, Value};
 use neoc_vm::scheduler::Scheduler;
 
-/// Globals `spawn`, `defer`, `delay` and `wait` (those of `std:task`) and `await(task)` (`task:await()`).
+/// Globals `spawn`, `defer`, `delay` and `wait` (those of `@neoc/task`) and `await(task)` (`task:await()`).
 fn install_task_functions(lua: &Lua) {
     let globals = lua.globals();
-    let task = neoc_vm::modules::build(lua, "std:task").expect("std:task").unwrap();
+    let task = neoc_vm::modules::build(lua, "@neoc/task").expect("@neoc/task").unwrap();
     for name in ["spawn", "defer", "delay", "wait"] {
         globals.set(name, task.get::<Value>(name).unwrap()).unwrap();
     }
@@ -159,14 +159,14 @@ fn what_cannot_run_is_refused() {
                 local _, number = pcall(defer, 42)
                 -- a coroutine is not a function
                 local _, thread = pcall(spawn, coroutine.create(function() end))
-                assert(tostring(thread):find("std:task.spawn: argument #1 'body': expected a function", 1, true))
+                assert(tostring(thread):find("@neoc/task.spawn: argument #1 'body': expected a function", 1, true))
                 return tostring(number)
             "#,
             )
             .eval_async()
             .await
             .expect("refusals");
-        assert!(number.contains("std:task.defer: argument #1 'body': expected a function"), "{number}");
+        assert!(number.contains("@neoc/task.defer: argument #1 'body': expected a function"), "{number}");
     });
 }
 
@@ -387,7 +387,7 @@ fn a_host_function_that_panics_fails_its_task_in_any_slice() {
                 local r2, e2 = await(later)
                 local r3, e3 = await(delayed)
                 local after = spawn(function() wait(0) return "still runs" end)
-                assert(e1.kind == "failed" and tostring(e1) == "std:task.Task:await: failed: " .. e1.reason)
+                assert(e1.kind == "failed" and tostring(e1) == "@neoc/task.Task:await: failed: " .. e1.reason)
                 return r1 == nil and r2 == nil and r3 == nil, e1.reason, e2.reason, e3.reason, (await(after))
             "#,
             )
@@ -436,7 +436,7 @@ fn a_modules_tasks_keep_its_globals() {
         let source = neoc_vm::resolve::MemorySource::new([(
             "m.luau".to_owned(),
             br#"
-            local task = require("std:task")
+            local task = require("@neoc/task")
             secret = "module"
             return {
                 read = function()
@@ -732,7 +732,7 @@ fn a_waiting_task_the_script_resumes_itself_still_wakes_and_finishes() {
     assert_eq!(log, ["true", "task done", "7"]);
 }
 
-/// A `std:*` call that waits inside a coroutine the script resumes itself yields the coroutine (with no values) to
+/// An `@neoc/*` call that waits inside a coroutine the script resumes itself yields the coroutine (with no values) to
 /// whoever resumed it, as an `@lute/*` call does, and the scheduler finishes the coroutine; it once handed the
 /// coroutine's resumer mlua's internal pending value and never resumed it.
 #[test]
@@ -807,7 +807,7 @@ fn with_release(release: std::sync::mpsc::Sender<()>) -> impl FnOnce(&Lua) {
 }
 
 /// A stream read (an mlua-ir `Stream`'s `next`) that waits inside a coroutine the script resumes itself yields the
-/// coroutine (with no values) to whoever resumed it, as a `std:*` wait does, and the scheduler finishes the coroutine.
+/// coroutine (with no values) to whoever resumed it, as an `@neoc/*` wait does, and the scheduler finishes the coroutine.
 /// The read was once made by mlua rather than by the host: it handed the resumer mlua's internal pending value and
 /// never finished. The event is released only once `coroutine.resume` has returned, so the read always waits.
 #[test]
@@ -817,7 +817,7 @@ fn a_stream_read_in_a_coroutine_the_script_resumes_yields_to_it_and_finishes() {
         &format!(
             r##"
             log = {{}}
-            local http = require("lib:http")
+            local http = require("@neoc/http")
             local events = assert(http.events("{base}"))
             local co = coroutine.create(function()
                 local event, err = events:next()
@@ -851,7 +851,7 @@ fn a_task_cancelled_in_a_stream_read_lets_go_of_the_stream_at_once() {
         &format!(
             r#"
             log = {{}}
-            local http = require("lib:http")
+            local http = require("@neoc/http")
             local events = assert(http.events("{base}"))
             local reader = spawn(function() events:next() table.insert(log, "the cancelled task read") end)
             reader:cancel()
@@ -891,7 +891,7 @@ fn a_cancelled_delay_takes_its_timer_out() {
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
 }
 
-/// A task resumes in the tracing span it was started in, each time (`lib:tracing`'s `Span:in_scope` promise): a call
+/// A task resumes in the tracing span it was started in, each time (`@neoc/tracing`'s `Span:in_scope` promise): a call
 /// it makes after a wait is a child of the span that was current when it was spawned (NEOC-521, NEOC-522).
 #[test]
 fn a_task_resumes_in_the_span_it_was_started_in() {
@@ -952,7 +952,7 @@ fn a_task_resumes_in_the_span_it_was_started_in() {
             let start: mlua::Function = e
                 .load(
                     r#"
-                    local time = require("std:time")
+                    local time = require("@neoc/time")
                     return function()
                         return spawn(function()
                             wait(0.01)

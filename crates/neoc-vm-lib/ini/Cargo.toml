@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-ini"
-description = "lib:ini"
+description = "@neoc/ini"
 version.workspace = true
 edition.workspace = true
 publish = false

@@ -126,7 +126,7 @@ fn app_tools() -> Vec<Tool> {
         },
         Tool {
             name: "read_logs",
-            description: "An app's recent logs (prints, lib:log, handler errors), oldest first. Pass after (an id) to page forward.",
+            description: "An app's recent logs (prints, @neoc/log, handler errors), oldest first. Pass after (an id) to page forward.",
             schema: with(
                 &json!({ "after": { "type": "integer" }, "level": string(), "limit": { "type": "integer" } }),
                 &["app"],
@@ -190,7 +190,7 @@ fn grant_tools() -> Vec<Tool> {
         },
         Tool {
             name: "grant_module",
-            description: "Grant an app a module (such as neocloud:kv or lib:http); its loaded VMs rebuild on every node. Recorded as made by mcp in the app's grant history.",
+            description: "Grant an app a module (such as neocloud:kv or @neoc/http); its loaded VMs rebuild on every node. Recorded as made by mcp in the app's grant history.",
             schema: with(&json!({ "module": string() }), &["app", "module"]),
         },
         Tool {

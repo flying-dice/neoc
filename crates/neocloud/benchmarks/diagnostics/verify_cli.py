@@ -18,9 +18,9 @@ def verify(binary, folder):
     start = datetime.now(timezone.utc).isoformat()
     script = folder / (marker + ".luau")
     script.write_text(f'''
-local trace = require("lib:tracing")
+local trace = require("@neoc/tracing")
 trace.span("{marker}", {{private = "{marker}"}}):in_scope(function() return 1 end)
-require("std:task").wait(.001)
+require("@neoc/task").wait(.001)
 print(_NEOC_ARGS[1])
 if _NEOC_ARGS[2] == "fail" then error("{marker}") end
 ''')
@@ -28,7 +28,7 @@ if _NEOC_ARGS[2] == "fail" then error("{marker}") end
         service = "neoc-cli-" + uuid.uuid4().hex
         out = folder / ("bridge" if bridge else "phases")
         out.mkdir()
-        command = [str(binary), "run", "--allow", "std:task,lib:tracing", str(script), marker,
+        command = [str(binary), "run", "--allow", "@neoc/task,@neoc/tracing", str(script), marker,
                    "fail" if fail else "pass"]
         env = os.environ.copy()
         env.pop("NEOC_TRACE_ENDPOINT", None)

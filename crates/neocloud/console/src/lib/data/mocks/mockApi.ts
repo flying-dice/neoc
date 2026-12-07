@@ -49,11 +49,11 @@ export function mockTransport(scenario: Scenario = "ready"): Transport {
       savedVars = (init.json as { vars: Record<string, string> }).vars;
       return { revision: f.savedRevision, granted, pending: [] };
     }
-    if (rest === "/deployments") return { revision: "c0ffee123456", granted, pending: scenario === "deploy-pending" ? ["neocloud:kv", "lib:http"] : [] };
+    if (rest === "/deployments") return { revision: "c0ffee123456", granted, pending: scenario === "deploy-pending" ? ["neocloud:kv", "@neoc/http"] : [] };
     if (rest.startsWith("/deployments/")) return savedVars && rest.endsWith(f.savedRevision) ? { revision: f.savedRevision, bundle: { ...f.bundle, vars: savedVars } } : { revision: rest.slice("/deployments/".length), bundle: f.bundle };
     if (rest === "/rollback") {
       rolledBack = (init.json as { accept?: boolean } | undefined)?.accept === true;
-      return { held: scenario === "held-rollback" && !rolledBack, extra: ["lib:http", "neocloud:queue"] };
+      return { held: scenario === "held-rollback" && !rolledBack, extra: ["@neoc/http", "neocloud:queue"] };
     }
     if (rest === "/grants-history") return { history: empty ? [] : f.grantHistory };
     if (rest === "/secrets" && method === "GET") return { secrets: empty ? [] : ["API_KEY", "SMTP_PASSWORD"] };
@@ -101,7 +101,7 @@ export function mockTransport(scenario: Scenario = "ready"): Transport {
       return { revision: "5eed00112233" };
     }
     if (rest.startsWith("/source/releases/") && (scenario === "held" || scenario === "accept-failing") && !accepted) {
-      return { needs_approval: true, extra: ["lib:http", "neocloud:queue"] };
+      return { needs_approval: true, extra: ["@neoc/http", "neocloud:queue"] };
     }
     if (rest.startsWith("/source")) return {};
     throw new ApiError(404, `no route ${p}`);

@@ -1,13 +1,14 @@
-//! The modules of the runtime, by namespace: `std:*` mirrors the Rust standard library, `lib:*` is gap-fillers and
-//! neoc's own modules. A script reaches a module only through `require("namespace:name")`; there is no ambient global.
-//! A crate the runtime does not carry is a native module, loaded from `package.cpath` (design 007).
+//! The modules of the runtime, required as `@neoc/<name>`: those of `neoc-vm-std` mirror the Rust standard library,
+//! those of the `neoc-vm-lib-*` crates are gap-fillers and neoc's own. A script reaches a module only through
+//! `require("@neoc/<name>")`; there is no ambient global. A crate the runtime does not carry is a native module
+//! (design 007).
 //!
 //! The registry (`names`, `build`) is `neoc-vm-core`'s. A module appears in it by
-//! existing: writing `#[mlua_ir::module("lib:base64")] pub mod base64 { ... }` registers it. What a new module needs
+//! existing: writing `#[mlua_ir::module("@neoc/base64")] pub mod base64 { ... }` registers it. What a new module needs
 //! in this crate is its own crate (`neoc-vm-std` or `neoc-vm-lib-<module>`) among the dependencies,
 //! and a `pub use` of it below, which is what links it.
 
-/// `lib:*`: the modules of the `neoc-vm-lib-*` crates, under the paths they had.
+/// The gap-fillers (formerly `lib:*`): the modules of the `neoc-vm-lib-*` crates, under the paths they had.
 pub mod lib {
     pub use neoc_vm_lib_archive as archive;
     pub use neoc_vm_lib_args as args;
@@ -57,9 +58,12 @@ pub mod lute {
     pub use neoc_vm_lute_time as time;
     pub use neoc_vm_lute_vm as vm;
 }
-/// `std:*`: the modules of `neoc-vm-std`, under the paths they had.
+/// The modules that mirror Rust's standard library (formerly `std:*`): those of `neoc-vm-std`, under the paths they had.
 pub mod std {
     pub use neoc_vm_std::*;
 }
 
-pub use neoc_vm_core::modules::{CallSite, RequirePolicy, build, names, policy, unknown_module};
+pub use neoc_vm_core::modules::{
+    ALIAS, CallSite, Hint, NotFound, RequirePolicy, build, canonical, closest, is_scoped, names, policy,
+    renamed, unknown_module,
+};

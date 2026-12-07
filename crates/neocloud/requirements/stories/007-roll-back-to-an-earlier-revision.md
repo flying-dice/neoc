@@ -20,7 +20,7 @@ Evidence from the code: (1) the full revision id is needed; an unknown one answe
 
 ## Notes
 
-Rolling back checks the app’s module grants. Resource access resolves when the app imports or uses a resource, and rolling back preserves its data. Accepting adds the modules the revision needs; it does not remove any (unlike accepting a release, which sets the grants to exactly what the release declares).
+Rolling back checks the app’s module grants. A module is named as it loads: a revision that requires `@NEOC/time` needs `@neoc/time`, as Luau takes the scope in any case, so it is held like one that requires `@neoc/time`. Resource access resolves when the app imports or uses a resource, and rolling back preserves its data. Accepting adds the modules the revision needs; it does not remove any (unlike accepting a release, which sets the grants to exactly what the release declares).
 
 ## Related
 

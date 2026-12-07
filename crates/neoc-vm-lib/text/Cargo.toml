@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-text"
-description = "lib:text"
+description = "@neoc/text"
 version.workspace = true
 edition.workspace = true
 publish = false

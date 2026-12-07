@@ -5,19 +5,19 @@ importance: "Must have"
 
 # Use the built-in modules for common needs
 
-> **Changing 2026-12-06:** built-in modules move from the `std:` and `lib:` names to `@neoc/<name>` ([decision 029](../decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md)). The criteria below describe what ships today.
-
 As a product engineer or home-lab user, I want a curated library of modules ready to require, so that my Luau is the business logic and each small idea needs no dependency of its own.
 
 ## Acceptance criteria
 
-- Built-in modules are required by name in two namespaces: `std:` (for example `std:fs`) and `lib:` (for example `lib:http`, `lib:json`, `lib:unicode`, `lib:test`); the [catalogue](../designs/006-built-in-module-catalogue.md) lists all 44.
-- A built-in module is an entry of `package.preload`, so it follows the same loading and permission rules as any other module.
+- Built-in modules are required as `@neoc/<name>` (for example `@neoc/fs`, `@neoc/http`, `@neoc/json`, `@neoc/unicode`, `@neoc/test`), beside Lute's `@std/*` ([decision 029](../decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md)); the [catalogue](../designs/006-built-in-module-catalogue.md) lists all 44.
+- `@neoc` is a reserved mount of Luau's require-by-string, as `@std`, `@batteries` and `@lute` are: a project's own `neoc` alias (`.luaurc`, `.config.luau`) never shadows it, and a module required twice is the same table.
+- A built-in module follows the same permission rules as any other module: it is granted by its `@neoc/` name (`--allow @neoc/fs`, `NEOC_ALLOW`, `neoc.json`), asked about as it is about to load, and refused when it is not granted.
+- The former names (`std:fs`, `lib:json`) are gone, with no alias: requiring one, or granting one (`--allow`, `NEOC_ALLOW`, `neoc.json` for `neoc run` and `neoc compile` alike), is an error that says the new name (`std:fs is now @neoc/fs`).
 - Every module of the catalogue is present in the released binary.
-- A built-in module needs nothing installed on the machine beyond neoc (a module that talks to a service, such as `lib:http` to a server, needs that service).
+- A built-in module needs nothing installed on the machine beyond neoc (a module that talks to a service, such as `@neoc/http` to a server, needs that service).
 - A built-in module that does not exist is an error that lists the closest names.
 
-**Status today:** met 1, 2, 3, 4, 5. The namespaces mean: `std:` mirrors the Rust standard library, `lib:` fills gaps and holds neoc's own modules. A crate neoc does not carry is a native module in its own repository, distributed separately ([design 007](../designs/007-vendored-native-plugins.md)); the sixteen former `vnd:` modules left neoc this way on 2026-12-06.
+**Status today:** met 1, 2, 3, 4, 5, 6, 7 (the rename to `@neoc/*`, story 030's slice M5, 2026-12-07). From M5's review: `neoc compile` refuses a former name in `neoc.json` with `neoc::E0005` and the new name, where it looked for it as a native library that was not built; a misspelt `@neoc/` name is `neoc::E0001` at its `require`, with the closest names; the scope in any case (`@NEOC/json`) is the module it loads (`@neoc/json`) for every check of a name, so a grant, NeoCloud's scan of an app's `require`s and the loader agree. Until then the modules answered to `std:` (mirroring the Rust standard library) and `lib:` (gap-fillers and neoc's own) and were entries of `package.preload`; they no longer are. A crate neoc does not carry is a native module in its own repository, distributed separately ([design 007](../designs/007-vendored-native-plugins.md)); the sixteen former `vnd:` modules left neoc this way on 2026-12-06.
 
 ## Notes
 

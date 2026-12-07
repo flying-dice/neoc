@@ -1,5 +1,5 @@
-local archive = require("lib:archive")
-local fs = require("std:fs")
+local archive = require("@neoc/archive")
+local fs = require("@neoc/fs")
 local packed = assert(fs.read("/opt/neoc-bench/archive.zip"))
 local zip = archive.Zip.from_bytes(packed)
 local entry = "data/part-64.bin"

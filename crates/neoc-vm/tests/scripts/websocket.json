@@ -6,7 +6,7 @@
     "invalid_input"
   ],
   "wrong": [
-    "runtime error: lib:websocket.connect: argument #1 'url': expected a string, got nil",
-    "runtime error: lib:websocket.connect: argument #2 'opts': unknown field `origin`, expected one of headers, protocols, ca_pem, connect_timeout"
+    "runtime error: @neoc/websocket.connect: argument #1 'url': expected a string, got nil",
+    "runtime error: @neoc/websocket.connect: argument #2 'opts': unknown field `origin`, expected one of headers, protocols, ca_pem, connect_timeout"
   ]
 }

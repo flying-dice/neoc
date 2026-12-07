@@ -15,7 +15,7 @@
 # far from its `fn`, a new test ignored without a reason) stops the script with a message. `--list`
 # does only that check and prints the selection (a dry run: no slow suite runs).
 #
-# What runs today: lib:template's 60 000-macro ring (a wall-clock bound in a debug build).
+# What runs today: @neoc/template's 60 000-macro ring (a wall-clock bound in a debug build).
 #
 # The first failure stops the run. Needs the pinned Rust toolchain and cargo-nextest; not
 # luau-lsp (no step builds an app or type-checks a script).

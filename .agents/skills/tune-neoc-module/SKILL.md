@@ -20,7 +20,7 @@ From the repository root, substitute the assigned module and use the same shell 
 
 ```sh
 r=crates/neoc/benchmarks/modules/run.py
-module=lib:hex
+module=@neoc/hex
 work=$(mktemp -d)
 python3 "$r" build "$work/base"
 python3 "$r" compare --module "$module" --baseline "$work/base" --candidate "$work/base" --out "$work/control.json"
@@ -55,4 +55,4 @@ Both binaries receive the same fixture, operation count and grants. Add `--grant
 
 **Dispatch example**
 
-> Use $tune-neoc-module on lib:base64 from the supplied base SHA. Profile the existing implementation, run the identical-binary control and the paired comparison, and return the decision, tests and raw evidence on your assigned branch.
+> Use $tune-neoc-module on @neoc/base64 from the supplied base SHA. Profile the existing implementation, run the identical-binary control and the paired comparison, and return the decision, tests and raw evidence on your assigned branch.

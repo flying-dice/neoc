@@ -11,7 +11,7 @@
     clippy::return_self_not_must_use
 )]
 
-#[mlua_ir::module("lib:hex")]
+#[mlua_ir::module("@neoc/hex")]
 pub mod hex {
     use mlua_ir::{Bytes, LuaError};
     use serde::Serialize;
@@ -91,7 +91,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:hex")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/hex")"#).eval().unwrap();
         lua.globals().set("hex", m).unwrap();
         lua
     }
@@ -156,8 +156,8 @@ mod tests {
         let (val, kind, op, text): (Option<String>, String, String, String) =
             eval(r#"local v, e = hex.decode("abc") return v, e.kind, e.op, tostring(e)"#);
         assert!(val.is_none());
-        assert_eq!((kind.as_str(), op.as_str()), ("odd_length", "lib:hex.decode"));
-        assert!(text.starts_with("lib:hex.decode: odd_length:"), "{text}");
+        assert_eq!((kind.as_str(), op.as_str()), ("odd_length", "@neoc/hex.decode"));
+        assert!(text.starts_with("@neoc/hex.decode: odd_length:"), "{text}");
     }
 
     #[test]
@@ -172,7 +172,7 @@ mod tests {
     fn a_non_string_argument_is_refused_with_its_place() {
         let err = engine().load("return hex.encode(1)").eval::<mlua::Value>().unwrap_err().to_string();
         assert!(
-            err.contains("lib:hex.encode: argument #1 'input': expected a string or a buffer, got 1"),
+            err.contains("@neoc/hex.encode: argument #1 'input': expected a string or a buffer, got 1"),
             "{err}"
         );
     }
