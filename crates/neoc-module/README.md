@@ -80,19 +80,30 @@ fn main() {
 cargo build --release          # target/release/libmy_lib.dylib (.so on Linux)
 ```
 
+Map an alias to the library in `.luaurc` (or require it by relative path), and grant it by its own name:
+
+```json
+{ "aliases": { "my_lib": "./target/release/libmy_lib" } }
+```
+
 ```lua
-package.cpath = "./target/release/lib?.dylib;./target/release/lib?.so;" .. package.cpath
-local my_lib = require("my_lib")
+local my_lib = require("@my_lib")   -- or require("./target/release/libmy_lib")
 ```
 
 ```json
 { "allow": ["my_lib"] }
 ```
 
-`?` is the module name, so `require("my_lib")` opens `./target/release/libmy_lib.dylib` (or set `LUA_CPATH`, as in Lua). A module is allowed by its bare
-name (`"allow"`, `--allow my_lib`, or "allow always" at the prompt): it has the process's full power. `neoc compile`
-packs the libraries an app allows into its executable, and `neoc run app.zip` extracts those in an archive (which you confirm, as for any package's `allow`); both write
-them to `~/.cache/neoc/native/<sha256>/` first.
+A native library resolves where a `.luau` file would: `<name>.so` on Linux, `<name>.dylib` on macOS, so the same alias
+works on both; cargo's own `lib<name>` file is reached by naming it, as above. A module is allowed by the library's
+name (`"allow"`, `--allow my_lib`, or "allow always" at the prompt), never by the alias: it has the process's full
+power. The older bare-name lookup (`require("my_lib")` with `package.cpath` or `LUA_CPATH`) still works in v0.3.0, is
+deprecated and is retired after it. `neoc compile` packs the libraries an app allows into its executable, and
+`neoc run app.zip` extracts those in an archive (which you confirm, as for any package's `allow`); both write them to
+`~/.cache/neoc/native/<sha256>/` first, and reach them by `package.cpath` for now: a library inside a package is not yet
+reachable through an alias.
+
+[The end-to-end guide for module authors](../../_docs/native-modules/neoc.md)
 
 ## Test it with a released neoc
 
@@ -111,8 +122,9 @@ grep " neoc-$target\$" SHA256SUMS | shasum -a 256 -c - && chmod +x "neoc-$target
 cargo build --release --locked
 mkdir -p mods && cp target/release/libmy_lib.dylib mods/my_lib.dylib     # .so on Linux
 ./neoc module check mods/my_lib.dylib       # reads the file, runs nothing: prints the ABI, or what is wrong (exit 1)
+echo '{ "aliases": { "my_lib": "./mods/my_lib" } }' > .luaurc      # tests: local my_lib = require("@my_lib")
 for t in tests/*.luau; do      # one script per run: neoc's flags first, then the script
-  LUA_CPATH="$PWD/mods/?.dylib" ./neoc run --no-prompt --allow my_lib,@neoc/io,@neoc/time "$t" || exit 1
+  ./neoc run --no-prompt --allow my_lib,@neoc/io,@neoc/time "$t" || exit 1
 done
 ```
 

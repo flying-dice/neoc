@@ -450,6 +450,48 @@ class BuiltinGrants(Isolated):
             kit.builtin_grant("@lute/process")
 
 
+class Pinning(Isolated):
+    """What the kit pins neoc-module to: a release's published tag, a dev build's commit (which must be pushed)."""
+
+    COMMIT = "3f2a9c0de1b24a5f6789abcdef0123456789abcd"
+
+    def kit_of(self, version, commit=None):
+        commit = self.COMMIT if commit is None else commit
+        os.environ["NEOC_KIT_VERSION"] = version
+        out = f"neoc {version}\ncommit: {commit or 'unknown'}\nmodule ABI: neoc-module/1 luau/740 mlua/0.12.2\n"
+        done = SimpleNamespace(stdout=out)
+        with mock.patch.object(kit.subprocess, "run", return_value=done):
+            return kit.Kit()
+
+    def test_a_release_kit_pins_the_published_tag_not_the_commit(self):
+        k = self.kit_of("0.3.0")
+        self.assertEqual(k.pin(), f'neoc-module = {{ git = "{kit.NEOC_REPO}", tag = "v0.3.0" }}')
+        self.assertEqual(k.advice("neoc-module-spec"),
+                         f'neoc-module-spec = {{ git = "{kit.NEOC_REPO}", tag = "v0.3.0" }}')
+        self.assertNotIn(self.COMMIT, k.advice())
+
+    def test_a_prerelease_is_a_release_with_its_own_tag(self):
+        self.assertIn('tag = "v0.3.0-rc.1"', self.kit_of("0.3.0-rc.1").pin())
+
+    def test_a_dev_kit_pins_its_commit_and_says_it_must_be_pushed_first(self):
+        for version in ("dev", "edge", "pr-34"):
+            k = self.kit_of(version)
+            self.assertEqual(k.pin(), f'neoc-module = {{ git = "{kit.NEOC_REPO}", rev = "{self.COMMIT}" }}')
+            self.assertIn(f'rev = "{self.COMMIT}"', k.advice())
+            self.assertIn("push that commit", k.advice())
+
+    def test_a_dev_kit_with_no_commit_says_where_the_pin_comes_from(self):
+        k = self.kit_of("dev", commit="")
+        self.assertIn("NeoC commit this kit was built from", k.advice())
+        self.assertNotIn("push that commit", k.advice())
+
+    def test_a_missing_pin_is_reported_with_the_advice(self):
+        for version, wanted in (("0.3.0", 'tag = "v0.3.0" }'), ("edge", "push that commit")):
+            problems, notes = [], []
+            kit.check_neoc_pin(self.kit_of(version), "Cargo.lock", {}, "neoc-module", problems, notes, True)
+            self.assertIn(wanted, problems[0])
+
+
 class Doctor(Isolated):
     def doctor(self, kit_toml, strict=False):
         cfg = Module(self, kit_toml).config()

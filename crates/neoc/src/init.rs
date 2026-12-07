@@ -331,6 +331,9 @@ pub fn run(args: &Init) -> Result<(), String> {
     for file in written {
         println!("  {}", file.display());
     }
+    if let Some(note) = unpublished_revision_note(&dependency) {
+        println!("{note}");
+    }
     Ok(())
 }
 
@@ -360,14 +363,35 @@ fn neoc_module_dependency(crate_dir: &Path) -> String {
             .collect();
         return format!("path = {:?}", path.join("/"));
     }
-    let repository = env!("CARGO_PKG_REPOSITORY");
-    if let Some(tag) = Some(env!("NEOC_RELEASE_TAG")).filter(|tag| !tag.is_empty()) {
-        return format!("git = {repository:?}, tag = {tag:?}");
+    git_dependency(
+        env!("CARGO_PKG_REPOSITORY"),
+        env!("NEOC_RELEASE_TAG"),
+        env!("NEOC_GIT_REV"),
+    )
+}
+
+/// The git dependency a build of neoc outside the checkout pins: its release tag (`v0.3.0`, published, so a fresh
+/// scaffold builds), else the commit it was built from (a development build: that commit must be on GitHub for a
+/// fresh scaffold to build), else the repository's default branch.
+fn git_dependency(repository: &str, tag: &str, rev: &str) -> String {
+    if !tag.is_empty() {
+        format!("git = {repository:?}, tag = {tag:?}")
+    } else if !rev.is_empty() {
+        format!("git = {repository:?}, rev = {rev:?}")
+    } else {
+        format!("git = {repository:?}")
     }
-    match Some(env!("NEOC_GIT_REV")).filter(|rev| !rev.is_empty()) {
-        Some(rev) => format!("git = {repository:?}, rev = {rev:?}"),
-        None => format!("git = {repository:?}"),
-    }
+}
+
+/// What to tell the person about the revision a dependency line pins, when it is a development build's commit: a
+/// release pins a tag, which is published, and a path needs nothing.
+fn unpublished_revision_note(dependency: &str) -> Option<String> {
+    let rev = dependency.split("rev = \"").nth(1)?.split('"').next()?;
+    Some(format!(
+        "note: this neoc is a development build, so neoc-module is pinned to its commit {rev}. Push that commit to \
+         the repository first: until it is there, `cargo build` cannot fetch neoc-module. A release neoc pins its \
+         release tag instead."
+    ))
 }
 
 /// `path` made absolute with links resolved as far as it exists (a folder not made yet is its nearest folder that is,
@@ -481,6 +505,37 @@ mod tests {
             outside.starts_with("git = \"") && !outside.contains("path"),
             "{outside}"
         );
+    }
+
+    #[test]
+    fn a_release_pins_its_tag_and_a_development_build_its_commit() {
+        let repository = "https://github.com/flying-dice/neoc";
+        assert_eq!(
+            git_dependency(repository, "v0.3.0", "abc123"),
+            format!("git = {repository:?}, tag = \"v0.3.0\"")
+        );
+        assert_eq!(
+            git_dependency(repository, "", "abc123"),
+            format!("git = {repository:?}, rev = \"abc123\"")
+        );
+        assert_eq!(
+            git_dependency(repository, "", ""),
+            format!("git = {repository:?}")
+        );
+    }
+
+    #[test]
+    fn only_a_pinned_commit_gets_the_push_it_first_note() {
+        let note = unpublished_revision_note("git = \"https://x\", rev = \"abc123\"").unwrap();
+        assert!(
+            note.contains("abc123") && note.contains("Push that commit"),
+            "{note}"
+        );
+        assert_eq!(
+            unpublished_revision_note("git = \"https://x\", tag = \"v0.3.0\""),
+            None
+        );
+        assert_eq!(unpublished_revision_note("path = \"../neoc-module\""), None);
     }
 
     #[test]
