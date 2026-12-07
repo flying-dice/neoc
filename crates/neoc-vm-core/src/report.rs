@@ -136,15 +136,20 @@ fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
             },
         },
         mlua::Error::CallbackError { traceback, cause } => {
-            let mut root = cause;
-            while let mlua::Error::CallbackError { cause, .. } = &**root {
+            // the deepest callback's traceback that has one: the stack where the failure was, which holds the Luau
+            // frames between a native function and one it called through Luau that the outer traceback has lost
+            let (mut root, mut deepest) = (cause, traceback);
+            while let mlua::Error::CallbackError { traceback, cause } = &**root {
+                if !traceback.is_empty() {
+                    deepest = traceback;
+                }
                 root = cause;
             }
             let message = match carried(root) {
                 mlua::Error::RuntimeError(text) => text.clone(),
                 other => other.to_string(),
             };
-            (message, traceback.clone())
+            (message, deepest.clone())
         }
         other => (other.to_string(), String::new()),
     };
@@ -574,6 +579,30 @@ mod tests {
             lute_report(&plain),
             "./main.luau:2: boom\nstacktrace:\n[C] function error\n./main.luau:2\n"
         );
+    }
+
+    /// A native function that fails inside Luau that another native function called: the report names the Luau line
+    /// where the inner one failed, with context or without (the context first, then the same report).
+    #[test]
+    fn a_nested_native_failure_keeps_the_line_it_failed_at() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let globals = lua.globals();
+        let inner =
+            lua.create_function(|_, ()| -> mlua::Result<()> { Err(mlua::Error::runtime("inner failed")) })?;
+        globals.set("inner", inner)?;
+        globals.set("middle", lua.load("\n\ninner()").set_name("@./middle.luau").into_function()?)?;
+        let outer =
+            lua.create_function(|lua, ()| lua.globals().get::<mlua::Function>("middle")?.call::<()>(()))?;
+        globals.set("outer", outer)?;
+        let main = lua.load("outer()").set_name("@./main.luau").into_function()?;
+        let error = main.call::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
+        let report = lute_report(&error);
+        assert!(report.starts_with("inner failed\nstacktrace:\n"), "{report}");
+        assert!(report.contains("[C] function inner\n./middle.luau:3"), "{report}");
+        assert!(report.contains("./main.luau:1\n"), "{report}");
+        let with_context = mlua::ErrorContext::context(error.clone(), "job 7");
+        assert_eq!(lute_report(&with_context), format!("job 7\n{report}"));
+        Ok(())
     }
 
     /// The other runs of the engine's frames: `assert`, a coroutine's `close`, and ones Lute has nothing for.
