@@ -2,9 +2,9 @@
 -- `require("text_utils")`. A library of several files is a folder instead: `text_utils/init.luau` is the module and
 -- `require("text_utils.helpers")` is `text_utils/helpers.luau`.
 --
--- Pure Luau plus one neoc module, `lib:unicode`: whoever uses this library must allow it (`"allow"` in neoc.json,
+-- Pure Luau plus one neoc module, `@neoc/unicode`: whoever uses this library must allow it (`"allow"` in neoc.json,
 -- `"apis"` in neocloud.json).
-local unicode = require("lib:unicode")
+local unicode = require("@neoc/unicode")
 
 local M = {}
 

@@ -1,4 +1,4 @@
-//! The scheduler's unit tests: scripts on an engine whose globals reach the scheduler directly, as `std:task`
+//! The scheduler's unit tests: scripts on an engine whose globals reach the scheduler directly, as `@neoc/task`
 //! (`spawn`, `defer`, `delay`, `await`) and `@lute/task` (`lute_spawn`, `lute_defer`, `lute_delay`, `wait`,
 //! `defer_self`) reach it, with a few looks inside (`queued`, `records`, `parked`).
 
@@ -10,7 +10,7 @@ use mlua::{AnyUserData, Function, Lua, MultiValue, Thread, UserData, UserDataMet
 use super::*;
 use crate::lifecycle::Role;
 
-/// A `std:task` task, as a script holds it: `t:cancel()`, `t:done()`.
+/// A `@neoc/task` task, as a script holds it: `t:cancel()`, `t:done()`.
 struct Task(TaskHandle);
 
 impl UserData for Task {
@@ -1229,6 +1229,28 @@ fn closing_a_thread_in_a_require_lets_go_of_the_modules_wait() {
     assert!(shared_of(&lua).state.lock().parked.is_empty(), "the ended thread was kept");
     assert!(shared_of(&lua).state.lock().timers.is_empty(), "its wait was kept");
     assert!(started.elapsed() < Duration::from_secs(4), "the run waited for the module");
+}
+
+/// A yielding `require` (`NeoCloud`'s) gives a built-in module by its `@neoc/` name from a main chunk on the scheduler,
+/// where Luau's require-by-string, called from Rust, cannot tell the requiring file; a name below `@neoc` that is no
+/// module lists the closest ones, and any other name goes where it always went.
+#[test]
+fn a_yielding_require_gives_a_built_in_module_by_its_neoc_name() {
+    let lua = engine();
+    crate::package::install_yielding_require(&lua).expect("require");
+    run(
+        &lua,
+        r#"
+        log = {}
+        local m = require("@neoc/neoctest")
+        table.insert(log, tostring(m.answer()) .. " " .. tostring(m == require("@NEOC/neoctest")))
+        local ok, err = pcall(require, "@neoc/neoctst")
+        table.insert(log, tostring(ok) .. " " .. tostring(string.find(tostring(err), 'unknown module "@neoc/neoctst" — did you mean "@neoc/neoctest"', 1, true) ~= nil))
+        table.insert(log, tostring((pcall(require, "neoctest:named"))))
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["42 true", "false true", "true"]);
 }
 
 /// What a call holds, let go of: says so.

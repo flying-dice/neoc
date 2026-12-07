@@ -1,4 +1,4 @@
-//! Single-file executables: `lib:compile`.
+//! Single-file executables: `@neoc/compile`.
 //!
 //! `bundle` packages a Lua source file into a standalone executable: a copy of the running `neoc` binary with the
 //! source appended, which the binary finds and runs when it starts ([`detect_embedded_from`]). Modelled on
@@ -313,7 +313,7 @@ pub struct Allowed<'a> {
 
 /// Writes `output`: the binary at `stub` (without a payload it may carry), `source`, the trailer; executable on Unix.
 /// The output is built in memory and written at once, so a failure leaves no half-written file. With `allowed` the
-/// executable is version 2 and refuses any other module; without, version 1 and loads any. `lib:compile` passes the
+/// executable is version 2 and refuses any other module; without, version 1 and loads any. `@neoc/compile` passes the
 /// running binary as `stub`, and so does `neoc compile`.
 ///
 /// # Errors
@@ -379,7 +379,7 @@ fn set_executable(_output: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-#[mlua_ir::module("lib:compile")]
+#[mlua_ir::module("@neoc/compile")]
 pub mod compile {
     use std::path::Path;
 
@@ -625,7 +625,7 @@ mod tests {
         let path = |name: &str| dir.path().join(name);
         std::fs::write(path("stub"), b"stub").unwrap();
         std::fs::write(path("main.lua"), b"print('x')").unwrap();
-        let allow = vec!["lib:json".to_owned(), "std:fs".to_owned()];
+        let allow = vec!["@neoc/json".to_owned(), "@neoc/fs".to_owned()];
         bundle_with(&path("stub"), &path("main.lua"), &path("v2"), Some(&allow)).unwrap();
         bundle_with(&path("stub"), &path("main.lua"), &path("v1"), None).unwrap();
 
@@ -703,7 +703,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:compile")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/compile")"#).eval().unwrap();
         lua.globals().set("compile", m).unwrap();
         lua
     }
@@ -721,7 +721,7 @@ mod tests {
         assert!(value.is_nil());
         assert_eq!((kind.as_str(), path.as_str()), ("entrypoint_unreadable", "/nonexistent.lua"));
         assert!(
-            text.starts_with("lib:compile.bundle: entrypoint_unreadable: cannot read /nonexistent.lua: "),
+            text.starts_with("@neoc/compile.bundle: entrypoint_unreadable: cannot read /nonexistent.lua: "),
             "{text}"
         );
     }
@@ -738,7 +738,10 @@ mod tests {
             "nil",
         ] {
             let err = lua.load(format!("return compile.bundle({bundle})")).eval::<Value>().expect_err(bundle);
-            assert!(err.to_string().contains("lib:compile.bundle: argument #1 'bundle'"), "{bundle}: {err}");
+            assert!(
+                err.to_string().contains("@neoc/compile.bundle: argument #1 'bundle'"),
+                "{bundle}: {err}"
+            );
         }
     }
 
@@ -748,11 +751,11 @@ mod tests {
     fn an_embedder_can_leave_it_out() {
         let lua = neoc_vm_core::make_bare_engine().expect("engine");
         let allowed: Vec<&str> =
-            neoc_vm_core::modules::names().filter(|name| *name != "lib:compile").collect();
+            neoc_vm_core::modules::names().filter(|name| *name != "@neoc/compile").collect();
         neoc_vm_core::package::install(&lua, &neoc_vm_core::PackageConfig::default().allowing(&allowed))
             .expect("install");
         let err =
-            lua.load(r#"return require("lib:compile")"#).eval::<Value>().expect_err("refused").to_string();
-        assert!(err.contains("module 'lib:compile' not found"), "{err}");
+            lua.load(r#"return require("@neoc/compile")"#).eval::<Value>().expect_err("refused").to_string();
+        assert!(err.contains(r#"unknown module "@neoc/compile""#), "{err}");
     }
 }

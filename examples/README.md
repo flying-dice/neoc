@@ -6,7 +6,7 @@ checked (see [Checking the examples](#checking-the-examples)).
 | Kind (`neoc init --kind`) | Example | What it is |
 | --- | --- | --- |
 | `app` | [`greeter-app`](greeter-app) | A program: `main.luau` plus its own files, and it uses the `text_utils` library from a sibling folder |
-| `luau-lib` | [`text_utils`](text_utils) | A pure Luau library: `slugify`, `truncate` (by grapheme), `word_count` (uses `lib:unicode`) |
+| `luau-lib` | [`text_utils`](text_utils) | A pure Luau library: `slugify`, `truncate` (by grapheme), `word_count` (uses `@neoc/unicode`) |
 | `rust-lib` | [`fast_hash`](fast_hash) | A native (Rust) library over the `xxhash-rust` crate: `xxh3`, `bucket` |
 | `app-rust` | [`hash-tool`](hash-tool) | An app with a native module of its own, over `sha2`; `neoc compile` makes one executable of it |
 | a NeoCloud app | [`neocloud-demo`](neocloud-demo) | A JSON endpoint that uses `text_utils` (Luau) and `fast_hash` (native) |
@@ -32,7 +32,7 @@ and `LUA_CPATH` (`;;` in either stands for the default), and a script may assign
 
 | | In neoc | In NeoCloud |
 | --- | --- | --- |
-| Luau library (`text_utils`) | [beside the script, `LUA_PATH`, or a `package.path` line](text_utils/README.md#in-neoc); [`neoc bundle`](text_utils/README.md#a-single-file-neoc-bundle) for one file | [a neighbour file in the app, or bundled in with `LUA_PATH`](text_utils/README.md#in-neocloud); declare `lib:unicode` |
+| Luau library (`text_utils`) | [beside the script, `LUA_PATH`, or a `package.path` line](text_utils/README.md#in-neoc); [`neoc bundle`](text_utils/README.md#a-single-file-neoc-bundle) for one file | [a neighbour file in the app, or bundled in with `LUA_PATH`](text_utils/README.md#in-neocloud); declare `@neoc/unicode` |
 | Native library (`fast_hash`) | [`package.cpath` line or `LUA_CPATH`, and `allow`](fast_hash/README.md#in-neoc) | [the operator starts the node with `LUA_CPATH`; the app declares and is granted it](fast_hash/README.md#in-neocloud) |
 | App with a native module (`hash-tool`) | [`neoc run`, `neoc compile`](hash-tool/README.md#in-neoc) | [not possible: a native module is installed by the operator](hash-tool/README.md#in-neocloud) |
 | Both together | [`greeter-app`](greeter-app/README.md#in-neoc) (`LUA_PATH`) | [`neocloud-demo`](neocloud-demo/README.md) |

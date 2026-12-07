@@ -1,6 +1,6 @@
 --!strict
--- std:workers as a script sees it: its answers (workers.json), then what it asserts.
-local workers = require("std:workers")
+-- @neoc/workers as a script sees it: its answers (workers.json), then what it asserts.
+local workers = require("@neoc/workers")
 
 local signal = workers.on_shutdown()
 
@@ -12,7 +12,7 @@ do
   assert(not signal:is_fired())
 
   local ok, err = pcall(signal.is_fired :: any, signal, "extra") -- deliberate refusal test: an argument too many
-  assert(not ok and tostring(err):find("std:workers.ShutdownSignal:is_fired", 1, true), tostring(err))
+  assert(not ok and tostring(err):find("@neoc/workers.ShutdownSignal:is_fired", 1, true), tostring(err))
 end
 
 return {

@@ -1,6 +1,6 @@
 --!strict
--- lib:csv as a script sees it: its answers (csv.json), then what it asserts.
-local csv = require("lib:csv")
+-- @neoc/csv as a script sees it: its answers (csv.json), then what it asserts.
+local csv = require("@neoc/csv")
 local out = {}
 
 local rows, err = csv.parse("a,b,c\n1,2,3\n4,5,6")
@@ -35,7 +35,7 @@ end
 do
   -- the types of columns are annotated where they are written: the checker does not read a column's type from
   -- a literal nested in the options
-  type Types = { [string]: lib_csv_ColumnType }
+  type Types = { [string]: neoc_csv_ColumnType }
 
   -- records, typed columns
   local people_types: Types = { age = "number", admin = "boolean" }
@@ -43,13 +43,13 @@ do
   assert(#people == 2 and people[1].name == "ada" and people[1].age == 36 and people[1].admin == true)
   assert(people[2].age == nil and people[2].admin == false)
 
-  -- a std:io reader, read as it comes
-  local io = require("std:io")
+  -- a @neoc/io reader, read as it comes
+  local io = require("@neoc/io")
   local handle = io.from_string("name,age\nada,36\ngrace,45\n")
   local age_types: Types = { age = "number" }
   local reader = assert(csv.reader(handle, { types = age_types }))
   local busy, in_use = csv.reader(handle)
-  assert(busy == nil and in_use ~= nil and in_use.kind == "in_use" and in_use.op == "lib:csv.reader")
+  assert(busy == nil and in_use ~= nil and in_use.kind == "in_use" and in_use.op == "@neoc/csv.reader")
   assert(table.concat(assert(reader:headers()), "|") == "name|age")
   local ages = 0
   for person in reader:records():items() do
@@ -70,14 +70,14 @@ do
     mismatch ~= nil
       and mismatch.kind == "unequal_lengths"
       and mismatch.text == '"x",y,extra'
-      and mismatch.op == "lib:csv.Reader:records"
+      and mismatch.op == "@neoc/csv.Reader:records"
   )
   local not_a_reader, refused_handle = pcall(function()
     csv.reader("not a handle" :: any) -- deliberate refusal test: text is not a handle
   end)
   assert(
     not not_a_reader
-      and tostring(refused_handle):find("lib:csv.reader: argument #1 'handle': expected a Reader", 1, true)
+      and tostring(refused_handle):find("@neoc/csv.reader: argument #1 'handle': expected a Reader", 1, true)
   )
 
   -- streams
@@ -95,12 +95,12 @@ do
   local failing = csv.rows("a,b\n1")
   assert((assert(failing:next()))[1] == "a")
   local row, why = failing:next()
-  assert(row == nil and why ~= nil and why.kind == "unequal_lengths" and why.op == "lib:csv.rows")
+  assert(row == nil and why ~= nil and why.kind == "unequal_lengths" and why.op == "@neoc/csv.rows")
   local raised, caught = pcall(function()
     for _ in csv.records("a,a\n1,2"):items() do
     end
   end)
-  assert(not raised and tostring(caught):find("lib:csv.records: duplicate_header:", 1, true))
+  assert(not raised and tostring(caught):find("@neoc/csv.records: duplicate_header:", 1, true))
 
   -- typed errors
   local _, unequal = csv.parse('a,b,c\n"x",y,z,extra\n')
@@ -111,8 +111,8 @@ do
       and unequal.found == 4
       and unequal.expected == 3
   )
-  assert(unequal.text == '"x",y,z,extra' and unequal.op == "lib:csv.parse")
-  assert(tostring(unequal) == 'lib:csv.parse: unequal_lengths: line 2: found 4 fields, expected 3: ""x",y,z,extra"')
+  assert(unequal.text == '"x",y,z,extra' and unequal.op == "@neoc/csv.parse")
+  assert(tostring(unequal) == '@neoc/csv.parse: unequal_lengths: line 2: found 4 fields, expected 3: ""x",y,z,extra"')
   local _, duplicate = csv.parse_records("name,age,name\nada,36,x")
   assert(
     duplicate ~= nil
@@ -137,11 +137,11 @@ do
   assert(not_text ~= nil and not_text.kind == "invalid_utf8" and not_text.line == 1)
 
   -- writing: the headers are a parameter, rows are lists or records
-  local by_name: { [string]: lib_csv_Cell } = { name = "ada", age = 36 }
-  local by_place: { lib_csv_Cell } = { "grace", 45 }
+  local by_name: { [string]: neoc_csv_Cell } = { name = "ada", age = 36 }
+  local by_place: { neoc_csv_Cell } = { "grace", 45 }
   local text = assert(csv.stringify({ by_name, by_place, { name = "a,b" }, {} }, { "name", "age" }))
   assert(text == 'name,age\nada,36\ngrace,45\n"a,b",\n,\n')
-  local mixed: { lib_csv_Cell } = { "x", true }
+  local mixed: { neoc_csv_Cell } = { "x", true }
   assert(csv.stringify({ mixed }, { "a", "b" }, { delimiter = "\t" }) == "a\tb\nx\ttrue\n")
   local w = assert(csv.writer { "test", "status" })
   assert(w:row { "login", "PASS" } == true and w:row { test = "signup" } == true)
@@ -151,7 +151,7 @@ do
       and short.kind == "wrong_length"
       and short.found == 1
       and short.expected == 2
-      and short.op == "lib:csv.Writer:row"
+      and short.op == "@neoc/csv.Writer:row"
   )
   assert(w:finish() == "test,status\nlogin,PASS\nsignup,\n")
   local _, finished = w:finish()
@@ -168,7 +168,7 @@ do
   local ok, refused = pcall(function()
     csv.parse("a,b", { delimiter = ",," })
   end)
-  assert(not ok and tostring(refused):find("lib:csv.parse: argument #2 'opts'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/csv.parse: argument #2 'opts'", 1, true))
   -- deliberate refusal tests: options and rows of the wrong shape
   assert(not accepted(function()
     csv.parse("a,b", { headers = true } :: any)
@@ -182,7 +182,7 @@ do
   local ok2, refused2 = pcall(function()
     w:row({ "x", b = "y" } :: any)
   end)
-  assert(not ok2 and tostring(refused2):find("lib:csv.Writer:row: argument #1 'values'", 1, true))
+  assert(not ok2 and tostring(refused2):find("@neoc/csv.Writer:row: argument #1 'values'", 1, true))
   assert(not accepted(function()
     csv.stringify({ { a = {} } } :: any, { "a" })
   end))

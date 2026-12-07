@@ -8,35 +8,35 @@ STORY = ("neoc", "025")
 
 
 def spawn_script(worker, after=""):
-    return ('local thread = require("std:thread")\nlocal h = thread.spawn([[\n%s\n]])\nlocal r, e = pcall(function() return h:await() end)\n%s' % (worker, after))
+    return ('local thread = require("@neoc/thread")\nlocal h = thread.spawn([[\n%s\n]])\nlocal r, e = pcall(function() return h:await() end)\n%s' % (worker, after))
 
 
 @pytest.mark.story(*STORY, ac=1)
 def test_a_worker_can_load_exactly_the_modules_the_run_allowed(sandbox):
     """A worker can load exactly the modules the run allowed (flags, `neoc.json`, the trust store, answers so far) and no others."""
-    sandbox.write("neoc.json", '{ "allow": ["lib:text"] }')
-    worker = ('for _, m in ipairs({"lib:json", "lib:text", "std:fs"}) do print("worker", m, (pcall(require, m))) end')
+    sandbox.write("neoc.json", '{ "allow": ["@neoc/text"] }')
+    worker = ('for _, m in ipairs({"@neoc/json", "@neoc/text", "@neoc/fs"}) do print("worker", m, (pcall(require, m))) end')
     sandbox.write("main.luau", spawn_script(worker))
-    res = sandbox.run("--allow", "std:thread,lib:json", "main.luau")
+    res = sandbox.run("--allow", "@neoc/thread,@neoc/json", "main.luau")
     assert res.returncode == 0, res
-    assert res.stdout.splitlines() == ["worker\tlib:json\ttrue", "worker\tlib:text\ttrue", "worker\tstd:fs\tfalse"], res
+    assert res.stdout.splitlines() == ["worker\t@neoc/json\ttrue", "worker\t@neoc/text\ttrue", "worker\t@neoc/fs\tfalse"], res
 
 
 @pytest.mark.story(*STORY, ac=2)
 def test_a_module_a_worker_requires_unallowed_is_refused_with_the_call_site(sandbox):
     """A module a worker requires that is not allowed is asked about or refused as for the script, with the call site."""
-    worker = 'local ok, err = pcall(require, "std:fs")\nprint(tostring(err))'
+    worker = 'local ok, err = pcall(require, "@neoc/fs")\nprint(tostring(err))'
     sandbox.write("main.luau", spawn_script(worker))
-    res = sandbox.run("--allow", "std:thread", "main.luau")
+    res = sandbox.run("--allow", "@neoc/thread", "main.luau")
     assert res.returncode == 0, res
     out = flat(res.stdout)
-    assert 'permission denied for module "std:fs"' in out and "Add" in out and "--allow std:fs" in out
+    assert 'permission denied for module "@neoc/fs"' in out and "Add" in out and "--allow @neoc/fs" in out
     # at a terminal it asks, naming the module and the worker's call site
-    sandbox.write("main2.luau", spawn_script('local fs = require("std:fs")\nprint("worker loaded")'))
-    child = sandbox.spawn("run", "--allow", "std:thread", "main2.luau")
+    sandbox.write("main2.luau", spawn_script('local fs = require("@neoc/fs")\nprint("worker loaded")'))
+    child = sandbox.spawn("run", "--allow", "@neoc/thread", "main2.luau")
     prompt = answer_prompt(child, "o")
     text, status = finish(child)
-    assert "neoc wants to load std:fs" in prompt and "thread:worker:1" in prompt  # the worker's chunk and line
+    assert "neoc wants to load @neoc/fs" in prompt and "thread:worker:1" in prompt  # the worker's chunk and line
     assert status == 0 and "worker loaded" in text
 
 
@@ -44,13 +44,13 @@ def test_a_module_a_worker_requires_unallowed_is_refused_with_the_call_site(sand
 @pytest.mark.parametrize("answer,allowed", [("o", True), ("a", True), ("n", False)], ids=["once", "always", "no"])
 def test_an_answer_given_for_a_worker_holds_for_the_script_and_other_workers(sandbox, answer, allowed):
     """An answer given for a worker (allow once, allow always, no) holds for the script and every other worker for the rest of the run."""
-    sandbox.write("main.luau", 'local thread = require("std:thread")\n'
-                               'local a = thread.spawn([[ print("first worker", (pcall(require, "std:fs"))) ]])\n'
+    sandbox.write("main.luau", 'local thread = require("@neoc/thread")\n'
+                               'local a = thread.spawn([[ print("first worker", (pcall(require, "@neoc/fs"))) ]])\n'
                                'a:await()\n'
-                               'local b = thread.spawn([[ print("second worker", (pcall(require, "std:fs"))) ]])\n'
+                               'local b = thread.spawn([[ print("second worker", (pcall(require, "@neoc/fs"))) ]])\n'
                                'b:await()\n'
-                               'print("script", (pcall(require, "std:fs")))')
-    child = sandbox.spawn("run", "--allow", "std:thread", "main.luau")
+                               'print("script", (pcall(require, "@neoc/fs")))')
+    child = sandbox.spawn("run", "--allow", "@neoc/thread", "main.luau")
     answer_prompt(child, answer)
     text, status = finish(child)  # a second prompt would stall here
     assert PROMPT_END not in text and status == 0, text
@@ -66,7 +66,7 @@ def test_a_worker_finds_luau_files_as_its_parent_does_and_has_the_same_globals_r
               'print(load, loadstring, dofile, loadfile, getfenv, setfenv, newproxy, module, collectgarbage, gcinfo, io, os, debug, utf8, string.dump, coroutine.close)\n'
               'print(package.path)')
     sandbox.write("main.luau", spawn_script(worker))
-    res = sandbox.run("--allow", "std:thread", "main.luau", env={"LUA_PATH": "./?.luau"})
+    res = sandbox.run("--allow", "@neoc/thread", "main.luau", env={"LUA_PATH": "./?.luau"})
     lines = res.stdout.splitlines()
     assert res.returncode == 0 and lines[0] == "found by the worker", res
     assert lines[1].split("\t") == ["nil"] * 16, res
@@ -80,7 +80,7 @@ def test_a_worker_finds_native_libraries_as_its_parent_does(sandbox, native_libs
     sandbox.put_native(native_libs.good)
     worker = 'print(require("hello_native").add(2, 2))'
     sandbox.write("main.luau", spawn_script(worker))
-    res = sandbox.run("--allow", "std:thread,hello_native", "main.luau")
+    res = sandbox.run("--allow", "@neoc/thread,hello_native", "main.luau")
     assert res.returncode == 0 and res.stdout.strip() == "4", res
 
 

@@ -1,11 +1,11 @@
-//! Core I/O primitives: `std:io` (mirrors `std::io`).
+//! Core I/O primitives: `@neoc/io` (mirrors `std::io`).
 //!
 //! `Reader` and `Writer` are the handles every byte source and sink is given to a script as (a string here, a file
-//! from `std:fs`), and what the reader and writer functions of the format modules take (`csv.reader`,
+//! from `@neoc/fs`), and what the reader and writer functions of the format modules take (`csv.reader`,
 //! `toml.decode`, `serde_json.to_writer`, ...). Their methods mirror Rust's `Read`, `BufRead` and `Write`.
 //!
 //! ```lua
-//! local io = require("std:io")
+//! local io = require("@neoc/io")
 //! local reader = io.from_string("one\ntwo\n")
 //! local line = reader:read_line()   -- "one"
 //! local rest = reader:read_all()    -- "two\n"
@@ -27,7 +27,7 @@
 /// become a Lua-sized allocation.
 const READ_CHUNK_MAX: u64 = 16 << 20;
 
-#[mlua_ir::module("std:io")]
+#[mlua_ir::module("@neoc/io")]
 pub mod io {
     use std::io::{BufRead, Read, Write};
     use std::sync::Arc;
@@ -137,7 +137,7 @@ pub mod io {
     }
 
     impl Reader {
-        /// A handle on `source`, for the module that opens it (`std:fs` for a file).
+        /// A handle on `source`, for the module that opens it (`@neoc/fs` for a file).
         pub fn of<R: BufRead + Send + 'static>(source: R) -> Self {
             Self { source: Arc::new(Mutex::new(Box::new(source))), claimed: Arc::new(AtomicBool::new(false)) }
         }
@@ -237,7 +237,7 @@ pub mod io {
     }
 
     impl Writer {
-        /// A handle on `sink`, for the module that opens it (`std:fs` for a file).
+        /// A handle on `sink`, for the module that opens it (`@neoc/fs` for a file).
         pub fn of<W: Write + Send + 'static>(sink: W) -> Self {
             Self { sink: Arc::new(Mutex::new(Box::new(sink))), kept: None }
         }
@@ -371,7 +371,7 @@ pub mod testing {
             .set("broken_reader", lua.create_userdata(Reader::of(std::io::BufReader::new(Broken))).unwrap())
             .unwrap();
         let require: mlua::Function = globals.get("require").unwrap();
-        globals.set("io", require.call::<mlua::Table>("std:io").unwrap()).unwrap();
+        globals.set("io", require.call::<mlua::Table>("@neoc/io").unwrap()).unwrap();
         globals.set(global, require.call::<mlua::Table>(name).unwrap()).unwrap();
         (lua, sink)
     }
@@ -383,7 +383,7 @@ mod tests {
     use super::testing::engine;
 
     fn eval<T: mlua::FromLuaMulti>(code: &str) -> T {
-        engine("std:io", "io").0.load(code).eval().unwrap()
+        engine("@neoc/io", "io").0.load(code).eval().unwrap()
     }
 
     #[test]
@@ -446,7 +446,7 @@ mod tests {
             "#,
         );
         assert!(
-            refused.contains("std:io.Reader:read: argument #1 'n': expected a whole number from 0"),
+            refused.contains("@neoc/io.Reader:read: argument #1 'n': expected a whole number from 0"),
             "got: {refused}"
         );
     }
@@ -511,7 +511,7 @@ mod tests {
 
     #[test]
     fn write_and_flush_reach_the_sink() {
-        let (lua, sink) = engine("std:io", "io");
+        let (lua, sink) = engine("@neoc/io", "io");
         let ok: bool = lua
             .load(
                 r#"
@@ -531,7 +531,7 @@ mod tests {
 
     #[test]
     fn copy_moves_what_is_left_and_counts_it() {
-        let (lua, sink) = engine("std:io", "io");
+        let (lua, sink) = engine("@neoc/io", "io");
         let (n, empty): (u64, u64) = lua
             .load(
                 r#"
@@ -550,7 +550,7 @@ mod tests {
 
     #[test]
     fn copy_refuses_what_is_not_a_reader_and_a_writer() {
-        let (lua, _) = engine("std:io", "io");
+        let (lua, _) = engine("@neoc/io", "io");
         let (first, second): (String, String) = lua
             .load(
                 r#"
@@ -563,13 +563,13 @@ mod tests {
             )
             .eval()
             .unwrap();
-        assert!(first.contains("std:io.copy: argument #1 'reader': expected a Reader"), "got: {first}");
-        assert!(second.contains("std:io.copy: argument #2 'writer': expected a Writer"), "got: {second}");
+        assert!(first.contains("@neoc/io.copy: argument #1 'reader': expected a Reader"), "got: {first}");
+        assert!(second.contains("@neoc/io.copy: argument #2 'writer': expected a Writer"), "got: {second}");
     }
 
     #[test]
     fn a_failure_is_a_typed_error() {
-        let (lua, _) = engine("std:io", "io");
+        let (lua, _) = engine("@neoc/io", "io");
         let seen: Vec<String> = lua
             .load(
                 r#"
@@ -595,13 +595,13 @@ mod tests {
         assert_eq!(
             seen,
             [
-                "std:io.Reader:read: broken_pipe: the pipe is closed",
-                "std:io.Reader:read_line: broken_pipe: the pipe is closed",
-                "std:io.Reader:read_all: broken_pipe: the pipe is closed",
-                "std:io.Writer:write: permission_denied: read-only",
-                "std:io.Writer:flush: other: cannot flush",
-                "std:io.copy: broken_pipe: the pipe is closed",
-                "std:io.copy: permission_denied: read-only",
+                "@neoc/io.Reader:read: broken_pipe: the pipe is closed",
+                "@neoc/io.Reader:read_line: broken_pipe: the pipe is closed",
+                "@neoc/io.Reader:read_all: broken_pipe: the pipe is closed",
+                "@neoc/io.Writer:write: permission_denied: read-only",
+                "@neoc/io.Writer:flush: other: cannot flush",
+                "@neoc/io.copy: broken_pipe: the pipe is closed",
+                "@neoc/io.copy: permission_denied: read-only",
             ]
         );
     }

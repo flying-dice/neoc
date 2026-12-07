@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-tempfile"
-description = "lib:tempfile"
+description = "@neoc/tempfile"
 version.workspace = true
 edition.workspace = true
 publish = false

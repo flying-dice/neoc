@@ -6,7 +6,7 @@ import pytest
 from neocloud.helpers import HTTP, routed
 
 STORY = "021"
-KV = HTTP + ["neocloud:kv", "lib:json"]
+KV = HTTP + ["neocloud:kv", "@neoc/json"]
 
 CODE = routed('''
   local key = req.path:match("^/get/(.+)$")
@@ -26,7 +26,7 @@ CODE = routed('''
     out:set("kind", type(v))
     out:set("is_table", type(v) == "table")
     return out
-  end''', 'local kv = require("neocloud:kv")\nlocal json = require("lib:json")')
+  end''', 'local kv = require("neocloud:kv")\nlocal json = require("@neoc/json")')
 
 
 @pytest.fixture(scope="module")

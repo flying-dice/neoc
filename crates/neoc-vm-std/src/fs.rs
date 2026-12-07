@@ -1,11 +1,11 @@
-//! Filesystem access: `std:fs` (mirrors `std::fs`).
+//! Filesystem access: `@neoc/fs` (mirrors `std::fs`).
 //!
 //! The surface follows `std::fs`: `read`, `write`, `open`, `create`, `create_dir`, `create_dir_all`, `metadata`,
 //! `symlink_metadata`, `read_dir`, `copy`, `rename`, `remove_file`, `remove_dir`, `remove_dir_all`, `canonicalize`,
 //! `read_link`, `symlink` and `exists`; plus what Rust leaves to crates or spells differently: `append` (a file
 //! opened to append), `set_mode` and `set_readonly` (the two things `set_permissions` does), `walk` (a recursive
 //! listing), `copy_dir` (a recursive copy), `move` (a rename that survives a filesystem boundary) and `watch`
-//! (the changes inside a directory, as the operating system reports them). `std:path` has the text-only helpers.
+//! (the changes inside a directory, as the operating system reports them). `@neoc/path` has the text-only helpers.
 //!
 //! Conventions, the same for every function:
 //!
@@ -48,7 +48,7 @@
 //!   == "file"`).
 //! - Permissions are set with `set_mode(path, mode)` and `set_readonly(path, readonly)`.
 //! - A move is `move_path` (see the TODO below).
-//! - `Watcher:receive` takes a `std:time` `Duration` as its timeout.
+//! - `Watcher:receive` takes a `@neoc/time` `Duration` as its timeout.
 //! - A wrong option (an unknown name, a value of the wrong type) is raised as a wrong argument, with its place;
 //!   `max_depth` is a whole number up to 4294967295.
 pub mod error;
@@ -103,7 +103,7 @@ where
 /// `copy`, `copy_dir`, `move`, `read_dir`, `remove_dir_all`, `walk`, `watch` and `Watcher:receive` wait
 /// without blocking other calls; where Luau cannot yield (a metamethod, a `table.sort` comparator, a `string.gsub`
 /// callback) they fail with the yield error and do nothing.
-#[mlua_ir::module("std:fs")]
+#[mlua_ir::module("@neoc/fs")]
 pub mod fs {
     use std::io::{BufReader, BufWriter};
     use std::sync::Arc;
@@ -262,7 +262,7 @@ pub mod fs {
     /// List the directory `path`: its entries sorted by name (Rust leaves the order unspecified), without `.` and
     /// `..`. A symlink is listed as `"symlink"`, not as what it points at. It is `not_found` for a missing path
     /// and `not_a_directory` for a file. The whole listing is read at once, and at most 1048576 entries
-    /// (`too_large` past that). `walk` lists a whole tree; `lib:glob` matches patterns. Waits without blocking
+    /// (`too_large` past that). `walk` lists a whole tree; `@neoc/glob` matches patterns. Waits without blocking
     /// other calls.
     pub async fn read_dir(path: OsPath) -> Result<Vec<DirEntry>, FsError> {
         let path = path_of(path)?;
@@ -383,7 +383,7 @@ pub mod fs {
         /// the watch goes on. Other calls run while it waits.
         ///
         /// ```luau
-        /// local time = require("std:time")
+        /// local time = require("@neoc/time")
         /// local watcher = assert(fs.watch("."))
         /// local event, err = watcher:receive(time.Duration.zero())
         /// assert(event ~= nil or (err ~= nil and err.kind == "timed_out"))

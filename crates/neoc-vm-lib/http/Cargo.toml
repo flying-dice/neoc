@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-http"
-description = "lib:http"
+description = "@neoc/http"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -24,7 +24,7 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tracing = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "signal", "fs"] }
-# `lib:archive`, `lib:glob` and `lib:http`: iterative tree walks.
+# `@neoc/archive`, `@neoc/glob` and `@neoc/http`: iterative tree walks.
 walkdir = "2"
 globset = "0.4"
 bytes = "1"

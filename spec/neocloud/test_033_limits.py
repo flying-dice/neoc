@@ -125,8 +125,8 @@ def test_http_concurrency_bounds_suspended_handlers_in_one_vm(limits_node, limit
         task.wait(0.05)
         active -= 1
         return { path = req.path, peak = peak }
-    """, 'local task = require("std:task"); local active, peak = 0, 0')
-    assert limits_node.deploy(app, {"main.luau": source}, apis=HTTP + ["std:task"],
+    """, 'local task = require("@neoc/task"); local active, peak = 0, 0')
+    assert limits_node.deploy(app, {"main.luau": source}, apis=HTTP + ["@neoc/task"],
                               http_concurrency=limit).status == 201
     with concurrent.futures.ThreadPoolExecutor(9) as ex:
         replies = list(ex.map(lambda i: limits_node.app(app, "/req%d" % i), range(9)))
@@ -142,8 +142,8 @@ def test_an_overlapping_request_keeps_its_own_deadline(limits_node):
         if req.path == "/probe" then return tostring(looping) end
         task.wait(0.75)
         return req.path
-    """, 'local task = require("std:task"); local looping = false')
-    assert limits_node.deploy(app, {"main.luau": source}, apis=HTTP + ["std:task"],
+    """, 'local task = require("@neoc/task"); local looping = false')
+    assert limits_node.deploy(app, {"main.luau": source}, apis=HTTP + ["@neoc/task"],
                               http_concurrency=3).status == 201
     with concurrent.futures.ThreadPoolExecutor() as ex:
         loop = ex.submit(limits_node.app, app, "/loop")

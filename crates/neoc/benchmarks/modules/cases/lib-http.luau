@@ -1,5 +1,5 @@
-local http = require("lib:http")
-local process = require("std:process")
+local http = require("@neoc/http")
+local process = require("@neoc/process")
 
 -- The benchmark runner already requires Python 3. This child serves fixed bytes on an OS-selected loopback port.
 local script = [==[

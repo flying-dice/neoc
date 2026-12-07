@@ -1,6 +1,6 @@
 -- The runner wraps the fixture in make_cases() above this line.
 local cases = make_cases()
-local time = require("std:time")
+local time = require("@neoc/time")
 local index, count = tonumber(_NEOC_ARGS[1]), tonumber(_NEOC_ARGS[2])
 for _, case in ipairs(cases) do
     assert(case[2]() == case[3], case[1] .. " produced the wrong result")

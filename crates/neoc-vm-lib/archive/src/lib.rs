@@ -1,9 +1,9 @@
-//! Tar and zip archives: `lib:archive` (the `tar` and `zip` crates).
+//! Tar and zip archives: `@neoc/archive` (the `tar` and `zip` crates).
 //!
 //! An archive is a value: `Tar.open(path)` or `Tar.from_bytes(bytes)` (and the same for `Zip`), then `list()`,
 //! `extract(dest)` and `read(name)`. `create` builds one in memory and `create_file` writes one to disk.
 //!
-//! Compression of a tar is part of it: no script needs `lib:compress` to open a `.tar.gz`. On reading, the codec is
+//! Compression of a tar is part of it: no script needs `@neoc/compress` to open a `.tar.gz`. On reading, the codec is
 //! found from the first bytes (raw, gzip or zstd). `create` compresses as `options.compression` says (not at all
 //! when not given); `create_file` goes by the file's extension (`.tar.gz`/`.tgz` is gzip, `.tar.zst`/`.tzst` is
 //! zstd), and an option that says otherwise than the extension is an error.
@@ -12,9 +12,9 @@
 //! `..` out of the destination, an absolute path (`/etc/...`, `C:\...`), a null byte and a name longer than 4096
 //! bytes are refused; a name that comes back inside the destination (`safe/../safe/x`) is taken. A symlink's or a
 //! hard link's target is resolved from where the link is and refused if it leaves the destination. What an archive
-//! may expand to is capped by `max_output_size` (256 MiB when not given, as `lib:compress`).
+//! may expand to is capped by `max_output_size` (256 MiB when not given, as `@neoc/compress`).
 //!
-//! `include` patterns are `lib:glob`'s (`*` crosses `/`). An entry's `compression_ratio` is its compressed size
+//! `include` patterns are `@neoc/glob`'s (`*` crosses `/`). An entry's `compression_ratio` is its compressed size
 //! over its size for a zip, whose entries are compressed one by one, and `nil` for a tar, which is one stream.
 //!
 //! The API's rules:
@@ -57,7 +57,7 @@ use archive::{ArchiveError, Compression, Entry, TarEntry};
 
 use neoc_vm_core::osstr::OsPath;
 
-/// What an archive may expand to when `max_output_size` is not given: `lib:compress`'s limit.
+/// What an archive may expand to when `max_output_size` is not given: `@neoc/compress`'s limit.
 const DEFAULT_MAX_OUTPUT: u64 = 256 * 1024 * 1024;
 /// The longest entry name taken.
 const MAX_NAME_LEN: usize = 4096;
@@ -648,7 +648,7 @@ fn zip_read(mut archive: ZipReader, name: &str, cap: &Cap) -> Result<Vec<u8>, Ar
     Ok(content)
 }
 
-#[mlua_ir::module("lib:archive")]
+#[mlua_ir::module("@neoc/archive")]
 pub mod archive {
     use std::collections::BTreeMap;
     use std::fs;
@@ -716,7 +716,7 @@ pub mod archive {
     /// How an archive is extracted.
     #[derive(Debug, Default, Serialize, Deserialize, Options)]
     pub struct ExtractOptions {
-        /// Extract only the entries whose name matches one of these `lib:glob` patterns. When not given, or empty:
+        /// Extract only the entries whose name matches one of these `@neoc/glob` patterns. When not given, or empty:
         /// every entry.
         pub include: Option<Vec<String>>,
         /// The most bytes the archive may expand to; more is an error. When not given: 256 MiB.
@@ -1186,7 +1186,7 @@ mod tests {
         fs::write(dir.path().join("sub/deep.txt"), "deep").unwrap();
         let lua = make_engine().unwrap();
         lua.globals().set("root", dir.path().to_string_lossy().replace('\\', "/")).unwrap();
-        lua.load(r#"archive = require("lib:archive") fs = require("std:fs")"#).exec().unwrap();
+        lua.load(r#"archive = require("@neoc/archive") fs = require("@neoc/fs")"#).exec().unwrap();
         (lua, dir)
     }
 
@@ -1297,7 +1297,7 @@ mod tests {
             ("compression_mismatch", "zstd", "gzip")
         );
         assert!(text.starts_with(
-            "lib:archive.Tar.create_file: compression_mismatch: compression \"zstd\" conflicts"
+            "@neoc/archive.Tar.create_file: compression_mismatch: compression \"zstd\" conflicts"
         ));
         assert!(!dir.path().join("x.tar.gz").exists(), "nothing was written");
     }
@@ -1491,40 +1491,40 @@ mod tests {
         for (call, place) in [
             (
                 r#"archive.Tar.create({}, { compression = "lz4" })"#,
-                "lib:archive.Tar.create: argument #2 'options'",
+                "@neoc/archive.Tar.create: argument #2 'options'",
             ),
             (
                 r#"archive.Tar.create({}, { compresion = "gzip" })"#,
-                "lib:archive.Tar.create: argument #2 'options'",
+                "@neoc/archive.Tar.create: argument #2 'options'",
             ),
             (
                 r#"archive.Tar.create({ { archive_path = "x" } })"#,
-                "lib:archive.Tar.create: argument #1 'entries'",
+                "@neoc/archive.Tar.create: argument #1 'entries'",
             ),
             (
                 r#"archive.Tar.create({ { path = "x", archive_path = 5 } })"#,
-                "lib:archive.Tar.create: argument #1 'entries'",
+                "@neoc/archive.Tar.create: argument #1 'entries'",
             ),
-            (r#"archive.Tar.create({ "main.lua" })"#, "lib:archive.Tar.create: argument #1 'entries'"),
-            (r#"archive.Zip.create({ "content" })"#, "lib:archive.Zip.create: argument #1 'entries'"),
-            (r"archive.Zip.create({ a = 5 })", "lib:archive.Zip.create: argument #1 'entries'"),
+            (r#"archive.Tar.create({ "main.lua" })"#, "@neoc/archive.Tar.create: argument #1 'entries'"),
+            (r#"archive.Zip.create({ "content" })"#, "@neoc/archive.Zip.create: argument #1 'entries'"),
+            (r"archive.Zip.create({ a = 5 })", "@neoc/archive.Zip.create: argument #1 'entries'"),
             (
                 r#"archive.Tar.from_bytes(""):extract(root, { max_output_size = -1 })"#,
-                "lib:archive.Tar:extract: argument #2 'options'",
+                "@neoc/archive.Tar:extract: argument #2 'options'",
             ),
             (
                 r#"archive.Tar.from_bytes(""):extract(root, { max_output_size = 1.5 })"#,
-                "lib:archive.Tar:extract: argument #2 'options'",
+                "@neoc/archive.Tar:extract: argument #2 'options'",
             ),
             (
                 r#"archive.Tar.from_bytes(""):extract(root, { include = "*.lua" })"#,
-                "lib:archive.Tar:extract: argument #2 'options'",
+                "@neoc/archive.Tar:extract: argument #2 'options'",
             ),
             (
                 r#"archive.Zip.from_bytes(""):read("x", { include = {} })"#,
-                "lib:archive.Zip:read: argument #2 'options'",
+                "@neoc/archive.Zip:read: argument #2 'options'",
             ),
-            (r"archive.Tar.from_bytes({})", "lib:archive.Tar.from_bytes: argument #1 'bytes'"),
+            (r"archive.Tar.from_bytes({})", "@neoc/archive.Tar.from_bytes: argument #1 'bytes'"),
         ] {
             let error = lua.load(format!("return {call}")).eval::<mlua::Value>().expect_err(call).to_string();
             assert!(error.contains(place), "{call}: {error}");

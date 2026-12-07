@@ -1,6 +1,6 @@
 --!strict
--- std:collections as a script sees it: its answers (collections.json), then what it asserts.
-local collections = require("std:collections")
+-- @neoc/collections as a script sees it: its answers (collections.json), then what it asserts.
+local collections = require("@neoc/collections")
 local out = {}
 
 local map = collections.Map.new()
@@ -73,7 +73,7 @@ do
   local ok, refused = pcall(function(): ...unknown
     map:set("buf", { data = buffer.create(2) })
   end)
-  assert(not ok and tostring(refused):find("std:collections.Map:set: argument #2 'value'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/collections.Map:set: argument #2 'value'", 1, true))
   assert(not pcall(map.set, map, "f", print))
   assert(not pcall(map.set, map, 1 :: any, "numeric key")) -- deliberate refusal test: a key is text
 
@@ -81,7 +81,7 @@ do
   assert(
     not counter_ok
       and tostring(not_whole):find(
-        "std:collections.Counter.new: argument #1 'initial': expected a whole number",
+        "@neoc/collections.Counter.new: argument #1 'initial': expected a whole number",
         1,
         true
       )

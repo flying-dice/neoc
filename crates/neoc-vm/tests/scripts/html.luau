@@ -1,6 +1,6 @@
 --!strict
--- lib:html as a script sees it: its answers (html.json), then what it asserts.
-local html = require("lib:html")
+-- @neoc/html as a script sees it: its answers (html.json), then what it asserts.
+local html = require("@neoc/html")
 local out = {}
 
 out.escape = {}
@@ -70,15 +70,15 @@ do
     local ok, refused = pcall(html.escape :: any, "<b>", extra) -- deliberate refusal test: an argument too many
     assert(
       not ok
-        and tostring(refused):find("lib:html.escape", 1, true)
+        and tostring(refused):find("@neoc/html.escape", 1, true)
         and tostring(refused):find("takes 1 argument", 1, true)
     )
   end
 
   local ok, refused = pcall(html.escape, 42 :: any) -- deliberate refusal test: a number is not text
-  assert(not ok and tostring(refused):find("lib:html.escape: argument #1 'text'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/html.escape: argument #1 'text'", 1, true))
   ok, refused = pcall(html.unescape, "\255")
-  assert(not ok and tostring(refused):find("lib:html.unescape: argument #1 'text'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/html.unescape: argument #1 'text'", 1, true))
 end
 
 return out

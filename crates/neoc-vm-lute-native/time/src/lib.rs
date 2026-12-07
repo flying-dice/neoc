@@ -11,7 +11,9 @@
 //!
 //! Known differences: `getmetatable` answers `false` (the engine's userdata locks its metatable with `false`; Lute
 //! answers its own text), and `duration.create`/`nanoseconds` take 64-bit integers where Lute's `luaL_checkinteger` is
-//! 32-bit. Lute's metatables are made when the library is opened; here when the first value is created.
+//! 32-bit (`.issues/lute/duration-create-and-nanoseconds-take-a-32-bit-integer.md`). Lute's metatables are made when the
+//! library is opened; here when the first value is created. Two bugs of Lute's are kept as they are, each logged in
+//! `.issues/lute/`: `-` raising each part to zero on its own, and `microseconds(1000000)` not carried into a second.
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
@@ -155,6 +157,9 @@ impl UserData for Instant {
     }
 }
 
+/// A `duration` constructor: its name in the module and what it makes of its arguments.
+type Constructor = (&'static str, fn(&Lua, &MultiValue) -> LuteResult<AnyUserData>);
+
 /// The module's table, read-only as Lute leaves it.
 ///
 /// # Errors
@@ -162,30 +167,21 @@ impl UserData for Instant {
 pub fn open(lua: &Lua) -> mlua::Result<Table> {
     let time = lua.create_table()?;
     let duration = lua.create_table()?;
-    duration.raw_set("create", function(lua, |lua, args: MultiValue| create(lua, &args))?)?;
-    duration.raw_set("nanoseconds", function(lua, |lua, args: MultiValue| nanoseconds(lua, &args))?)?;
-    duration.raw_set("microseconds", function(lua, |lua, args: MultiValue| microseconds(lua, &args))?)?;
-    duration.raw_set("milliseconds", function(lua, |lua, args: MultiValue| milliseconds(lua, &args))?)?;
-    duration.raw_set(
-        "seconds",
-        function(lua, |lua, args: MultiValue| scaled(lua, &args, "seconds", 1.0, false))?,
-    )?;
-    duration.raw_set(
-        "minutes",
-        function(lua, |lua, args: MultiValue| scaled(lua, &args, "minutes", SECONDS_PER_MINUTE, false))?,
-    )?;
-    duration.raw_set(
-        "hours",
-        function(lua, |lua, args: MultiValue| scaled(lua, &args, "hours", SECONDS_PER_HOUR, true))?,
-    )?;
-    duration.raw_set(
-        "days",
-        function(lua, |lua, args: MultiValue| scaled(lua, &args, "days", SECONDS_PER_DAY, true))?,
-    )?;
-    duration.raw_set(
-        "weeks",
-        function(lua, |lua, args: MultiValue| scaled(lua, &args, "weeks", SECONDS_PER_WEEK, true))?,
-    )?;
+    let constructors: [Constructor; 9] = [
+        ("create", create),
+        ("nanoseconds", nanoseconds),
+        ("microseconds", microseconds),
+        ("milliseconds", milliseconds),
+        ("seconds", |lua, args| scaled(lua, args, "seconds", 1.0, false)),
+        ("minutes", |lua, args| scaled(lua, args, "minutes", SECONDS_PER_MINUTE, false)),
+        ("hours", |lua, args| scaled(lua, args, "hours", SECONDS_PER_HOUR, true)),
+        ("days", |lua, args| scaled(lua, args, "days", SECONDS_PER_DAY, true)),
+        ("weeks", |lua, args| scaled(lua, args, "weeks", SECONDS_PER_WEEK, true)),
+    ];
+    for (name, build) in constructors {
+        let constructor = function(lua, move |lua, args: MultiValue| build(lua, &args))?;
+        duration.raw_set(name, constructor)?;
+    }
     time.raw_set("duration", duration)?;
     time.raw_set("now", function(lua, |lua, (): ()| Ok(lua.create_userdata(Instant(monotonic()))?))?)?;
     time.raw_set("since", function(lua, |_, args: MultiValue| since(&args, "since"))?)?;
@@ -256,6 +252,11 @@ fn integer_at(lua: &Lua, args: &MultiValue, index: usize, function: &str) -> Lut
     number_at(lua, args, index, function).map(|number| number as i64)
 }
 
+/// The refusal each constructor of one count makes of a count below zero.
+fn refuse_negative(negative: bool) -> LuteResult<()> {
+    if negative { fail("duration cannot be negative") } else { Ok(()) }
+}
+
 fn fail<T>(message: &str) -> LuteResult<T> {
     Err(LuteError::Located(message.to_owned()))
 }
@@ -271,22 +272,12 @@ pub fn duration_from_timespec(lua: &Lua, sec: i64, nsec: i32) -> mlua::Result<An
     lua.create_userdata(Duration(Spec { sec, nsec }))
 }
 
-/// A `Duration` of `seconds`, as Lute's `createDurationFromSeconds` makes one.
-///
-/// # Errors
-/// Fails when the engine cannot allocate the userdata.
-pub fn duration_from_seconds(lua: &Lua, seconds: f64) -> mlua::Result<AnyUserData> {
-    lua.create_userdata(Duration(Spec::from_seconds(seconds)))
-}
-
 /// The seconds of `value` when it is a `Duration` (`getSecondsFromTimespec(getTimespecFromDuration(...))`, what
 /// `@lute/task`'s `wait` and `delay` read), `None` for anything else.
 #[must_use]
 pub fn duration_seconds(value: &Value) -> Option<f64> {
-    match value {
-        Value::UserData(data) => data.borrow::<Duration>().ok().map(|duration| duration.0.seconds()),
-        _ => None,
-    }
+    let data = value.as_userdata()?;
+    data.borrow::<Duration>().ok().map(|duration| duration.0.seconds())
 }
 
 // ---- Duration constructors ----
@@ -313,18 +304,14 @@ fn create(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
 /// `duration.nanoseconds(n)`.
 fn nanoseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
     let nanoseconds = integer_at(lua, args, 0, "nanoseconds")?;
-    if nanoseconds < 0 {
-        return fail("duration cannot be negative");
-    }
+    refuse_negative(nanoseconds < 0)?;
     new_duration(lua, Spec::from_nanoseconds(nanoseconds))
 }
 
 /// `duration.microseconds(n)`: only a count past a second is split, as the C++ does.
 fn microseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
     let mut micros = number_at(lua, args, 0, "microseconds")?;
-    if micros < 0.0 {
-        return fail("duration cannot be negative");
-    }
+    refuse_negative(micros < 0.0)?;
     let mut sec = 0_i64;
     if micros > 1e6 {
         #[allow(clippy::cast_possible_truncation)]
@@ -340,9 +327,7 @@ fn microseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
 /// `duration.milliseconds(n)`.
 fn milliseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
     let millis = number_at(lua, args, 0, "milliseconds")?;
-    if millis < 0.0 {
-        return fail("duration cannot be negative");
-    }
+    refuse_negative(millis < 0.0)?;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
     let nanos = (millis * 1e6) as u64 as i64;
     new_duration(lua, Spec::from_nanoseconds(nanos))
@@ -352,9 +337,7 @@ fn milliseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
 /// refuse a count that would overflow 64-bit seconds (`guard`).
 fn scaled(lua: &Lua, args: &MultiValue, name: &str, unit: f64, guard: bool) -> LuteResult<AnyUserData> {
     let count = number_at(lua, args, 0, name)?;
-    if count < 0.0 {
-        return fail("duration cannot be negative");
-    }
+    refuse_negative(count < 0.0)?;
     if guard && count > 2f64.powi(63) / unit {
         return fail("duration is too large");
     }
@@ -425,10 +408,8 @@ fn duration_index(lua: &Lua) -> mlua::Result<Table> {
     ];
     let index = lua.create_table()?;
     for (name, debug_name, read) in methods {
-        index.raw_set(
-            name,
-            function(lua, move |_, args: MultiValue| Ok(read(duration_at(&args, 0, debug_name)?)))?,
-        )?;
+        let method = function(lua, move |_, args: MultiValue| Ok(read(duration_at(&args, 0, debug_name)?)))?;
+        index.raw_set(name, method)?;
     }
     index.set_readonly(true);
     Ok(index)
@@ -441,172 +422,5 @@ fn since(args: &MultiValue, name: &str) -> LuteResult<f64> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn run(code: &str) -> mlua::Result<String> {
-        let lua = Lua::new();
-        lua.globals().set("time", open(&lua)?)?;
-        lua.load(code).eval::<String>()
-    }
-
-    #[test]
-    fn arithmetic_and_format() -> mlua::Result<()> {
-        let text = run(r#"local d = time.duration
-            local s = tostring(d.milliseconds(123) + d.nanoseconds(456))
-            local c = d.seconds(1) - d.seconds(2)
-            return s .. "|" .. tostring(c) .. "|" .. typeof(c) .. "|" .. tostring(d.milliseconds(250) * 2 == d.milliseconds(500))"#)?;
-        assert_eq!(text, "0.123000456|0.000000000|duration|true");
-        Ok(())
-    }
-
-    #[test]
-    fn a_negative_count_is_refused_with_a_string() -> mlua::Result<()> {
-        let text = run("local ok, e = pcall(time.duration.seconds, -1) return type(e) .. ':' .. e")?;
-        assert_eq!(text, "string:duration cannot be negative");
-        Ok(())
-    }
-
-    #[test]
-    fn a_wrong_argument_is_worded_as_lute_words_it() -> mlua::Result<()> {
-        let text = run("local ok, e = pcall(function() return time.duration.seconds(1) + 1 end) return e")?;
-        assert!(
-            text.ends_with("invalid argument #2 to 'Duration__add' (duration expected, got number)"),
-            "{text}"
-        );
-        Ok(())
-    }
-
-    /// `luaL_checknumber` reads a string with Luau's own number grammar: hexadecimal, blanks around it.
-    #[test]
-    fn a_number_in_a_string_is_read_as_luau_reads_it() -> mlua::Result<()> {
-        let text = run(r#"local d = time.duration
-            return tostring(d.seconds("0x10"):toSeconds()) .. "|" .. tostring(d.create(" 2 ", "0x1"):toNanoseconds())
-                .. "|" .. tostring((d.seconds(1) * "0x2"):toSeconds())
-                .. "|" .. tostring(select(2, pcall(d.seconds, "ten")))"#)?;
-        assert_eq!(text, "16|2000000001|2|invalid argument #1 to 'seconds' (number expected, got string)");
-        Ok(())
-    }
-
-    #[test]
-    fn every_constructor_and_reading_works() -> mlua::Result<()> {
-        let text = run(r#"local d = time.duration
-            local parts = {}
-            local function add(x) parts[#parts + 1] = tostring(x) end
-            add(d.create(1, 1500000000))
-            add(d.nanoseconds(1500000000))
-            add(d.microseconds(2500000))
-            add(d.microseconds(5))
-            add(d.milliseconds(1500))
-            add(d.seconds("2"))
-            add(d.minutes(2))
-            add(d.hours(1))
-            add(d.days(1))
-            add(d.weeks(1))
-            local x = d.create(90061, 123456789)
-            add(x:toNanoseconds())
-            add(x:toMicroseconds())
-            add(x:toMilliseconds())
-            add(x:toSeconds())
-            add(x:toMinutes())
-            add(x:toHours())
-            add(x:toDays())
-            add(x:toWeeks())
-            add(x:subsecnanos())
-            add(x:subsecmicros())
-            add(x:subsecmillis())
-            add(x / 2)
-            add(x * 0)
-            add(d.seconds(1) < d.seconds(2))
-            add(d.seconds(2) <= d.seconds(2))
-            add(d.seconds(2) <= d.seconds(1))
-            add(d.seconds(1) == d.seconds(2))
-            add(d.milliseconds(1500) + d.milliseconds(700))
-            add(d.milliseconds(1500) - d.milliseconds(700))
-            return table.concat(parts, "|")"#)?;
-        assert_eq!(
-            text,
-            "2.500000000|1.500000000|2.500000000|0.000005000|1.500000000|2.000000000|120.000000000|3600.000000000|\
-             86400.000000000|604800.000000000|90061123456789|90061123456|90061123|90061.123456789|1501.0187242798168|\
-             25.016978737996947|1|0|123456789|123456|123|45030.561728394|0.000000000|true|true|false|false|2.200000000|0.800000000"
-                .replace('\n', "")
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn a_bad_argument_names_what_was_given() -> mlua::Result<()> {
-        let cases = [
-            ("time.duration.create(-1, 0)", "duration components cannot be negative"),
-            ("time.duration.nanoseconds(-1)", "duration cannot be negative"),
-            ("time.duration.microseconds(-1)", "duration cannot be negative"),
-            ("time.duration.milliseconds(-1)", "duration cannot be negative"),
-            ("time.duration.hours(1e300)", "duration is too large"),
-            ("time.duration.seconds('x')", "invalid argument #1 to 'seconds' (number expected, got string)"),
-            ("time.duration.seconds()", "missing argument #1 to 'seconds' (number expected)"),
-            ("time.duration.seconds(nil)", "invalid argument #1 to 'seconds' (number expected, got nil)"),
-            (
-                "time.duration.seconds(true)",
-                "invalid argument #1 to 'seconds' (number expected, got boolean)",
-            ),
-            ("time.duration.seconds({})", "invalid argument #1 to 'seconds' (number expected, got table)"),
-            (
-                "time.duration.seconds(print)",
-                "invalid argument #1 to 'seconds' (number expected, got function)",
-            ),
-            (
-                "time.duration.seconds(coroutine.create(print))",
-                "invalid argument #1 to 'seconds' (number expected, got thread)",
-            ),
-            (
-                "time.duration.seconds(vector.create(1, 2, 3))",
-                "invalid argument #1 to 'seconds' (number expected, got vector)",
-            ),
-            (
-                "time.duration.seconds(time.now())",
-                "invalid argument #1 to 'seconds' (number expected, got instant)",
-            ),
-            ("time.since(1)", "invalid argument #1 to 'since' (instant expected, got number)"),
-            (
-                "time.now() - time.duration.seconds(1)",
-                "invalid argument #2 to 'Instant__sub' (instant expected, got duration)",
-            ),
-        ];
-        for (call, message) in cases {
-            let text = run(&format!(
-                "local ok, e = pcall(function() return {call} end) return type(e) .. ':' .. tostring(e)"
-            ))?;
-            assert!(text.starts_with("string:") && text.ends_with(message), "{call}: {text}");
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn instants_subtract_compare_and_report_their_age() -> mlua::Result<()> {
-        let text = run("local a = time.now() local b = time.now()
-            local gap = b - a
-            return table.concat({
-                tostring(typeof(gap)), tostring(a <= b), tostring(a < b or a == b), tostring(a:elapsed() >= 0),
-            }, '|')")?;
-        assert_eq!(text, "duration|true|true|true");
-        Ok(())
-    }
-
-    /// `diffTimespecs` borrows a second when the nanoseconds of the right side are the larger.
-    #[test]
-    fn a_difference_borrows_from_the_seconds() {
-        let later = Spec { sec: 3, nsec: 100_000_000 };
-        let earlier = Spec { sec: 1, nsec: 600_000_000 };
-        assert!((later.diff(earlier) - 1.5).abs() < 1e-6);
-        assert!((earlier.diff(later) + 1.5).abs() < 1e-6);
-    }
-
-    #[test]
-    fn instants_order() -> mlua::Result<()> {
-        let text = run(
-            "local a = time.now() local b = time.now() return tostring(a <= b and typeof(a) == 'instant' and time.since(a) >= 0)",
-        )?;
-        assert_eq!(text, "true");
-        Ok(())
-    }
-}
+#[path = "lib_tests.rs"]
+mod tests;

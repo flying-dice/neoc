@@ -1,4 +1,4 @@
-//! `lib:http`'s client against hyper servers in this process: a body streamed both ways, the whole-body reads and
+//! `@neoc/http`'s client against hyper servers in this process: a body streamed both ways, the whole-body reads and
 //! their cap, and server-sent events that reconnect with `Last-Event-ID`. Every request goes to a local port.
 
 use std::convert::Infallible;
@@ -60,7 +60,7 @@ fn chunked(pieces: Vec<&'static str>) -> Reply {
 
 async fn run(lua: &Lua, port: u16, script: &str) -> String {
     lua.globals().set("base", format!("http://127.0.0.1:{port}")).unwrap();
-    lua.load(format!("local http = require('lib:http')\n{script}"))
+    lua.load(format!("local http = require('@neoc/http')\n{script}"))
         .eval_async()
         .await
         .unwrap_or_else(|e| panic!("script failed: {e}"))
@@ -281,7 +281,7 @@ async fn a_failure_is_a_typed_error() {
         closed,
         r#"
         local _, refused = http.fetch(base .. "/")
-        assert(refused ~= nil and refused.kind == "connect" and refused.op == "lib:http.fetch", tostring(refused))
+        assert(refused ~= nil and refused.kind == "connect" and refused.op == "@neoc/http.fetch", tostring(refused))
         local _, url = http.fetch("ftp://example.com/")
         assert(url ~= nil and url.kind == "invalid_url")
         local _, method = http.fetch(base .. "/", { method = "GE T" })
@@ -333,9 +333,9 @@ async fn cancel_ends_a_read_text_or_lines_that_waits_and_closes_the_connection()
     let mut got = Vec::new();
     for read in ["RES:read()", "RES:text()", "RES:json()", "LINES:next()"] {
         let setup = if read.starts_with("LINES") {
-            "local http = require('lib:http') RES = assert(http.fetch(base .. '/')) LINES = assert(RES:lines())"
+            "local http = require('@neoc/http') RES = assert(http.fetch(base .. '/')) LINES = assert(RES:lines())"
         } else {
-            "local http = require('lib:http') RES = assert(http.fetch(base .. '/'))"
+            "local http = require('@neoc/http') RES = assert(http.fetch(base .. '/'))"
         };
         lua.load(setup).exec_async().await.unwrap();
         let canceller = lua.clone();

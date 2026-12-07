@@ -1,5 +1,5 @@
-local websocket = require("lib:websocket")
-local process = require("std:process")
+local websocket = require("@neoc/websocket")
+local process = require("@neoc/process")
 local peer = assert(process.spawn { program = "python3", args = { "-u", "-c", [[
 import base64
 import hashlib

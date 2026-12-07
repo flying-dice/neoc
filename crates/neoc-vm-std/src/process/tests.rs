@@ -1,4 +1,4 @@
-//! `std:process` against real processes. On Unix: `sh` and what every Unix has beside it (`cat`, `sleep`, `head`).
+//! `@neoc/process` against real processes. On Unix: `sh` and what every Unix has beside it (`cat`, `sleep`, `head`).
 //! On Windows: `cmd`, `ping` (a process that stays) and PowerShell (a process that reads its input as a script
 //! says). A test whose commands exist on one platform only says so with its `cfg`.
 
@@ -13,9 +13,9 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// What every script here starts with: the module, a read that goes on until the output holds `needle`, one that
 /// goes on to the end, and the processes the tests share, each in its platform's words.
 const PRELUDE: &str = r#"
-    local process = require("std:process")
-    local task = require("std:task")
-    local windows = require("std:env").family == "windows"
+    local process = require("@neoc/process")
+    local task = require("@neoc/task")
+    local windows = require("@neoc/env").family == "windows"
     local function read_until(child, needle)
         local seen = ""
         while not string.find(seen, needle, 1, true) do
@@ -149,7 +149,7 @@ async fn a_conversation_of_lines_goes_both_ways_until_the_input_is_closed() {
         replies ..= read_all(child)
         local written, err = child:write("late\n")
         assert(written == nil and err.kind == "closed" and err.what == "stdin", tostring(err))
-        assert(tostring(err) == "std:process.Child:write: closed: stdin is closed", tostring(err))
+        assert(tostring(err) == "@neoc/process.Child:write: closed: stdin is closed", tostring(err))
         local status = check(child:wait())
         assert(child:id() == nil, "an ended process has no id")
         assert(status.signal == nil)
@@ -288,7 +288,7 @@ async fn a_stream_that_is_not_a_pipe_is_not_read_or_written() {
         local child = sh(if windows then "sort& echo done" else "cat; echo done", { stdin = "null", stderr = "null" })
         local written, err = child:write("x")
         assert(written == nil and err.kind == "not_piped" and err.stream == "stdin", tostring(err))
-        assert(tostring(err) == "std:process.Child:write: not_piped: stdin is not a pipe", tostring(err))
+        assert(tostring(err) == "@neoc/process.Child:write: not_piped: stdin is not a pipe", tostring(err))
         local closed, close_err = child:close_stdin()
         assert(closed == nil and close_err.kind == "not_piped" and close_err.stream == "stdin", tostring(close_err))
         local errors, read_err = child:read_stderr()
@@ -418,7 +418,7 @@ const A_WRITE_BEING_MADE: &str = r#"
         local being_made = write_megabyte()
         assert(child:read_stderr() == "started\n")
         local function go_on()
-            assert(require("std:fs").write(go, ""))
+            assert(require("@neoc/fs").write(go, ""))
         end
         local function counted()
             local count = tonumber(trimmed(read_all(child)))
@@ -534,8 +534,8 @@ async fn a_command_that_cannot_be_started_is_a_spawn_error() {
     let (): () = run(r#"
         local child, err = process.spawn({ program = "/nowhere/neoc-no-such-program" })
         assert(child == nil and err.kind == "spawn" and err.cause == "not_found", tostring(err))
-        assert(string.find(tostring(err), "std:process.spawn: spawn: ", 1, true) == 1, tostring(err))
-        assert(err.op == "std:process.spawn" and err.message == err.reason)
+        assert(string.find(tostring(err), "@neoc/process.spawn: spawn: ", 1, true) == 1, tostring(err))
+        assert(err.op == "@neoc/process.spawn" and err.message == err.reason)
         -- a name that is in no directory of `PATH`
         local named, name_err = process.spawn({ program = "neoc-no-such-program" })
         assert(named == nil and name_err.kind == "spawn" and name_err.cause == "not_found", tostring(name_err))
@@ -561,7 +561,7 @@ async fn a_command_the_system_would_not_take_is_refused_before_anything_starts()
             local child, err = process.spawn(command)
             assert(child == nil and err.kind == "invalid_input", words .. ": " .. tostring(err))
             assert(string.find(err.reason, words, 1, true), err.reason)
-            assert(string.find(tostring(err), "std:process.spawn: invalid_input: option \"", 1, true) == 1, tostring(err))
+            assert(string.find(tostring(err), "@neoc/process.spawn: invalid_input: option \"", 1, true) == 1, tostring(err))
         end
     "#)
     .await;
@@ -580,7 +580,7 @@ async fn what_is_not_a_command_is_raised_with_its_place() {
         for index, command in not_commands do
             local ok, err = pcall(process.spawn, command)
             assert(not ok, "command " .. index .. " was taken")
-            assert(string.find(tostring(err), "std:process.spawn: argument #1 'command'", 1, true), tostring(err))
+            assert(string.find(tostring(err), "@neoc/process.spawn: argument #1 'command'", 1, true), tostring(err))
         end
         assert(not pcall(process.spawn))
         local _, unknown = pcall(process.spawn, { progam = "sh" })

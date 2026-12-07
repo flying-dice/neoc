@@ -3,7 +3,7 @@
 -- conformance.golden.json).
 local http = require("neocloud:http")
 local cache = require("neocloud:cache")
-local json = require("lib:json")
+local json = require("@neoc/json")
 
 http.on_request(function(req)
 	local run = req:param("run") or "r"

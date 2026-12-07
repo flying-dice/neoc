@@ -30,6 +30,9 @@ use neoc_vm_core::mlua::{self, AnyUserData, Lua, MultiValue, Table, UserData, Us
 use neoc_vm_core::scheduler;
 use notify::Watcher as _;
 
+#[cfg(any(not(unix), test))]
+mod windows;
+
 neoc_vm_core::inventory::submit! {
     neoc_vm_core::lute::LuteModule { name: "fs", open }
 }
@@ -139,49 +142,61 @@ fn shown(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-/// libuv's text for an I/O error (`uv_strerror`).
+/// libuv's text for an I/O error (`uv_strerror` of the code libuv makes of the system's).
 fn uv_strerror(error: &io::Error) -> String {
-    #[cfg(unix)]
-    if let Some(code) = error.raw_os_error() {
-        use rustix::io::Errno;
-        let errno = Errno::from_raw_os_error(code);
-        let text = match errno {
-            Errno::ACCESS => "permission denied",
-            Errno::PERM => "operation not permitted",
-            Errno::NOENT => "no such file or directory",
-            Errno::EXIST => "file already exists",
-            Errno::NOTDIR => "not a directory",
-            Errno::ISDIR => "illegal operation on a directory",
-            Errno::NOTEMPTY => "directory not empty",
-            Errno::XDEV => "cross-device link not permitted",
-            Errno::INVAL => "invalid argument",
-            Errno::BADF => "bad file descriptor",
-            Errno::LOOP => "too many symbolic links encountered",
-            Errno::NAMETOOLONG => "name too long",
-            Errno::NOSPC => "no space left on device",
-            Errno::ROFS => "read-only file system",
-            Errno::MLINK => "too many links",
-            Errno::BUSY => "resource busy or locked",
-            Errno::MFILE => "too many open files",
-            Errno::NFILE => "file table overflow",
-            Errno::IO => "i/o error",
-            Errno::FBIG => "file too large",
-            Errno::NOMEM => "not enough memory",
-            Errno::TXTBSY => "text file is busy",
-            Errno::NXIO => "no such device or address",
-            Errno::NODEV => "no such device",
-            Errno::SPIPE => "invalid seek",
-            Errno::FAULT => "bad address in system call argument",
-            Errno::AGAIN => "resource temporarily unavailable",
-            Errno::PIPE => "broken pipe",
-            _ => "unknown error",
-        };
-        return text.to_owned();
+    error.raw_os_error().map_or_else(|| kind_text(error.kind()), system_text).to_owned()
+}
+
+/// `uv_strerror`'s text for libuv's "no such file or directory" (`UV_ENOENT`).
+const NO_ENTRY: &str = "no such file or directory";
+
+/// libuv's text for a system code. On Unix libuv's code is the errno itself, negated.
+#[cfg(unix)]
+fn system_text(code: i32) -> &'static str {
+    use rustix::io::Errno;
+    match Errno::from_raw_os_error(code) {
+        Errno::ACCESS => "permission denied",
+        Errno::PERM => "operation not permitted",
+        Errno::NOENT => NO_ENTRY,
+        Errno::EXIST => "file already exists",
+        Errno::NOTDIR => "not a directory",
+        Errno::ISDIR => "illegal operation on a directory",
+        Errno::NOTEMPTY => "directory not empty",
+        Errno::XDEV => "cross-device link not permitted",
+        Errno::INVAL => "invalid argument",
+        Errno::BADF => "bad file descriptor",
+        Errno::LOOP => "too many symbolic links encountered",
+        Errno::NAMETOOLONG => "name too long",
+        Errno::NOSPC => "no space left on device",
+        Errno::ROFS => "read-only file system",
+        Errno::MLINK => "too many links",
+        Errno::BUSY => "resource busy or locked",
+        Errno::MFILE => "too many open files",
+        Errno::NFILE => "file table overflow",
+        Errno::IO => "i/o error",
+        Errno::FBIG => "file too large",
+        Errno::NOMEM => "not enough memory",
+        Errno::TXTBSY => "text file is busy",
+        Errno::NXIO => "no such device or address",
+        Errno::NODEV => "no such device",
+        Errno::SPIPE => "invalid seek",
+        Errno::FAULT => "bad address in system call argument",
+        Errno::AGAIN => "resource temporarily unavailable",
+        Errno::PIPE => "broken pipe",
+        _ => "unknown error",
     }
-    // Elsewhere (Windows) by kind, as libuv maps the system's codes (`uv_translate_sys_error`): `ERROR_DIR_NOT_EMPTY`
-    // is `ENOTEMPTY`, `ERROR_DIRECTORY` is `ENOTDIR` and a sharing or lock violation is `EBUSY`.
-    match error.kind() {
-        io::ErrorKind::NotFound => "no such file or directory",
+}
+
+/// On Windows libuv translates the system's code first (`uv_translate_sys_error`).
+#[cfg(not(unix))]
+fn system_text(code: i32) -> &'static str {
+    windows::text(code)
+}
+
+/// An error with no system code, by its kind, worded as libuv words the code the kind stands for.
+fn kind_text(kind: io::ErrorKind) -> &'static str {
+    match kind {
+        io::ErrorKind::NotFound => NO_ENTRY,
         io::ErrorKind::PermissionDenied => "permission denied",
         io::ErrorKind::AlreadyExists => "file already exists",
         io::ErrorKind::InvalidInput => "invalid argument",
@@ -190,7 +205,32 @@ fn uv_strerror(error: &io::Error) -> String {
         io::ErrorKind::ResourceBusy => "resource busy or locked",
         _ => "unknown error",
     }
-    .to_owned()
+}
+
+/// Which way a handle's bytes were going when the system refused them.
+#[derive(Clone, Copy)]
+enum Transfer {
+    Read,
+    Write,
+}
+
+/// libuv's text for a failed read or write of a handle. Unix's `read` and `write` refuse a handle opened without the
+/// access with `EBADF` themselves; libuv's Windows `fs__read` and `fs__write` make the same of the system's refusal.
+fn transfer_strerror(error: &io::Error, transfer: Transfer) -> String {
+    error
+        .raw_os_error()
+        .map_or_else(|| kind_text(error.kind()), |code| transfer_text(code, transfer))
+        .to_owned()
+}
+
+#[cfg(unix)]
+fn transfer_text(code: i32, _: Transfer) -> &'static str {
+    system_text(code)
+}
+
+#[cfg(not(unix))]
+fn transfer_text(code: i32, transfer: Transfer) -> &'static str {
+    windows::transfer_text(code, transfer)
 }
 
 // ---- handles ----
@@ -355,9 +395,9 @@ fn read(
                 return refused("File handle is closed");
             };
             let mut bytes = Vec::new();
-            file.read_to_end(&mut bytes)
-                .map(|_| bytes)
-                .or_else(|error| refused(format!("Error reading file: {}", uv_strerror(&error))))
+            file.read_to_end(&mut bytes).map(|_| bytes).or_else(|error| {
+                refused(format!("Error reading file: {}", transfer_strerror(&error, Transfer::Read)))
+            })
         })
         .await?;
         Ok(lua.create_string(bytes)?)
@@ -375,8 +415,9 @@ fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
         let Some(file) = guard.as_mut() else {
             return refused("File handle is closed");
         };
-        file.write_all(&contents)
-            .or_else(|error| refused(format!("Error writing file: {}", uv_strerror(&error))))
+        file.write_all(&contents).or_else(|error| {
+            refused(format!("Error writing file: {}", transfer_strerror(&error, Transfer::Write)))
+        })
     }))
 }
 
@@ -580,7 +621,8 @@ fn stat(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResu
     })
 }
 
-/// `exists(path)`: whether `path` leads to something (`access(F_OK)`); only "no such entry" is a plain `false`.
+/// `exists(path)`: whether `path` leads to something (`access(F_OK)`); only what libuv calls no such entry
+/// (`UV_ENOENT`, which on Windows is also a path under a file and a name the system refuses) is a plain `false`.
 fn exists(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<bool>> + use<>> {
     if args.len() > 1 {
         return fail("exists: too many arguments supplied\n");
@@ -588,10 +630,10 @@ fn exists(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRe
     let path = check_string(lua, &args, 1, "exists")?;
     Ok(blocking(move || match std::fs::metadata(path_of(&path)) {
         Ok(_) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => {
-            refused(format!("exists: Error checking existence of {}: {}", shown(&path), uv_strerror(&error)))
-        }
+        Err(error) => match uv_strerror(&error) {
+            text if text == NO_ENTRY => Ok(false),
+            text => refused(format!("exists: Error checking existence of {}: {text}", shown(&path))),
+        },
     }))
 }
 
@@ -921,7 +963,7 @@ mod tests {
     fn caught(lua: &mlua::Lua, code: &str) -> String {
         let (kind, message): (String, String) = lua
             .load(format!(
-                "local ok, e = pcall(function() {code} end) assert(not ok, 'no error') return typeof(e), e"
+                "local ok, e = pcall(function() {code} end) assert(not ok, 'no error: ' .. {code:?}) return typeof(e), e"
             ))
             .set_name("@main.luau")
             .eval_now()
@@ -1149,39 +1191,169 @@ mod tests {
         (lua, dir)
     }
 
-    /// Run `code` as `neoc run` runs a script: on the scheduler, until no work is left.
+    /// Run `code` as `neoc run` runs a script: on the scheduler, until no work is left. A run still going after a
+    /// minute fails the test rather than hanging it (each of these runs ends in well under a second), and so does a
+    /// thread that raised with nothing waiting for it (a callback), which the run reports without returning.
     fn run_scheduled(lua: &mlua::Lua, code: &str) {
+        let raised = run_scheduled_within(lua, code, std::time::Duration::from_secs(60));
+        let raised = raised.expect("the run ended within a minute");
+        assert!(!raised, "a thread of the run raised (said above)");
+    }
+
+    /// Run `code` on the scheduler until no work is left or `deadline` passes: [`run_scheduled_until`].
+    fn run_scheduled_within(lua: &mlua::Lua, code: &str, deadline: std::time::Duration) -> Option<bool> {
+        // made when first polled: a timer needs the runtime, which the run builds
+        run_scheduled_until(lua, code, async move { tokio::time::sleep(deadline).await })
+    }
+
+    /// Run `code` on the scheduler until no work is left or `stop` resolves. Whether a thread raised with nothing
+    /// waiting for it, as `neoc run` asks to choose its exit status; `None` when `stop` came first. The runtime is
+    /// then shut down within a second: dropping it would wait for ever for a blocking call still at work.
+    fn run_scheduled_until(lua: &mlua::Lua, code: &str, stop: impl Future<Output = ()>) -> Option<bool> {
         let main = lua.load(code).set_name("@main.luau").into_function().unwrap();
-        let ran = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(neoc_vm_core::scheduler::Scheduler::run(lua, main));
+        let run = neoc_vm_core::scheduler::Scheduler::run(lua, main);
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let Some(ran) = runtime.block_on(async {
+            tokio::select! {
+                ran = run => Some(ran),
+                () = stop => None,
+            }
+        }) else {
+            runtime.shutdown_timeout(std::time::Duration::from_secs(1));
+            return None;
+        };
         ran.unwrap();
+        Some(lua.app_data_ref::<neoc_vm_core::scheduler::Scheduler>().unwrap().had_task_errors())
+    }
+
+    /// [`run_scheduled_within`]'s deadline fires, and not before: a run a watch keeps open for good (nothing in the
+    /// folder changes, and the callback never closes it) is reported once the deadline has passed, so a stalled test
+    /// fails, not hangs. Should the deadline never fire, a watchdog shuts the engine down after 10 s, which ends the
+    /// run as finished, and the test fails.
+    #[test]
+    fn a_scheduled_run_that_never_ends_is_reported_at_its_deadline() {
+        let (lua, dir) = scheduled("never-ends");
+        let life = neoc_vm_core::Life::of(&lua);
+        let (reported, report) = std::sync::mpsc::channel::<()>();
+        let watchdog = std::thread::spawn(move || {
+            let waited_out = report.recv_timeout(std::time::Duration::from_secs(10)).is_err();
+            waited_out.then(|| life.shutdown()).is_some()
+        });
+        let deadline = std::time::Duration::from_millis(200);
+        let started = std::time::Instant::now();
+        let ended = run_scheduled_within(&lua, "held = fs.watch(dir, function() end)", deadline);
+        let took = started.elapsed();
+        let _ = reported.send(());
+        assert!(!watchdog.join().unwrap(), "the deadline never fired: the watchdog ended the run");
+        assert_eq!(ended, None);
+        assert!(took >= deadline, "the run was reported after {took:?}, before its {deadline:?} deadline");
+        lua.load("held:close()").exec().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A run stopped while a call is blocked in the system is reported, not waited for as dropping the runtime
+    /// would. The script reads a FIFO to its end; a writer thread opens it (retrying a non-blocking open until a
+    /// reader is there), then writes 4 MiB, far more than a pipe holds, so the read is under way in the blocking
+    /// pool, where it stays while the writer is open. Only then is the run stopped. The writer closes once the run is
+    /// reported, or after 10 s whatever happens, so the read always ends: a run that waited for it fails the test, it
+    /// does not hang it.
+    #[cfg(unix)]
+    #[test]
+    fn a_run_stopped_during_a_blocking_call_is_reported_not_waited_for() {
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let (lua, dir) = scheduled("deadline");
+        let pipe = dir.join("pipe");
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        let (reading, stop) = tokio::sync::oneshot::channel::<()>();
+        let (reported, report) = std::sync::mpsc::channel::<()>();
+        let writer = std::thread::spawn(move || {
+            let limit = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            // a millisecond's wait, which wrote nothing
+            let pause = || {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                0
+            };
+            let nonblock = i32::try_from(rustix::fs::OFlags::NONBLOCK.bits()).unwrap();
+            let mut open = std::fs::OpenOptions::new();
+            open.write(true).custom_flags(nonblock);
+            // a non-blocking open for writing fails until a reader has the FIFO open
+            let mut w = None;
+            while w.is_none() && std::time::Instant::now() < limit {
+                pause();
+                w = open.open(&pipe).ok();
+            }
+            let mut w = w.expect("a reader opened the FIFO");
+            let (chunk, mut written) = (vec![b'x'; 65536], 0);
+            while written < 4 << 20 && std::time::Instant::now() < limit {
+                written += w.write(&chunk).unwrap_or_else(|_| pause());
+            }
+            let _ = reading.send(());
+            let waited_out = report.recv_timeout(std::time::Duration::from_secs(10)).is_err();
+            drop(w);
+            (written, waited_out)
+        });
+        let code = r#"local r = fs.open(dir .. "/pipe", "r") fs.read(r)"#;
+        // a writer that gave up drops its sender, which stops the run too; its panic is the one the test reports
+        let ended = run_scheduled_until(&lua, code, async {
+            let _ = stop.await;
+        });
+        let _ = reported.send(());
+        let (written, waited_out) = writer.join().unwrap();
+        assert!(written >= 4 << 20, "the read took {written} bytes before the run was stopped");
+        assert_eq!(ended, None);
+        assert!(!waited_out, "the run was reported only once the writer let the blocked read go");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The script `a_watcher_calls_back_until_it_is_closed` runs: the callback records each name, checks the event,
+    /// and closes the watch when it is told of `watched.txt`. `first.txt`, which the script writes first when
+    /// `first` is set, makes the callback raise after it has recorded the name.
+    const WATCH: &str = r#"
+        seen = {}
+        local handle
+        handle = fs.watch(dir, function(name, event)
+            table.insert(seen, name)
+            assert(name ~= "first.txt", "a malformed event")
+            assert(type(event.change) == "boolean" and type(event.rename) == "boolean")
+            assert(event.change or event.rename)
+            if name == "watched.txt" then handle:close() end
+        end)
+        assert(typeof(handle) == "WatchHandle")
+        if first then
+            local h = fs.open(dir .. "/first.txt", "w") fs.close(h)
+        end
+        local h = fs.open(dir .. "/watched.txt", "w") fs.write(h, "hi") fs.close(h)
+    "#;
+
+    /// A callback that raises fails the run's check even when a later event closes the watch and every name is one
+    /// the test accepts: the run reports the failure, it does not return it.
+    #[test]
+    fn a_watch_callback_that_raised_is_seen_after_the_run() {
+        let (lua, dir) = scheduled("watch-raised");
+        lua.globals().set("first", true).unwrap();
+        let raised = run_scheduled_within(&lua, WATCH, std::time::Duration::from_secs(60));
+        assert_eq!(raised, Some(true));
+        let seen: Vec<String> = lua.load("return seen").eval().unwrap();
+        assert!(seen.iter().any(|name| name == "first.txt"), "{seen:?}");
+        assert!(seen.iter().any(|name| name == "watched.txt"), "{seen:?}");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// `watch` calls its callback on a thread of its own with the entry's name and what happened, and keeps the run
-    /// alive until it is closed.
+    /// alive until it is closed. The callback closes the watch when it is told of the file it waits for; the only
+    /// other name it may be given is the watched folder's own: on macOS, `FSEvents` can report the folder's creation,
+    /// made just before the watch began, and Lute (libuv's `FSEvents` backend) passes that on under the folder's name
+    /// as neoc does (`.issues/macos/fsevents-reports-a-folder-made-just-before-it-is-watched.md`). No callback may
+    /// raise ([`run_scheduled`] checks).
     #[test]
     fn a_watcher_calls_back_until_it_is_closed() {
         let (lua, dir) = scheduled("watch");
-        run_scheduled(
-            &lua,
-            r#"
-            seen = {}
-            local handle
-            handle = fs.watch(dir, function(name, event)
-                table.insert(seen, name)
-                assert(type(event.change) == "boolean" and type(event.rename) == "boolean")
-                assert(event.change or event.rename)
-                handle:close()
-            end)
-            assert(typeof(handle) == "WatchHandle")
-            local h = fs.open(dir .. "/watched.txt", "w") fs.write(h, "hi") fs.close(h)
-            "#,
-        );
+        run_scheduled(&lua, WATCH);
         let seen: Vec<String> = lua.load("return seen").eval().unwrap();
-        assert_eq!(seen.first().map(String::as_str), Some("watched.txt"), "{seen:?}");
+        let folder = dir.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(seen.iter().any(|name| name == "watched.txt"), "{seen:?}");
+        assert!(seen.iter().all(|name| name == "watched.txt" || *name == folder), "{folder}: {seen:?}");
         let e: String = lua.load("local ok, e = pcall(fs.watch, dir) return e").eval().unwrap();
         assert_eq!(e, "missing argument #2 to 'watch' (function expected)");
         std::fs::remove_dir_all(dir).unwrap();
@@ -1255,10 +1427,23 @@ mod tests {
             format!("Error getting type of file {path}/none: no such file or directory")
         );
         assert_eq!(caught(&lua, "fs.exists('a', 'b')"), "main.luau:1: exists: too many arguments supplied\n");
+        // A path under a file: Unix's `access` says `ENOTDIR`, which Lute raises. Windows' `GetFileAttributesW` says
+        // `ERROR_PATH_NOT_FOUND` (libuv's `fs__access`, `src/win/fs.c:2465`), which libuv translates to `UV_ENOENT`
+        // (`src/win/error.c:142`), as it does a name the system refuses (`ERROR_INVALID_NAME`, `:138`); Lute's
+        // `exists` answers `false` for `UV_ENOENT` (`lute/fs/src/fs_impl.cpp:430`).
+        #[cfg(unix)]
         assert_eq!(
             caught(&lua, r#"fs.exists(dir .. "/f/under")"#),
             format!("exists: Error checking existence of {path}/f/under: not a directory")
         );
+        #[cfg(not(unix))]
+        {
+            let found: (bool, bool) = lua
+                .load(r#"return fs.exists(dir .. "/f/under"), fs.exists(dir .. "/bad<name")"#)
+                .eval_now()
+                .unwrap();
+            assert_eq!(found, (false, false));
+        }
         for call in ["link", "symlink", "copy"] {
             assert_eq!(
                 caught(&lua, &format!("fs.{call}('a', 'b', 'c')")),
@@ -1283,8 +1468,13 @@ mod tests {
     fn a_closed_or_read_only_handle_refuses_a_write() {
         let (lua, dir) = lua("handles");
         std::fs::write(dir.join("f"), "x").unwrap();
+        // Unix's `write` and `read` say `EBADF` for a handle opened without the access; Windows says
+        // `ERROR_ACCESS_DENIED`, which libuv's `fs__write` and `fs__read` take as `ERROR_INVALID_FLAGS`
+        // (`src/win/fs.c:1090`, `:884`), `UV_EBADF` (`src/win/error.c:82`)
         let e = caught(&lua, r#"local h = fs.open(dir .. "/f") fs.write(h, "y")"#);
         assert_eq!(e, "Error writing file: bad file descriptor");
+        let e = caught(&lua, r#"local h = fs.open(dir .. "/f", "w") fs.read(h)"#);
+        assert_eq!(e, "Error reading file: bad file descriptor");
         let e = caught(&lua, r#"local h = fs.open(dir .. "/f", "w") fs.close(h) fs.write(h, "y")"#);
         assert_eq!(e, "main.luau:1: File handle is closed");
         let e = caught(&lua, r#"local h = fs.open(dir .. "/f", "w") fs.write(h, {})"#);

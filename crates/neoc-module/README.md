@@ -112,30 +112,30 @@ cargo build --release --locked
 mkdir -p mods && cp target/release/libmy_lib.dylib mods/my_lib.dylib     # .so on Linux
 ./neoc module check mods/my_lib.dylib       # reads the file, runs nothing: prints the ABI, or what is wrong (exit 1)
 for t in tests/*.luau; do      # one script per run: neoc's flags first, then the script
-  LUA_CPATH="$PWD/mods/?.dylib" ./neoc run --no-prompt --allow my_lib,std:io,std:time "$t" || exit 1
+  LUA_CPATH="$PWD/mods/?.dylib" ./neoc run --no-prompt --allow my_lib,@neoc/io,@neoc/time "$t" || exit 1
 done
 ```
 
-A test is a Luau script that fails by raising: `assert`, `error`, or `lib:test` in a file named `*.test.lua` (a
-`*.test.luau` file runs, but its `lib:test` summary does not yet fail the run). `--no-prompt` makes a module that is not
+A test is a Luau script that fails by raising: `assert`, `error`, or `@neoc/test` in a file named `*.test.lua` (a
+`*.test.luau` file runs, but its `@neoc/test` summary does not yet fail the run). `--no-prompt` makes a module that is not
 allowed a refusal, never a question; check that a run without `--allow my_lib` is refused too.
 
 What a test has for the module's arguments and for measuring it:
 
-- **Streams.** `std:io` readers and writers are userdata with methods, so a module that calls `read_all()` or
+- **Streams.** `@neoc/io` readers and writers are userdata with methods, so a module that calls `read_all()` or
   `write(bytes)` on its argument takes them as they are. `io.from_string(text)` is an in-memory reader;
-  `io.buffer()` is an in-memory writer whose `contents()` returns what was written. `std:fs`'s `open` and `create` give
+  `io.buffer()` is an in-memory writer whose `contents()` returns what was written. `@neoc/fs`'s `open` and `create` give
   the same types over files.
 
   ```lua
-  local io = require("std:io")
+  local io = require("@neoc/io")
   local doc = assert(my_lib.decode(io.from_string("a = 1")))
   local sink = io.buffer()
   assert(my_lib.encode_to(doc, sink))
   print(sink:contents())
   ```
 
-- **Timing.** `require("std:time").monotonic_ns()` is whole nanoseconds on the monotonic clock as a plain number, so a
+- **Timing.** `require("@neoc/time").monotonic_ns()` is whole nanoseconds on the monotonic clock as a plain number, so a
   loop is timed without allocating: `local t0 = time.monotonic_ns() ... local ns = time.monotonic_ns() - t0`.
   `time.now()` gives an `Instant` with `elapsed():as_nanos()` for the same clock.
 - **Profiling.** `NEOC_TRACE_ENDPOINT=<OTLP/HTTP URL> neoc run ...` exports the run's phases (engine set-up,
@@ -143,7 +143,7 @@ What a test has for the module's arguments and for measuring it:
   `samply record`) on `neoc run`: the module's own symbols are kept unless you strip them.
 - **Empty arrays.** neoc and the module link separate copies of mlua, each with its own array metatable. neoc publishes
   its metatable in the Lua registry under `neoc.array_metatable` (`neoc_module::ARRAY_METATABLE`), and the tables
-  that `lib:json`'s `to_table()` builds carry it. To tell an empty array from an empty table, compare the
+  that `@neoc/json`'s `to_table()` builds carry it. To tell an empty array from an empty table, compare the
   table's metatable by identity with `lua.array_metatable()` and with
   `lua.named_registry_value::<Option<LuaTable>>(neoc_module::ARRAY_METATABLE)?`. Arrays your module builds carry its own
   metatable, so neoc's JSON encoders do not see them as arrays. An empty one becomes `{}`.
@@ -215,7 +215,7 @@ gungraun = "=0.20.1"
   function has a ```` ```luau ```` example that runs. A module writes neither.
 - **Facts neoc and modules share**: `ARRAY_METATABLE` (the registry key of the array marker neoc publishes),
   `push_array_metatable(state)` (push it, inside `Lua::exec_raw`) and `MAX_DEPTH` (127: how deep a value may nest,
-  `lib:json`'s limit and what serde_json reads back).
+  `@neoc/json`'s limit and what serde_json reads back).
 - **`mlua_ir::Null`** for a format's null: `pub const null: mlua_ir::Null = mlua_ir::Null;` exports the null light
   userdata, declared `unknown`.
 - **Feature `serde`: `neoc_module::serde`**, a Lua-serde bridge on the raw Lua stack, for a module over a serde format

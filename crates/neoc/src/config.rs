@@ -1,10 +1,10 @@
 //! `neoc.json`: the modules a project's scripts are allowed to load.
 //!
 //! ```json
-//! { "allow": ["lib:http", "std:fs"] }
+//! { "allow": ["@neoc/http", "@neoc/fs"] }
 //! ```
 //!
-//! `allow` names built-in modules with their namespace (`lib:http`) and native modules bare (`my_lib`). Where `require`
+//! `allow` names built-in modules with their namespace (`@neoc/http`) and native modules bare (`my_lib`). Where `require`
 //! looks for files and libraries is not here: it is `package.path` and `package.cpath`, which start from `LUA_PATH` and
 //! `LUA_CPATH` as in Lua.
 //!
@@ -112,7 +112,7 @@ impl Config {
         for (key, value) in entries {
             if key == "allow" {
                 config.allow = serde_json::from_str(value.get()).map_err(|_| {
-                    fail("\"allow\" must be an array of module names, like [\"lib:http\"]".into())
+                    fail("\"allow\" must be an array of module names, like [\"@neoc/http\"]".into())
                 })?;
                 config.allow_at = Some(config.other.len());
             } else {
@@ -241,8 +241,11 @@ mod tests {
     fn allow_is_read_and_a_missing_one_is_empty() {
         let root = dir();
         let path = root.path().join(FILE_NAME);
-        fs::write(&path, r#"{ "allow": ["lib:http", "std:fs"] }"#).unwrap();
-        assert_eq!(Config::load(&path).unwrap().allow, ["lib:http", "std:fs"]);
+        fs::write(&path, r#"{ "allow": ["@neoc/http", "@neoc/fs"] }"#).unwrap();
+        assert_eq!(
+            Config::load(&path).unwrap().allow,
+            ["@neoc/http", "@neoc/fs"]
+        );
         fs::write(&path, "{}").unwrap();
         assert!(Config::load(&path).unwrap().allow.is_empty());
     }
@@ -257,7 +260,7 @@ mod tests {
             err.to_string().contains("neoc.json") && err.detail.contains("not valid JSON"),
             "{err}"
         );
-        fs::write(&path, r#"{"allow": "lib:http"}"#).unwrap();
+        fs::write(&path, r#"{"allow": "@neoc/http"}"#).unwrap();
         assert!(
             Config::load(&path)
                 .unwrap_err()
@@ -274,17 +277,20 @@ mod tests {
         let path = root.path().join(FILE_NAME);
         fs::write(
             &path,
-            "{\n  \"name\": \"x\",\n  \"allow\": [\"std:fs\"],\n  \"extra\": {\"a\":  [1,2]}\n}",
+            "{\n  \"name\": \"x\",\n  \"allow\": [\"@neoc/fs\"],\n  \"extra\": {\"a\":  [1,2]}\n}",
         )
         .unwrap();
         let mut config = Config::load(&path).unwrap();
-        config.add_and_save("lib:http").unwrap();
-        config.add_and_save("lib:http").unwrap();
+        config.add_and_save("@neoc/http").unwrap();
+        config.add_and_save("@neoc/http").unwrap();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
-            "{\n  \"name\": \"x\",\n  \"allow\": [\n    \"lib:http\",\n    \"std:fs\"\n  ],\n  \"extra\": {\"a\":  [1,2]}\n}\n"
+            "{\n  \"name\": \"x\",\n  \"allow\": [\n    \"@neoc/fs\",\n    \"@neoc/http\"\n  ],\n  \"extra\": {\"a\":  [1,2]}\n}\n"
         );
-        assert_eq!(Config::load(&path).unwrap().allow, ["lib:http", "std:fs"]);
+        assert_eq!(
+            Config::load(&path).unwrap().allow,
+            ["@neoc/fs", "@neoc/http"]
+        );
     }
 
     #[test]
@@ -294,11 +300,11 @@ mod tests {
         fs::write(&path, r#"{"name":"x"}"#).unwrap();
         Config::load(&path)
             .unwrap()
-            .add_and_save("lib:json")
+            .add_and_save("@neoc/json")
             .unwrap();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
-            "{\n  \"name\": \"x\",\n  \"allow\": [\n    \"lib:json\"\n  ]\n}\n"
+            "{\n  \"name\": \"x\",\n  \"allow\": [\n    \"@neoc/json\"\n  ]\n}\n"
         );
     }
 
@@ -306,12 +312,12 @@ mod tests {
     fn several_modules_are_recorded_into_a_new_or_an_existing_file() {
         let root = dir();
         let path = root.path().join("trust").join(FILE_NAME);
-        let modules = ["std:fs".to_owned(), "lib:json".to_owned()];
+        let modules = ["@neoc/fs".to_owned(), "@neoc/json".to_owned()];
         record(&path, &modules).unwrap();
-        record(&path, &["lib:http".to_owned()]).unwrap();
+        record(&path, &["@neoc/http".to_owned()]).unwrap();
         assert_eq!(
             Config::load(&path).unwrap().allow,
-            ["lib:http", "lib:json", "std:fs"]
+            ["@neoc/fs", "@neoc/http", "@neoc/json"]
         );
     }
 
@@ -319,7 +325,7 @@ mod tests {
     fn a_new_file_is_created_with_its_folder() {
         let root = dir();
         let path = root.path().join("a/b").join(FILE_NAME);
-        create_with(&path, "lib:json").unwrap();
-        assert_eq!(Config::load(&path).unwrap().allow, ["lib:json"]);
+        create_with(&path, "@neoc/json").unwrap();
+        assert_eq!(Config::load(&path).unwrap().allow, ["@neoc/json"]);
     }
 }

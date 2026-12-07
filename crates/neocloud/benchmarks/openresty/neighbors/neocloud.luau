@@ -5,9 +5,9 @@ local cpu
 local io
 
 if app == "tenant10" then
-    local hash = require("lib:hash")
-    local base64 = require("lib:base64")
-    local client = require("lib:http")
+    local hash = require("@neoc/hash")
+    local base64 = require("@neoc/base64")
+    local client = require("@neoc/http")
     local chunk = string.rep("x", 65536)
     cpu = function()
         local digest = hash.Hasher.new("sha256")

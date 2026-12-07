@@ -1,4 +1,4 @@
-local semver = require("lib:semver")
+local semver = require("@neoc/semver")
 local before, after = "10.20.3-rc.4", "10.20.3-rc.10"
 return {
     { "compare-numeric-prerelease-labels", function()

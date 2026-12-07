@@ -1,5 +1,5 @@
-local websocket = require("lib:websocket")
-local env = require("std:env")
+local websocket = require("@neoc/websocket")
+local env = require("@neoc/env")
 local base = assert(env.var("NEOC_BENCH_UPSTREAM"))
 local peer = assert(websocket.connect("ws://" .. base .. "/echo", { connect_timeout = 5 }))
 local binary = string.rep("\000\255abcdef", 1024)

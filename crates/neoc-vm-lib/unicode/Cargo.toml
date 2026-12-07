@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-unicode"
-description = "lib:unicode"
+description = "@neoc/unicode"
 version.workspace = true
 edition.workspace = true
 publish = false

@@ -32,10 +32,10 @@ mod tests {
     #[test]
     fn the_declarations_describe_the_pilots_with_their_types() {
         let luau = luau();
-        assert!(luau.contains("lib_base64"), "{luau}");
-        assert!(luau.contains("std_time_Duration"), "{luau}");
+        assert!(luau.contains("neoc_base64"), "{luau}");
+        assert!(luau.contains("neoc_time_Duration"), "{luau}");
         let ts = typescript();
-        assert!(ts.contains("lib:base64") && ts.contains("std:time"), "{ts}");
+        assert!(ts.contains("@neoc/base64") && ts.contains("@neoc/time"), "{ts}");
         // Genuinely unknown data is `any` in Luau (which cannot narrow `unknown`) and `unknown` in TypeScript; so
         // TypeScript shows that nothing else is untyped.
         assert!(
@@ -51,6 +51,6 @@ mod tests {
         for kind in ["invalid_byte", "invalid_padding"] {
             assert!(luau.contains(kind), "{kind} is declared:\n{luau}");
         }
-        assert!(ir.type_def("lib_base64_DecodeError").is_some());
+        assert!(ir.type_def("neoc_base64_DecodeError").is_some());
     }
 }

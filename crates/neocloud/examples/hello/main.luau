@@ -1,12 +1,12 @@
 -- A NeoCloud app: HTTP, KV, a queue with retries and dead letters, cron, variables and secrets.
--- Reference-first: the request is a handle, JSON values stay lib:json handles; only small replies are tables.
+-- Reference-first: the request is a handle, JSON values stay @neoc/json handles; only small replies are tables.
 local http = require("neocloud:http")
 local kv = require("neocloud:kv")
 local queue = require("neocloud:queue")
 local cron = require("neocloud:cron")
 local env = require("neocloud:env")
 local node = require("neocloud:node")
-local json = require("lib:json")
+local json = require("@neoc/json")
 
 local VERSION = "v1"
 

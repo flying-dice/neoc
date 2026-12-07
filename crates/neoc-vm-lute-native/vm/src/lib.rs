@@ -2,7 +2,7 @@
 //! module at `path` in it and returns a table with one function for each function the module exported under a string
 //! key.
 //!
-//! - The child is a separate engine, built as a `std:thread` worker is (the same grants as the parent, never more; its
+//! - The child is a separate engine, built as a `@neoc/thread` worker is (the same grants as the parent, never more; its
 //!   built-ins read-only exactly when the parent's are) and run on the same tokio runtime. It has no state in common
 //!   with the parent: its globals, its `require` cache and its modules are its own.
 //! - `path` is resolved as the requiring script's own `require` would resolve it, from the script that called

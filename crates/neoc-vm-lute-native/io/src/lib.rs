@@ -669,7 +669,7 @@ mod tests {
         assert_eq!(asked.try_iter().count(), 100_000);
     }
 
-    /// A `std:task` task cancelled while it reads is closed in the call, as Lute's `task.cancel` closes its thread:
+    /// A `@neoc/task` task cancelled while it reads is closed in the call, as Lute's `task.cancel` closes its thread:
     /// the script cannot resume it (`coroutine.resume`) and have it take the chunk read for the next reader (it once
     /// did, while its cancel waited for the scheduler's next step).
     #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-base64"
-description = "lib:base64"
+description = "@neoc/base64"
 version.workspace = true
 edition.workspace = true
 publish = false

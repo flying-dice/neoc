@@ -1,5 +1,5 @@
-local cache = require("lib:cache")
-local time = require("std:time")
+local cache = require("@neoc/cache")
+local time = require("@neoc/time")
 local plain = assert(cache.Cache.new(4096))
 local expiring = assert(cache.Cache.new(4096, time.Duration.from_secs(3600)))
 for i = 1, 4096 do

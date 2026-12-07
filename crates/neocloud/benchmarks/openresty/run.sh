@@ -86,10 +86,10 @@ for app in http postgres redis dynamo; do
     cp "$here/neocloud/$app.luau" "$folder/main.luau"
     permissions='"neocloud:http"'
     case "$app" in
-        http) permissions+=',"lib:http","neocloud:env"' ;;
+        http) permissions+=',"@neoc/http","neocloud:env"' ;;
         postgres) permissions+=',"neocloud:sql"' ;;
         redis) permissions+=',"neocloud:cache"' ;;
-        dynamo) permissions+=',"lib:http","lib:chrono","lib:hash","lib:hmac","lib:hex"' ;;
+        dynamo) permissions+=',"@neoc/http","@neoc/chrono","@neoc/hash","@neoc/hmac","@neoc/hex"' ;;
     esac
     printf '{"app":"bench-%s","http_concurrency":%s,"apis":[%s],"vars":{"UPSTREAM_JSON_MODE":"%s"}}\n' \
         "$app" "$http_concurrency" "$permissions" "$json_mode" > "$folder/neocloud.json"

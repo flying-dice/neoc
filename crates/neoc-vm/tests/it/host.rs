@@ -42,7 +42,7 @@ fn every_call_opens_a_span_named_after_the_function() {
             let _: () = lua
                 .load(
                     r#"
-                    local b64, time = require("lib:base64"), require("std:time")
+                    local b64, time = require("@neoc/base64"), require("@neoc/time")
                     b64.encode("hi")
                     local d = time.Duration.from_millis(1)
                     d:as_millis()

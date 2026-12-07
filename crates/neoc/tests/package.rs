@@ -17,10 +17,10 @@ const BIN: &str = env!("CARGO_BIN_EXE_neoc");
 
 /// The files of a small app: its entry requires a module twice, and a library from `lib/` by its dotted name.
 const APP: &[(&str, &str)] = &[
-    ("neoc.json", r#"{ "allow": ["lib:json"] }"#),
+    ("neoc.json", r#"{ "allow": ["@neoc/json"] }"#),
     (
         "main.luau",
-        "local json = require('lib:json')\nlocal a = require('counter')\nlocal b = require('counter')\n\
+        "local json = require('@neoc/json')\nlocal a = require('counter')\nlocal b = require('counter')\n\
          print(a.next(), b.next(), require('lib.greet').hello('world'), json.object() ~= nil)",
     ),
     (
@@ -104,7 +104,7 @@ fn a_bundle_runs_as_a_script_and_each_module_runs_once() {
     let text = fs::read_to_string(dir.path().join("app.luau")).unwrap();
     // the header carries what neoc.json allows, and the files the entry requires are inside
     assert!(
-        text.starts_with("--[[neoc-bundle 1\n") && text.contains("\"lib:json\""),
+        text.starts_with("--[[neoc-bundle 1\n") && text.contains("\"@neoc/json\""),
         "{text}"
     );
     assert!(
@@ -121,7 +121,7 @@ fn a_bundle_runs_as_a_script_and_each_module_runs_once() {
     assert_eq!(
         stdout(&neoc(
             elsewhere.path(),
-            &["run", "--allow", "lib:json", "app.luau"]
+            &["run", "--allow", "@neoc/json", "app.luau"]
         )),
         EXPECTED
     );
@@ -166,11 +166,11 @@ fn a_directory_a_zip_and_a_tar_gz_run_the_same_entry() {
     fs::write(elsewhere.path().join("nested.tgz"), tar_gz("app/")).unwrap();
     let dir_path = dir.path().to_string_lossy().into_owned();
     for target in [dir_path.as_str(), "app.zip", "flat.tar.gz", "nested.tgz"] {
-        // the package asks for lib:json; with nobody to ask, the flag is the answer
+        // the package asks for @neoc/json; with nobody to ask, the flag is the answer
         assert_eq!(
             stdout(&neoc(
                 elsewhere.path(),
-                &["run", "--allow", "lib:json", target]
+                &["run", "--allow", "@neoc/json", target]
             )),
             EXPECTED,
             "{target}"
@@ -191,8 +191,8 @@ fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
 }
 
 const REQUESTING: &[(&str, &str)] = &[
-    ("neoc.json", r#"{ "allow": ["lib:json", "std:time"] }"#),
-    ("main.luau", "print(require('lib:json').object() ~= nil)"),
+    ("neoc.json", r#"{ "allow": ["@neoc/json", "@neoc/time"] }"#),
+    ("main.luau", "print(require('@neoc/json').object() ~= nil)"),
 ];
 
 /// A package's `allow` is a request: with nobody to ask, the run is refused up front with the list and the fix, and
@@ -206,17 +206,17 @@ fn a_package_that_asks_for_modules_is_refused_without_a_terminal_with_the_list_a
     assert!(!out.status.success() && out.stdout.is_empty());
     for expected in [
         "app.zip",
-        "lib:json, std:time",
+        "@neoc/json, @neoc/time",
         "nobody to ask",
-        "--allow lib:json,std:time",
+        "--allow @neoc/json,@neoc/time",
         "at a terminal",
     ] {
         assert!(stderr.contains(expected), "{expected} in {stderr}");
     }
     // a flag for some of them leaves the rest to ask about; -A grants all
-    let partly = neoc(dir.path(), &["run", "--allow", "lib:json", "app.zip"]);
+    let partly = neoc(dir.path(), &["run", "--allow", "@neoc/json", "app.zip"]);
     assert!(
-        String::from_utf8_lossy(&partly.stderr).contains("--allow std:time"),
+        String::from_utf8_lossy(&partly.stderr).contains("--allow @neoc/time"),
         "{}",
         String::from_utf8_lossy(&partly.stderr)
     );
@@ -241,8 +241,8 @@ fn a_package_request_is_confirmed_once_at_a_terminal_and_always_is_kept_per_arch
     };
     assert!(
         shown.contains("app.zip asks to load these modules")
-            && shown.contains("    lib:json")
-            && shown.contains("    std:time"),
+            && shown.contains("    @neoc/json")
+            && shown.contains("    @neoc/time"),
         "{shown}"
     );
     assert!(shown.contains("true"), "{shown}");
@@ -340,7 +340,7 @@ fn a_package_loads_only_what_its_neoc_json_allows() {
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (path, body) in [
         ("neoc.json", r#"{ "allow": [] }"#),
-        ("main.luau", "require('lib:json')"),
+        ("main.luau", "require('@neoc/json')"),
     ] {
         writer
             .start_file(path, zip::write::SimpleFileOptions::default())
@@ -355,15 +355,18 @@ fn a_package_loads_only_what_its_neoc_json_allows() {
     let out = neoc(elsewhere.path(), &["run", "app.zip"]);
     assert!(!out.status.success());
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("lib:json"),
+        String::from_utf8_lossy(&out.stderr).contains("@neoc/json"),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
     // and the flag grants it, as it does for a script
     assert!(
-        neoc(elsewhere.path(), &["run", "--allow", "lib:json", "app.zip"])
-            .status
-            .success()
+        neoc(
+            elsewhere.path(),
+            &["run", "--allow", "@neoc/json", "app.zip"]
+        )
+        .status
+        .success()
     );
 }
 
@@ -389,7 +392,7 @@ fn allow_always_for_a_package_goes_to_its_own_neoc_json_or_the_trust_store() {
     fs::create_dir(dir.path().join("pkg")).unwrap();
     fs::write(
         dir.path().join("pkg/main.luau"),
-        "print(require('lib:json').object() ~= nil)",
+        "print(require('@neoc/json').object() ~= nil)",
     )
     .unwrap();
     let config = tempdir().unwrap();
@@ -399,13 +402,13 @@ fn allow_always_for_a_package_goes_to_its_own_neoc_json_or_the_trust_store() {
         return;
     };
     assert!(
-        shown.contains("neoc wants to load lib:json") && shown.contains("pkg/neoc.json"),
+        shown.contains("neoc wants to load @neoc/json") && shown.contains("pkg/neoc.json"),
         "{shown}"
     );
     assert!(
         fs::read_to_string(dir.path().join("pkg/neoc.json"))
             .unwrap()
-            .contains("lib:json")
+            .contains("@neoc/json")
     );
     assert!(
         !dir.path().join("neoc.json").exists(),
@@ -421,7 +424,7 @@ fn allow_always_for_a_package_goes_to_its_own_neoc_json_or_the_trust_store() {
     assert!(
         fs::read_to_string(&accepted[0])
             .unwrap()
-            .contains("lib:json")
+            .contains("@neoc/json")
     );
     let again = Command::new(BIN)
         .args(["run", "--no-prompt", "pkg"])
@@ -439,7 +442,7 @@ fn allow_always_for_a_package_goes_to_its_own_neoc_json_or_the_trust_store() {
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (path, body) in [
         ("neoc.json", "{}"),
-        ("main.luau", "print(require('lib:json').object() ~= nil)"),
+        ("main.luau", "print(require('@neoc/json').object() ~= nil)"),
     ] {
         writer
             .start_file(path, zip::write::SimpleFileOptions::default())
@@ -469,7 +472,7 @@ fn allow_always_for_a_package_goes_to_its_own_neoc_json_or_the_trust_store() {
         .unwrap();
     assert!(
         file.extension().is_some_and(|e| e == "json")
-            && fs::read_to_string(&file).unwrap().contains("lib:json")
+            && fs::read_to_string(&file).unwrap().contains("@neoc/json")
     );
     // the same archive is not asked again
     let again = Command::new(BIN)
@@ -479,6 +482,66 @@ fn allow_always_for_a_package_goes_to_its_own_neoc_json_or_the_trust_store() {
         .output()
         .unwrap();
     assert_eq!(stdout(&again), "true\n");
+}
+
+/// `neoc compile` carries a built-in grant (`@neoc/time`, `@lute/system`) as it is, and looks for a native library only
+/// for a bare name: a scoped one is never taken for a library to bundle.
+#[test]
+fn a_compiled_executable_carries_scoped_grants_without_looking_for_a_library() {
+    let dir = tempdir().unwrap();
+    let app_dir = dir.path().join("timed");
+    fs::create_dir(&app_dir).unwrap();
+    fs::write(
+        app_dir.join("neoc.json"),
+        r#"{ "allow": ["@neoc/time", "@lute/system"] }"#,
+    )
+    .unwrap();
+    fs::write(
+        app_dir.join("main.luau"),
+        "print(type(require('@neoc/time')), type(require('@lute/system')))",
+    )
+    .unwrap();
+    let built = neoc(dir.path(), &["compile", "timed"]);
+    assert!(
+        built.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let run = Command::new(app_dir.join("timed"))
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "table\ttable\n",
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
+
+/// `neoc compile` refuses a former built-in name in `neoc.json` as `neoc run` does (E0005, with the new name), and never
+/// looks for it as a native library that is "not built".
+#[test]
+fn compile_refuses_a_former_built_in_name_with_its_new_name() {
+    let dir = tempdir().unwrap();
+    let app_dir = dir.path().join("old");
+    fs::create_dir(&app_dir).unwrap();
+    fs::write(app_dir.join("neoc.json"), r#"{ "allow": ["lib:json"] }"#).unwrap();
+    fs::write(
+        app_dir.join("main.luau"),
+        "print(require('@neoc/json') ~= nil)",
+    )
+    .unwrap();
+    let built = neoc(dir.path(), &["compile", "old"]);
+    let stderr = String::from_utf8_lossy(&built.stderr);
+    assert_eq!(built.status.code(), Some(1), "stderr: {stderr}");
+    assert!(stderr.contains("neoc::E0005"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("lib:json is now @neoc/json"),
+        "stderr: {stderr}"
+    );
+    assert!(!stderr.contains("not built"), "stderr: {stderr}");
+    assert!(!app_dir.join("old").exists());
 }
 
 /// A compiled executable runs each bundled file as a chunk named for it, so an error says `main.luau:<line>` as
@@ -510,7 +573,7 @@ fn a_compiled_executable_names_the_script_and_line_of_a_refusal_and_an_error() {
         "refusing",
         &[
             ("neoc.json", r#"{ "allow": [] }"#),
-            ("main.luau", "local x = 1\nlocal fs = require('std:fs')"),
+            ("main.luau", "local x = 1\nlocal fs = require('@neoc/fs')"),
         ],
     );
     assert!(refusal.contains("main.luau:2"), "{refusal}");

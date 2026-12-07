@@ -33,24 +33,24 @@ def test_init_app_creates_the_files_and_the_app_runs(sandbox):
 
 @pytest.mark.story(*STORY, ac=1)
 def test_the_generated_app_test_passes(sandbox):
-    """...(the app's own `greet.test.lua`, run with `lib:test` allowed)."""
+    """...(the app's own `greet.test.lua`, run with `@neoc/test` allowed)."""
     sandbox.neoc("init", "my-app", "--kind", "app")
-    res = sandbox.run("--allow", "lib:test", "greet.test.lua", cwd=sandbox.work / "my-app")
+    res = sandbox.run("--allow", "@neoc/test", "greet.test.lua", cwd=sandbox.work / "my-app")
     assert res.returncode == 0 and "1 passed" in res.output, res
 
 
 @pytest.mark.story(*STORY, ac=2)
 def test_init_luau_lib_creates_a_module_a_test_and_an_example_that_runs(sandbox):
-    """`--kind luau-lib` creates a module file named after the package, an `example.luau`, a test, `neoc.json` (allowing `lib:test` for the test), `.luaurc` and `README.md`, and `neoc run example.luau` runs."""
+    """`--kind luau-lib` creates a module file named after the package, an `example.luau`, a test, `neoc.json` (allowing `@neoc/test` for the test), `.luaurc` and `README.md`, and `neoc run example.luau` runs."""
     res = sandbox.neoc("init", "my-lib", "--kind", "luau-lib")
     assert res.returncode == 0, res
     root = sandbox.work / "my-lib"
     assert written(root) == sorted(FILES["luau-lib"])
     import json
-    assert json.loads((root / "neoc.json").read_text()) == {"allow": ["lib:test"]}
+    assert json.loads((root / "neoc.json").read_text()) == {"allow": ["@neoc/test"]}
     ex = sandbox.run("example.luau", cwd=root)
     assert ex.returncode == 0, ex
-    test = sandbox.run("my_lib.test.lua", cwd=root)  # lib:test comes from neoc.json: no flag
+    test = sandbox.run("my_lib.test.lua", cwd=root)  # @neoc/test comes from neoc.json: no flag
     assert test.returncode == 0 and "passed" in test.output, test
 
 

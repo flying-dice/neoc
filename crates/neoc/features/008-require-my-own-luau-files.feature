@@ -190,7 +190,7 @@ Feature: Require my own Luau files
   Scenario: What a local file requires itself is still checked
     Given a file `local_mod.luau` containing:
       """
-      local fs = require("std:fs")
+      local fs = require("@neoc/fs")
       return "local"
       """
     And a file `main.luau` containing:
@@ -199,20 +199,20 @@ Feature: Require my own Luau files
       """
     When I run neoc run main.luau
     Then it exits with status 1
-    And stderr says `permission denied for module "std:fs"`
+    And stderr says `permission denied for module "@neoc/fs"`
 
   @ac-8
   Scenario: What a local file requires loads once it is allowed
     Given a file `local_mod.luau` containing:
       """
-      local fs = require("std:fs")
+      local fs = require("@neoc/fs")
       return "local"
       """
     And a file `main.luau` containing:
       """
       print(require("local_mod"))
       """
-    When I run neoc run --allow std:fs main.luau
+    When I run neoc run --allow @neoc/fs main.luau
     Then it exits with status 0
     And stdout is `local`
 
@@ -273,14 +273,14 @@ Feature: Require my own Luau files
       """
     And a file `main.luau` containing:
       """
-      local fs = require("std:fs")
+      local fs = require("@neoc/fs")
       print("first:" .. tostring(pcall(require, "broken_syntax")))
       print("loaded:" .. tostring(package.loaded.broken_syntax))
       print("again:" .. tostring(pcall(require, "broken_syntax")))
       fs.write("broken_syntax.luau", "return 'fixed'")
       print("fixed:" .. require("broken_syntax"))
       """
-    When I run neoc run --allow std:fs main.luau
+    When I run neoc run --allow @neoc/fs main.luau
     Then stdout is:
       """
       first:false

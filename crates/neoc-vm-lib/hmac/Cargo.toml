@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-hmac"
-description = "lib:hmac"
+description = "@neoc/hmac"
 version.workspace = true
 edition.workspace = true
 publish = false

@@ -4,7 +4,7 @@
 //! Each is an mlua-ir module like neoc's own, so its Luau declarations come from this Rust. They are
 //! **reference-first**: a payload never turns into Lua tables.
 //! - **requests** are a `Request` handle, read by field and method (`req.method`, `req:header("x")`, `req:json()`);
-//! - **JSON values** (KV values, message bodies, SQL rows, cache maps and lists) come back as `lib:json` handles
+//! - **JSON values** (KV values, message bodies, SQL rows, cache maps and lists) come back as `@neoc/json` handles
 //!   onto one Rust-held document, with scalars as plain values;
 //! - **writes** take a handle or plain data.
 //!
@@ -110,7 +110,7 @@ pub(crate) fn port_error(error: anyhow::Error) -> mlua::Error {
     mlua::Error::runtime(error.to_string())
 }
 
-/// A JSON value as a script sees it: scalars as values, containers as `lib:json` handles, `null` as `nil`.
+/// A JSON value as a script sees it: scalars as values, containers as `@neoc/json` handles, `null` as `nil`.
 pub fn json_handle(value: Value) -> Option<Node> {
     Node::root(value)
 }

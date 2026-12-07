@@ -1,4 +1,4 @@
-local semver = require("lib:semver")
+local semver = require("@neoc/semver")
 
 local text = "worker release v10.20.3-rc.4+build.42 for linux"
 local expected = "10.20.3-rc.4"

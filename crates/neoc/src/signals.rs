@@ -11,7 +11,7 @@ const INTERRUPTED: i32 = 130;
 const TERMINATED: i32 = 143;
 
 /// What a run does when it is asked to stop (Ctrl-C, SIGTERM), as Lute's ends on Ctrl-C: the first signal fires the
-/// shutdown signal of `std:workers`; a script waiting on it (`on_shutdown():wait()`) is left to clean up and end, and
+/// shutdown signal of `@neoc/workers`; a script waiting on it (`on_shutdown():wait()`) is left to clean up and end, and
 /// any other run ends there, with 130 (SIGINT) or 143 (SIGTERM). A second signal ends the run at once. The handlers are
 /// in place when this returns, before the script runs.
 ///

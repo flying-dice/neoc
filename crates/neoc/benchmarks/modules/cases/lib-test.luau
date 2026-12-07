@@ -1,4 +1,4 @@
-local test = require("lib:test")
+local test = require("@neoc/test")
 local needle = "status=202"
 local log = string.rep("job=queued status=102 elapsed_ms=45\n", 512) .. "job=accepted " .. needle
 local text = test.expect(log)
@@ -9,7 +9,7 @@ local list = test.expect(values)
 local ok, err = pcall(function()
     test.expect("small"):toContain("missing")
 end)
-assert(not ok and tostring(err):find("lib:test.Matcher:toContain: not_contained", 1, true))
+assert(not ok and tostring(err):find("@neoc/test.Matcher:toContain: not_contained", 1, true))
 test.expect("\0\255"):toContain("\255")
 
 return {

@@ -1,5 +1,5 @@
-//! `std:thread` with the modules a worker is offered, from other namespaces than `std:`: what the tests of the module
-//! itself (in `neoc-vm-std`, which links no `lib:` module) cannot say.
+//! `@neoc/thread` with the modules a worker is offered, from other crates than `neoc-vm-std`: what the tests of the module
+//! itself (in `neoc-vm-std`, which links no `neoc-vm-lib-*` module) cannot say.
 
 use neoc_vm::Life;
 use neoc_vm::mlua::{self, FromLuaMulti, Lua};
@@ -10,7 +10,7 @@ fn engine() -> Lua {
 
 fn engine_in(life: Life) -> Lua {
     let lua = neoc_vm::make_engine_in(life).expect("engine");
-    for (global, module) in [("thread", "std:thread"), ("collections", "std:collections")] {
+    for (global, module) in [("thread", "@neoc/thread"), ("collections", "@neoc/collections")] {
         let table: mlua::Table = lua.load(format!("return require({module:?})")).eval().unwrap();
         lua.globals().set(global, table).unwrap();
     }
@@ -33,15 +33,15 @@ async fn a_worker_is_not_offered_more_than_its_parent() {
     neoc_vm::install_runtime_state(&narrow, Life::new());
     neoc_vm::package::install(
         &narrow,
-        &neoc_vm::PackageConfig::default().allowing(&["std:thread", "lib:base64"]),
+        &neoc_vm::PackageConfig::default().allowing(&["@neoc/thread", "@neoc/base64"]),
     )
     .expect("install");
     let (offered, withheld): (String, bool) = eval(
         &narrow,
         r#"
-        local thread = require("std:thread")
+        local thread = require("@neoc/thread")
         local w = assert(thread.spawn([[
-            return { require("lib:base64").encode("hi"), (pcall(require, "std:time")) }
+            return { require("@neoc/base64").encode("hi"), (pcall(require, "@neoc/time")) }
         ]]))
         local seen = w:await()
         return seen[1], seen[2]
@@ -53,7 +53,7 @@ async fn a_worker_is_not_offered_more_than_its_parent() {
 
     let bare = neoc_vm::make_bare_engine().expect("engine");
     neoc_vm::install_runtime_state(&bare, Life::new());
-    let thread = neoc_vm::modules::build(&bare, "std:thread").expect("the module").expect("builds");
+    let thread = neoc_vm::modules::build(&bare, "@neoc/thread").expect("the module").expect("builds");
     bare.globals().set("thread", thread).unwrap();
     let (none, kind): (bool, String) =
         eval(&bare, r#"local w, err = thread.spawn("return 1") return w == nil, err.kind"#).await;
@@ -74,9 +74,9 @@ async fn a_worker_logs_to_its_parents_sink() {
     let done: String = eval(
         &e,
         r#"
-        require("lib:log").info("from the parent")
+        require("@neoc/log").info("from the parent")
         return (assert(thread.spawn([[
-            require("lib:log").warn("from the worker", { n = 1 })
+            require("@neoc/log").warn("from the worker", { n = 1 })
             return "done"
         ]])):await())
         "#,
@@ -96,13 +96,13 @@ async fn shared_map_and_counter_across_spawn() {
         local m, c = collections.Map.new(), collections.Counter.new()
         m:set("before", "parent")
         local w = assert(thread.spawn([[
-            local shared = require("std:thread").shared()
+            local shared = require("@neoc/thread").shared()
             shared.m:set("from_worker", "hello")
             shared.c:increment()
             shared.c:increment()
             shared.c:add(5)
             -- a worker has the modules its parent has
-            shared.m:set("lib", require("lib:base64").encode("hi"))
+            shared.m:set("lib", require("@neoc/base64").encode("hi"))
             return shared.m:get("before")
         ]], nil, { m = m, c = c }))
         local worker_saw = w:await()
@@ -121,7 +121,7 @@ async fn what_cannot_be_shared_is_refused_with_its_key() {
     let refused: Vec<String> = run(r#"
         local out = {}
         for _, shared in {
-            { bad = require("lib:json").object() },
+            { bad = require("@neoc/json").object() },
             { t = {} },
             { n = 42 },
         } do
@@ -133,6 +133,6 @@ async fn what_cannot_be_shared_is_refused_with_its_key() {
         "#)
     .await;
     for (err, key) in refused.iter().zip(["bad", "t", "n"]) {
-        assert!(err.contains("std:thread.spawn: argument #3 'shared'") && err.contains(key), "{err}");
+        assert!(err.contains("@neoc/thread.spawn: argument #3 'shared'") && err.contains(key), "{err}");
     }
 }

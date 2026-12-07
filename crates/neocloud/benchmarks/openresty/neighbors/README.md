@@ -20,7 +20,7 @@ seed and 1,200 offered foreground requests per second.
 
 The noisy phase adds eight continuously active clients requesting SHA-256
 of 16 MiB of data from tenant10. The foreground trace stays in place, including
-ordinary traffic to tenant10. NeoCloud uses `lib:hash` and OpenResty uses the
+ordinary traffic to tenant10. NeoCloud uses `@neoc/hash` and OpenResty uses the
 bundled `resty.sha256` incremental API. Both return the same checked digest. The extra traffic is
 closed loop, so its actual throughput is an outcome. Foreground request
 arrivals are open loop. [OpenResty SHA-256 API](https://github.com/openresty/lua-resty-string/blob/master/lib/resty/sha256.lua) · [k6 constant-arrival-rate](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-arrival-rate/)

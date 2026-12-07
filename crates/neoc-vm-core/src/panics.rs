@@ -3,7 +3,7 @@
 //! mlua catches a panic in a host function and raises it in the script as an error, which `pcall` catches. When
 //! that error reaches Rust instead (the call into the VM returns it, or a returned value carries it), mlua resumes
 //! the panic on the thread that made the call. A place that drives script code from Rust with nobody above it to
-//! report to (a `std:task` task, a `std:thread` worker, an embedder's own call)
+//! report to (a `@neoc/task` task, a `@neoc/thread` worker, an embedder's own call)
 //! ends the call with an error through [`caught`] instead, so one panicking function fails one call, not the task,
 //! connection or program that polled it.
 //!

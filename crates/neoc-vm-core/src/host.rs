@@ -30,8 +30,13 @@ pub fn install() {
 /// The call's span: named `<module stem>.<function>`, at target `lua::lib::<module stem>`.
 fn span(call: &Call) -> tracing::Span {
     let module = call.module.unwrap_or("globals");
-    let stem = module.split_once(':').map_or(module, |(_, stem)| stem);
+    let stem = stem(module);
     dyn_span(&format!("lua::lib::{stem}"), &format!("{stem}.{}", call.name))
+}
+
+/// A module's name without its scope or namespace: `fs` for `@neoc/fs`, `http` for `neocloud:http`.
+fn stem(module: &str) -> &str {
+    module.rsplit_once(['/', ':']).map_or(module, |(_, stem)| stem)
 }
 
 // Only these static binding identifiers go into an opt-in bridge profile.
@@ -51,10 +56,10 @@ fn role(hint: Option<&str>) -> Role {
     }
 }
 
-/// `lib:tracing` opens the script's own spans: a span of its own around each of its calls would only stand between
+/// `@neoc/tracing` opens the script's own spans: a span of its own around each of its calls would only stand between
 /// the script's span and its parent.
 fn spanned(call: &Call) -> bool {
-    call.module != Some("lib:tracing")
+    call.module != Some("@neoc/tracing")
 }
 
 /// What a call raised, without the Lua stack under it: the message a person reads (the stack is for a field of its own).
@@ -116,6 +121,13 @@ impl Host for Neoc {
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn a_span_is_named_for_the_module_without_its_scope() {
+        assert_eq!(super::stem("@neoc/fs"), "fs");
+        assert_eq!(super::stem("neocloud:http"), "http");
+        assert_eq!(super::stem("globals"), "globals");
+    }
 
     use tracing::field::{Field, Visit};
     use tracing_core::span::{Attributes, Id, Record};

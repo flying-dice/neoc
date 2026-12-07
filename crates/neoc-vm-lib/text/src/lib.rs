@@ -1,4 +1,4 @@
-//! String utilities and case conversion: `lib:text`.
+//! String utilities and case conversion: `@neoc/text`.
 //!
 //! Counts and widths are unsigned integers (a negative one is refused as an argument), the options are typed tables
 //! (`WrapOptions`, `TruncateOptions`, `ClosestOptions`) and `boundary` is a union of literals, the fill character of
@@ -211,7 +211,7 @@ fn fill_char(text: &str) -> Result<(), String> {
     }
 }
 
-#[mlua_ir::module("lib:text")]
+#[mlua_ir::module("@neoc/text")]
 pub mod text {
     use heck::{
         ToKebabCase, ToLowerCamelCase, ToShoutySnakeCase, ToSnakeCase, ToTitleCase, ToUpperCamelCase,
@@ -477,7 +477,7 @@ pub mod text {
     }
 
     /// Clip `text` to at most `max` characters. A character is an extended grapheme cluster (UAX #29, what
-    /// `lib:unicode.graphemes` yields): a flag emoji or a letter with its combining accent is one, and is never cut
+    /// `@neoc/unicode.graphemes` yields): a flag emoji or a letter with its combining accent is one, and is never cut
     /// apart. When `text` is cut and `ellipsis` is given, the ellipsis ends the result and counts toward `max`; an
     /// ellipsis longer than `max` is left out.
     ///
@@ -524,7 +524,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:text")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/text")"#).eval().unwrap();
         lua.globals().set("text", m).unwrap();
         lua
     }
@@ -630,7 +630,7 @@ mod tests {
         let (val, kind, op): (Option<String>, String, String) =
             eval(r#"local v, e = text.word_wrap("hi", 0) return v, e.kind, e.op"#);
         assert!(val.is_none());
-        assert_eq!((kind.as_str(), op.as_str()), ("zero_width", "lib:text.word_wrap"));
+        assert_eq!((kind.as_str(), op.as_str()), ("zero_width", "@neoc/text.word_wrap"));
     }
 
     #[test]
@@ -805,7 +805,7 @@ mod tests {
     fn a_non_string_argument_is_refused_with_its_place() {
         assert!(
             refused("return text.slugify(1)")
-                .contains("lib:text.slugify: argument #1 'text': expected a string")
+                .contains("@neoc/text.slugify: argument #1 'text': expected a string")
         );
     }
 }

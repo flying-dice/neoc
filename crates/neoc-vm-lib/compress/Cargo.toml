@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-compress"
-description = "lib:compress"
+description = "@neoc/compress"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -18,7 +18,7 @@ mlua-ir = { workspace = true }
 mlua = { workspace = true, features = ["async", "send", "macros"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
-# `lib:compress` (and the layers under `lib:archive`'s tarballs).
+# `@neoc/compress` (and the layers under `@neoc/archive`'s tarballs).
 flate2 = "1"
 zstd = "0.14"
 brotli = "9"

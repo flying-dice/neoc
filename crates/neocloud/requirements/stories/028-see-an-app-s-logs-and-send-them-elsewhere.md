@@ -22,7 +22,7 @@ Evidence from the code: (1) the command prints the newest 200 lines, then follow
 
 ## Notes
 
-From the code: a record has the app, the revision, the node, a level (`info`, `warn`, `error` or what `lib:log` writes), a time and a message. `print` writes at `info`. Records are written in batches of up to 500 every 250 ms. Installing and running telemetry adapters is its own story: [Install a telemetry adapter](036-install-a-telemetry-adapter.md).
+From the code: a record has the app, the revision, the node, a level (`info`, `warn`, `error` or what `@neoc/log` writes), a time and a message. `print` writes at `info`. Records are written in batches of up to 500 every 250 ms. Installing and running telemetry adapters is its own story: [Install a telemetry adapter](036-install-a-telemetry-adapter.md).
 
 ## Related
 

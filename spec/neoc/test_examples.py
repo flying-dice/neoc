@@ -33,7 +33,7 @@ def install(copy, example_libs, lib):
 
 @pytest.mark.story("neoc", "023", ac=1)
 def test_text_utils_test_passes(sandbox):
-    """A file named `*.test.lua` ... that uses `lib:test` ends with `N passed`..."""
+    """A file named `*.test.lua` ... that uses `@neoc/test` ends with `N passed`..."""
     res = sandbox.run("text_utils.test.lua", cwd=examples(sandbox) / "text_utils")
     assert res.returncode == 0 and "3 passed" in res.output, res
 
@@ -51,7 +51,7 @@ def test_greeter_app_uses_text_utils_through_lua_path(sandbox):
     app = examples(sandbox) / "greeter-app"
     res = sandbox.run("main.luau", cwd=app, env=LUA_PATH)
     assert res.returncode == 0 and res.stdout.strip() == GREETING, res
-    res = sandbox.run("--allow", "lib:test", "greet.test.lua", cwd=app, env=LUA_PATH)
+    res = sandbox.run("--allow", "@neoc/test", "greet.test.lua", cwd=app, env=LUA_PATH)
     assert res.returncode == 0 and "1 passed" in res.output, res
 
 
@@ -61,7 +61,7 @@ def test_greeter_app_bundles_into_one_file_that_runs_without_lua_path(sandbox):
     bundle = sandbox.root / "greeter.luau"
     res = sandbox.neoc("bundle", "main.luau", "-o", bundle, cwd=examples(sandbox) / "greeter-app", env=LUA_PATH)
     assert res.returncode == 0, res
-    res = sandbox.run("--allow", "lib:unicode", bundle, cwd=sandbox.root)
+    res = sandbox.run("--allow", "@neoc/unicode", bundle, cwd=sandbox.root)
     assert res.returncode == 0 and res.stdout.strip() == GREETING, res
 
 

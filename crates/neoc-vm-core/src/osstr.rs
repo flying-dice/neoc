@@ -1,4 +1,4 @@
-//! Paths between Lua strings and the operating system: what `std:path` and `std:fs` take and return.
+//! Paths between Lua strings and the operating system: what `@neoc/path` and `@neoc/fs` take and return.
 //!
 //! A Lua string is bytes. On Unix a path is bytes too, so every path round-trips. Elsewhere a path is text (UTF-16
 //! on Windows), so a Lua string that is not valid UTF-8 is not a path and is refused as an argument, and a path that

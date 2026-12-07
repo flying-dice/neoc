@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-csv"
-description = "lib:csv"
+description = "@neoc/csv"
 version.workspace = true
 edition.workspace = true
 publish = false

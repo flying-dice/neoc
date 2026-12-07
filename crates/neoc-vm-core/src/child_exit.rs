@@ -1,4 +1,4 @@
-//! How a script learns that a process it started has ended: what `std:process` uses, and what any
+//! How a script learns that a process it started has ended: what `@neoc/process` uses, and what any
 //! other process module would share with it.
 //!
 //! One watcher (a task, or a thread) owns the process and publishes how it ended, once, on a watch channel; every

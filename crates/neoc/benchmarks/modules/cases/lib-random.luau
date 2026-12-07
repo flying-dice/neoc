@@ -1,4 +1,4 @@
-local random = require("lib:random")
+local random = require("@neoc/random")
 
 local count = 2048
 local alphabet = "0123456789ABCDEF"

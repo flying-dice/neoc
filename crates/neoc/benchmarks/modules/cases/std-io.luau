@@ -1,4 +1,4 @@
-local io = require("std:io")
+local io = require("@neoc/io")
 local payload = string.rep("neoc\0\255\n", 8192)
 local lines = "ab\r\n\255\0\nlast"
 local empty = io.from_string("")

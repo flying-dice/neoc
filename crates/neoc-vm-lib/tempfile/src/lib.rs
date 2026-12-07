@@ -1,4 +1,4 @@
-//! Temporary files and directories: `lib:tempfile`.
+//! Temporary files and directories: `@neoc/tempfile`.
 //!
 //! `tempfile()` and `tempdir()` make a file or a directory with a name of its own under the system's temporary
 //! directory (or `opts.dir`) and return a handle on it. The handle owns it: it is removed when the handle is
@@ -6,7 +6,7 @@
 //! `TempDir`.
 //!
 //! ```lua
-//! local tempfile = require("lib:tempfile")
+//! local tempfile = require("@neoc/tempfile")
 //! local dir = assert(tempfile.tempdir({ prefix = "build-" }))
 //! -- ... work under dir:path() ...
 //! dir:close()
@@ -16,7 +16,7 @@
 //! - A failure is a typed `TempError` (`not_found`, `permission_denied`, `closed`, ...).
 //! - `TempFile:close()` and `TempDir:close()` report a failure to remove what they made.
 //! - An option that does not exist, or of the wrong type, is refused as a wrong argument, with its place.
-//! - The system's temporary directory is `std:env`'s `temp_dir`.
+//! - The system's temporary directory is `@neoc/env`'s `temp_dir`.
 
 // What mlua-ir's macros imply, for the module below: a script's value is read before the call, so a function
 // takes it owned (`needless_pass_by_value`); a module is named after what it exposes (`module_inception`); and the
@@ -29,7 +29,7 @@
     clippy::return_self_not_must_use
 )]
 
-#[mlua_ir::module("lib:tempfile")]
+#[mlua_ir::module("@neoc/tempfile")]
 pub mod tempfile {
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -231,7 +231,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: Table = lua.load(r#"return require("lib:tempfile")"#).eval().unwrap();
+        let m: Table = lua.load(r#"return require("@neoc/tempfile")"#).eval().unwrap();
         lua.globals().set("tempfile", m).unwrap();
         lua
     }
@@ -278,7 +278,7 @@ mod tests {
             do
                 local f = assert(tempfile.tempfile())
                 local d = assert(tempfile.tempdir())
-                assert(require("std:fs").write(require("std:path").join(d:path(), "inner"), "x"))
+                assert(require("@neoc/fs").write(require("@neoc/path").join(d:path(), "inner"), "x"))
                 captured_file, captured_dir = f:path(), d:path()
             end
             "#,
@@ -331,7 +331,7 @@ mod tests {
                     assert(value == nil and err.kind == "closed")
                     table.insert(out, tostring(err))
                 end
-                local fs = require("std:fs")
+                local fs = require("@neoc/fs")
                 assert(fs.remove_file(kept[1]) and fs.remove_dir(kept[2]))
                 return out
                 "#,
@@ -341,10 +341,10 @@ mod tests {
         assert_eq!(
             seen,
             [
-                "lib:tempfile.TempFile:keep: closed: already closed",
-                "lib:tempfile.TempDir:keep: closed: already closed",
-                "lib:tempfile.TempFile:keep: closed: already closed",
-                "lib:tempfile.TempDir:keep: closed: already closed",
+                "@neoc/tempfile.TempFile:keep: closed: already closed",
+                "@neoc/tempfile.TempDir:keep: closed: already closed",
+                "@neoc/tempfile.TempFile:keep: closed: already closed",
+                "@neoc/tempfile.TempDir:keep: closed: already closed",
             ]
         );
     }
@@ -356,7 +356,7 @@ mod tests {
             .load(
                 r#"
                 local f, d = assert(tempfile.tempfile()), assert(tempfile.tempdir())
-                assert(require("std:fs").write(require("std:path").join(d:path(), "inner"), "x"))
+                assert(require("@neoc/fs").write(require("@neoc/path").join(d:path(), "inner"), "x"))
                 for _, handle in { f, d } do
                     local ok1, err1 = handle:close()
                     local ok2, err2 = handle:close()
@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn a_missing_parent_is_a_typed_error() {
         let lua = engine();
-        for (make, op) in [("tempfile", "lib:tempfile.tempfile"), ("tempdir", "lib:tempfile.tempdir")] {
+        for (make, op) in [("tempfile", "@neoc/tempfile.tempfile"), ("tempdir", "@neoc/tempfile.tempdir")] {
             let (value, kind, at, text): (Value, String, String, String) = lua
                 .load(format!(
                     r#"

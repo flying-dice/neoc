@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! --[==[neoc-bundle 1
-//! { "allow": ["lib:json"] }
+//! { "allow": ["@neoc/json"] }
 //! ]==]
 //! --[[neoc-chunk a.luau]]do local __module = function(...) ... a module's source ...
 //! end
@@ -19,7 +19,7 @@
 //! the Lua manual's §5.3 has it: which files those are is decided when the bundle is written, by searching the `path`
 //! it is given (a `package.path`) over the [`ModuleSource`] for every literal `require` in a file. So inside a bundle
 //! `require` is the engine's own: a module runs once, whoever requires it, and one that requires itself is an error.
-//! A name that is not a Luau file there (a built-in `std:`/`lib:` module, a native library, a name built at
+//! A name that is not a Luau file there (a built-in `@neoc/*` module, a native library, a name built at
 //! run time) is left to the loaders the program has. Native libraries are never inside a bundle.
 
 use crate::{
@@ -207,7 +207,7 @@ mod tests {
     #[test]
     fn a_bundle_follows_literal_requires_and_leaves_built_ins_to_the_host() {
         let source = memory(&[
-            ("main.luau", "local a = require('a')\nlocal j = require('lib:json')\nreturn a"),
+            ("main.luau", "local a = require('a')\nlocal j = require('@neoc/json')\nreturn a"),
             ("a.luau", "return require('sub.b')"),
             ("sub/b.luau", "return 1"),
             ("unused.luau", "return 2"),
@@ -215,7 +215,7 @@ mod tests {
         let text = build("main.luau", &source, DEFAULT_PATH, &Map::new()).unwrap().text;
         let files: Vec<_> = chunks(&text).iter().map(|chunk| chunk.file).collect();
         assert_eq!(files, ["a.luau", "sub/b.luau", "main.luau"], "{text}");
-        assert!(!text.contains("unused") && !text.contains("preload[\"lib:json\"]"), "{text}");
+        assert!(!text.contains("unused") && !text.contains("preload[\"@neoc/json\"]"), "{text}");
         assert!(text.contains("package.preload[\"sub.b\"] = __module"), "{text}");
     }
 
@@ -233,7 +233,7 @@ mod tests {
     fn the_header_round_trips_and_a_plain_script_has_none() {
         let source = memory(&[("main.luau", "return 1")]);
         let manifest =
-            serde_json::from_str::<Map<String, Value>>(r#"{"allow":["lib:json"],"note":"]]"}"#).unwrap();
+            serde_json::from_str::<Map<String, Value>>(r#"{"allow":["@neoc/json"],"note":"]]"}"#).unwrap();
         let text = build("main.luau", &source, DEFAULT_PATH, &manifest).unwrap().text;
         assert!(text.starts_with("--[=[neoc-bundle 1\n"), "{text}");
         assert_eq!(header(&text).unwrap().unwrap(), manifest);

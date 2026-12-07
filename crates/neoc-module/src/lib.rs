@@ -46,7 +46,7 @@ pub use neoc_abi::ABI;
 /// because each links its own mlua.
 pub use neoc_abi::ARRAY_METATABLE;
 
-/// How many containers a value may nest, in both directions: neoc's own limit (`lib:json`'s `MAX_DEPTH`), which is
+/// How many containers a value may nest, in both directions: neoc's own limit (`@neoc/json`'s `MAX_DEPTH`), which is
 /// what `serde_json` reads back. A module refuses a value nested deeper, and a table that contains itself, instead of
 /// overflowing.
 pub use neoc_abi::MAX_DEPTH;

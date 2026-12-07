@@ -1,5 +1,6 @@
 """Story 011: Start with no modules and grant what an app needs."""
 import time
+from urllib.parse import quote
 
 import pytest
 
@@ -24,7 +25,7 @@ def try_require(n, app, module):
 
 @pytest.mark.story("neocloud", STORY, ac=1)
 def test_an_app_with_no_grants_runs_pure_luau_and_nothing_else(node):
-    """An app with no grants can run pure Luau and nothing else: `require` of any `neocloud:`, `lib:` or `std:`
+    """An app with no grants can run pure Luau and nothing else: `require` of any `neocloud:` or `@neoc/`
     module fails with a message saying to declare it in `apis` and grant it."""
     app = node.unique("bare")
     r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": TRY}, "grant": HTTP})
@@ -47,28 +48,28 @@ def test_a_granted_module_works_and_a_declared_but_ungranted_one_stays_pending(n
     """An app can use a module when it is granted. A module it declares but is not granted stays pending and its
     `require` fails."""
     app = node.unique("pend")
-    r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": TRY}, "apis": HTTP + ["lib:json", "std:time"], "grant": HTTP + ["lib:json"]})
-    assert r.status == 201 and same(r.data["granted"], HTTP + ["lib:json"]) and r.data["pending"] == ["std:time"], r.data
-    assert try_require(node, app, "lib:json")["ok"] is True
-    pending = try_require(node, app, "std:time")
+    r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": TRY}, "apis": HTTP + ["@neoc/json", "@neoc/time"], "grant": HTTP + ["@neoc/json"]})
+    assert r.status == 201 and same(r.data["granted"], HTTP + ["@neoc/json"]) and r.data["pending"] == ["@neoc/time"], r.data
+    assert try_require(node, app, "@neoc/json")["ok"] is True
+    pending = try_require(node, app, "@neoc/time")
     assert pending["ok"] is False and "isn't granted" in pending["err"]
     g = node.grants(app)
-    assert g["pending"] == ["std:time"] and "std:time" in g["declared"]
+    assert g["pending"] == ["@neoc/time"] and "@neoc/time" in g["declared"]
 
 
 @pytest.mark.story("neocloud", STORY, ac=3)
 def test_a_grant_belongs_to_the_app_and_stays_across_revisions(node):
     """A grant belongs to the app and stays across revisions."""
     app = node.unique("stay")
-    node.deploy(app, {"main.luau": TRY}, apis=HTTP + ["lib:json"])
+    node.deploy(app, {"main.luau": TRY}, apis=HTTP + ["@neoc/json"])
     node.deploy(app, {"main.luau": TRY + "\n-- second"}, apis=HTTP)
     node.deploy(app, {"main.luau": TRY + "\n-- third"}, apis=HTTP, grant=False)
-    assert "lib:json" in node.grants(app)["granted"]
-    assert try_require(node, app, "lib:json")["ok"] is True
+    assert "@neoc/json" in node.grants(app)["granted"]
+    assert try_require(node, app, "@neoc/json")["ok"] is True
 
 
 @pytest.mark.story("neocloud", STORY, ac=4)
-@pytest.mark.parametrize("group", ["*", "neocloud:*", "lib", "all", "lib:*"])
+@pytest.mark.parametrize("group", ["*", "neocloud:*", "@neoc", "all", "@neoc/*"])
 def test_a_grant_is_for_one_module_not_a_group_or_everything(node, group):
     """A grant is for one module; there is no grant for a group of modules or for everything."""
     app = node.unique("single")
@@ -84,25 +85,25 @@ def test_a_grant_is_for_one_module_not_a_group_or_everything(node, group):
 def test_revoking_a_grant_stops_the_next_require_on_every_node_within_a_second(node, node_b):
     """Revoking a grant stops the next `require` on every node within 1 second."""
     app = node.unique("revoke")
-    node.deploy(app, {"main.luau": TRY}, apis=HTTP + ["std:time"])
+    node.deploy(app, {"main.luau": TRY}, apis=HTTP + ["@neoc/time"])
     for n in (node, node_b):
-        assert n.wait_app(app, lambda r: r.status == 200, "/std:time").data["ok"] is True
-    assert node.delete("/api/apps/%s/grants/std:time" % app).status == 200
+        assert n.wait_app(app, lambda r: r.status == 200, "/@neoc/time").data["ok"] is True
+    assert node.delete("/api/apps/%s/grants/%%40neoc%%2Ftime" % app).status == 200
     began = time.time()
     for n in (node, node_b):
-        assert until(lambda: n.app(app, "/std:time").data["ok"] is False, 3, 0.05), "%s still allows it" % n.name
+        assert until(lambda: n.app(app, "/@neoc/time").data["ok"] is False, 3, 0.05), "%s still allows it" % n.name
     assert time.time() - began <= 1.0
 
 
 @pytest.mark.story("neocloud", STORY, ac=6)
 def test_handles_need_no_grant_but_building_documents_with_lib_json_does(node):
-    """Values the platform hands an app (requests, KV values ... as `lib:json` handles) need no grant; only `require` is
-    gated, so building documents with `require("lib:json")` still needs that grant."""
+    """Values the platform hands an app (requests, KV values ... as `@neoc/json` handles) need no grant; only `require` is
+    gated, so building documents with `require("@neoc/json")` still needs that grant."""
     app = node.unique("handles")
     code = routed('''
       if req.path == "/body" then return tostring(req:json():get("n")) end
       if req.path == "/kv" then require("neocloud:kv").put("k", { v = 5 }) return tostring(require("neocloud:kv").get("k"):get("v")) end
-      if req.path == "/build" then local ok, err = pcall(require, "lib:json") return tostring(ok) end''', 'local _ = 0')
+      if req.path == "/build" then local ok, err = pcall(require, "@neoc/json") return tostring(ok) end''', 'local _ = 0')
     assert node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": code}, "grant": HTTP + ["neocloud:kv"]}).status == 201
     assert node.app(app, "/body", method="POST", json_body={"n": 7}).text == "7"
     assert node.app(app, "/kv").text == "5"
@@ -115,18 +116,18 @@ def test_every_grant_revoke_and_acceptance_is_logged_with_who_made_it(node):
     `install`)."""
     app = node.unique("who")
     node.deploy(app, {"main.luau": TRY}, apis=HTTP)
-    node.post("/api/apps/%s/grants/lib:json?by=cli" % app)
-    node.delete("/api/apps/%s/grants/lib:json?by=dev" % app)
-    node.post("/api/apps/%s/grants/lib:csv" % app)
-    node.mcp("grant_module", app=app, module="std:time")
-    node.mcp("revoke_module", app=app, module="std:time")
-    for pattern in (r"cli added to the grants: lib:json", r"dev revoked lib:json", r"console added to the grants: lib:csv",
-                    r"mcp added to the grants: std:time", r"mcp revoked std:time"):
+    node.post("/api/apps/%s/grants/%%40neoc%%2Fjson?by=cli" % app)
+    node.delete("/api/apps/%s/grants/%%40neoc%%2Fjson?by=dev" % app)
+    node.post("/api/apps/%s/grants/%%40neoc%%2Fcsv" % app)
+    node.mcp("grant_module", app=app, module="@neoc/time")
+    node.mcp("revoke_module", app=app, module="@neoc/time")
+    for pattern in (r"cli added to the grants: @neoc/json", r"dev revoked @neoc/json", r"console added to the grants: @neoc/csv",
+                    r"mcp added to the grants: @neoc/time", r"mcp revoked @neoc/time"):
         assert node.wait_log(app, pattern), (pattern, node.log_text(app))
     by = {(e["module"], e["action"]): e["by"] for e in node.history(app)}
-    assert by[("lib:json", "granted")] == "cli" and by[("lib:json", "revoked")] == "dev"
-    assert by[("lib:csv", "granted")] == "console"
-    assert by[("std:time", "granted")] == "mcp" and by[("std:time", "revoked")] == "mcp"
+    assert by[("@neoc/json", "granted")] == "cli" and by[("@neoc/json", "revoked")] == "dev"
+    assert by[("@neoc/csv", "granted")] == "console"
+    assert by[("@neoc/time", "granted")] == "mcp" and by[("@neoc/time", "revoked")] == "mcp"
 
 
 @pytest.mark.story("neocloud", STORY, ac=8)
@@ -136,25 +137,25 @@ def test_apps_are_never_offered_the_host(node):
     app = node.unique("host")
     node.deploy(app, {"main.luau": TRY}, apis=HTTP)
     offered = {o["module"] for o in node.grants(app)["offered"]}
-    for banned in ("std:fs", "std:process", "std:net", "std:env", "std:os", "std:socket", "lib:compile"):
+    for banned in ("@neoc/fs", "@neoc/process", "@neoc/net", "@neoc/env", "@neoc/os", "@neoc/socket", "@neoc/compile"):
         assert banned not in offered, banned
-        r = node.post("/api/apps/%s/grants/%s" % (app, banned))
+        r = node.post("/api/apps/%s/grants/%s" % (app, quote(banned, safe="")))
         assert r.status == 400, (banned, r)
     assert "neocloud:http" in offered and len(offered) >= 39
 
 
 @pytest.mark.story("neocloud", STORY, ac=9)
 def test_a_module_neocloud_never_offers_cannot_be_declared_granted_or_required(node):
-    """A module NeoCloud never offers (`lib:compile`, `std:fs`) cannot be declared, granted or required: it is refused
+    """A module NeoCloud never offers (`@neoc/compile`, `@neoc/fs`) cannot be declared, granted or required: it is refused
     naming the module."""
     app = node.unique("never")
-    r = node.deploy(app, {"main.luau": TRY}, apis=HTTP + ["lib:compile", "std:fs"])
-    assert r.status == 400 and "`lib:compile`" in r.error and "`std:fs`" in r.error, r
+    r = node.deploy(app, {"main.luau": TRY}, apis=HTTP + ["@neoc/compile", "@neoc/fs"])
+    assert r.status == 400 and "`@neoc/compile`" in r.error and "`@neoc/fs`" in r.error, r
     node.deploy(app, {"main.luau": TRY}, apis=HTTP)
-    g = node.post("/api/apps/%s/grants/lib:compile" % app)
-    assert g.status == 400 and "`lib:compile`" in g.error, g
-    for module in ("lib:compile", "std:fs"):
+    g = node.post("/api/apps/%s/grants/%%40neoc%%2Fcompile" % app)
+    assert g.status == 400 and "`@neoc/compile`" in g.error, g
+    for module in ("@neoc/compile", "@neoc/fs"):
         got = try_require(node, app, module)
-        assert got["ok"] is False and "not found" in got["err"]
-    with pytest.raises(McpError, match="lib:compile"):
-        node.mcp("grant_module", app=app, module="lib:compile")
+        assert got["ok"] is False and module in got["err"]
+    with pytest.raises(McpError, match="@neoc/compile"):
+        node.mcp("grant_module", app=app, module="@neoc/compile")

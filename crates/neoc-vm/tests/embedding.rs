@@ -44,7 +44,7 @@ impl RequirePolicy for Policy {
             library: None,
             site: site.clone(),
         });
-        if module == "lib:base64" {
+        if module == "@neoc/base64" {
             return Err("embedder declines base64".into());
         }
         Ok(())
@@ -86,17 +86,14 @@ impl NativeLoader for Loader {
 
 #[test]
 fn embedder_chooses_builtin_modules() {
-    let lua = engine(&config().allowing(&["std:time"]));
+    let lua = engine(&config().allowing(&["@neoc/time"]));
     lua.load(
         r#"
-        local count = 0
-        for name, loader in pairs(package.preload) do
-            assert(name == "std:time" and type(loader) == "function")
-            count += 1
-        end
-        assert(count == 1)
-        assert(type(require("std:time")) == "table")
-        assert(not pcall(require, "lib:base64"))
+        -- the built-ins are the `@neoc` mount, not entries of `package.preload`
+        assert(next(package.preload) == nil)
+        assert(type(require("@neoc/time")) == "table")
+        local ok, err = pcall(require, "@neoc/base64")
+        assert(not ok and string.find(tostring(err), 'unknown module "@neoc/base64"', 1, true), tostring(err))
     "#,
     )
     .exec()
@@ -109,14 +106,14 @@ fn embedder_supplies_policy() {
     let loader = Arc::new(Loader::default());
     let lua = engine(
         &config()
-            .allowing(&["std:time", "lib:base64"])
+            .allowing(&["@neoc/time", "@neoc/base64"])
             .policed(policy.clone())
             .loading_native(loader.clone()),
     );
     assert!(policy.0.lock().unwrap().is_empty(), "constructing the engine must not consult policy");
     lua.load(concat!(
-        "assert(type(require('std:time')) == 'table')\n",
-        "local b, b_err = pcall(require, 'lib:base64')\n",
+        "assert(type(require('@neoc/time')) == 'table')\n",
+        "local b, b_err = pcall(require, '@neoc/base64')\n",
         "assert(require('allowed') == 'native allowed')\n",
         "local n, n_err = pcall(require, 'denied')\n",
         "assert(not b and string.find(tostring(b_err), 'embedder declines base64', 1, true))\n",
@@ -133,8 +130,8 @@ fn embedder_supplies_policy() {
     assert_eq!(
         actual,
         [
-            ("std:time", None, "policy.luau", 1),
-            ("lib:base64", None, "policy.luau", 2),
+            ("@neoc/time", None, "policy.luau", 1),
+            ("@neoc/base64", None, "policy.luau", 2),
             ("allowed", Some("native/allowed.so"), "policy.luau", 3),
             ("denied", Some("native/denied.so"), "policy.luau", 4),
         ]
@@ -202,7 +199,7 @@ async fn worker_inherits_embedding_choices() {
     let loader = Arc::new(Loader::default());
     let lua = engine(
         &config()
-            .allowing(&["std:thread", "lib:base64"])
+            .allowing(&["@neoc/thread", "@neoc/base64"])
             .reading(module_source())
             .policed(policy.clone())
             .loading_native(loader.clone()),
@@ -210,11 +207,11 @@ async fn worker_inherits_embedding_choices() {
     let reply: String = lua
         .load(
             r#"
-        local thread = require("std:thread")
+        local thread = require("@neoc/thread")
         local worker = assert(thread.spawn([[
-            assert(type(package.preload["lib:base64"]) == "function")
-            assert(package.preload["std:time"] == nil)
-            local ok, err = pcall(require, "lib:base64")
+            local offered, missing = pcall(require, "@neoc/time")
+            assert(not offered and string.find(tostring(missing), 'unknown module "@neoc/time"', 1, true))
+            local ok, err = pcall(require, "@neoc/base64")
             assert(not ok and string.find(tostring(err), "embedder declines base64", 1, true))
             assert(package.path == "./virtual/?.luau" and package.cpath == "native/?.so")
             assert(require("nested.module") == "from memory")
@@ -229,7 +226,7 @@ async fn worker_inherits_embedding_choices() {
         .expect("worker obeys the same embedding choices");
     assert_eq!(reply, "worker exercised the embedding policy and sources");
     let decisions = policy.0.lock().unwrap();
-    assert!(decisions.iter().any(|d| d.module == "lib:base64" && d.site.chunk.contains("thread:worker")));
+    assert!(decisions.iter().any(|d| d.module == "@neoc/base64" && d.site.chunk.contains("thread:worker")));
     assert!(
         decisions
             .iter()
