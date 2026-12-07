@@ -331,7 +331,10 @@ pub fn run(args: &Init) -> Result<(), String> {
     for file in written {
         println!("  {}", file.display());
     }
-    if let Some(note) = unpublished_revision_note(&dependency) {
+    // only a kind with a crate has a manifest the pin is in
+    if kind.crate_dir().is_some()
+        && let Some(note) = unpublished_revision_note(&dependency)
+    {
         println!("{note}");
     }
     Ok(())

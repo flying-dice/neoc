@@ -111,9 +111,10 @@ A module's repository needs no test host: the `neoc` binary of a release is the 
 module in production. Each release (`https://github.com/flying-dice/neoc/releases/tag/vX.Y.Z`) has
 `neoc-x86_64-unknown-linux-gnu`, `neoc-aarch64-unknown-linux-gnu`, `neoc-aarch64-apple-darwin`,
 `neoc-x86_64-apple-darwin`, `SHA256SUMS` and `neoc-module-abi.txt`. Pin `neoc-module` at the same tag as the binary.
+The example uses v0.3.0, the first release that loads a library through a `.luaurc` alias and has the `@neoc/*` modules; v0.2.0 predates both, so with it a test requires the library by bare name through `LUA_CPATH` and imports `std:io` and `std:time`.
 
 ```sh
-v=v0.2.0 target=aarch64-apple-darwin
+v=v0.3.0 target=aarch64-apple-darwin
 curl -fsSLO "https://github.com/flying-dice/neoc/releases/download/$v/neoc-$target"
 curl -fsSLO "https://github.com/flying-dice/neoc/releases/download/$v/SHA256SUMS"
 grep " neoc-$target\$" SHA256SUMS | shasum -a 256 -c - && chmod +x "neoc-$target" && mv "neoc-$target" neoc

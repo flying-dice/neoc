@@ -54,20 +54,20 @@ Without a grant, `--no-prompt` makes the require a refusal (`permission denied f
 
 ## The ABI check
 
-A library is bound to the neoc that loads it. `neoc --version` prints the module ABI that neoc loads (`neoc-module/1 luau/... mlua/...`). Every library carries the one it was built for, and neoc compares the two before any of the library's code runs: through an alias, a path or `package.cpath`.
+A library is bound to the neoc that loads it. `neoc --version` prints the module ABI that neoc loads (`neoc-module/1 luau/... mlua/...`). Every library carries the one it was built for, and neoc compares the two strings before any of the library's code runs: through an alias, a path or `package.cpath`.
 
 ```sh
 neoc module check target/release/libhello_native.dylib    # .so on Linux
 ```
 
-reads the file without running it, prints the ABI it was built for, and says why this neoc would refuse it (exit 1) when it differs, naming both strings. The fix is always to rebuild against the neoc you run: pin `neoc-module` to that release's tag.
+reads the file without running it, prints the ABI it was built for, and reports an ABI mismatch (exit 1) when the strings differ, naming both. The fix is always to rebuild against the neoc you run: pin `neoc-module` to that release's tag.
 
 ## 4. Test
 
 A module needs no test host of its own: the release `neoc` is the host that loads it in production.
 
-- **Spec.** `neoc-module-spec` (a dev-dependency, pinned like `neoc-module`) runs the standard features for every module, `require`, `types` and `performance`, then your own features in Gherkin, one `.feature` file per story. The [module kit image](../../tooling/module-kit/README.md) runs it: `docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.0 spec` builds the library, checks its ABI, benches it against a reference and runs the spec. `doctor --strict` checks the pins and the repository's layout first. Start a repository from [neoc-module-template](https://github.com/flying-dice/neoc-module-template), made from the reference module [neoc-vnd-simd-json](https://github.com/flying-dice/neoc-vnd-simd-json).
-- **Plain scripts.** A test is a Luau script that fails by raising, run once per script with neoc's flags before it: `neoc run --no-prompt --allow hello_native tests/codec.luau`. `@neoc/io` streams (`io.from_string`, `io.buffer`) can be passed to a module's reader and writer arguments, and `@neoc/time.monotonic_ns()` times loops. Check that the run without `--allow` is refused.
+- **Spec.** `neoc-module-spec` (a dev-dependency, pinned like `neoc-module`) runs the standard features for every module, `require`, `types` and `performance`, then your own features in Gherkin, one `.feature` file per story. It needs a module repository, not the bare `neoc init` scaffold: a `bench/kit.toml`, a `tests/spec.rs` ending in `neoc_module_spec::run(...)` (a `[[test]]` target named `spec` with `harness = false`), and the rest of the layout. Start from [neoc-module-template](https://github.com/flying-dice/neoc-module-template), made from the reference module [neoc-vnd-simd-json](https://github.com/flying-dice/neoc-vnd-simd-json), and rename what its README says. Then, from the root of that configured repository, the [module kit image](../../tooling/module-kit/README.md) runs it: `docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.0 spec` builds the library, checks its ABI, benches it against a reference and runs the spec. `doctor --strict` checks the pins and the repository's layout first.
+- **Plain scripts.** A test is a Luau script that fails by raising, run once per script with neoc's flags before it: `neoc run --no-prompt --allow hello_native tests/codec.luau` (the script requires the library through your `.luaurc` alias). `@neoc/io` streams (`io.from_string`, `io.buffer`) can be passed to a module's reader and writer arguments, and `@neoc/time.monotonic_ns()` times loops. Also check the refusal, which needs every grant gone: delete the scaffold's `neoc.json` (its `allow` is a grant too), leave `NEOC_ALLOW` unset, and run `neoc run --no-prompt tests/codec.luau`. It exits 1 with `permission denied for module "hello_native"`, and the library is never opened.
 
 [How-to in the crate's README](../../crates/neoc-module/README.md) · [Journal: the released neoc as test host](../extending-vm/log/2026-12-05-test-native-modules-with-the-released-neoc.md)
 
@@ -76,7 +76,7 @@ A module needs no test host of its own: the release `neoc` is the host that load
 Ship the module from its own repository, never inside neoc or an app's release archive. The reusable `native-module-release.yml` workflow builds each supported system and publishes an archive with the library, its ABI and a checksum. Per module:
 
 - **One neoc version everywhere.** `neoc-module` and `neoc-module-spec` at tag `vX.Y.Z`, the kit image `:X.Y.Z`, the workflows at `@vX.Y.Z`. The kit refuses a mismatch and says the fix.
-- **One library per system and architecture, per neoc release.** A library built for another neoc is refused with both ABI strings. Windows is not supported yet.
+- **One library per system and architecture, per neoc release.** The runtime compares only the ABI string, so two releases can share one and a library built for either loads under both; a library with a different string is refused as an ABI mismatch, naming both strings. Publish against one release anyway: the pins and the kit enforce that policy, and the ABI string only decides loading. Windows is not supported yet.
 - **Tell users how to load it.** The README shows the `.luaurc` line, where to put the library, and the grant: for a module named `simd_json`, `{ "aliases": { "simd_json": "./native/simd_json" } }`, `require("@simd_json")` and `--allow simd_json`.
 - **Names.** Never name a module `@neoc`, `@lute`, `@std` or `@batteries`: they are reserved, and the kit's `doctor` refuses them. A module is named for its library (`simd_json`), with no `@`.
 - Anyone who can replace the file at the path can run code with the module's grant, because a native grant follows the name across rebuilds. Tell users to trust the source of the file.

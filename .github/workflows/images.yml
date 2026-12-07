@@ -112,6 +112,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ github.sha }}
+            RELEASE_TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}
           cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.arch }}
 
@@ -214,6 +215,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ github.sha }}
+            RELEASE_TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}
           outputs: type=image,"name=${{ env.NAMESPACE }}/${{ matrix.image }},${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }}",push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true

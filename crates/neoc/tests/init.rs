@@ -215,3 +215,27 @@ fn init_refuses_to_overwrite_a_module_name_that_is_not_an_identifier_and_a_missi
         assert!(!root.path().join(name).exists());
     }
 }
+
+/// What `neoc init` prints for a kind, scaffolded outside the checkout, where a Rust crate pins neoc-module to a tag
+/// (a release build) or to this build's commit (a development build, which says that commit must be pushed).
+fn scaffold_output(kind: &str) -> String {
+    let root = tempdir().unwrap();
+    neoc_ok(root.path(), &["init", "demo", "--kind", kind])
+}
+
+#[test]
+fn a_rust_scaffold_says_a_development_builds_commit_must_be_pushed_and_a_luau_one_says_nothing() {
+    let development = env!("NEOC_RELEASE_TAG").is_empty() && !env!("NEOC_GIT_REV").is_empty();
+    for kind in ["rust-lib", "app-rust"] {
+        let out = scaffold_output(kind);
+        assert_eq!(
+            out.contains("Push that commit"),
+            development,
+            "{kind}:\n{out}"
+        );
+    }
+    for kind in ["app", "luau-lib"] {
+        let out = scaffold_output(kind);
+        assert!(!out.contains("Push that commit"), "{kind}:\n{out}");
+    }
+}
