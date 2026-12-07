@@ -1,4 +1,6 @@
-//! Runs `features/*.feature`, the executable specification of the `neoc` command line, with cucumber-rs.
+//! Runs `features/*.feature`, the executable specification of the `neoc` command line, with cucumber-rs, and the
+//! `features/` folder beside the README of each runtime crate (`crates/neoc-vm*`: a module's capabilities, as stories);
+//! `-- --input "$PWD/<crate>/features/*.feature"` runs one crate's alone.
 //!
 //! Each scenario drives the built `neoc` binary as a user would: it runs it in a scratch folder with a home of its own
 //! and a clean environment, and reads what it printed and how it ended. The scenarios never reach into the source.
@@ -361,6 +363,14 @@ fn a_zip(cli: &mut Cli, archive: String, path: String, step: &Step) {
     zip.finish().unwrap();
 }
 
+#[given(regex = r"^a copy of neoc at `([^`]+)`$")]
+fn a_copy_of_neoc(cli: &mut Cli, path: String) {
+    let copy = cli.work().join(path);
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    // the copy keeps the original's permissions, so it can be run
+    fs::copy(neoc_binary(), copy).unwrap();
+}
+
 #[given(regex = r"^the environment variable `([^`]+)` is `([^`]*)`$")]
 fn environment_variable(cli: &mut Cli, name: String, value: String) {
     cli.env.push((name, value));
@@ -523,6 +533,39 @@ fn stderr_says(cli: &mut Cli, text: String) {
 #[then(regex = r"^stderr does not contain `(.+)`$")]
 fn stderr_lacks(cli: &mut Cli, text: String) {
     assert!(!cli.last().stderr.contains(&text), "{:?}", cli.last());
+}
+
+#[then(regex = r"^stdout is the resolved path of the neoc under test$")]
+fn stdout_is_neoc(cli: &mut Cli) {
+    let neoc = fs::canonicalize(neoc_binary()).unwrap();
+    assert_eq!(
+        cli.last().stdout.trim(),
+        neoc.to_string_lossy(),
+        "{:?}",
+        cli.last()
+    );
+}
+
+/// A process the scenario's program started, named by the id it wrote to a file: it has ended (been killed, or exited)
+/// within a few seconds. Unix: `kill -0` asks whether the process is there.
+#[then(regex = r"^the process whose id is in `([^`]+)` has ended$")]
+fn process_has_ended(cli: &mut Cli, path: String) {
+    let pid = fs::read_to_string(cli.work().join(&path)).unwrap();
+    let pid = pid.trim();
+    let started = Instant::now();
+    while Command::new("kill")
+        .args(["-0", pid])
+        .stderr(Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+    {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the process {pid} (from {path}) is still running"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[then(regex = r"^the file `([^`]+)` does not exist$")]
@@ -898,6 +941,71 @@ fn both_report_on_stderr(cli: &mut Cli, text: String) {
     }
 }
 
+/// The folders this suite runs: neoc's own `features/`, then the `features/` folder next to the README of each runtime
+/// crate (every crate under `crates/neoc-vm*`: the engine, `std:*`, `lib:*` and `@lute/*`, which this binary links).
+/// A runtime crate's features document its module's capabilities as user stories and run here, against the built
+/// binary, like any other. The `features/` folders of other crates belong to other runners (Karate, the module kit).
+fn feature_folders() -> Vec<PathBuf> {
+    let crates = PathBuf::from(REPO).join("crates");
+    let children = |dir: &std::path::Path| -> Vec<PathBuf> {
+        fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_dir())
+            .collect()
+    };
+    let mut pending: Vec<PathBuf> = children(&crates)
+        .into_iter()
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("neoc-vm"))
+        })
+        .collect();
+    let mut folders = Vec::new();
+    while let Some(dir) = pending.pop() {
+        if dir.join("Cargo.toml").is_file() {
+            if dir.join("README.md").is_file() && dir.join("features").is_dir() {
+                folders.push(dir.join("features"));
+            }
+        } else {
+            // a group of crates, one per folder (`neoc-vm-lib/<m>`, `neoc-vm-lute-native/<m>`)
+            pending.extend(children(&dir));
+        }
+    }
+    folders.sort();
+    folders.insert(
+        0,
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("features"),
+    );
+    folders
+}
+
+/// cucumber's own parser over each of [`feature_folders`], in turn. An `--input <glob>` on the command line replaces
+/// them, as it replaces the one folder of the stock parser: an absolute glob runs one crate's features alone.
+struct Folders;
+
+impl cucumber::Parser<Vec<PathBuf>> for Folders {
+    type Cli = cucumber::parser::basic::Cli;
+    type Output = futures::stream::Iter<
+        std::vec::IntoIter<cucumber::parser::Result<cucumber::gherkin::Feature>>,
+    >;
+
+    fn parse(self, folders: Vec<PathBuf>, cli: Self::Cli) -> Self::Output {
+        if cli.features.is_some() {
+            return cucumber::parser::Basic::new().parse(PathBuf::new(), cli);
+        }
+        let features = folders
+            .into_iter()
+            .flat_map(|folder| {
+                cucumber::parser::Basic::new()
+                    .parse(folder, Self::Cli::default())
+                    .into_inner()
+            })
+            .collect::<Vec<_>>();
+        futures::stream::iter(features)
+    }
+}
+
 /// The options cucumber reads from a command line, for the runner and writer this suite uses.
 type Options = cucumber::cli::Opts<
     cucumber::parser::basic::Cli,
@@ -949,7 +1057,8 @@ where
             })
     };
     let writer = futures::executor::block_on(
-        Cli::cucumber()
+        Cli::cucumber::<PathBuf>()
+            .with_parser(Folders)
             .fail_on_skipped()
             .before(|_, _, scenario, cli| {
                 STARTED.fetch_add(1, Ordering::SeqCst);
@@ -960,7 +1069,7 @@ where
                 async {}.boxed_local()
             })
             .with_cli(options)
-            .filter_run(concat!(env!("CARGO_MANIFEST_DIR"), "/features"), selected),
+            .filter_run(feature_folders(), selected),
     );
     (
         STARTED.load(Ordering::SeqCst),
@@ -1082,13 +1191,16 @@ fn run_the_suite() -> usize {
     // `@needs-docker` scenarios run Lute's Linux image, so they run where Docker runs Linux containers: Unix hosts.
     // They and the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) fail when their tool is missing;
     // a lane without it leaves them out by tag (`CUCUMBER_FILTER_TAGS='not @needs-docker'` in CI's macOS lane,
-    // `'not @needs-docker and not @needs-lute'` in its Windows lane).
+    // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos` and `@linux` scenarios check what only
+    // that system answers (how it names a program deleted while it runs), and run on it alone.
     let unix = cfg!(unix);
     let (ran, failed) = run_features(None, move |_, _, scenario| {
-        unix || !scenario
-            .tags
-            .iter()
-            .any(|tag| tag == "unix" || tag == "needs-docker")
+        scenario.tags.iter().all(|tag| match tag.as_str() {
+            "unix" | "needs-docker" => unix,
+            "macos" => cfg!(target_os = "macos"),
+            "linux" => cfg!(target_os = "linux"),
+            _ => true,
+        })
     });
     assert!(!failed, "the features failed");
     assert!(
