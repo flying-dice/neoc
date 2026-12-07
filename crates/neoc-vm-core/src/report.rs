@@ -119,9 +119,14 @@ fn parse_line(line: &str) -> Option<Parsed> {
 }
 
 /// The message and the frames of an mlua error: the traceback mlua appended to a string error, or a callback error's.
-/// A run's error that carries a module's frames ([`ModuleFailure`]) is read as the error it carries; whatever a caller
-/// wrapped around it (context, a callback) is kept, as for any other error.
+/// A run's error that carries a module's frames ([`ModuleFailure`]) is read as the error it carries. Context a caller
+/// wrapped around any error (`mlua::ErrorContext`) comes first, a line each, as mlua writes it, and the error inside
+/// is read as it would be on its own, so its frames are still listed.
 fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
+    if let mlua::Error::WithContext { context, cause } = error {
+        let (message, frames) = split(cause);
+        return (format!("{context}\n{message}"), frames);
+    }
     let (message, traceback) = match carried(error) {
         mlua::Error::RuntimeError(text) => match text.rfind("\nstack traceback:\n") {
             Some(at) => (text[..at].to_owned(), text[at + 1..].to_owned()),
@@ -555,6 +560,20 @@ mod tests {
         let few = "x\nstack traceback:\n\t./a.luau:1: in ?\n\t...\t(skipping 30 levels)\n\t./a.luau:9: in ?\n\t\
                    ...\t(skipping many levels)";
         assert_eq!(report(few), "x\nstacktrace:\n./a.luau:1\n./a.luau:9\n");
+        // context an embedder adds comes first, a line each, and the frames inside are still listed
+        let raw = "./main.luau:2: boom\nstack traceback:\n\t[C]: in function 'error'\n\t./main.luau:2: in ?";
+        let plain = mlua::Error::RuntimeError(raw.to_owned());
+        let wrapped = mlua::ErrorContext::context(plain.clone(), "job 7");
+        assert_eq!(lute_report(&wrapped), format!("job 7\n{}", lute_report(&plain)));
+        let nested = mlua::Error::WithContext {
+            context: "job 7".to_owned(),
+            cause: std::sync::Arc::new(mlua::ErrorContext::context(plain.clone(), "step 2")),
+        };
+        assert_eq!(lute_report(&nested), format!("job 7\nstep 2\n{}", lute_report(&plain)));
+        assert_eq!(
+            lute_report(&plain),
+            "./main.luau:2: boom\nstacktrace:\n[C] function error\n./main.luau:2\n"
+        );
     }
 
     /// The other runs of the engine's frames: `assert`, a coroutine's `close`, and ones Lute has nothing for.
@@ -789,14 +808,9 @@ mod tests {
             );
             assert!(!report.contains(other), "{report}");
         }
-        // context a caller adds to the run's error stays in the report, which then reads the whole error as it does any
-        // other error with context, before the frames
+        // context a caller adds to the run's error comes first, then the report the error has on its own
         let with_context = mlua::ErrorContext::context(first.clone(), "job 7");
-        let report = lute_report(&with_context);
-        assert!(report.starts_with(&format!("{with_context}\n[C] function error\n./a.luau:1\n")), "{report}");
-        assert!(report.starts_with("job 7\nruntime error: config not found\n"), "{report}");
-        assert!(report.contains("\n[C] function error\n./a.luau:1\n\nstacktrace:\n"), "{report}");
-        assert!(lute_report(&first).starts_with("config not found\n[C] function error\n./a.luau:1\n"));
+        assert_eq!(lute_report(&with_context), format!("job 7\n{}", lute_report(&first)));
         Ok(())
     }
 
