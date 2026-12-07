@@ -505,6 +505,40 @@ fn a_task_whose_thread_is_closed_ends_as_cancelled() {
     });
 }
 
+/// A task whose next turn is queued (it yielded by itself), that the script then resumes itself into a wait and closes,
+/// ends as cancelled, and whoever awaits it goes on. Its wait was once recorded as a thread of `@lute/task`'s rather
+/// than as the task's, and closing it left the task running for ever. Cancelling such a task closes its thread.
+#[test]
+fn a_task_closed_or_cancelled_after_its_next_turn_was_queued_still_ends() {
+    let log = run_logged(
+        r#"
+        log = {}
+        local function waiting_task()
+            local th
+            local t = spawn(function()
+                th = coroutine.running()
+                coroutine.yield() -- its next turn is queued
+                wait(60)
+            end)
+            coroutine.resume(th) -- before its turn: it waits, yielding to the script
+            return t, th
+        end
+        local closed, th = waiting_task()
+        coroutine.close(th)
+        local _, err = await(closed)
+        table.insert(log, "closed " .. err.kind)
+        local cancelled, th2 = waiting_task()
+        cancelled:cancel()
+        local _, err2 = await(cancelled)
+        table.insert(log, "cancelled " .. err2.kind)
+        wait(0) -- the scheduler's next turn lets the thread go
+        table.insert(log, coroutine.status(th2))
+        "#,
+        10,
+    );
+    assert_eq!(log, ["closed cancelled", "cancelled cancelled", "dead"]);
+}
+
 /// `Scheduler::run` (what `neoc run` does) lasts until no work is left: a task still waiting when the main chunk
 /// returns is waited for, not cancelled.
 #[test]

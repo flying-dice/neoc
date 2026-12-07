@@ -8,7 +8,6 @@ use tracing::Instrument as _;
 use neoc_native::DynamicLoader;
 use neoc_vm::PackageConfig;
 use neoc_vm::modules::lib::compile::{Embedded, TrailerError, detect_embedded_from};
-use neoc_vm::modules::std::workers::workers::ShutdownSignal;
 use neoc_vm::resolve::{FsSource, ModuleSource};
 
 use neoc_package::bundle;
@@ -16,6 +15,8 @@ use neoc_package::bundle;
 use crate::errors::{self, NeocError};
 use crate::native;
 use crate::permissions::{Context, Permissions};
+/// Ctrl-C and SIGTERM, for each way of running a script.
+pub use crate::signals::install_shutdown_handler;
 
 /// The chunk name of a compiled script that is not a bundle: the executable carries no file name for it.
 const COMPILED_CHUNK: &str = "<compiled>";
@@ -56,106 +57,6 @@ pub async fn run_script(
     let chunk = neoc_vm::load_source(engine, source).set_name(format!("@{name}"));
     if let Err(e) = execute(engine, chunk).await {
         report_script_error(&e, &String::from_utf8_lossy(source), name, files);
-    }
-}
-
-/// The exit status of a run a signal ended, as a shell reports a process the signal killed: 128 and the signal's
-/// number (130 for SIGINT, Ctrl-C; 143 for SIGTERM).
-const INTERRUPTED: i32 = 130;
-#[cfg(unix)]
-const TERMINATED: i32 = 143;
-
-/// What a run does when it is asked to stop (Ctrl-C, SIGTERM), as Lute's ends on Ctrl-C: the first signal fires the
-/// shutdown signal of `std:workers`; a script waiting on it (`on_shutdown():wait()`) is left to clean up and end, and
-/// any other run ends there, with 130 (SIGINT) or 143 (SIGTERM). A second signal ends the run at once. The handlers are
-/// in place when this returns, before the script runs.
-///
-/// The signals are received on a thread of their own, with a runtime of its own, so they are handled whatever the
-/// script does meanwhile: a script that never yields (`while true do end`) holds the thread that resumes it, and a
-/// listener on the run's runtime might never get its turn.
-pub fn install_shutdown_handler() {
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            eprintln!("error: could not listen for Ctrl-C and SIGTERM: {error}");
-            return;
-        }
-    };
-    // taken over now, in the listener's runtime, so a signal that arrives before its thread first runs is not lost
-    let mut signals = {
-        let _entered = runtime.enter();
-        Signals::new()
-    };
-    let started = std::thread::Builder::new()
-        .name("neoc-signals".to_owned())
-        .spawn(move || {
-            runtime.block_on(async move {
-                let first = signals.next().await;
-                let shutdown = ShutdownSignal::current();
-                let cleaning_up = shutdown.has_waiters();
-                shutdown.fire();
-                if !cleaning_up {
-                    neoc_vm::exit(first);
-                }
-                let second = signals.next().await;
-                neoc_vm::exit(second);
-            });
-        });
-    if let Err(error) = started {
-        eprintln!("error: could not listen for Ctrl-C and SIGTERM: {error}");
-    }
-}
-
-/// The signals that ask a run to stop, each with the exit status it ends a run with.
-struct Signals {
-    #[cfg(unix)]
-    interrupt: Option<tokio::signal::unix::Signal>,
-    #[cfg(unix)]
-    terminate: Option<tokio::signal::unix::Signal>,
-}
-
-impl Signals {
-    /// Takes the signals over now (a signal that arrives before the handler first runs is not lost).
-    fn new() -> Self {
-        #[cfg(unix)]
-        {
-            use tokio::signal::unix::{SignalKind, signal};
-            Self {
-                interrupt: signal(SignalKind::interrupt()).ok(),
-                terminate: signal(SignalKind::terminate()).ok(),
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            Self {}
-        }
-    }
-
-    /// The exit status of the next signal.
-    async fn next(&mut self) -> i32 {
-        #[cfg(unix)]
-        {
-            async fn received(signal: Option<&mut tokio::signal::unix::Signal>) {
-                match signal {
-                    Some(signal) => {
-                        signal.recv().await;
-                    }
-                    None => std::future::pending().await,
-                }
-            }
-            tokio::select! {
-                () = received(self.interrupt.as_mut()) => INTERRUPTED,
-                () = received(self.terminate.as_mut()) => TERMINATED,
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = tokio::signal::ctrl_c().await;
-            INTERRUPTED
-        }
     }
 }
 
