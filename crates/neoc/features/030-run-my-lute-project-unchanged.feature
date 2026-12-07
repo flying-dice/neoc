@@ -205,7 +205,7 @@ Feature: Run my Lute project on neoc unchanged
     And the example script `vm-child.luau` from the Lute compatibility examples
     When I run neoc run --no-prompt vm.luau
     Then it exits with status 0
-    And stdout is:
+    And stdout is exactly:
       """
       list	3	3
       1	2	3
@@ -460,7 +460,7 @@ Feature: Run my Lute project on neoc unchanged
       """
     When I run neoc run --no-prompt main.luau
     Then it exits with status 0
-    And stdout is:
+    And stdout is exactly:
       """
       2	3	5
       1	bumped
@@ -484,7 +484,10 @@ Feature: Run my Lute project on neoc unchanged
       """
     When I run neoc run --no-prompt main.luau
     Then it exits with status 0
-    And stdout is `true`
+    And stdout is exactly:
+      """
+      true
+      """
     And stderr is empty
 
   @ac-3 @needs-docker

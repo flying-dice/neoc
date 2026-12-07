@@ -246,9 +246,12 @@ jobs:
       # ARGS whenever `lute` is true). It fails when fewer pass than scripts/lute-tests.floor records, or when any file
       # fails (an expected gap that fails outside its list included); raise the floor with the count when more pass. Its
       # self-check runs first, over its fixtures. Both are Luau, run by the pinned Lute and never by the neoc they judge.
+      # Lute can end a run early with status 0 (.issues/lute/a-child-vm-call-can-end-the-run-early.md), and these scripts
+      # wait on neoc, so scripts/lute_gate.py runs them: it hands each a nonce and fails the step unless the run ends with
+      # its completion record (and, for the scoreboard, a `Passing: N / M` line at the floor), whatever the exit status.
       # On Linux only.
       - name: Lute scoreboard (story 030)
         if: env.ARGS != '' && matrix.os == 'ubuntu-latest' && needs.changes.outputs.lute == 'true'
         run: |
-          scripts/lute.sh run scripts/lute-tests.check.luau
-          scripts/lute.sh run scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"
+          python3 scripts/lute_gate.py -- scripts/lute-tests.check.luau
+          python3 scripts/lute_gate.py --at-least "$(cat scripts/lute-tests.floor)" -- scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"

@@ -553,6 +553,18 @@ fn stdout_is_lines(cli: &mut Cli, step: &Step) {
     );
 }
 
+/// The whole of stdout, nothing trimmed: the doc string's lines, each ended by a newline, so a trailing field or a missing
+/// or extra line fails.
+#[then(regex = r"^stdout is exactly:$")]
+fn stdout_is_exactly(cli: &mut Cli, step: &Step) {
+    assert_eq!(
+        cli.last().stdout.replace("\r\n", "\n"),
+        format!("{}\n", docstring(step)),
+        "{:?}",
+        cli.last()
+    );
+}
+
 #[then(regex = r"^stdout contains `(.+)`$")]
 fn stdout_contains(cli: &mut Cli, text: String) {
     assert!(
@@ -895,9 +907,19 @@ fn scoreboard_args(args: &str) -> (String, Vec<String>) {
 #[when(regex = r"^I check the Lute scoreboard on its own fixtures(?: with `(.*)`)?$")]
 fn run_scoreboard(cli: &mut Cli, args: String) {
     let (script, rest) = scoreboard_args(&args);
-    let mut all = vec!["run".into(), script];
+    // through the gate wrapper, as CI runs it: Lute can end a run early with status 0
+    // (.issues/lute/a-child-vm-call-can-end-the-run-early.md), so a run counts only when it ends with its completion
+    // record, which the wrapper checks and removes from what it passes on
+    let gate = PathBuf::from(REPO).join("scripts").join("lute_gate.py");
+    let mut all = vec![
+        gate.to_string_lossy().into_owned(),
+        "--lute".into(),
+        pinned_lute().to_string_lossy().into_owned(),
+        "--".into(),
+        script,
+    ];
     all.extend(rest);
-    cli.run_path(pinned_lute(), &all);
+    cli.run_path(PathBuf::from("python3"), &all);
 }
 
 /// Runs the scoreboard under the pinned Lute, then the same script unchanged under neoc (the run options give it the

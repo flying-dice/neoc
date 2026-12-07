@@ -3,7 +3,7 @@
 -- gap (and nothing else), ends hung runs (and sees that they are gone, or fails loudly when they cannot be ended), and
 -- refuses bad usage.
 --
---   cargo build -p neoc && scripts/lute.sh run scripts/lute-tests.check.luau [--neoc path]
+--   cargo build -p neoc && scripts/lute.sh run scripts/lute-tests.check.luau [--neoc path] [--nonce token]
 --
 -- The scoreboard is run by the runtime that runs this check: the pinned Lute (as above), or neoc
 -- (`neoc run --allow <the @lute modules> scripts/lute-tests.check.luau [--neoc path]`), so the same check proves the
@@ -30,12 +30,19 @@ local GRANTS = "@lute/fs,@lute/process,@lute/system,@lute/task"
 --- The check itself, run under a guard (below).
 local function main()
 	local judged: { string } = {}
+	local nonce: string? = nil
 	local args = process.args
-	if args[2] == "--neoc" and args[3] ~= nil then
-		judged = { "--neoc", resolve(args[3]) }
-	elseif args[2] ~= nil then
-		print(`usage: scripts/lute.sh run scripts/lute-tests.check.luau [--neoc path]`)
-		process.exit(2)
+	local a = 2
+	while args[a] ~= nil do
+		if args[a] == "--neoc" and args[a + 1] ~= nil then
+			judged = { "--neoc", resolve(args[a + 1]) }
+		elseif args[a] == "--nonce" and args[a + 1] ~= nil and string.match(args[a + 1], "^[%w_-]+$") then
+			nonce = args[a + 1]
+		else
+			print(`usage: scripts/lute.sh run scripts/lute-tests.check.luau [--neoc path] [--nonce token]`)
+			process.exit(2)
+		end
+		a += 2
 	end
 
 	local runtime = process.execPath()
@@ -410,7 +417,37 @@ local function main()
 		)
 	end
 
+	-- the completion record: the last line of a run that reached its verdict, only when the caller gave a nonce
+	local recorded = scoreboard("--root", fixtures, "--nonce", "abc-123_X", "--at-least", "0", "std/pass")
+	check(
+		"a run given a nonce ends with its completion record, after the Passing line",
+		recorded.code == 0 and string.match(recorded.out, "Passing: 1 / 1\n.*lute%-gate: done abc%-123_X\n$") ~= nil,
+		recorded
+	)
+	local failedRecorded = scoreboard("--root", fixtures, "--nonce", "n1", "--at-least", "1", "std/")
+	check(
+		"a run that fails its floor still ends with its completion record",
+		failedRecorded.code == 1 and string.match(failedRecorded.out, "lute%-gate: done n1\n$") ~= nil,
+		failedRecorded
+	)
+	check(
+		"a run without a nonce prints no completion record",
+		not has(scoreboard("--root", fixtures, "--at-least", "0", "std/pass").out, "lute-gate: done"),
+		pass
+	)
+	local badNonce = scoreboard("--root", fixtures, "--nonce", "no spaces!", "std/pass")
+	check(
+		"a nonce that is not a plain token is refused before any file runs",
+		badNonce.code == 2 and not has(badNonce.out, "PASS") and not has(badNonce.out, "lute-gate: done"),
+		badNonce
+	)
+
 	print(if failures > 0 then `\n{failures} check(s) failed` else "\nall checks pass")
+	-- the completion record scripts/lute_gate.py waits for: Lute can end a run early with status 0
+	-- (.issues/lute/a-child-vm-call-can-end-the-run-early.md), so the caller trusts only a run that ends with it
+	if nonce ~= nil then
+		print(`lute-gate: done {nonce}`)
+	end
 	process.exit(if failures > 0 then 1 else 0)
 end
 

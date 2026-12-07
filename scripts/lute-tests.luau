@@ -1,6 +1,6 @@
 -- Scoreboard for story 030: run Lute's own test files on neoc.
 --
---   scripts/lute.sh run scripts/lute-tests.luau [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [--at-least n] [filter...]
+--   scripts/lute.sh run scripts/lute-tests.luau [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [--at-least n] [--nonce token] [filter...]
 --
 -- Repository tooling is Luau (story 030, "Decisions made along the way"): this runs on the pinned Lute
 -- (scripts/lute.sh, scripts/lute.ps1), which stays the runner for this gate because it judges neoc, and it runs
@@ -90,7 +90,7 @@ end
 --- The scoreboard itself, run under a guard (below).
 local function main()
 	local USAGE =
-		"usage: scripts/lute.sh run scripts/lute-tests.luau [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [--at-least n] [filter...]"
+		"usage: scripts/lute.sh run scripts/lute-tests.luau [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [--at-least n] [--nonce token] [filter...]"
 
 	local function usage(message: string): never
 		eprint(`{message}\n{USAGE}`)
@@ -152,6 +152,7 @@ local function main()
 	local jsonPath: string? = nil
 	local timeoutS = 30
 	local atLeast: number? = nil
+	local nonce: string? = nil
 	local filters: { string } = {}
 
 	local function finite(n: number?): boolean
@@ -188,6 +189,12 @@ local function main()
 				usage(`--at-least needs a whole number of files, not {quote(value)}`)
 			end
 			atLeast = tonumber((string.match(value, "%d+")))
+		elseif arg == "--nonce" then
+			local value = operand()
+			if not string.match(value, "^[%w_-]+$") then
+				usage(`--nonce needs a token of letters, digits, - and _, not {quote(value)}`)
+			end
+			nonce = value
 		elseif startsWith(arg, "--") then
 			usage(`unknown option {arg}`)
 		else
@@ -704,6 +711,16 @@ local function main()
 		end
 	end
 
+	--- The completion record, when the caller gave a nonce (scripts/lute_gate.py does): the last line of a run that
+	--- reached its verdict. Lute can end a run early with status 0 (.issues/lute/a-child-vm-call-can-end-the-run-early.md),
+	--- so a caller trusts a run only when it ends with its own nonce.
+	local function finish(code: number)
+		if nonce ~= nil then
+			print(`lute-gate: done {nonce}`)
+		end
+		process.exit(code)
+	end
+
 	local n = 0
 	local withGap: { string } = {}
 	local failing: { string } = {}
@@ -753,9 +770,9 @@ local function main()
 			local s = #failing == 1
 			print(`Regression: {#failing} file{if s then "" else "s"} fail{if s then "s" else ""}: {table.concat(failing, ", ")}`)
 		end
-		process.exit(if n >= atLeast and #failing == 0 then 0 else 1)
+		finish(if n >= atLeast and #failing == 0 then 0 else 1)
 	end
-	process.exit(if n + #withGap == #selected then 0 else 1)
+	finish(if n + #withGap == #selected then 0 else 1)
 end
 
 -- Lute v1.0.0 exits 0 when the main thread raises after it has yielded (neoc exits 1), and every file or process
