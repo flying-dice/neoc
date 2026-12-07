@@ -171,7 +171,11 @@ async fn failures_read_as_lutes() {
     .await
     .unwrap();
     let parts: Vec<&str> = out.split('|').collect();
-    assert_eq!(parts[0], "main.luau:3: Failed to spawn, target module error: boom\nstacktrace:\n");
+    // the module's own frames follow its message, as Lute's `require` adds them
+    assert_eq!(
+        parts[0],
+        "main.luau:3: Failed to spawn, target module error: boom[C] function error\n./raises.luau:1\n\nstacktrace:\n"
+    );
     assert_eq!(parts[1], "main.luau:4: Module ./notable did not return a table");
     assert_eq!(
         parts[2],

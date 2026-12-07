@@ -207,12 +207,69 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same stderr
 
   @ac-3 @needs-docker
-  Scenario: An uncaught error gives the same stdout, the same message and the same exit status under neoc as under Lute
+  Scenario: An uncaught error prints as Lute prints it: the message, stacktrace: and the frames
     Given the example script `uncaught-error.luau` from the Lute compatibility examples
-    When I compare the script `./uncaught-error.luau` under neoc and under Lute with arguments ``
+    When I compare the script `uncaught-error.luau` under neoc and under Lute with arguments ``
     Then both exit with status 1
     And both print the same, non-empty stdout
-    And both report `./uncaught-error.luau:2: boom` on stderr
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: An uncaught error lists the script's frames as Lute does, named functions and inlined ones alike
+    Given a file `mod.luau` containing:
+      """
+      local M = {}
+      function M.fail(x)
+      	local y = x + 1
+      	error("bad " .. y)
+      end
+      return M
+      """
+    And a file `main.luau` containing:
+      """
+      local m = require("./mod")
+      local T = {}
+      function T.go(x) return m.fail(x) end
+      function T:meth(x) return T.go(x) end
+      local function outer() return T:meth(3) end
+      print("start")
+      outer()
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A module that raises at its top level adds its own frames to the message, as Lute's require does
+    Given a file `mod.luau` containing:
+      """
+      local x = {}
+      error("top level " .. #x)
+      return x
+      """
+    And a file `main.luau` containing:
+      """
+      print(pcall(function() return require("./mod") end))
+      print("then uncaught")
+      require("./mod")
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A require that cannot be resolved, uncaught, prints as under Lute
+    Given a file `main.luau` containing:
+      """
+      print("before")
+      require("./missing")
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
 
   @ac-3 @needs-docker
   Scenario: Every argument after the script, flags included, is the script's own, in ... and in process.args, as under Lute
@@ -330,10 +387,17 @@ Feature: Run my Lute project on neoc unchanged
       """
       return { ok = function() return true end }
       """
+    And a file `bad.luau` containing:
+      """
+      local x = 1
+      error("top " .. x)
+      return {}
+      """
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
       print(pcall(function() return vm.create("./missing") end))
+      print(pcall(function() return vm.create("./bad") end))
       print(pcall(function() return vm.create("./child.luau") end))
       print(pcall(vm.create, "./child"))
       print(pcall(vm.create))

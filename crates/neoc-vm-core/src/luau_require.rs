@@ -342,7 +342,7 @@ impl Require for LuteRequirer {
         let Some(bytes) = found else {
             // found, and gone or unreadable since: Lute's words, raised as its plain string
             let message = format!("could not read file '{}'", self.chunk_name(file));
-            return lua.load("error((...), 0)").set_name("=require").into_function()?.bind(message);
+            return lua.load("error((...), 0)").set_name(REQUIRE_CHUNK).into_function()?.bind(message);
         };
         let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
         // In an engine made read-only, each module runs on a global table of its own, as Lute runs it.

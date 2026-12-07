@@ -1,0 +1,335 @@
+//! An error a script did not catch, written as Lute writes it (`Runtime::reportError`): the message, `stacktrace:`, then
+//! one line per frame as Luau's `lua_debugtrace` gives them (`[C] function error`, `./main.luau:2 function fail`), and
+//! never the engine's own frames.
+//!
+//! The engine runs some Luau of its own between a script's frames: the `require` that may wait (`__neoc_require`,
+//! mlua's `__mlua_require`), the wrapper that raises a native function's error as a string (`lute`), the call that
+//! hands the main chunk its arguments (`__neoc_main`) and a few more ([`INTERNAL`]). Lute has a C function in each of
+//! those places, or nothing, so each run of them is written as the C function Lute has there (`[C] function require`),
+//! or left out.
+//!
+//! The frames come from mlua's stack traceback (`luaL_traceback`'s format), which mlua appends to the message of an
+//! error a thread raised ([`lute_report`]), or from the stack itself while an error is being raised
+//! ([`module_trace`]: what Lute's `require` adds to the message of a module that raised).
+
+use mlua::{Lua, Value};
+
+/// The engine's own chunks, by the name a stack trace gives them, and the C function Lute has in their place (`None`:
+/// nothing, or a native function whose name is not known here).
+const INTERNAL: &[(&str, Option<&str>)] = &[
+    ("__neoc_require", Some("require")),
+    ("__mlua_require", Some("require")),
+    ("assert", Some("assert")),
+    ("coroutine.close", Some("close")),
+    ("lute", Some("")),
+    ("__mlua_async_poll", Some("")),
+    ("__neoc_main", None),
+    ("__mlua_bind", None),
+    ("task.deferSelf", None),
+    ("websocket", None),
+    ("serve", None),
+    ("NeoCloud require", None),
+];
+
+/// Lute's `lua_debugtrace` lists at most this many frames from each end of a deeper stack.
+const ENDS: usize = 10;
+
+/// One frame of a stack.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Frame {
+    /// The chunk's printable name (`./main.luau`, `[C]`, `__neoc_require`).
+    place: String,
+    /// The line it is running, when known.
+    line: Option<usize>,
+    /// The function's name, when it has one.
+    name: Option<String>,
+}
+
+impl Frame {
+    fn native(&self) -> bool {
+        self.place == "[C]"
+    }
+
+    /// What Lute has in place of this frame, when it is one of the engine's own: `Some(None)` for nothing.
+    fn internal(&self) -> Option<Option<&'static str>> {
+        INTERNAL.iter().find(|(chunk, _)| *chunk == self.place).map(|(_, stands_for)| *stands_for)
+    }
+
+    /// The frame as `lua_debugtrace` writes it.
+    fn line_text(&self) -> String {
+        let mut text = self.place.clone();
+        if let Some(line) = self.line.filter(|line| *line > 0) {
+            text.push_str(&format!(":{line}"));
+        }
+        if let Some(name) = &self.name {
+            text.push_str(" function ");
+            text.push_str(name);
+        }
+        text
+    }
+}
+
+/// A frame's line of mlua's traceback (`\t./main.luau:2: in function 'fail'`, `\t[C]: in ?`), or how many levels it
+/// skipped (`\t...\t(skipping 4 levels)`).
+enum Parsed {
+    Frame(Frame),
+    Skipped(usize),
+}
+
+fn parse_line(line: &str) -> Option<Parsed> {
+    let line = line.strip_prefix('\t')?;
+    if let Some(rest) = line.strip_prefix("...\t(skipping ") {
+        return rest.split(' ').next().and_then(|count| count.parse().ok()).map(Parsed::Skipped);
+    }
+    let (place, function) = line.split_once(": in ")?;
+    let (place, line) = match place.rsplit_once(':') {
+        Some((place, number)) if number.parse::<usize>().is_ok() => (place, number.parse().ok()),
+        _ => (place, None),
+    };
+    // a name mlua found by looking through the loaded modules (`string.format`) is not one Luau gives the function
+    let name = function
+        .strip_prefix("function '")
+        .and_then(|name| name.strip_suffix('\''))
+        .filter(|name| !name.contains(['.', ':']))
+        .map(str::to_owned);
+    Some(Parsed::Frame(Frame { place: place.to_owned(), line, name }))
+}
+
+/// The message and the frames of an mlua error: the traceback mlua appended to a string error, or a callback error's.
+fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
+    let (message, traceback) = match error {
+        mlua::Error::RuntimeError(text) => match text.rfind("\nstack traceback:\n") {
+            Some(at) => (text[..at].to_owned(), text[at + 1..].to_owned()),
+            None => match text.strip_prefix("stack traceback:\n") {
+                Some(traceback) => (String::new(), format!("stack traceback:\n{traceback}")),
+                None => (text.clone(), String::new()),
+            },
+        },
+        mlua::Error::CallbackError { traceback, cause } => {
+            let mut root = cause;
+            while let mlua::Error::CallbackError { cause, .. } = &**root {
+                root = cause;
+            }
+            let message = match &**root {
+                mlua::Error::RuntimeError(text) => text.clone(),
+                other => other.to_string(),
+            };
+            (message, traceback.clone())
+        }
+        other => (other.to_string(), String::new()),
+    };
+    let frames = traceback.lines().skip(1).filter_map(parse_line).collect();
+    (message, frames)
+}
+
+/// The frames as Lute lists them: each run of the engine's own frames (and the native functions they call) written as
+/// the C function Lute has there, or left out; at most [`ENDS`] frames from each end of a deeper stack. `skipped` is how
+/// many frames the trace left out already.
+fn lute_lines(frames: &[Frame], skipped: usize) -> Vec<String> {
+    let mut out: Vec<Frame> = Vec::new();
+    let mut index = 0;
+    while let Some(frame) = frames.get(index) {
+        if frame.internal().is_none() {
+            out.push(frame.clone());
+            index += 1;
+            continue;
+        }
+        // the native functions this run called are its own
+        while out.last().is_some_and(Frame::native) {
+            out.pop();
+        }
+        // the run: the engine's frames, and native functions that one of them calls
+        let mut stands_for = None;
+        while let Some(frame) = frames.get(index) {
+            match frame.internal() {
+                Some(this) => {
+                    stands_for = match (stands_for, this) {
+                        // `require` names the run whatever else is in it
+                        (Some(Some("require")), _) | (_, None) => stands_for,
+                        (_, this) => Some(this),
+                    };
+                    index += 1;
+                }
+                None if frame.native()
+                    && frames[index..].iter().find(|next| !next.native()).is_some_and(|next| next.internal().is_some()) =>
+                {
+                    index += 1;
+                }
+                None => break,
+            }
+        }
+        if let Some(Some(name)) = stands_for {
+            let name = (!name.is_empty()).then(|| name.to_owned());
+            out.push(Frame { place: "[C]".to_owned(), line: None, name });
+        }
+    }
+    let total = out.len() + skipped;
+    let lines: Vec<String> = out.iter().map(Frame::line_text).collect();
+    if total <= 2 * ENDS || lines.len() < 2 * ENDS {
+        return lines;
+    }
+    let mut kept: Vec<String> = lines[..ENDS].to_vec();
+    kept.push(format!("... (+{} frames)", total - 2 * ENDS));
+    kept.extend_from_slice(&lines[lines.len() - ENDS..]);
+    kept
+}
+
+/// An error the script did not catch, as Lute's `Runtime::reportError` writes it to stderr: the message (empty when
+/// the error is not a string), `stacktrace:`, and one line per frame, each ending its line. A caller that prints it
+/// with `eprintln!` ends it with the empty line Lute's reporter leaves.
+#[must_use]
+pub fn lute_report(error: &mlua::Error) -> String {
+    let (message, parsed) = split(error);
+    let mut frames = Vec::new();
+    let mut skipped = 0;
+    for entry in parsed {
+        match entry {
+            Parsed::Frame(frame) => frames.push(frame),
+            Parsed::Skipped(count) => skipped += count,
+        }
+    }
+    let mut report = format!("{message}\nstacktrace:\n");
+    for line in lute_lines(&frames, skipped) {
+        report.push_str(&line);
+        report.push('\n');
+    }
+    report
+}
+
+/// While an error is being raised (in an `xpcall` handler), the frames from where it was raised to the top level of
+/// the module running there, as Lute's `require` writes them after the message of a module that raised
+/// (`lua_debugtrace` of the module's thread): `[C] function error\n./mod.luau:2\n`. `level` is where the handler
+/// starts looking: the frame that raised. The module's top level is the frame the engine's `require` called through
+/// `xpcall`: the frames from that `xpcall` on are the requiring code's, not the module's. (Without it, as in a test,
+/// every frame is the module's.)
+#[must_use]
+pub fn module_trace(lua: &Lua, level: usize) -> String {
+    let mut frames: Vec<Frame> = Vec::new();
+    for level in level.. {
+        let frame = lua.inspect_stack(level, |debug| {
+            let source = debug.source();
+            Frame {
+                place: source.short_src.as_deref().unwrap_or("?").to_owned(),
+                line: debug.current_line(),
+                name: debug.names().name.map(std::borrow::Cow::into_owned),
+            }
+        });
+        let Some(frame) = frame else { break };
+        let required = frames.last().is_some_and(|last| last.native() && last.name.as_deref() == Some("xpcall"))
+            && frame.internal() == Some(Some("require"));
+        if required {
+            frames.pop();
+            break;
+        }
+        frames.push(frame);
+    }
+    let mut trace = String::new();
+    for line in lute_lines(&frames, 0) {
+        trace.push_str(&line);
+        trace.push('\n');
+    }
+    trace
+}
+
+/// The `xpcall` handler of a module's top level: a message that is a string (or a number) gets the module's frames
+/// after it ([`module_trace`]), as Lute's `require` adds them; anything else is Lute's `unknown error while running
+/// module` and the frames.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the string.
+pub fn module_error(lua: &Lua, error: Value) -> mlua::Result<Value> {
+    // level 0 is this handler; 1 is what raised
+    let trace = module_trace(lua, 1);
+    let message = match &error {
+        Value::String(text) => text.to_string_lossy(),
+        Value::Integer(_) | Value::Number(_) => {
+            lua.coerce_string(error.clone())?.map(|text| text.to_string_lossy()).unwrap_or_default()
+        }
+        _ => "unknown error while running module\n".to_owned(),
+    };
+    Ok(Value::String(lua.create_string(message + &trace)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{lute_report, module_error};
+
+    fn report(text: &str) -> String {
+        lute_report(&mlua::Error::RuntimeError(text.to_owned()))
+    }
+
+    #[test]
+    fn an_uncaught_error_reads_as_lutes() {
+        let raw = "./main.luau:2: boom\nstack traceback:\n\t[C]: in function 'error'\n\t./main.luau:2: in function \
+                   <./main.luau:1>\n\t__neoc_main:4: in function <__neoc_main:3>";
+        assert_eq!(report(raw), "./main.luau:2: boom\nstacktrace:\n[C] function error\n./main.luau:2\n");
+    }
+
+    #[test]
+    fn the_engines_require_is_lutes_c_function() {
+        let raw = "./mod.luau:2: top\nstack traceback:\n\t[C]: in function 'error'\n\t__neoc_require:24: in function \
+                   'settle'\n\t__neoc_require:71: in function 'once'\n\t__neoc_require:75: in function \
+                   <__neoc_require:74>\n\t__mlua_require:31: in function <__mlua_require:11>\n\t[C]: in ?\n\t\
+                   __neoc_require:9: in function <__neoc_require:6>\n\t./main.luau:2: in function <./main.luau:1>";
+        assert_eq!(report(raw), "./mod.luau:2: top\nstacktrace:\n[C] function require\n./main.luau:2\n");
+    }
+
+    #[test]
+    fn a_native_functions_raising_wrapper_is_a_c_function() {
+        let raw = "no such file\nstack traceback:\n\t[C]: in function 'error'\n\tlute:7: in function 'finish'\n\t\
+                   lute:11: in function <lute:10>\n\t./main.luau:3: in function 'go'\n\t[C]: in function 'pcall'\n\t\
+                   ./main.luau:5: in function <./main.luau:1>";
+        assert_eq!(
+            report(raw),
+            "no such file\nstacktrace:\n[C]\n./main.luau:3 function go\n[C] function pcall\n./main.luau:5\n"
+        );
+    }
+
+    #[test]
+    fn a_found_name_with_a_dot_is_not_the_functions() {
+        let raw = "x\nstack traceback:\n\t[C]: in function 'string.rep'\n\t./a.luau: in ?";
+        assert_eq!(report(raw), "x\nstacktrace:\n[C]\n./a.luau\n");
+    }
+
+    #[test]
+    fn a_deep_stack_keeps_ten_frames_at_each_end() {
+        let mut raw = "deep\nstack traceback:".to_owned();
+        for line in 1..=10 {
+            raw.push_str(&format!("\n\t./a.luau:{line}: in function 'f'"));
+        }
+        raw.push_str("\n\t...\t(skipping 5 levels)");
+        for line in 21..=30 {
+            raw.push_str(&format!("\n\t./a.luau:{line}: in function 'f'"));
+        }
+        let lines: Vec<String> = report(&raw).lines().map(str::to_owned).collect();
+        assert_eq!(lines.len(), 2 + 21);
+        assert_eq!(lines[12], "... (+5 frames)");
+        assert_eq!(lines[13], "./a.luau:21 function f");
+    }
+
+    #[test]
+    fn a_message_with_no_traceback_has_an_empty_one() {
+        assert_eq!(report("plain"), "plain\nstacktrace:\n");
+        assert_eq!(lute_report(&mlua::Error::MemoryError("out".to_owned())), "memory error: out\nstacktrace:\n");
+    }
+
+    #[test]
+    fn a_module_that_raises_gets_its_own_frames_after_the_message() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let handler = lua.create_function(module_error)?;
+        let module = lua
+            .load("local function fail() error('top') end\nfail()")
+            .set_name("@./mod.luau")
+            .into_function()?;
+        let table = lua.load("error({})").set_name("@./t.luau").into_function()?;
+        let xpcall: mlua::Function = lua.globals().get("xpcall")?;
+        let (_, message): (bool, String) = xpcall.call((module, handler.clone()))?;
+        assert_eq!(
+            message,
+            "./mod.luau:1: top[C] function error\n./mod.luau:1 function fail\n./mod.luau:2\n[C] function xpcall\n"
+        );
+        let (_, message): (bool, String) = xpcall.call((table, handler))?;
+        assert_eq!(message, "unknown error while running module\n[C] function error\n./t.luau:1\n[C] function xpcall\n");
+        Ok(())
+    }
+}

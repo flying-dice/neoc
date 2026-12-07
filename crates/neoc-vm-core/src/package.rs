@@ -460,10 +460,11 @@ end
 /// loading thread waits, through others, for it is a loop across threads: an error naming `label`, at once. A loading
 /// thread that is closed or cancelled before its module's top level ends ([`abandon`]) wakes the threads waiting for
 /// it with an error, and the next `require` loads the module again. `wrap(key, label, run)` is `run` behind `once`,
-/// for the loaders of modules found by path.
+/// for the loaders of modules found by path. A module found by path that raises has its own frames written after its
+/// message ([`report::module_error`](crate::report::module_error)), as Lute's `require` writes them.
 const ONCE: &str = r"
-local running, status, pcall, error, setmetatable, signal, fire, wait, abandoned =
-    coroutine.running, coroutine.status, pcall, error, setmetatable, ...
+local running, status, pcall, xpcall, error, setmetatable, signal, fire, wait, abandoned, module_error =
+    coroutine.running, coroutine.status, pcall, xpcall, error, setmetatable, ...
 -- what stands for the main thread, which `coroutine.running` gives as nil
 local MAIN = {}
 -- the modules being loaded now, by key: the thread that runs each and its signal, then how it ended
@@ -531,6 +532,10 @@ local function once(key, name, label, run, ...)
     end
     entry = { thread = me, signal = signal() }
     loading[key] = entry
+    if name == nil then
+        -- a module found by path: its error gets its own frames after the message, as Lute's `require` adds them
+        return settle(key, entry, xpcall(run, module_error, ...))
+    end
     return settle(key, entry, pcall(run, ...))
 end
 local function wrap(key, label, run)
@@ -649,7 +654,7 @@ fn once(lua: &Lua) -> mlua::Result<(Function, Function)> {
         // named as the engine's `require`: its frames are neither a `require`'s call site nor where an error came from
         .set_name(crate::luau_require::REQUIRE_CHUNK)
         .set_environment(crate::engine::built_ins(lua)?)
-        .call((signal, fire, wait, abandoned))
+        .call((signal, fire, wait, abandoned, lua.create_function(crate::report::module_error)?))
 }
 
 fn require(
@@ -959,9 +964,11 @@ mod tests {
             .eval_async()
             .await
             .expect("script");
+        // a module found by path that raised has its own frames after the message, as Lute's `require` adds them
         assert_eq!(
             said,
-            "loop or previous error loading module './a.luau' | loop or previous error loading module './a.luau' | \
+            "loop or previous error loading module './a.luau'[C] function require\n./b.luau:1\n[C] function require\n\
+             ./a.luau:1\n | loop or previous error loading module './a.luau'[C] function require\n./b.luau:1\n | \
              loop or previous error loading module 'na' | loop or previous error loading module 'na'"
         );
     }

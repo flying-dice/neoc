@@ -116,6 +116,9 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
             | StdLib::INTEGER,
         mlua::LuaOptions::new(),
     )?;
+    // Lute's compiler settings (`lute/require/src/options.cpp`): a local function called once may be inlined, so a
+    // stack trace lists the frames Lute's does
+    lua.set_compiler(mlua::chunk::Compiler::new().set_optimization_level(2).set_debug_level(2));
     publish_array_metatable(&lua)?;
     strip_unsafe_globals(&lua)?;
     lock_string_metatable(&lua)?;

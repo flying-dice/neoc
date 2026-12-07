@@ -26,8 +26,9 @@ pub fn report_error(err: NeocError) -> ! {
 }
 
 /// Reports a runtime fault from a script and exits. A refused or missing module gets its own diagnostic (the call
-/// site and the fixes); anything else is printed as Lua gave it. `files` reads the text of another file of the script
-/// (one the `require` that failed is in), by the name its chunk has.
+/// site and the fixes); anything else is printed as Lute prints it: the message, `stacktrace:` and the script's frames
+/// (`neoc_vm::report::lute_report`). `files` reads the text of another file of the script (one the `require` that
+/// failed is in), by the name its chunk has.
 fn report_script_error(
     e: &mlua::Error,
     source: &str,
@@ -40,7 +41,7 @@ fn report_script_error(
     if let Some(neoc_err) = errors::extract_require_error(e, source, name, files) {
         report_error(neoc_err);
     }
-    eprintln!("{e}");
+    eprintln!("{}", neoc_vm::report::lute_report(e));
     neoc_vm::exit(1);
 }
 
