@@ -125,6 +125,10 @@ Follow-ups after v0.3.0 (not blocking it):
 - `neoc-module-spec`'s generated performance scenarios demand a ratio for every operation a reference gates in
   `kit.toml`, so the kit withholds them (and says so) when a reference does not provide an operation or was not measured;
   have `neoc-module-spec` skip a pair whose `bench.json` entry has `gated: false` instead.
+- Deferred from M7's last review round (P2; each refuses wrongly, never passes wrongly): `stage()` resolves harness
+  destinations before it recreates the scratch tree, so a symlink a previous run left can reject a valid script or misplace
+  the harness; and `kit profile --side neoc` still validates every Lute reference's path, so an out-of-tree path on an
+  unused reference aborts a neoc-only profile (story 029). Fix by recreating the tree first and staging only the selected sides.
 
 ## How the work is done
 
