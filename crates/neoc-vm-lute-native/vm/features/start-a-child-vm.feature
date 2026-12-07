@@ -101,3 +101,28 @@ Feature: Start a child VM from a module
       the maker started a child
       done
       """
+
+  Scenario: A path may use backslashes, which Lute reads as slashes before it checks the prefix
+    Given a file `lib/child.luau` containing:
+      """
+      print("the child loads")
+      return {}
+      """
+    And a file `main.luau` containing:
+      """
+      local vm = require("@lute/vm")
+      vm.create(".\\lib\\child")
+      vm.create("./lib\\child")
+      local ok, message = pcall(function()
+      	return vm.create("lib\\child")
+      end)
+      print(ok, (string.gsub(message, "\n", "|")))
+      """
+    When I run neoc run --allow @lute/vm main.luau
+    Then it exits with status 0
+    And stdout contains these in order:
+      """
+      the child loads
+      the child loads
+      false	./main.luau:5: Failed to spawn, target module error: error requiring module "lib\child": require path must start with a valid prefix: ./, ../, or @|stacktrace:|
+      """

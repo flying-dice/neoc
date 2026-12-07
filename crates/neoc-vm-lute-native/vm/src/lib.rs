@@ -303,8 +303,9 @@ end
 const REQUIRE: &str = r#"
 local path = ...
 local ok, result
-if string.sub(path, 1, 2) == "./" or string.sub(path, 1, 3) == "../" or string.sub(path, 1, 1) == "@" then
-    ok, result = pcall(require, path)
+local normalized = string.gsub(path, "\\", "/")
+if string.sub(normalized, 1, 2) == "./" or string.sub(normalized, 1, 3) == "../" or string.sub(normalized, 1, 1) == "@" then
+    ok, result = pcall(require, normalized)
 else
     ok, result = false, `error requiring module "{path}": require path must start with a valid prefix: ./, ../, or @`
 end
@@ -347,7 +348,9 @@ fn load_module(lua: &Lua, ready: &Handshake, caller: &str, path: &str) -> mlua::
     let (loaded, value): (bool, Value) = chunk.call(path)?;
     if !loaded {
         // the Luau always words a failure as a string
-        let message = format!("Failed to spawn, target module error: {}", value.to_string()?);
+        // a Luau error string need not be UTF-8: keep the diagnostic whatever its bytes
+        let text = lua.coerce_string(value)?.map_or_else(String::new, |text| text.to_string_lossy());
+        let message = format!("Failed to spawn, target module error: {text}");
         settle(ready, Err(message));
         return Ok(Value::Nil);
     }

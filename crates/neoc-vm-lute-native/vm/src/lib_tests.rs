@@ -539,3 +539,45 @@ async fn a_child_reports_to_its_parents_log() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].starts_with("error ") && lines[0].contains("the child's feed went away"), "{lines:?}");
 }
+
+/// Lute turns backslashes into slashes before it checks the prefix, so `.\child` and `..\child` are relative paths
+/// (and `\child`, which becomes `/child`, is not); a bare name is still refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_path_is_normalised_before_its_prefix_is_checked() {
+    let out = run(
+        &[("child.luau", ECHO), ("sub/child.luau", "return { name = function() return 'sub' end }")],
+        r#"local vm = require("@lute/vm")
+        local out = {}
+        for _, path in { ".\\child", ".\\sub\\child", "./sub\\child", "..\\child", "\\child", "child" } do
+            local ok, result = pcall(function() return vm.create(path) end)
+            table.insert(out, if ok then "loaded" else result)
+        end
+        return table.concat(out, "|")"#,
+    )
+    .await
+    .unwrap();
+    let lines: Vec<&str> = out.split('|').collect();
+    assert_eq!(&lines[..3], ["loaded", "loaded", "loaded"], "{out}");
+    // `..\child` is a relative path: it is looked up, not refused for its prefix
+    assert!(!lines[3].contains("require path must start"), "{out}");
+    for (line, path) in [(lines[4], "\\child"), (lines[5], "child")] {
+        assert!(
+            line.contains(&format!(
+                "error requiring module \"{path}\": require path must start with a valid prefix"
+            )),
+            "{out}"
+        );
+    }
+}
+
+/// A load diagnostic that is not UTF-8 is kept, its stray byte replaced, not turned into a conversion error.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_load_diagnostic_that_is_not_utf8_is_kept() {
+    let out = run(
+        &[("bad.luau", "error('broke \\255 here', 0)")],
+        r#"return select(2, pcall(function() return require("@lute/vm").create("./bad") end))"#,
+    )
+    .await
+    .unwrap();
+    assert!(out.contains("target module error: broke \u{FFFD} here"), "{out}");
+}
