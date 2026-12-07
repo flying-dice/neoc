@@ -219,6 +219,8 @@ impl TaskHandle {
 /// (a [`Thread`] is a reference), so the address is not reused meanwhile.
 type Key = usize;
 
+/// The key of `thread`. It locks the engine (mlua reads the address in the VM), so it is never called with the state
+/// locked (see [`Shared::state`]).
 fn key(thread: &Thread) -> Key {
     thread.to_pointer() as Key
 }
@@ -234,21 +236,31 @@ enum Kind {
     Lute,
 }
 
-/// A thread the scheduler runs, and the tracing span it was started in, which each of its resumes enters.
+/// A thread the scheduler runs, its key, and the tracing span it was started in, which each of its resumes enters.
 #[derive(Clone)]
 struct Managed {
     thread: Thread,
+    /// The thread's key, taken once when the record is made: the queue and the timers find a thread's entries by it
+    /// with the state locked, where the engine is never entered (see [`Shared::state`]).
+    key: Key,
     kind: Kind,
     span: tracing::Span,
 }
 
 impl Managed {
+    /// A record of `thread`. It reads the thread's key in the engine: never made with the state locked.
     fn new(thread: Thread, kind: Kind) -> Self {
-        Self { thread, kind, span: tracing::Span::current() }
+        let key = key(&thread);
+        Self::keyed(thread, key, kind)
+    }
+
+    /// A record of `thread`, whose key is `key`: made without entering the engine.
+    fn keyed(thread: Thread, key: Key, kind: Kind) -> Self {
+        Self { thread, key, kind, span: tracing::Span::current() }
     }
 
     fn key(&self) -> Key {
-        key(&self.thread)
+        self.key
     }
 
     fn cancelled(&self) -> bool {
@@ -525,10 +537,9 @@ impl State {
         self.next_generation
     }
 
-    /// The scheduler's record of `thread`: the one it is resuming now, the one parked, or its task's; `None` for a
-    /// thread it does not know.
-    fn managed(&self, thread: &Thread) -> Option<Managed> {
-        let key = key(thread);
+    /// The scheduler's record of the thread whose key is `key`: the one it is resuming now, the one parked, or its
+    /// task's; `None` for a thread it does not know.
+    fn managed(&self, key: Key) -> Option<Managed> {
         self.stepping
             .last()
             .filter(|stepped| stepped.key() == key)
@@ -595,6 +606,14 @@ fn release(parked: Option<Parked>) {
 
 /// What the scheduler of an engine shares with the wakers, timers and handles that outlive a call.
 struct Shared {
+    /// The scheduler's state. **Lock order: the engine, then the state.** The engine's lock (mlua's VM mutex) may be
+    /// held when the state is locked (a step, and every host function, runs with it), but nothing done with the state
+    /// locked enters the engine: no [`key`] (a thread's address is read in the VM; a [`Managed`] keeps its own), no
+    /// thread status, resume or Lua call, and no drop of what may hold the last reference to a Lua value (mlua's drop
+    /// of a last reference locks the engine), which is taken out and dropped once the state is let go of. Otherwise
+    /// an OS thread that holds the state and waits for the engine (a [`TaskHandle::cancel`] off the VM's thread,
+    /// letting a thread go) and the VM's thread, holding the engine and waiting for the state (`task.defer`), would
+    /// wait for each other for ever.
     state: Mutex<State>,
     /// Told whenever a continuation arrives, a thread is queued or a timer is added.
     wake: Notify,
@@ -633,6 +652,9 @@ impl Shared {
                 if !matches!(thread.status(), ThreadStatus::Running | ThreadStatus::Normal) =>
             {
                 let_go(&lua, self, &thread);
+                // a run waiting for its next event (the deadline of the timer just taken out, or none) looks again
+                // for work left, as it does when a continuation arrives
+                self.wake.notify_one();
             }
             _ => self.push(Continuation::Cancelled { key }),
         }
@@ -834,11 +856,12 @@ impl Scheduler {
         let shared = shared(lua)?;
         let thread = lua.create_thread(main)?;
         let step = step_function(lua, &shared)?;
+        let main = Ready::new(Managed::new(thread, Kind::Main), MultiValue::new());
         {
             let mut state = shared.state.lock();
             state.driven = true;
             state.main = Some(Main::Running);
-            state.ready.push_back(Ready::new(Managed::new(thread, Kind::Main), MultiValue::new()));
+            state.ready.push_back(main);
         }
         let closed = shared.life.closed();
         tokio::pin!(closed);
@@ -1093,9 +1116,9 @@ fn step(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<bool> {
         ready.release();
         return Ok(true);
     }
-    // the thread polls the call it waits in itself, if any
-    let Ready { managed, args, release: _ } = ready;
-    resume(lua, shared, managed, args);
+    // the thread polls the call it waits in itself, if any; a cancelled task that is not resumed lets go of it
+    let Ready { managed, args, release } = ready;
+    resume(lua, shared, managed, args, release);
     Ok(true)
 }
 
@@ -1200,23 +1223,36 @@ fn poll_once(thread: &Thread, args: MultiValue, waker: &Waker) -> Resumed {
 
 /// Resume a thread of the scheduler's until it next stops, in the span it was started in, and settle what it did:
 /// park it, end its task, report its failure. A thread resumed while it was parked (`task.resume`) leaves its entry:
-/// it parks again if it still waits.
-fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
+/// it parks again if it still waits. `call` is the host call a wake queued it in: it polls the call itself when it is
+/// resumed, and the call is let go of when it is not (a cancelled task).
+fn resume(
+    lua: &Lua,
+    shared: &Arc<Shared>,
+    managed: Managed,
+    args: MultiValue,
+    call: Option<Arc<dyn Release>>,
+) {
     let key = managed.key();
     if managed.cancelled() {
         // a cancelled task never runs again, whoever resumes it (`task.resume` of a task that cancelled itself and
         // stopped where the script resumed it, before the scheduler's next step let it go), so it takes nothing its
-        // wait got (a chunk of input meant for the next reader): it is let go of instead
+        // wait got (a chunk of input meant for the next reader): it is let go of instead, with the call a wake queued
+        // it in (a task cancelled after the step took the wake in: its queued entry, which held the call, is gone)
         let_go(lua, shared, &managed.thread);
+        if let Some(call) = call {
+            call.release();
+        }
         return;
     }
-    let generation = {
+    drop(call);
+    let (generation, superseded) = {
         let mut state = shared.state.lock();
         // what it waited on is what it waits on again (the same call) or is over; its timer, if any, is superseded
-        drop(state.unpark(key));
+        let superseded = state.unpark(key);
         state.stepping.push(managed.clone());
-        state.next_generation()
+        (state.next_generation(), superseded)
     };
+    drop(superseded);
     let waker = Waker::from(Arc::new(ThreadWaker { shared: Arc::downgrade(shared), key, generation }));
     let resumed = {
         let _span = managed.span.enter();
@@ -1227,7 +1263,8 @@ fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
         resumed
     };
     let call = PENDING.with(|pending| pending.borrow_mut().take());
-    shared.state.lock().stepping.pop();
+    let stepped = shared.state.lock().stepping.pop();
+    drop(stepped);
     match resumed {
         Resumed::Waiting | Resumed::Yielded if managed.cancelled() => {
             // cancelled while it ran (by itself, or by a coroutine it resumed): let go of now it has stopped, with the
@@ -1293,7 +1330,9 @@ fn report(lua: &Lua, shared: &Shared, error: &mlua::Error) {
 /// The scheduler's record of `thread` (a thread it knows keeps what it is: a `std:task` task resumed with
 /// `task.resume` is still that task), or a new thread of Lute's.
 fn managed_for(shared: &Shared, thread: Thread) -> Managed {
-    shared.state.lock().managed(&thread).unwrap_or_else(|| Managed::new(thread, Kind::Lute))
+    let key = key(&thread);
+    let known = shared.state.lock().managed(key);
+    known.unwrap_or_else(|| Managed::keyed(thread, key, Kind::Lute))
 }
 
 /// Resume `thread` with `args` now, inside the call, until it first stops: `task.spawn` and `task.resume`. A thread
@@ -1304,7 +1343,7 @@ fn managed_for(shared: &Shared, thread: Thread) -> Managed {
 pub fn resume_now(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<()> {
     let shared = shared(lua)?;
     let managed = managed_for(&shared, thread);
-    resume(lua, &shared, managed, args);
+    resume(lua, &shared, managed, args, None);
     ensure_driven(lua, &shared)
 }
 
@@ -1421,8 +1460,8 @@ pub fn nested(lua: &Lua) -> bool {
     let Ok(shared) = shared(lua) else {
         return false;
     };
-    let stepped = shared.state.lock().stepping.last().map(|managed| managed.thread.to_pointer());
-    stepped.is_some_and(|stepped| stepped != lua.current_thread().to_pointer())
+    let stepped = shared.state.lock().stepping.last().map(Managed::key);
+    stepped.is_some_and(|stepped| stepped != key(&lua.current_thread()))
 }
 
 /// Wait for `work` in the calling thread as Lute waits in a coroutine the script resumed itself (inside a scheduler
@@ -1447,7 +1486,8 @@ pub(crate) async fn wait_yielding<F: Future>(
         let (generation, old) = {
             let mut state = shared.state.lock();
             let generation = state.next_generation();
-            let managed = state.managed(&thread).unwrap_or_else(|| Managed::new(thread.clone(), Kind::Lute));
+            let managed =
+                state.managed(key).unwrap_or_else(|| Managed::keyed(thread.clone(), key, Kind::Lute));
             let old = state.park(Parked { managed, generation, wait: Waiting::Native(call.clone()) });
             (generation, old)
         };
@@ -1535,11 +1575,13 @@ fn admit(lua: &Lua, body: Function) -> mlua::Result<Result<Admitted, TaskHandle>
     // the task runs in a thread of the host's, which the script holds no handle to
     let thread = lua.create_thread(body)?;
     shared.lua.get_or_init(|| lua.weak());
-    *inner.entry.lock() = Some((Arc::downgrade(&shared), key(&thread)));
+    let key = key(&thread);
+    *inner.entry.lock() = Some((Arc::downgrade(&shared), key));
     shared.tasks.lock().push(inner.clone(), |task| !task.is_finished() || task.unobserved_error().is_some());
     let handle = TaskHandle { inner: inner.clone() };
-    let managed = Managed::new(thread, Kind::Task(inner));
-    shared.state.lock().task_threads.insert(managed.key(), managed.clone());
+    let managed = Managed::keyed(thread, key, Kind::Task(inner));
+    let replaced = shared.state.lock().task_threads.insert(managed.key(), managed.clone());
+    drop(replaced);
     Ok(Ok(Admitted { shared, managed, handle }))
 }
 
@@ -1553,7 +1595,7 @@ pub fn spawn(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHa
         Ok(admitted) => admitted,
         Err(cancelled) => return Ok(cancelled),
     };
-    resume(lua, &shared, managed, args);
+    resume(lua, &shared, managed, args, None);
     ensure_driven(lua, &shared)?;
     Ok(handle)
 }

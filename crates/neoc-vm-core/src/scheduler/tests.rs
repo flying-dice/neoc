@@ -1263,3 +1263,138 @@ fn a_run_drops_a_parked_thread_that_ended_unseen() {
     assert!(released.load(std::sync::atomic::Ordering::SeqCst), "its call was kept");
     assert!(matches!(*task.outcome.lock(), Some(Outcome::Cancelled)));
 }
+
+// ---- a Rust caller on another OS thread ----
+
+/// `never()`: a call that never ends and never wakes its thread.
+fn with_never(lua: &Lua) {
+    let never =
+        crate::lifecycle::async_function(lua, Role::Wait, |_, ()| std::future::pending::<mlua::Result<()>>())
+            .expect("never");
+    lua.globals().set("never", never).expect("global");
+}
+
+/// A task cancelled by a Rust caller on another OS thread while a run waits for its next event ends the run at once
+/// when it was the run's last work: the cancel let go of the task in the call without telling the run, which went on
+/// waiting for the deadline of the timer the cancel took out, or for ever when there was none.
+#[test]
+fn a_run_ends_at_once_when_its_last_task_is_cancelled_from_another_thread() {
+    for (how, body) in
+        [("on a timer", "hand_out(delay(30, function() end))"), ("in a call", "hand_out(spawn(never))")]
+    {
+        let lua = engine();
+        with_never(&lua);
+        let (hand, handed) = std::sync::mpsc::channel::<TaskHandle>();
+        let hand_out = lua
+            .create_function(move |_, task: AnyUserData| {
+                let _ = hand.send(task.borrow::<Task>()?.0.clone());
+                Ok(())
+            })
+            .expect("hand_out");
+        lua.globals().set("hand_out", hand_out).expect("global");
+        let main = lua.load(body).set_name("@main.luau").into_function().expect("main");
+        let canceller = std::thread::spawn(move || {
+            let task = handed.recv_timeout(Duration::from_secs(10)).expect("the task");
+            // by now the run waits for its next event
+            std::thread::sleep(Duration::from_millis(200));
+            task.cancel()
+        });
+        let started = std::time::Instant::now();
+        let ended = runtime().block_on(async {
+            tokio::time::timeout(Duration::from_secs(10), Scheduler::run(&lua, main)).await
+        });
+        assert!(canceller.join().expect("the canceller"), "{how}: the task had ended before its cancel");
+        let ended =
+            ended.unwrap_or_else(|_| panic!("{how}: the run did not end when its last task was cancelled"));
+        ended.unwrap_or_else(|error| panic!("{how}: {error}"));
+        assert!(started.elapsed() < Duration::from_secs(5), "{how}: the run waited after the cancel");
+        assert!(shared_of(&lua).state.lock().task_threads.is_empty(), "{how}: the task's record was kept");
+    }
+}
+
+/// The queue and the timers find a thread's entries by the key its record took when it was made, never in the
+/// engine. Closing up the queue's gaps once read each entry's key in the VM with the state locked: a
+/// `TaskHandle::cancel` on another OS thread, letting a thread go, then waited for the engine while it held the state,
+/// as the VM's thread, holding the engine, waited for the state (`task.defer`), and neither went on. Here another OS
+/// thread holds the engine while the queue and the timers queue, take out, close up and pop entries.
+#[test]
+fn the_queue_and_the_timers_never_enter_the_engine() {
+    let lua = engine();
+    let body = lua.load("return").into_function().expect("body");
+    // the threads stay held here, so nothing the worker drops is a last reference (whose drop locks the engine)
+    let threads: Vec<Thread> =
+        (0..2 * MIN_COMPACT).map(|_| lua.create_thread(body.clone()).expect("thread")).collect();
+    let records: Vec<Managed> =
+        threads.iter().map(|thread| Managed::new(thread.clone(), Kind::Lute)).collect();
+    let keys: Vec<Key> = records.iter().map(Managed::key).collect();
+    let (taking, engine_taken) = std::sync::mpsc::channel::<()>();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let occupy = lua
+        .create_function(move |_, ()| {
+            let _ = taking.send(());
+            let _ = released.recv_timeout(Duration::from_secs(30));
+            Ok(())
+        })
+        .expect("occupy");
+    let occupant = std::thread::spawn(move || occupy.call::<()>(()));
+    engine_taken.recv_timeout(Duration::from_secs(10)).expect("the engine held");
+    let (done, finished) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let mut queue = ReadyQueue::default();
+        let mut timers = Timers::default();
+        let at = Instant::now();
+        for (n, managed) in (0u64..).zip(&records) {
+            queue.push_back(Ready::new(managed.clone(), MultiValue::new()));
+            timers.insert((at, n), Timer::Resume(Ready::new(managed.clone(), MultiValue::new())));
+        }
+        // every other thread's entries taken out: gaps enough to close up
+        let mut taken = Vec::new();
+        for managed in records.iter().step_by(2) {
+            taken.extend(queue.take(managed.key()));
+            taken.extend(timers.take_resumes(managed.key()));
+        }
+        let first = queue.pop_front().map(|ready| ready.managed.key());
+        let _ = done.send((first, queue.slots.len(), taken.len()));
+        (queue, timers, taken)
+    });
+    let report = finished.recv_timeout(Duration::from_secs(10));
+    let _ = release.send(());
+    occupant.join().expect("the occupant").expect("occupy");
+    let kept = worker.join().expect("the worker");
+    let (first, slots, taken) =
+        report.expect("the queue or the timers waited for the engine another thread held");
+    assert_eq!(first, Some(keys[1]), "the queue lost its order");
+    assert_eq!(slots, MIN_COMPACT - 1, "the gaps were not closed up");
+    assert_eq!(taken, 2 * MIN_COMPACT);
+    drop(kept);
+    drop(threads);
+}
+
+/// A task a Rust caller cancels after a step took in the wake that queued it, and before its turn (the cancel marks
+/// the task, then waits for the engine the step holds), is let go of in its turn without running, and so is the call
+/// it waits in. Its queued entry, which held the call, was gone by then, and the call was once dropped without being
+/// let go of: a cancelled stdin read stayed first in line and kept the next reader waiting.
+#[test]
+fn a_task_cancelled_after_its_wake_was_taken_in_lets_go_of_its_call_in_its_turn() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let chunk = lua.load("coroutine.yield() error('ran after its cancel')").into_function().expect("chunk");
+    let thread = lua.create_thread(chunk).expect("thread");
+    thread.resume::<()>(()).expect("suspended");
+    let task = Arc::new(TaskInner::new(None));
+    let managed = Managed::new(thread.clone(), Kind::Task(task.clone()));
+    let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let call: Arc<dyn Release> = Arc::new(Released(released.clone()));
+    {
+        let mut state = shared.state.lock();
+        state.task_threads.insert(managed.key(), managed.clone());
+        state.ready.push_back(Ready { managed, args: MultiValue::new(), release: Some(call) });
+    }
+    // the first half of the cancel: the task is marked, its thread not let go of yet
+    *task.outcome.lock() = Some(Outcome::Cancelled);
+    assert!(step(&lua, &shared).expect("step"));
+    assert!(released.load(std::sync::atomic::Ordering::SeqCst), "the call it waited in was kept");
+    assert_ne!(thread.status(), ThreadStatus::Resumable, "the cancelled task was not closed");
+    assert!(shared.state.lock().task_threads.is_empty(), "its record was kept");
+    assert!(!lua.app_data_ref::<Scheduler>().expect("scheduler").had_task_errors(), "the cancelled task ran");
+}
