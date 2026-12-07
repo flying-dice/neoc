@@ -585,11 +585,12 @@ fn a_wait_in_a_call_after_the_run_ended_ends() {
     });
 }
 
-/// An embedder that started the engine's loop with `defer` on one current-thread runtime, finished that `block_on`
-/// and keeps the runtime alive but idle, then calls `wait` on the same engine from a second runtime gets the wait
-/// ended: the second runtime's loop takes over. The idle runtime's loop once kept the driver, and the wait never ended.
+/// One tokio runtime per VM: an embedder that started the engine's loop with `defer` on one current-thread runtime,
+/// finished that `block_on` and keeps the runtime alive but idle, then calls `wait` on the same VM from a second
+/// runtime gets an error at once, not a wait that never ends; once the first runtime is dropped, the second drives the
+/// VM.
 #[test]
-fn a_wait_from_a_second_runtime_ends_while_the_first_is_idle() {
+fn a_wait_from_a_second_runtime_is_refused_while_the_first_owns_the_vm() {
     let current = || tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let e = engine();
     let first = current();
@@ -600,16 +601,20 @@ fn a_wait_from_a_second_runtime_ends_while_the_first_is_idle() {
             .expect("defer");
     });
     let later: mlua::Function = e.load("return function() return wait(0.01) end").eval().unwrap();
-    let slept: f64 = current()
-        .block_on(async {
-            tokio::time::timeout(std::time::Duration::from_secs(10), later.call_async(())).await
+    let second = current();
+    let call = || {
+        second.block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(10), later.call_async::<f64>(())).await
         })
-        .expect("the wait from the second runtime ended")
-        .expect("later");
+    };
+    let error = call().expect("refused at once").expect_err("a second runtime drove the VM");
+    assert!(error.to_string().contains("this VM is driven by another tokio runtime"), "{error}");
+    drop(first);
+    let slept =
+        call().expect("the wait ended").expect("the second runtime drives the VM once the first is gone");
     assert!(slept >= 0.01, "slept {slept}");
     let order: Vec<String> = e.load("return order").eval().unwrap();
     assert_eq!(order, ["deferred"]);
-    drop(first);
 }
 
 /// A task whose thread the script closes ends as cancelled, and whoever awaits it goes on.

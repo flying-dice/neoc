@@ -153,10 +153,10 @@ pub mod task {
     /// assert(slept >= 0.01)
     /// ```
     #[host("Timer")]
-    pub async fn wait(lua: Lua, secs: f64) -> f64 {
+    pub async fn wait(lua: Lua, secs: f64) -> mlua::Result<f64> {
         let start = tokio::time::Instant::now();
-        scheduler::sleep(&lua, sleep_duration(secs)).await;
-        start.elapsed().as_secs_f64()
+        scheduler::sleep(&lua, sleep_duration(secs)).await?;
+        Ok(start.elapsed().as_secs_f64())
     }
 
     /// `task:cancel()`, as a function.

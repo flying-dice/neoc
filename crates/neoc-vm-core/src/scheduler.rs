@@ -30,11 +30,13 @@
 //!   left: nothing ready, nothing parked, no timer, no live handle ([`Hold`]: an `@lute/fs` watcher). An engine an
 //!   embedder drives itself (`exec_async`, as `NeoCloud` and the tests do) gets a loop of its own, started with its
 //!   first thread and stopped with its [`Life`]: the script's own code runs where the embedder drives it, its threads
-//!   here. Each tokio runtime that calls into the engine has one driver ([`Driver`]), and only while it runs: once a
-//!   run has ended, or the embedder has stopped the loops ([`Scheduler::wait_all`]), the next thread that waits on a
-//!   runtime starts a loop there again. The drivers of several runtimes step the one FIFO in turn, one step at a time
-//!   with the VM locked, so the order is the same; every event wakes them all, and none hands over to another, so a
-//!   wait never depends on a runtime the embedder left idle or dropped.
+//!   here. One thing drives an engine's threads at a time ([`Driver`]), and only while it runs: once a run has ended,
+//!   or the embedder has stopped the loop ([`Scheduler::wait_all`]), the next thread that waits starts a loop again.
+//! - **One tokio runtime per VM** (an embedder limit, decided 2026-12-07): the runtime the driver runs on owns the VM
+//!   while the driver lasts, and a scheduler call (`task.wait`, `task.defer`, a watcher, ...) made from another
+//!   runtime meanwhile fails at once with [`OTHER_RUNTIME`], rather than wait for a runtime that may never be polled
+//!   again. Ownership ends with the driver (a run that has ended, a loop the embedder stopped or whose runtime was
+//!   dropped), so an embedder that uses one runtime after another keeps working.
 //!
 //! A thread a script closes (`coroutine.close`), or a `@neoc/task` task it cancels, leaves the scheduler and lets go of
 //! what it waited on at once, whether it was parked or a wake had queued it: the in-flight host call's future is
@@ -581,22 +583,14 @@ struct State {
     /// The callbacks of the live handles, by the handle's id: a callback stays in the VM's threads (a Lua value is
     /// never dropped on a thread of a native module's, where it would wait for the VM).
     callbacks: HashMap<u64, Function>,
-    /// What drives these threads on each tokio runtime that has called into the engine: a [`Scheduler::run`], or the
-    /// loop of an engine the embedder drives ([`ensure_driven`]). A runtime's driver never hands over to another's, so
-    /// none depends on another runtime being polled: they all step the one FIFO, one step at a time with the VM locked,
-    /// and every event wakes them all ([`Shared::wake_all`]).
-    drivers: HashMap<tokio::runtime::Id, Driver>,
+    /// What drives these threads now, if anything: a [`Scheduler::run`], or the loop of an engine the embedder drives.
+    driver: Option<Driver>,
+    /// The tokio runtime the driver runs on: the one runtime that owns the VM while the driver lasts.
+    owner: Option<tokio::runtime::Id>,
     main: Option<Main>,
 }
 
-impl State {
-    /// Whether `driver` still drives (the embedder has not stopped it).
-    fn drives(&self, driver: Driver) -> bool {
-        self.drivers.values().any(|each| *each == driver)
-    }
-}
-
-/// What drives an engine's threads on a runtime, with an id of its own.
+/// What drives an engine's threads, with an id of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Driver {
     /// A [`Scheduler::run`].
@@ -605,13 +599,12 @@ enum Driver {
     Loop(u64),
 }
 
-/// A driver's hold on its runtime's place, let go of when the driver ends however it ends (a run returns, fails or
-/// is dropped; a loop ends, or its task is aborted or dropped with its runtime), so the next thread that waits on that
-/// runtime starts a loop ([`ensure_driven`]). A hold that no longer has the place (the embedder stopped its loop and
-/// another started) changes nothing.
+/// A driver's hold on the engine's threads, let go of when the driver ends however it ends (a run returns, fails or
+/// is dropped; a loop ends, or its task is aborted or dropped with its runtime), so the next thread that waits starts
+/// a loop ([`ensure_driven`]). A hold that is no longer the driver (the embedder stopped its loop and another started)
+/// changes nothing.
 struct Driving {
     shared: Weak<Shared>,
-    runtime: tokio::runtime::Id,
     driver: Driver,
 }
 
@@ -619,8 +612,9 @@ impl Drop for Driving {
     fn drop(&mut self) {
         if let Some(shared) = self.shared.upgrade() {
             let mut state = shared.state.lock();
-            if state.drivers.get(&self.runtime) == Some(&self.driver) {
-                state.drivers.remove(&self.runtime);
+            if state.driver == Some(self.driver) {
+                state.driver = None;
+                state.owner = None;
             }
         }
     }
@@ -742,16 +736,9 @@ struct Shared {
 }
 
 impl Shared {
-    /// Wake every driver that waits for its next event: each runtime that called into the engine has its own, and a
-    /// wake given to one alone could go to a runtime nobody polls now. One that is not waiting looks for work before it
-    /// waits ([`wait_for_event`]), so a wake it missed is not lost.
-    fn wake_all(&self) {
-        self.wake.notify_waiters();
-    }
-
     fn push(&self, continuation: Continuation) {
         self.state.lock().continuations.push(continuation);
-        self.wake_all();
+        self.wake.notify_one();
     }
 
     /// A task was cancelled: its thread is let go of at once, as Lute's `task.cancel` closes it (`coroutine.close`),
@@ -770,7 +757,7 @@ impl Shared {
                 let_go(&lua, self, &thread);
                 // a run waiting for its next event (the deadline of the timer just taken out, or none) looks again
                 // for work left, as it does when a continuation arrives
-                self.wake_all();
+                self.wake.notify_one();
             }
             _ => self.push(Continuation::Cancelled { key }),
         }
@@ -790,20 +777,29 @@ impl Shared {
 
     fn queue(&self, ready: Ready) {
         self.state.lock().ready.push_back(ready);
-        self.wake_all();
+        self.wake.notify_one();
     }
 
     fn keep(&self, handle: tokio::task::AbortHandle) {
         self.handles.lock().push(handle, |handle| !handle.is_finished());
     }
 
-    /// Stop the engine's loops. They no longer drive the threads from now on, though tokio drops their tasks (and
-    /// their [`Driving`]) later: the next thread that waits on a runtime starts another there.
+    /// Stop the engine's loop. It no longer drives the threads from now on, though tokio drops its task (and its
+    /// [`Driving`]) later: the next thread that waits starts another.
     fn abort_own(&self) {
         for handle in std::mem::take(&mut self.handles.lock().items) {
             handle.abort();
         }
-        self.state.lock().drivers.retain(|_, driver| matches!(driver, Driver::Run(_)));
+        let mut state = self.state.lock();
+        if matches!(state.driver, Some(Driver::Loop(_))) {
+            state.driver = None;
+            state.owner = None;
+        }
+    }
+
+    /// The deadline of the next timer, if any.
+    fn next_deadline(&self) -> Option<Instant> {
+        self.state.lock().timers.next_deadline()
     }
 
     /// Fire the timers that are due, in their order: each puts its continuation behind those that came before it.
@@ -1038,7 +1034,7 @@ impl Drop for Hold {
             let callback = state.callbacks.remove(&self.id);
             drop(state);
             drop(callback);
-            shared.wake_all();
+            shared.wake.notify_one();
         }
     }
 }
@@ -1079,10 +1075,9 @@ impl Drop for Scheduler {
     }
 }
 
-/// Wait for a continuation or a queued thread, or for the next timer's deadline if there is one; for a run (`run`),
-/// also for the work left to run out.
-async fn next_event(shared: &Shared, run: bool) {
-    let event = wait_for_event(shared, run);
+/// Wait for a continuation, or for the next timer's deadline if there is one.
+async fn next_event(shared: &Shared) {
+    let event = wait_for_event(shared);
     #[cfg(test)]
     let event = told_when_pending(shared, event);
     event.await;
@@ -1107,28 +1102,16 @@ async fn told_when_pending(shared: &Shared, event: impl Future<Output = ()>) {
     .await;
 }
 
-/// The wait of [`next_event`]. It listens before it looks: a wake is given to the drivers waiting at that moment
-/// ([`Shared::wake_all`]) and not kept for later, so what came since the driver last looked is found by the look, and
-/// what comes after it wakes the wait.
-async fn wait_for_event(shared: &Shared, run: bool) {
-    let notified = shared.wake.notified();
-    tokio::pin!(notified);
-    notified.as_mut().enable();
-    let deadline = {
-        let state = shared.state.lock();
-        if !state.continuations.is_empty() || !state.ready.is_empty() || (run && !state.has_work()) {
-            return;
-        }
-        state.timers.next_deadline()
-    };
-    match deadline {
+/// The wait of [`next_event`].
+async fn wait_for_event(shared: &Shared) {
+    match shared.next_deadline() {
         Some(at) => {
             tokio::select! {
-                () = notified => {}
+                () = shared.wake.notified() => {}
                 () = tokio::time::sleep_until(at) => {}
             }
         }
-        None => notified.await,
+        None => shared.wake.notified().await,
     }
 }
 
@@ -1185,19 +1168,21 @@ impl Scheduler {
         let step = step_function(lua, &shared)?;
         // the main thread's record (and its key) is made before the state is locked: making it enters the engine
         let main = Ready::new(Managed::new(thread, Kind::Main), args);
-        // the run drives the threads on its runtime until it ends, unless that runtime's loop already does
+        on_its_runtime(&shared)?;
         let runtime = tokio::runtime::Handle::current().id();
+        // the run drives the threads until it ends, unless the engine's loop already does
         let _driving = {
             let mut state = shared.state.lock();
             state.next_id += 1;
             let driver = Driver::Run(state.next_id);
-            let owned = !state.drivers.contains_key(&runtime);
+            let owned = state.driver.is_none();
             if owned {
-                state.drivers.insert(runtime, driver);
+                state.driver = Some(driver);
+                state.owner = Some(runtime);
             }
             state.main = Some(Main::Running);
             state.ready.push_back(main);
-            owned.then(|| Driving { shared: Arc::downgrade(&shared), runtime, driver })
+            owned.then(|| Driving { shared: Arc::downgrade(&shared), driver })
         };
         let closed = shared.life.closed();
         tokio::pin!(closed);
@@ -1219,7 +1204,7 @@ impl Scheduler {
                 return Ok(());
             }
             tokio::select! {
-                () = next_event(&shared, true) => {}
+                () = next_event(&shared) => {}
                 () = &mut closed => return Ok(()),
             }
         }
@@ -1365,9 +1350,9 @@ fn let_go(lua: &Lua, shared: &Shared, thread: &Thread) {
 }
 
 /// The function that runs one [`step`] with the VM locked (made once per engine): called with nothing by a run, and
-/// with its id by a loop ([`drive`]), which steps only while it still drives, checked in the same locked call as the
-/// step, so a loop the embedder stopped never steps again, however its start and the stop interleave. Whether a thread
-/// was ready; `None` to a loop that no longer drives.
+/// with its id by a loop ([`drive`]), which steps only while it is still the driver, checked in the same locked call as
+/// the step, so a loop the embedder stopped never steps again, however its start and the stop interleave. Whether a
+/// thread was ready; `None` to a loop that is no longer the driver.
 fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
     if let Some(step) = shared.step.get() {
         return Ok(step.clone());
@@ -1376,7 +1361,7 @@ fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
     let step = lua.create_function(move |lua, looping: Option<u64>| match weak.upgrade() {
         Some(shared) => {
             if let Some(id) = looping
-                && !shared.state.lock().drives(Driver::Loop(id))
+                && shared.state.lock().driver != Some(Driver::Loop(id))
             {
                 return Ok(None);
             }
@@ -1388,26 +1373,22 @@ fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
     Ok(step)
 }
 
-/// Make sure something drives the threads of `lua`'s scheduler on the tokio runtime calling now: a runtime nothing
-/// [`Scheduler::run`]s gets a loop of its own, a task registered with its [`Life`], started once per runtime. Each
-/// runtime that calls into the engine has its own driver, so a wait never depends on another runtime being polled
-/// (one the embedder left idle once its `block_on` returned, or dropped), and no driver ever hands over to another.
+/// Make sure something drives the threads of `lua`'s scheduler: an engine nothing [`Scheduler::run`]s gets a loop of
+/// its own, a task registered with its [`Life`], started once.
 ///
 /// Nothing is started while there is nothing to drive (a task that ended in its first slice), nor outside a tokio
 /// runtime (a script run with `exec`): a later call starts the loop once there is work and a runtime.
 fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
-    let Ok(runtime) = tokio::runtime::Handle::try_current().map(|handle| handle.id()) else {
-        return Ok(());
-    };
     let driving = {
         let mut state = shared.state.lock();
-        if state.drivers.contains_key(&runtime) || !state.has_work() {
+        if state.driver.is_some() || !state.has_work() || tokio::runtime::Handle::try_current().is_err() {
             return Ok(());
         }
         state.next_id += 1;
         let driver = Driver::Loop(state.next_id);
-        state.drivers.insert(runtime, driver);
-        Driving { shared: Arc::downgrade(shared), runtime, driver }
+        state.driver = Some(driver);
+        state.owner = tokio::runtime::Handle::try_current().ok().map(|handle| handle.id());
+        Driving { shared: Arc::downgrade(shared), driver }
     };
     let step = step_function(lua, shared)?;
     let weak_lua = lua.weak();
@@ -1425,11 +1406,27 @@ fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
     Ok(())
 }
 
+/// The error of a scheduler call made from a tokio runtime other than the one that drives the VM.
+pub const OTHER_RUNTIME: &str = "this VM is driven by another tokio runtime; drive each VM from one runtime";
+
+/// Refuse a scheduler call made from a tokio runtime other than the one whose driver drives the VM now (one runtime
+/// per VM): that runtime may never be polled again (an embedder's `block_on` that has returned), and the call would
+/// wait for it for ever. A call made outside any runtime, or while nothing drives the VM, is not refused.
+///
+/// # Errors
+/// [`OTHER_RUNTIME`].
+fn on_its_runtime(shared: &Shared) -> mlua::Result<()> {
+    let Ok(here) = tokio::runtime::Handle::try_current().map(|handle| handle.id()) else { return Ok(()) };
+    match shared.state.lock().owner {
+        Some(owner) if owner != here => Err(mlua::Error::runtime(OTHER_RUNTIME)),
+        _ => Ok(()),
+    }
+}
+
 /// The loop of an engine the embedder drives: step while threads are ready, wait for a continuation or the next timer
-/// when none is. It drives the threads for as long as `driving` holds its runtime's place: each step checks it, under
-/// the lock its reservation and its stop take, so a loop the embedder stopped ends, even one whose abort handle was not
-/// kept yet when it was stopped. A wake it took does not go missing when it ends: every wake reaches every driver
-/// waiting then ([`Shared::wake_all`]).
+/// when none is. It drives the threads for as long as `driving` is the engine's driver: each step checks it, under the
+/// lock its reservation and its stop take, so a loop the embedder stopped ends, even one whose abort handle was not
+/// kept yet when it was stopped.
 async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving: Driving) {
     let (Driver::Loop(id) | Driver::Run(id)) = driving.driver;
     loop {
@@ -1439,7 +1436,13 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving
                 return;
             }
             match panics::caught_sync(|| step.call::<Option<bool>>(id)) {
-                Ok(Ok(None)) => return,
+                Ok(Ok(None)) => {
+                    // stopped: a wake that reached this loop may have been meant for the loop now driving (both
+                    // wait on the one `Notify`, and this one may have waited there since before its stop), so it is
+                    // passed on; at worst the driver looks again for work and finds none
+                    shared.wake.notify_one();
+                    return;
+                }
                 Ok(Ok(Some(stepped))) => {
                     #[cfg(test)]
                     shared.stepped.lock().push(driving.driver);
@@ -1458,7 +1461,7 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving
         if stepped {
             tokio::task::yield_now().await;
         } else {
-            next_event(&shared, false).await;
+            next_event(&shared).await;
         }
     }
 }
@@ -1670,7 +1673,7 @@ fn resume(
                 if !state.parked.contains_key(&key) && !state.ready.contains(key) {
                     state.ready.push_back(Ready::new(managed, MultiValue::new()));
                     drop(state);
-                    shared.wake_all();
+                    shared.wake.notify_one();
                 }
             }
         }
@@ -1725,6 +1728,7 @@ fn managed_for(shared: &Shared, thread: Thread) -> Managed {
 /// The engine has no scheduler.
 pub fn resume_now(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<()> {
     let shared = shared(lua)?;
+    on_its_runtime(&shared)?;
     let managed = managed_for(&shared, thread);
     resume(lua, &shared, managed, args, None);
     ensure_driven(lua, &shared)
@@ -1736,6 +1740,7 @@ pub fn resume_now(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<(
 /// The engine has no scheduler.
 pub fn defer_thread(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<()> {
     let shared = shared(lua)?;
+    on_its_runtime(&shared)?;
     let managed = managed_for(&shared, thread);
     shared.queue(Ready::new(managed, args));
     ensure_driven(lua, &shared)
@@ -1749,9 +1754,10 @@ pub fn defer_thread(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result
 /// The engine has no scheduler.
 pub fn delay_thread(lua: &Lua, after: Duration, thread: Thread, args: MultiValue) -> mlua::Result<()> {
     let shared = shared(lua)?;
+    on_its_runtime(&shared)?;
     let managed = managed_for(&shared, thread);
     shared.state.lock().add_timer(after, Timer::Resume(Ready::new(managed, args)));
-    shared.wake_all();
+    shared.wake.notify_one();
     ensure_driven(lua, &shared)
 }
 
@@ -1778,14 +1784,19 @@ pub fn next_turn() -> impl Future<Output = ()> + Send {
 /// handler) is woken when its wait's place in the queue has its turn ([`Turn::Host`]); the embedder resumes it then,
 /// so threads queued after that place may run before it does. Dropping the wait takes its timer out. In an engine with
 /// no scheduler, tokio's sleep.
-pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = ()> + Send + use<> {
+///
+/// The wait fails with [`OTHER_RUNTIME`] when another tokio runtime drives the VM.
+pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = mlua::Result<()>> + Send + use<> {
     let Ok(shared) = shared(lua) else {
         return Sleep::Tokio(Box::pin(tokio::time::sleep(after)));
     };
+    if let Err(error) = on_its_runtime(&shared) {
+        return Sleep::Refused(Some(error));
+    }
     let waker = futures::task::noop_waker();
     let timer = if host_waits(lua, &shared) { Timer::Host(waker) } else { Timer::Waker(waker) };
     let at = shared.state.lock().add_timer(after, timer);
-    shared.wake_all();
+    shared.wake.notify_one();
     // a loop to fire it, in an engine the embedder drives
     let _ = ensure_driven(lua, &shared);
     Sleep::Timer { shared: Arc::downgrade(&shared), at: Some(at) }
@@ -1809,16 +1820,19 @@ enum Sleep {
         at: Option<TimerKey>,
     },
     Tokio(Pin<Box<tokio::time::Sleep>>),
+    /// Refused before it began ([`on_its_runtime`]).
+    Refused(Option<mlua::Error>),
 }
 
 impl Future for Sleep {
-    type Output = ();
+    type Output = mlua::Result<()>;
 
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<mlua::Result<()>> {
         match &mut *self {
-            Self::Tokio(sleep) => sleep.as_mut().poll(cx),
+            Self::Tokio(sleep) => sleep.as_mut().poll(cx).map(Ok),
+            Self::Refused(error) => Poll::Ready(error.take().map_or(Ok(()), Err)),
             Self::Timer { shared, at } => {
-                let (Some(shared), Some(key)) = (shared.upgrade(), *at) else { return Poll::Ready(()) };
+                let (Some(shared), Some(key)) = (shared.upgrade(), *at) else { return Poll::Ready(Ok(())) };
                 let mut state = shared.state.lock();
                 if let Some(Timer::Waker(waker) | Timer::Host(waker)) = state.timers.get_mut(&key) {
                     waker.clone_from(cx.waker());
@@ -1831,7 +1845,7 @@ impl Future for Sleep {
                 }
                 drop(state);
                 *at = None;
-                Poll::Ready(())
+                Poll::Ready(Ok(()))
             }
         }
     }
@@ -1886,6 +1900,7 @@ pub(crate) async fn wait_yielding<F: Future>(
     call: Option<Arc<dyn Release>>,
 ) -> mlua::Result<F::Output> {
     let shared = shared(&lua)?;
+    on_its_runtime(&shared)?;
     let mut work = std::pin::pin!(work);
     let thread = lua.current_thread();
     let key = key(&thread);
@@ -1922,6 +1937,7 @@ pub(crate) async fn wait_yielding<F: Future>(
 /// The engine has no scheduler.
 pub fn defer_current(lua: &Lua) -> mlua::Result<bool> {
     let shared = shared(lua)?;
+    on_its_runtime(&shared)?;
     let current = lua.current_thread();
     let stepping = !shared.state.lock().stepping.is_empty();
     if !stepping && crate::lifecycle::host_resumes(lua) != Some(false) {
@@ -1942,6 +1958,7 @@ pub fn defer_current(lua: &Lua) -> mlua::Result<bool> {
 /// The engine has no scheduler.
 pub fn hold(lua: &Lua, callback: Function) -> mlua::Result<(Hold, Callbacks)> {
     let shared = shared(lua)?;
+    on_its_runtime(&shared)?;
     let id = shared.new_id();
     {
         let mut state = shared.state.lock();
@@ -1961,7 +1978,7 @@ fn park_for(shared: &Arc<Shared>, managed: Managed, args: MultiValue, after: Dur
         state.park(Parked { managed, generation, wait: Waiting::Timer { at, args } })
     };
     drop(old);
-    shared.wake_all();
+    shared.wake.notify_one();
 }
 
 // ---- @neoc/task ----
@@ -1977,6 +1994,7 @@ struct Admitted {
 /// was cancelled on the spot because the script was shut down.
 fn admit(lua: &Lua, body: Function) -> mlua::Result<Result<Admitted, TaskHandle>> {
     let shared = shared(lua)?;
+    on_its_runtime(&shared)?;
     let inner = Arc::new(TaskInner::new(log_sink(lua)));
     if shared.life.is_closed() {
         inner.complete(&shared, Outcome::Cancelled);

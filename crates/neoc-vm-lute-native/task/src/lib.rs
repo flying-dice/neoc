@@ -174,7 +174,7 @@ fn wait(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResu
     let start = tokio::time::Instant::now();
     let timer = scheduler::sleep(lua, Duration::from_millis(ms));
     Ok(async move {
-        timer.await;
+        timer.await.map_err(LuteError::Engine)?;
         #[allow(clippy::cast_precision_loss)]
         Ok(start.elapsed().as_millis() as f64 / 1000.0)
     })
