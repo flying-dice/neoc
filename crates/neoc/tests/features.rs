@@ -907,19 +907,24 @@ fn scoreboard_args(args: &str) -> (String, Vec<String>) {
 #[when(regex = r"^I check the Lute scoreboard on its own fixtures(?: with `(.*)`)?$")]
 fn run_scoreboard(cli: &mut Cli, args: String) {
     let (script, rest) = scoreboard_args(&args);
-    // through the gate wrapper, as CI runs it: Lute can end a run early with status 0
-    // (.issues/lute/a-child-vm-call-can-end-the-run-early.md), so a run counts only when it ends with its completion
-    // record, which the wrapper checks and removes from what it passes on
-    let gate = PathBuf::from(REPO).join("scripts").join("lute_gate.py");
-    let mut all = vec![
-        gate.to_string_lossy().into_owned(),
-        "--lute".into(),
-        pinned_lute().to_string_lossy().into_owned(),
-        "--".into(),
-        script,
-    ];
-    all.extend(rest);
-    cli.run_path(PathBuf::from("python3"), &all);
+    // through the launcher, as CI and the coverage script run it: it checks that the run ended with its completion
+    // record (a defensive check: Lute has been shown to end a run early with status 0,
+    // .issues/lute/a-child-vm-call-can-end-the-run-early.md), and strips the record from what it prints. Windows has no
+    // such launcher yet (scripts/lute.ps1) and runs the pinned binary itself.
+    if cfg!(windows) {
+        let mut all = vec!["run".into(), script];
+        all.extend(rest);
+        cli.run_path(pinned_lute(), &all);
+    } else {
+        let launcher = PathBuf::from(REPO).join("scripts").join("lute.sh");
+        let mut all = vec![
+            launcher.to_string_lossy().into_owned(),
+            "run".into(),
+            script,
+        ];
+        all.extend(rest);
+        cli.run_path(PathBuf::from("sh"), &all);
+    }
 }
 
 /// Runs the scoreboard under the pinned Lute, then the same script unchanged under neoc (the run options give it the

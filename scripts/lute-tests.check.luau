@@ -443,8 +443,8 @@ local function main()
 	)
 
 	print(if failures > 0 then `\n{failures} check(s) failed` else "\nall checks pass")
-	-- the completion record scripts/lute_gate.py waits for: Lute can end a run early with status 0
-	-- (.issues/lute/a-child-vm-call-can-end-the-run-early.md), so the caller trusts only a run that ends with it
+	-- the completion record scripts/lute.sh waits for, a defensive check: Lute has been shown to end a run early with
+	-- status 0 (.issues/lute/a-child-vm-call-can-end-the-run-early.md), so the launcher trusts only a run that ends with it
 	if nonce ~= nil then
 		print(`lute-gate: done {nonce}`)
 	end

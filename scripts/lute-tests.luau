@@ -711,9 +711,10 @@ local function main()
 		end
 	end
 
-	--- The completion record, when the caller gave a nonce (scripts/lute_gate.py does): the last line of a run that
-	--- reached its verdict. Lute can end a run early with status 0 (.issues/lute/a-child-vm-call-can-end-the-run-early.md),
-	--- so a caller trusts a run only when it ends with its own nonce.
+	--- The completion record, when the caller gave a nonce (scripts/lute.sh does): the last line of a run that reached its
+	--- verdict. A defensive check: Lute has been shown to end a run early with status 0
+	--- (.issues/lute/a-child-vm-call-can-end-the-run-early.md), so the launcher trusts a run only when it ends with its
+	--- own nonce.
 	local function finish(code: number)
 		if nonce ~= nil then
 			print(`lute-gate: done {nonce}`)

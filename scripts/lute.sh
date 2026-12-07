@@ -28,7 +28,77 @@
 # whichever rename lands last is still correct. A file system error (an unwritable .tools, a full disk) stops the run
 # at once, naming the path, and nothing waits on anything. scripts/lute-tests.cache-check.sh proves all of this.
 # An install says "fetching" on stderr when it downloads the zip and "unpacking" when it reads the one LUTE_ARCHIVE names.
+#
+# The scoreboard and its self-check (scripts/lute-tests.luau, scripts/lute-tests.check.luau) are run with a completion
+# check, a defensive one: Lute v1.0.0 has been shown to end a run early with status 0 when a script waits on a child VM
+# (.issues/lute/a-child-vm-call-can-end-the-run-early.md), and a gate that read only the exit status would pass a run
+# that stopped before its verdict. Whenever the launcher runs either script it chooses a nonce, passes `--nonce <token>`
+# last, and trusts the run only when its last line is `lute-gate: done <nonce>`, which the script prints once it has its
+# verdict; with `--at-least N` it also needs a `Passing: P / T` line with P >= N. It checks both whatever Lute's exit
+# status was, fails (status 1, saying why on stderr) when either is missing, strips the record from what it prints, and
+# otherwise exits with the script's own status (a usage refusal, status 2, is passed through: nothing ran).
+# scripts/lute.check.sh proves the check on a stand-in Lute. LUTE_SH_FUNCTIONS_ONLY=1 makes the file define its functions
+# and stop, for that check; it runs nothing and fetches nothing.
 set -eu
+
+# Whether this is a run of a gate script: `run <path to lute-tests.luau or lute-tests.check.luau> ...`.
+lute_gate_applies() {
+  [ "${1-}" = run ] || return 1
+  case "${2-}" in
+    lute-tests.luau | */lute-tests.luau | lute-tests.check.luau | */lute-tests.check.luau) return 0 ;;
+  esac
+  return 1
+}
+
+# `lute_gated_run <lute> run <script> [args...]`: runs the script with a nonce and checks its completion record.
+lute_gated_run() {
+  gate_lute=$1
+  shift
+  gate_nonce=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+  gate_out=$(mktemp "${TMPDIR:-/tmp}/lute-gate.XXXXXX") || {
+    echo "scripts/lute.sh: cannot make a temporary file to check the run's completion" >&2
+    return 1
+  }
+  # the floor the caller asked for, if any: the operand of the script's own --at-least
+  gate_floor=
+  gate_prev=
+  for gate_word in "$@"; do
+    if [ "$gate_prev" = --at-least ]; then gate_floor=$gate_word; fi
+    gate_prev=$gate_word
+  done
+  gate_status=0
+  "$gate_lute" "$@" --nonce "$gate_nonce" >"$gate_out" || gate_status=$?
+  if [ "$gate_status" -eq 2 ]; then
+    cat "$gate_out"
+    rm -f "$gate_out"
+    return 2
+  fi
+  gate_why=
+  if [ "$(tail -n 1 "$gate_out")" != "lute-gate: done $gate_nonce" ]; then
+    gate_why="the run did not end with its completion record 'lute-gate: done $gate_nonce' (exit status $gate_status): it was cut short"
+  elif [ -n "$gate_floor" ]; then
+    gate_passing=$(sed -n 's/^Passing: \([0-9][0-9]*\) \/ [0-9][0-9]*$/\1/p' "$gate_out" | tail -n 1)
+    if [ -z "$gate_passing" ]; then
+      gate_why="no 'Passing: N / M' line in the run's output"
+    elif [ "$gate_passing" -lt "$gate_floor" ]; then
+      gate_why="$gate_passing pass, fewer than the floor of $gate_floor"
+    fi
+  fi
+  if [ -n "$gate_why" ]; then
+    cat "$gate_out"
+    rm -f "$gate_out"
+    echo "scripts/lute.sh: FAILED: $gate_why" >&2
+    return 1
+  fi
+  sed '$d' "$gate_out"
+  rm -f "$gate_out"
+  return "$gate_status"
+}
+
+if [ -n "${LUTE_SH_FUNCTIONS_ONLY-}" ]; then
+  # shellcheck disable=SC2317  # sourced: `return` ends the file; run: `exit` does
+  return 0 2>/dev/null || exit 0
+fi
 
 VERSION=1.0.0
 BASE="https://github.com/luau-lang/lute/releases/download/v$VERSION"
@@ -206,4 +276,9 @@ if [ "${1-}" = --path ]; then
   exit 0
 fi
 trap - EXIT HUP INT TERM
+if lute_gate_applies "$@"; then
+  status=0
+  lute_gated_run "$bin" "$@" || status=$?
+  exit "$status"
+fi
 exec "$bin" "$@"
