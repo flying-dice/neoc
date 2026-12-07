@@ -40,7 +40,7 @@ Reports go to `out/` beside kit.toml.
 | command | what it does |
 |---|---|
 | `spec [--no-bench] [bench options]` | Builds the release library, checks it, benches it (unless `--no-bench`), then runs the module's spec, `cargo test --locked --test spec`, with `NEOC` (the image's neoc), `SPEC_LIBRARY` (the library, `neoc-<name>.so`), `SPEC_BENCH_REPORT` (bench.json; absent with `--no-bench`), `SPEC_CONFIG` (the kit.toml read) and `SPEC_MODULE` (the module's name). A spec built on [neoc-module-spec](../../crates/neoc-module/README.md#what-neoc-module-spec-gives-a-module) reads the module's name, gate and references from that kit.toml and runs its standard features (require, types, performance) with the module's own. Fails when the spec fails or the bench fails a gate. |
-| `bench [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]` | Times every operation in `bench.lua` under neoc and, for each reference, under Lute (`kind = "lute"`, the default for neoc modules: that reference's own Luau script, on the pinned Lute) or OpenResty's LuaJIT: rotated paired trials, each run pinned to one CPU (`taskset`) with its data memory capped (`prlimit`, default 1g). Writes `bench.md` and `bench.json` (and appends bench.md to `GITHUB_STEP_SUMMARY` when set). Fails when a gated operation is slower than `max_ratio` times the reference, gives a different result, or raises; warns (a `WARN` result, and a GitHub annotation in Actions) when it is slower than the optional `warn_ratio` but within `max_ratio`. |
+| `bench [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]` | Times every operation in `bench.lua` under neoc and, for each reference, under Lute (`kind = "lute"`, recommended for neoc modules: that reference's own Luau script, on the pinned Lute) or OpenResty's LuaJIT: rotated paired trials, each run pinned to one CPU (`taskset`) with its data memory capped (`prlimit`, default 1g). Writes `bench.md` and `bench.json` (and appends bench.md to `GITHUB_STEP_SUMMARY` when set). Fails when a gated operation is slower than `max_ratio` times the reference, gives a different result, or raises; warns (a `WARN` result, and a GitHub annotation in Actions) when it is slower than the optional `warn_ratio` but within `max_ratio`. |
 | `spec --coverage [--no-bench]` | The feature coverage gate: as `spec`, but the spec runs against a coverage-instrumented build of the library. Fails under 100% of the lines of the module's `src/`, listing the lines that did not run. See [Coverage gates](#coverage-gates). |
 | `coverage-units [-- cargo llvm-cov args]` | The unit coverage gate: the module's Rust unit tests, `cargo llvm-cov --no-default-features --lib`, in-process with Luau embedded. Fails under 100% of the lines of `src/`, listing the lines that did not run. |
 | `lint` | The module's style, the same in every module: `cargo fmt --check` in rustfmt's default style, and `cargo clippy -- -D warnings` on every target with Luau embedded (`--all-targets --no-default-features`) and on the shipped library (`--lib`). A module has no rustfmt, clippy or toolchain configuration of its own (the `shared-code` DRY rule). |
@@ -129,23 +129,39 @@ with the same line the commands start with.
 ## Reserved names
 
 `doctor` refuses, before anything else and with or without `--strict`, a module that takes a name neoc and Lute own, or
-that grants by an alias ([decision 033](../../crates/neoc/requirements/decisions/033-native-modules-are-required-through-luau-aliases.md)):
+that grants a name neoc does not have ([decision 033](../../crates/neoc/requirements/decisions/033-native-modules-are-required-through-luau-aliases.md)):
 
 - **A module or alias in a reserved namespace**: `@neoc`, `@lute`, `@std` and `@batteries`. The names it reads are
-  kit.toml's `[module] name`, `alias` (the alias the project requires it by, when it is not the name) and `lib`, and the
-  aliases of a `.luaurc` in kit.toml's folder, the module's project folder and the repository root. A name is
-  reserved in any spelling (`std`, `@std`, `@std/json`, `STD`). A name with a leading `@` is refused too: a module is
-  named for its library, and the alias that reaches it belongs to the project.
-- **A grant that starts with `@`** (`[bench] allow`). A native module is granted by its library's own name, as
-  `simd_json`, never by the alias that reached it (`@simd_json`).
+  kit.toml's `[module] name`, `lib` (the library's name, which a grant also uses) and `alias` (the alias the project
+  requires it by, when it is not the name), and the aliases declared by the `.luaurc` and the `.config.luau` in kit.toml's
+  folder, the module's project folder and the repository root. A name is reserved the way neoc's resolver reserves it,
+  in any case and with or without its `@` and path (`std`, `@std`, `@std/json`, `STD`; not `stdlib`). A name with a
+  leading `@` is refused too: a module is named for its library, and the alias that reaches it belongs to the project.
+- **A file doctor cannot read is never called clean.** A `.luaurc` is JSON that Luau lets carry comments (`//` and
+  `/* */`), trailing commas and a byte order mark; one that still does not parse (trailing junk, an unterminated string)
+  is refused, naming the parse error. The kit never runs project code, so a `.config.luau` is read, not run, in its
+  documented form with literals only: `return { luau = { aliases = { name = "./path", ["other-name"] = "./other" } } }`
+  (comments, `;` or `,` between fields, quoted and long strings). One written any other way (a `local`, a call, a
+  computed value) is refused with a request to write the literal table.
+- **A grant that starts with `@`** (`[bench] allow`) must be a built-in module of neoc. A built-in module is granted by
+  its own name (`--allow @lute/fs`, decisions 030 and 031), and the kit does not keep a list of them: it asks the neoc
+  it carries, by requiring the name with nothing allowed in an empty folder (neoc refuses a built-in for want of a
+  grant: `@lute/*` today, `@neoc/*` after M5). Any other `@` grant is refused: a third-party module is granted by its
+  library name, never by an alias (`simd_json`, not `@simd_json`), and `@std` and `@batteries` modules, which are
+  Lute's own library, take no grant of their own: grant the `@lute/*` modules they use.
 
 ```
 neoc-module-kit: 2 name(s) refused (decision 033; tooling/module-kit/README.md, "Reserved names"):
   - [names] kit.toml [module] name is 'std', in the reserved namespace @std (@neoc, @lute, @std, @batteries are neoc's and Lute's own; a third-party module never takes one): choose a name of your own (for example acme_std): the name its require, library (neoc-<name>.so) and grant share
-  - [names] kit.toml [bench] allow has '@simd_json': a grant names the library, never an alias (decision 033: the grant is the library's own name, as `simd_json`, not `@simd_json`): use 'simd_json'
+  - [names] kit.toml [bench] allow has '@simd_json', which is no built-in module of neoc: a third-party module is granted by its library name, never an alias (decision 033: as `simd_json`, not `@simd_json`), and a built-in module by its own name (`@lute/fs`): use 'simd_json'
 ```
 
-A `.config.luau` is Luau code, which the kit does not run: its aliases are not read.
+The reserved names are neoc's own, so `test_neoc_kit.py` ties them to it: it reads the namespaces neoc's resolver mounts
+(`neoc_vm_lute::MOUNTS` and `neoc_vm_core::lute::ALIAS`, which the resolver matches without regard to case) from
+neoc's sources, runs neoc to show that a project alias in each of them, in any case, loses to the built-in while other
+names (`stdlib`, `lutes`) win, and asks it which grants are built-in modules. `@neoc` is reserved by decision 033 but
+not yet mounted (M5 renames the `std:` and `lib:` modules to `@neoc/*`); that test fails the day it is, so the
+exception is removed with it.
 
 ## DRY rules
 
@@ -255,15 +271,36 @@ gate = ["encode_ints"]          # the operations this reference gates (default a
   `lute --version` Lute 1.0.0 (`KIT_LUTE_VERSION` names another pin). Otherwise `bench`, `profile`, `build` and `lute`
   stop, before the module is built, saying which of these is missing. `bench.md` and `bench.json` record the Lute
   version (`environment.lute`).
-- **The script.** It runs from the same folder as `bench.lua` with the [harness](harness.lua), which is Luau-neutral:
-  `local harness = require("./harness")` and `harness.run { { name = "encode_ints", fn = ..., input = ..., check = ...
-  } }`, with the same operation names as `bench.lua`. Use Lute's library for the work; what a Lute operation returns is
-  compared with the module's through `check`, so give both a `check` that turns the result into the same value (the
-  [example](example/bench/bench.lute.luau) strips whitespace, since `@std/json` writes `, ` between items). An
-  operation the script does not list, or lists with a `nil` `fn`, is reported as not provided, not gated.
-- **The run.** `lute run <script> key=value...`, pinned to one CPU with its data memory capped like every side, in
-  rotated trials. `kit profile OPERATION --side <reference name>` counts its instructions under callgrind as it does
-  for any reference.
+- **Not on arm64.** Lute v1.0.0's arm64 release job loses the `Release` build type, so its published linux-aarch64 and
+  macos-aarch64 binaries run plain Luau 4-5x slower than a release build, and neoc would look fast against them
+  ([the issue](../../.issues/lute/the-arm64-release-binary-is-unoptimised.md)). The kit refuses those two binaries for
+  benchmarking, by their SHA-256 (v1.0.0's only: a new pin needs its published arm64 digests added to `LUTE_UNOPTIMISED`
+  in `neoc-kit`), and names the remedy: a release build of Lute v1.0.0 (`crates/neoc/benchmarks/lute/Dockerfile` builds
+  one) or Lute built from its tag as a release, or running on linux/x86_64, where the published binary is optimised.
+  `kit lute`, which only runs a script, takes any pinned Lute.
+- **Where no optimised Lute exists**, set `KIT_LUTE_NOT_MEASURED=<the reason>` (the reusable CI does on linux/arm64).
+  Every `lute` reference is then not run: `bench.md` opens with `NOT MEASURED: <reference>` and the reason, each of its
+  rows says `NOT MEASURED`, `bench.json` has `not_measured` and `measured: false` with no ratio, and the run warns (a
+  GitHub annotation in Actions). It does not fail, and it never reads as a pass. The module's performance scenarios
+  (`@kit`) are not run for a reference with no ratio, which the run says.
+- **The script.** It sits beside `bench.lua`, in the folder `[bench] script` names (`cases/bench.lua` gives
+  `cases/bench.lute.luau`), and runs from there with the [harness](harness.lua), which the kit
+  puts beside every bench and reference script: `local harness = require("./harness")` and `harness.run({ { name =
+  "encode_ints", fn = ..., input = ..., check = ... } }, process.args)`, with `local process = require("@lute/process")`
+  and the same operation names as `bench.lua`. Lute hands a script its arguments only through `@lute/process`, so the
+  script passes them. Use Lute's library for the work; what a Lute operation returns is compared with the module's
+  through `check`, so give both a `check` that turns the result into the same value (the
+  [example](example/bench/bench.lute.luau) strips whitespace, since `@std/json` writes `, ` between items).
+- **What a reference may do at an operation.** Offer it, and it is gated as `gate` says. Not offer it (the script
+  lists it with a `nil` `fn`, or leaves it out): it is reported `n/a: not provided`, is not gated for that reference
+  (`gated: false` in `bench.json`), and the bench does not fail. Offer it and raise: a gated operation fails
+  (`FAIL: raised ...`), an ungated one is reported `not gated: raised ...`.
+- **The run.** `lute run <script> runtime=lute key=value...`, pinned to one CPU with its data memory capped like every
+  side, in rotated trials. Every side is told its runtime (`runtime=neoc`, `runtime=lute`, `runtime=luajit`): the
+  harness never guesses it from what the runtime has loaded, which neoc with `@lute/process` granted would fool.
+  `kit profile OPERATION --side <reference name>` counts its instructions under callgrind as it does for any reference.
+  Under neoc a script that requires the harness by path (`./harness`) passes `_NEOC_ARGS` to `harness.run`; `bench.lua`
+  requires it by name (`require("harness")`), as the example does.
 
 Try the example: `LUTE=/path/to/lute` and `--config tooling/module-kit/example/bench/kit-lute.toml bench`.
 
@@ -293,7 +330,7 @@ warn_ratio = 1.1       # optional: pass with a warning over this (a GitHub annot
 
 [[reference]]
 name = "lute-std-json"
-kind = "lute"          # a Luau script on the pinned Lute (the default reference of a neoc module): see Lute references
+kind = "lute"          # a Luau script on the pinned Lute (recommended for a neoc module; a reference with no kind is `openresty`): see Lute references
 # script = "bench.lute.luau"
 # gate = ["decode"]    # the operations this reference gates (default all; [] gates none)
 
@@ -321,12 +358,19 @@ docker build -f tooling/module-kit/Dockerfile --build-arg REVISION="$(git rev-pa
 REVISION="$(git rev-parse HEAD)" tooling/module-kit/smoke.sh neoc-module-kit:dev
 ```
 
-The kit's own logic (the `lute` reference kind, doctor's name rules) has unit tests that need no image, Python 3.11 or
-newer:
+The kit's own logic (the `lute` reference kind, doctor's name rules, the harness) has unit tests that need no image,
+Python 3.11 or newer. A few check the kit against neoc itself (the reserved namespaces, the built-in names, the harness
+under neoc): they run the neoc `KIT_NEOC` names (default `neoc` on PATH, which the image has), read neoc's sources from
+the checkout, and are skipped, saying so, without them:
 
 ```sh
-python3 -m unittest discover -s tooling/module-kit -p 'test_*.py'
+KIT_NEOC=target/debug/neoc python3 -m unittest discover -s tooling/module-kit -p 'test_*.py'
 ```
+
+Every line of every function the kit has for the `lute` references, the reserved names and `spec`/`bench`'s reports is
+run by a test that asserts on what it does; measure it with the standard library (coverage.py is not needed):
+`python3 -m trace --count --missing --coverdir=DIR --module unittest test_neoc_kit` in `tooling/module-kit` writes
+`DIR/neoc-kit.cover`, in which `>>>>>>` marks a line no test ran.
 
 The build context is the repository root, filtered by [`Dockerfile.dockerignore`](Dockerfile.dockerignore) (the root
 `.dockerignore` leaves the kit out of the neoc and neocloud images). [`smoke.sh`](smoke.sh), which images.yml runs on
@@ -334,8 +378,11 @@ both architectures for every build, checks the image's neoc against this checkou
 `spec` on the [example module](example) (one function benched against OpenResty's cjson, ungated), holds both
 coverage gates on it, checks that both fail on a copy with a line nothing runs and name that line (which shows that a
 neoc process wrote the instrumented library's profile), checks that the kit refuses a library built for another
-ABI, runs those unit tests in the image, checks that `doctor` refuses a reserved module name and a `@` grant, benches the
-example against Lute when `KIT_SMOKE_LUTE` names a Lute 1.0.0 binary (skipped without it), and runs `doctor --strict` twice: on the example, which is written as a module repository is, it must find
+ABI, runs those unit tests in the image, checks that `doctor` refuses a reserved module name and a `@` grant and accepts
+`@lute/process`, checks that a run with `KIT_LUTE_NOT_MEASURED` reports the Lute reference as NOT MEASURED, benches the
+example against Lute when `KIT_SMOKE_LUTE` names a Lute 1.0.0 binary (images.yml gives it on linux/amd64, where
+the published binary is optimised; on arm64 the smoke test says NOT MEASURED), asserting timings and matching results
+and never a ratio, and runs `doctor --strict` twice: on the example, which is written as a module repository is, it must find
 nothing but the rules the example cannot meet inside NeoC's tree (one crate at the repository root, the NeoC crates by
 git pin, the workflows, the skills, the licence files) and the ungated bench; on a plain mlua module (the neoc-module test
 fixture) it must refuse, naming the `one-pin` and `entry` rules.
