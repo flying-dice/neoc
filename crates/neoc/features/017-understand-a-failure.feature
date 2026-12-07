@@ -93,6 +93,28 @@ Feature: Understand a failure from its message
       no file './plugin_thing.luau'
       """
 
+  @ac-2 @ac-10
+  Scenario: A preload entry that says why a module is not there is a place tried, and only a function is available
+    Given a file `main.luau` containing:
+      """
+      package.preload["acme:table"] = setmetatable({}, { __call = function() return {} end })
+      package.preload["acme:jsn"] = "offline until the registry is back"
+      package.preload["acme:json"] = function() return {} end
+      local ready = true
+      local json = require("acme:jsn")
+      """
+    When I run neoc run main.luau
+    Then it exits with status 1
+    And stderr says `neoc::E0001`
+    And stderr says `module 'acme:jsn' not found`
+    And stderr says `available: acme:json`
+    And stderr does not contain `acme:table`
+    And stderr contains these in order:
+      """
+      tried:
+      offline until the registry is back
+      """
+
   @ac-2 @ac-8
   Scenario: A loader that raises is that loader's failure, reported as Lute reports an error
     Given a file `main.luau` containing:

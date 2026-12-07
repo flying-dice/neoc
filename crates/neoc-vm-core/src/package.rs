@@ -862,7 +862,10 @@ fn built_in_by_name(lua: &Lua, name: &str) -> Option<mlua::Result<Value>> {
 /// Finds the loader of `name` among `package.loaders`.
 fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function> {
     let loaders = table_of(package, "loaders")?;
+    // neoc's own preload loader and the `package` it was made with, read together before any searcher runs: one may
+    // install another pair
     let preload = lua.named_registry_value::<Option<Function>>(PRELOAD_LOADER)?;
+    let preload = preload.zip(lua.named_registry_value::<Option<Table>>(PRELOAD_PACKAGE)?);
     // all that was said, as it was said; the preload loader's hint; and the others' lines, in the order said
     let (mut said, mut hint, mut tried) = (String::new(), Hint::default(), Vec::new());
     let mut index = 1;
@@ -877,10 +880,10 @@ fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function>
             }
             Value::Function(loader) => {
                 // neoc's own preload loader is asked directly, so its hint comes with its answer
-                let answer = if preload.as_ref() == Some(&loader) {
+                let own = preload.as_ref().filter(|(preload, _)| *preload == loader);
+                let answer = if let Some((_, made_with)) = own {
                     // from the `package` that loader was made with, as it reads it when it is called
-                    let made_with = lua.named_registry_value::<Table>(PRELOAD_PACKAGE)?;
-                    preload_answer(lua, &made_with, name)?
+                    preload_answer(lua, made_with, name)?
                 } else {
                     PreloadAnswer { value: loader.call::<Value>(name)?, hint: None, own: false }
                 };
@@ -1453,6 +1456,25 @@ mod tests {
         replacement.set("loaders", stock.get::<Table>("loaders").unwrap()).unwrap();
         let found = find_loader(&lua, &replacement, "pre").and_then(|loader| loader.call::<String>("pre"));
         assert_eq!(found.ok().as_deref(), Some("from preload"));
+    }
+
+    #[test]
+    fn the_preload_loader_answers_from_its_own_package_when_a_searcher_installs_another() {
+        let config = config(&[]);
+        let lua = engine(&config);
+        lua.load("package.preload['pre'] = function() return 'from the first' end").exec().unwrap();
+        let first: Table = lua.globals().get("package").unwrap();
+        // an embedder's searcher, ahead of the others, that installs a new `package` and finds nothing
+        let again = config.clone();
+        let reinstall = lua
+            .create_function(move |lua, _: String| {
+                install(lua, &again)?;
+                Ok(Value::Nil)
+            })
+            .unwrap();
+        first.get::<Table>("loaders").unwrap().raw_insert(1, reinstall).unwrap();
+        let found = find_loader(&lua, &first, "pre").and_then(|loader| loader.call::<String>("pre"));
+        assert_eq!(found.ok().as_deref(), Some("from the first"));
     }
 
     #[test]
