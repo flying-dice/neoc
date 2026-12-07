@@ -1,4 +1,4 @@
-local glob = require("lib:glob")
+local glob = require("@neoc/glob")
 local rules = assert(glob.GlobSet.new {
     "*.luau",
     "*.lua",

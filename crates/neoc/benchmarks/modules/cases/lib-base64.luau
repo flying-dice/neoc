@@ -1,4 +1,4 @@
-local base64 = require("lib:base64")
+local base64 = require("@neoc/base64")
 
 local encoded = string.rep("AAEC+//+", 4096) .. "YQ=="
 local decoded = string.rep("\0\1\2\251\255\254", 4096) .. "a"

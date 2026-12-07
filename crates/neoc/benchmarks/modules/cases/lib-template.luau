@@ -1,4 +1,4 @@
-local template = require("lib:template")
+local template = require("@neoc/template")
 
 local source = "{% for row in rows %}{{ row.name | upper }}={{ row.count }}\n{% endfor %}"
 local row = { name = "metric", count = 42 }

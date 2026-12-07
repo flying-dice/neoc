@@ -1,4 +1,4 @@
-local env = require("std:env")
+local env = require("@neoc/env")
 local key = if env.family == "windows" then "Path" else "PATH"
 local expected = assert(env.var(key))
 local missing = "_NEOC_BENCHMARK_7CF0E33D_NOT_SET"

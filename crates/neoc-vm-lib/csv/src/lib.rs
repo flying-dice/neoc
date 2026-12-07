@@ -1,8 +1,8 @@
-//! CSV reading and writing: `lib:csv`.
+//! CSV reading and writing: `@neoc/csv`.
 //!
 //! Backed by the `csv` crate. A text is read as rows (lists of fields: `parse`, `rows`) or as records keyed by
 //! its header row (`parse_records`, `records`), all at once or as a stream; it is written from rows or records
-//! (`stringify`, `writer`). `reader` reads the same from a `std:io` reader, as it comes.
+//! (`stringify`, `writer`). `reader` reads the same from a `@neoc/io` reader, as it comes.
 //!
 //! The API's rules:
 //! - What a row is does not depend on an option: `parse` / `rows` give lists of strings, `parse_records` / `records`
@@ -16,7 +16,7 @@
 //!   record is refused as an argument. A `types` entry for a column the header does not have is an error.
 //! - `reader(handle)` has no `headers` option either: its `rows` gives the rows not read yet as lists, `headers` reads
 //!   the next row as the header row (once), and `records` gives the rows after it keyed by header. A handle that is not
-//!   a `std:io` reader is refused as an argument, and a failing reader is the error `io`.
+//!   a `@neoc/io` reader is refused as an argument, and a failing reader is the error `io`.
 
 // What mlua-ir's macros imply, for the module below: a script's value is read before the call, so a function
 // takes it owned (`needless_pass_by_value`); a module is named after what it exposes (`module_inception`); and the
@@ -85,7 +85,7 @@ impl Recent {
     }
 }
 
-#[mlua_ir::module("lib:csv")]
+#[mlua_ir::module("@neoc/csv")]
 pub mod csv {
     use std::collections::{BTreeMap, BTreeSet};
     use std::io::{Cursor, Read};
@@ -201,7 +201,7 @@ pub mod csv {
             /// Where the bytes stop being UTF-8.
             reason: String,
         },
-        /// The `std:io` reader the text comes from failed.
+        /// The `@neoc/io` reader the text comes from failed.
         #[error("{reason}")]
         Io {
             /// What the reader said.
@@ -215,7 +215,7 @@ pub mod csv {
         },
     }
 
-    /// Why a `std:io` reader cannot be read as CSV.
+    /// Why a `@neoc/io` reader cannot be read as CSV.
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error, LuaError)]
     #[serde(tag = "kind", rename_all = "snake_case")]
     pub enum ReaderError {
@@ -343,7 +343,7 @@ pub mod csv {
     enum Input {
         /// A whole text.
         Text(Cursor<Vec<u8>>),
-        /// A `std:io` reader, claimed for as long as it is read here.
+        /// A `@neoc/io` reader, claimed for as long as it is read here.
         Handle { source: Locking, recent: Recent, _claim: Claim },
     }
 
@@ -655,7 +655,7 @@ pub mod csv {
         Stream::new(futures::stream::iter(Records::new(text, opts)))
     }
 
-    /// A `std:io` reader being read as CSV, front to back.
+    /// A `@neoc/io` reader being read as CSV, front to back.
     struct Reading {
         source: Source,
         /// The header row, once it was asked for.
@@ -704,8 +704,8 @@ pub mod csv {
         }
     }
 
-    /// CSV read from a `std:io` reader as it comes, front to back: `rows` and `records` give what was not read yet.
-    /// It keeps the `std:io` reader to itself until it is no longer used.
+    /// CSV read from a `@neoc/io` reader as it comes, front to back: `rows` and `records` give what was not read yet.
+    /// It keeps the `@neoc/io` reader to itself until it is no longer used.
     #[derive(Clone, Object)]
     pub struct Reader {
         reading: Arc<Mutex<Reading>>,
@@ -734,10 +734,10 @@ pub mod csv {
         }
     }
 
-    /// Read CSV from a `std:io` reader as it comes, without holding the whole text.
+    /// Read CSV from a `@neoc/io` reader as it comes, without holding the whole text.
     ///
     /// ```luau
-    /// local io = require("std:io")
+    /// local io = require("@neoc/io")
     /// local people = assert(csv.reader(io.from_string("name,age\nada,36\ngrace,45"), { types = { age = "number" } }))
     /// assert(table.concat(assert(people:headers()), "|") == "name|age")
     /// local total = 0
@@ -875,7 +875,7 @@ mod tests {
 
     fn try_eval<T: mlua::FromLuaMulti>(code: &str) -> mlua::Result<T> {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:csv")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/csv")"#).eval().unwrap();
         lua.globals().set("csv", m).unwrap();
         tokio::runtime::Runtime::new().unwrap().block_on(lua.load(code).eval_async())
     }
@@ -927,7 +927,7 @@ mod tests {
             return tostring(e)
             "#,
         );
-        assert!(e.contains("lib:csv.parse: argument #2 'opts'"), "got: {e}");
+        assert!(e.contains("@neoc/csv.parse: argument #2 'opts'"), "got: {e}");
         let (kind, text) = refused(r#"csv.parse_records("a,b\n1,2", { types = { c = "number" } })"#);
         assert_eq!(kind, "unknown_column");
         assert!(text.contains("\"c\""), "got: {text}");
@@ -939,7 +939,7 @@ mod tests {
         assert_eq!(kind, "duplicate_header");
         assert_eq!(
             e,
-            r#"lib:csv.parse_records: duplicate_header: line 1: duplicate header "name": "name,age,name""#
+            r#"@neoc/csv.parse_records: duplicate_header: line 1: duplicate header "name": "name,age,name""#
         );
     }
 
@@ -1002,7 +1002,7 @@ mod tests {
         assert_eq!(kind, "cannot_coerce");
         assert_eq!(
             e,
-            r#"lib:csv.parse_records: cannot_coerce: line 3: column "dur" cannot coerce "abc" to number"#
+            r#"@neoc/csv.parse_records: cannot_coerce: line 3: column "dur" cannot coerce "abc" to number"#
         );
         let (kind, e) = refused(r#"csv.parse_records("ok\nmaybe", { types = { ok = "boolean" } })"#);
         assert_eq!(kind, "cannot_coerce");
@@ -1043,7 +1043,7 @@ mod tests {
             return tostring(e)
             "#,
         );
-        assert!(e.contains("lib:csv.parse: argument #2 'opts'"), "got: {e}");
+        assert!(e.contains("@neoc/csv.parse: argument #2 'opts'"), "got: {e}");
         assert!(e.contains("is not a single ASCII character"), "got: {e}");
     }
 
@@ -1116,7 +1116,7 @@ mod tests {
             r#"local n = 0; for _ in csv.records("a,b\n1,2\n3"):items() do n += 1 end; return n"#,
         );
         let message = raised.unwrap_err().to_string();
-        assert!(message.contains("lib:csv.records: unequal_lengths: line 3"), "got: {message}");
+        assert!(message.contains("@neoc/csv.records: unequal_lengths: line 3"), "got: {message}");
 
         let (seen, kind, text, after): (i64, String, String, bool) = eval(
             r#"
@@ -1144,7 +1144,7 @@ mod tests {
             return err.kind, err.op
             "#,
         );
-        assert_eq!((kind.as_str(), op.as_str()), ("duplicate_header", "lib:csv.records"));
+        assert_eq!((kind.as_str(), op.as_str()), ("duplicate_header", "@neoc/csv.records"));
     }
 
     #[test]
@@ -1182,7 +1182,7 @@ mod tests {
     fn stringify_requires_headers() {
         let (kind, e) = refused(r"csv.stringify({}, {})");
         assert_eq!(kind, "no_headers");
-        assert!(e.starts_with("lib:csv.stringify: no_headers:"), "got: {e}");
+        assert!(e.starts_with("@neoc/csv.stringify: no_headers:"), "got: {e}");
         assert_eq!(refused(r"csv.writer({})").0, "no_headers");
         let missing = try_eval::<mlua::Value>(r"return csv.stringify({})").unwrap_err().to_string();
         assert!(missing.contains("argument #2 'headers'"), "got: {missing}");
@@ -1239,7 +1239,7 @@ mod tests {
             return tostring(e)
             "#,
         );
-        assert!(e.contains("lib:csv.Writer:row: argument #1 'values'"), "got: {e}");
+        assert!(e.contains("@neoc/csv.Writer:row: argument #1 'values'"), "got: {e}");
     }
 
     #[test]
@@ -1255,7 +1255,7 @@ mod tests {
             "#,
         );
         assert_eq!(kinds, ["finished", "finished"]);
-        assert_eq!(op, "lib:csv.Writer:row");
+        assert_eq!(op, "@neoc/csv.Writer:row");
     }
 
     #[test]
@@ -1291,7 +1291,7 @@ mod tests {
     fn reader_streams_records_from_a_handle() {
         let (rows, sum): (i64, f64) = eval(
             r#"
-            local io = require("std:io")
+            local io = require("@neoc/io")
             local r, err = csv.reader(io.from_string("a,b\n1,2\n3,4\n5,6"), { types = { a = "number", b = "number" } })
             assert(err == nil)
             local rows, sum = 0, 0
@@ -1309,7 +1309,7 @@ mod tests {
     fn reader_rows_are_every_row_as_a_list() {
         let rows: Vec<Vec<String>> = eval(
             r##"
-            local io = require("std:io")
+            local io = require("@neoc/io")
             local r = assert(csv.reader(io.from_string("a;b\n# skipped\n'x;y';2\n"), { delimiter = ";", quote = "'", comment = "#" }))
             local out = {}
             for row in r:rows():items() do
@@ -1326,7 +1326,7 @@ mod tests {
     fn reader_headers_are_read_once() {
         let (first, second, names, after): (Vec<String>, Vec<String>, Vec<String>, Vec<String>) = eval(
             r#"
-            local io = require("std:io")
+            local io = require("@neoc/io")
             local r = assert(csv.reader(io.from_string("name,age\nAlice,30\nBob,25")))
             local first, second = assert(r:headers()), assert(r:headers())
             local names = {}
@@ -1346,7 +1346,7 @@ mod tests {
     fn reader_rows_after_headers_are_the_rows_after_them() {
         let (headers, rows, empty): (Vec<String>, Vec<Vec<String>>, usize) = eval(
             r#"
-            local io = require("std:io")
+            local io = require("@neoc/io")
             local r = assert(csv.reader(io.from_string("a,b\n1,2\n3,4")))
             local headers = assert(r:headers())
             local rows = {}
@@ -1366,7 +1366,7 @@ mod tests {
     fn reader_header_errors_are_typed_and_end_the_reader() {
         let seen: Vec<String> = eval(
             r#"
-            local io = require("std:io")
+            local io = require("@neoc/io")
             local out = {}
             for _, case in {
                 { "a,b,a\n1,2,3", {} },
@@ -1386,20 +1386,20 @@ mod tests {
         );
         assert_eq!(
             seen[0],
-            "lib:csv.Reader:records: duplicate_header: line 1: duplicate header \"a\": \"a,b,a\""
+            "@neoc/csv.Reader:records: duplicate_header: line 1: duplicate header \"a\": \"a,b,a\""
         );
         assert_eq!(
             seen[1],
-            "lib:csv.Reader:records: unknown_column: `types` names the column \"c\", which the header row does not have"
+            "@neoc/csv.Reader:records: unknown_column: `types` names the column \"c\", which the header row does not have"
         );
-        assert!(seen[2].starts_with("lib:csv.Reader:records: invalid_utf8: line 1: "), "got: {}", seen[2]);
+        assert!(seen[2].starts_with("@neoc/csv.Reader:records: invalid_utf8: line 1: "), "got: {}", seen[2]);
     }
 
     #[test]
     fn reader_error_preserves_source_quoting() {
         let (kind, line, found, text, raised): (String, u32, u32, String, String) = eval(
             r#"
-            local io = require("std:io")
+            local io = require("@neoc/io")
             local r = assert(csv.reader(io.from_string('a,b\n"x",y,extra\n')))
             local rows = r:rows()
             assert(rows:next())
@@ -1422,7 +1422,7 @@ mod tests {
     fn reader_claims_its_handle() {
         let (kind, text): (String, String) = eval(
             r#"
-            local io = require("std:io")
+            local io = require("@neoc/io")
             local handle = io.from_string("a,b\n1,2")
             local first = assert(csv.reader(handle))
             local second, err = csv.reader(handle)
@@ -1431,7 +1431,7 @@ mod tests {
             "#,
         );
         assert_eq!(kind, "in_use");
-        assert_eq!(text, "lib:csv.reader: in_use: the reader is already in use by another CSV reader");
+        assert_eq!(text, "@neoc/csv.reader: in_use: the reader is already in use by another CSV reader");
     }
 
     #[test]
@@ -1439,8 +1439,8 @@ mod tests {
         let lua = neoc_vm_core::make_engine().expect("engine");
         lua.load(
             r#"
-            local csv = require("lib:csv")
-            handle = require("std:io").from_string("a\n1")
+            local csv = require("@neoc/csv")
+            handle = require("@neoc/io").from_string("a\n1")
             do
                 local r = assert(csv.reader(handle))
                 local _rows, _records = r:rows(), r:records()
@@ -1453,7 +1453,7 @@ mod tests {
         lua.gc_collect().unwrap();
         lua.gc_collect().unwrap();
         let reusable: bool = lua
-            .load(r#"local r, e = require("lib:csv").reader(handle); return r ~= nil and e == nil"#)
+            .load(r#"local r, e = require("@neoc/csv").reader(handle); return r ~= nil and e == nil"#)
             .eval()
             .unwrap();
         assert!(reusable, "the claim must be released after the reader is collected");
@@ -1470,14 +1470,14 @@ mod tests {
             "#,
         );
         assert!(
-            refused.contains("lib:csv.reader: argument #1 'handle': expected a Reader"),
+            refused.contains("@neoc/csv.reader: argument #1 'handle': expected a Reader"),
             "got: {refused}"
         );
     }
 
     #[test]
     fn a_failing_handle_is_the_error_io() {
-        let (lua, _) = neoc_vm_std::io::testing::engine("lib:csv", "csv");
+        let (lua, _) = neoc_vm_std::io::testing::engine("@neoc/csv", "csv");
         let (kind, text): (String, String) = tokio::runtime::Runtime::new()
             .unwrap()
             .block_on(
@@ -1493,6 +1493,6 @@ mod tests {
             )
             .unwrap();
         assert_eq!(kind, "io");
-        assert_eq!(text, "lib:csv.Reader:rows: io: the pipe is closed");
+        assert_eq!(text, "@neoc/csv.Reader:rows: io: the pipe is closed");
     }
 }

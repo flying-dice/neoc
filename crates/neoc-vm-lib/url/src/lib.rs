@@ -1,4 +1,4 @@
-//! URL parsing, building and query-string encoding: `lib:url`.
+//! URL parsing, building and query-string encoding: `@neoc/url`.
 //!
 //! `Url` mirrors the WHATWG URL shape (component fields, a canonical `tostring`) as an immutable handle: every
 //! `with_*` method returns a new `Url`. The flat helpers (`parse`, `resolve`, `encode`, `decode`, `encode_query`,
@@ -30,7 +30,7 @@ const QUERY: &AsciiSet = &CONTROLS.add(b' ').add(b'"').add(b'#').add(b'<').add(b
 const PATH: &AsciiSet = &QUERY.add(b'?').add(b'`').add(b'{').add(b'}');
 const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
 
-#[mlua_ir::module("lib:url")]
+#[mlua_ir::module("@neoc/url")]
 pub mod url {
     use std::collections::BTreeMap;
 
@@ -382,7 +382,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:url")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/url")"#).eval().unwrap();
         lua.globals().set("url", m).unwrap();
         lua
     }
@@ -431,10 +431,10 @@ mod tests {
         assert!(value.is_nil());
         assert_eq!(
             (kind.as_str(), op.as_str(), input.as_str()),
-            ("invalid_url", "lib:url.parse", "not a url")
+            ("invalid_url", "@neoc/url.parse", "not a url")
         );
-        assert!(text.starts_with("lib:url.parse: invalid_url:"), "{text}");
-        assert_eq!(eval::<String>(r#"local _, e = url.Url.parse("x") return e.op"#), "lib:url.Url.parse");
+        assert!(text.starts_with("@neoc/url.parse: invalid_url:"), "{text}");
+        assert_eq!(eval::<String>(r#"local _, e = url.Url.parse("x") return e.op"#), "@neoc/url.Url.parse");
     }
 
     #[test]
@@ -500,7 +500,7 @@ mod tests {
         for port in ["99999", "-1", "8080.5", "0/0"] {
             let err =
                 refused(&format!(r#"return assert(url.parse("https://example.com/")):with_port({port})"#));
-            assert!(err.contains("lib:url.Url:with_port: argument #1 'port'"), "{port}: {err}");
+            assert!(err.contains("@neoc/url.Url:with_port: argument #1 'port'"), "{port}: {err}");
         }
     }
 
@@ -509,7 +509,7 @@ mod tests {
         let (kind, op): (String, String) = eval(
             r#"local _, e = assert(url.parse("mailto:ada@example.com")):with_port(25) return e.kind, e.op"#,
         );
-        assert_eq!((kind.as_str(), op.as_str()), ("cannot_set_port", "lib:url.Url:with_port"));
+        assert_eq!((kind.as_str(), op.as_str()), ("cannot_set_port", "@neoc/url.Url:with_port"));
     }
 
     #[test]
@@ -561,7 +561,7 @@ mod tests {
         let kind: String = eval(r#"local _, e = url.resolve("not a url", "x") return e.kind"#);
         assert_eq!(kind, "invalid_url");
         let err = refused("return url.resolve(1, 'x')");
-        assert!(err.contains("lib:url.resolve: argument #1 'base'"), "{err}");
+        assert!(err.contains("@neoc/url.resolve: argument #1 'base'"), "{err}");
     }
 
     #[test]
@@ -610,7 +610,7 @@ mod tests {
     #[test]
     fn encode_set_is_a_declared_union() {
         let err = refused(r#"return url.encode("x", "bogus")"#);
-        assert!(err.contains("lib:url.encode: argument #2 'set'"), "{err}");
+        assert!(err.contains("@neoc/url.encode: argument #2 'set'"), "{err}");
     }
 
     #[test]
@@ -624,7 +624,7 @@ mod tests {
         let (value, kind, op): (mlua::Value, String, String) =
             eval(r#"local v, e = url.decode("%FF%FE") return v, e.kind, e.op"#);
         assert!(value.is_nil());
-        assert_eq!((kind.as_str(), op.as_str()), ("invalid_utf8", "lib:url.decode"));
+        assert_eq!((kind.as_str(), op.as_str()), ("invalid_utf8", "@neoc/url.decode"));
     }
 
     #[test]
@@ -665,7 +665,7 @@ mod tests {
     #[test]
     fn encode_query_refuses_malformed_pairs() {
         let err = refused(r#"return url.encode_query({ { "a", "b" } })"#);
-        assert!(err.contains("lib:url.encode_query: argument #1 'pairs'"), "{err}");
+        assert!(err.contains("@neoc/url.encode_query: argument #1 'pairs'"), "{err}");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Calendar dates, times and timezones: `lib:chrono` (the `jiff` crate).
+//! Calendar dates, times and timezones: `@neoc/chrono` (the `jiff` crate).
 //!
 //! Five types, split as `java.time` and JS `Temporal` split them: `Date`, `Time` and `DateTime` are civil (no
 //! zone), `ZonedDateTime` is an instant in a named IANA zone, and `Duration` is a span that keeps its calendar units
@@ -6,7 +6,7 @@
 //!
 //! The API's rules:
 //! - There are no operators: `a:compare(b)` gives `"less" | "equal" | "greater"`, `a:equals(b)` a boolean.
-//! - Arithmetic is `plus` and `minus`, as in `std:time`.
+//! - Arithmetic is `plus` and `minus`, as in `@neoc/time`.
 //! - Every failure is a typed error (`ValueError`, `ParseError`, `ArithmeticError`, `ZoneError`, `FormatError`,
 //!   `TotalError`).
 //! - `Duration.of` refuses a unit that is not a whole number and a unit it does not know.
@@ -39,7 +39,7 @@ fn span_has_sub_day_units(span: &Span) -> bool {
         || span.get_nanoseconds() != 0
 }
 
-#[mlua_ir::module("lib:chrono")]
+#[mlua_ir::module("@neoc/chrono")]
 pub mod chrono {
     use std::str::FromStr;
 
@@ -1007,7 +1007,7 @@ mod tests {
     use neoc_vm_core::make_engine;
 
     fn eval<T: mlua::FromLuaMulti>(code: &str) -> T {
-        let code = format!("local chrono = require(\"lib:chrono\")\n{code}");
+        let code = format!("local chrono = require(\"@neoc/chrono\")\n{code}");
         make_engine().unwrap().load(code).eval().unwrap()
     }
 
@@ -1034,7 +1034,7 @@ mod tests {
         );
         assert!(nil.is_nil());
         assert_eq!(kind, "out_of_range");
-        assert!(text.starts_with("lib:chrono.Date.new: out_of_range: "), "{text}");
+        assert!(text.starts_with("@neoc/chrono.Date.new: out_of_range: "), "{text}");
     }
 
     #[test]
@@ -1067,7 +1067,7 @@ mod tests {
         assert!(nil.is_nil());
         assert_eq!(
             (kind.as_str(), text.as_str(), op.as_str()),
-            ("invalid", "not a date", "lib:chrono.Date.parse")
+            ("invalid", "not a date", "@neoc/chrono.Date.parse")
         );
     }
 
@@ -1236,7 +1236,7 @@ mod tests {
         assert!(nil.is_nil());
         assert_eq!(kind, "unknown_timezone");
         assert_eq!(name, "Mars/Olympus_Mons");
-        assert_eq!(op, "lib:chrono.DateTime:in_zone");
+        assert_eq!(op, "@neoc/chrono.DateTime:in_zone");
     }
 
     #[test]
@@ -1325,11 +1325,11 @@ mod tests {
         let lua = make_engine().unwrap();
         for units in ["{ hours = 1.5 }", "{ hours = 'one' }", "{ hour = 1 }", "5"] {
             let err = lua
-                .load(format!(r#"return require("lib:chrono").Duration.of({units})"#))
+                .load(format!(r#"return require("@neoc/chrono").Duration.of({units})"#))
                 .eval::<mlua::Value>()
                 .expect_err("not units")
                 .to_string();
-            assert!(err.contains("lib:chrono.Duration.of: argument #1 'units'"), "{units}: {err}");
+            assert!(err.contains("@neoc/chrono.Duration.of: argument #1 'units'"), "{units}: {err}");
         }
     }
 
@@ -1342,7 +1342,7 @@ mod tests {
         ",
         );
         assert!(!ok);
-        assert!(text.contains("lib:chrono.Duration.of: out_of_range: years: "), "{text}");
+        assert!(text.contains("@neoc/chrono.Duration.of: out_of_range: years: "), "{text}");
     }
 
     #[test]

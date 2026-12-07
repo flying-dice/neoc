@@ -39,8 +39,8 @@ For a module performance assignment, use the repository’s [tune-neoc-module sk
 Every runtime module is its own crate, so build and test the smallest crate that holds the change, never the
 workspace:
 
-- `std:*` is `neoc-vm-std`; a `lib:<m>` module is `neoc-vm-lib-<m>` (`crates/neoc-vm-lib/<m>`); the engine, lifecycle
-  and host are `neoc-vm-core`.
+- an `@neoc/<m>` module is in `neoc-vm-std` (the ones that mirror Rust's standard library, formerly `std:*`) or
+  `neoc-vm-lib-<m>` (`crates/neoc-vm-lib/<m>`, formerly `lib:<m>`); the engine, lifecycle and host are `neoc-vm-core`.
 - While iterating: `cargo check -p <crate> --all-targets`, then `cargo test -p <crate> <test name>` for the one test.
 - Before calling it done: `cargo clippy -p <crate> --all-targets -- -D warnings` and `cargo test -p <crate>`.
 - Once, at the end, the cross-module checks: `cargo test -p neoc-vm` (the scripts suite and the strict-Luau check,
@@ -104,7 +104,7 @@ as `cargo test -p <crate>` while iterating); the nightly full run is what proves
 
 The runtime records most failures without the script doing anything. Don't log these again:
 
-- a `lib:` call that waits is a span, red when it raises, even when the script catches the error;
+- an `@neoc/*` call that waits is a span, red when it raises, even when the script catches the error;
 - in NeoCloud, each request is a span, and a handler that raises is logged as an error, with its location;
 - a background task that fails with nothing waiting for it is logged as an error.
 

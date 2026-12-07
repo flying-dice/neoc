@@ -10,10 +10,10 @@ CPU set. Docker Compose starts a disposable project with no published ports.
 
 | App | Workload | NeoCloud | OpenResty |
 | --- | --- | --- | --- |
-| HTTP | Small JSON GET, 1 KiB JSON POST, and two fields from a 604,292-byte upstream response | `neocloud:http`, `lib:http` | [ngx_lua](https://github.com/openresty/lua-nginx-module), [lua-resty-http](https://github.com/ledgetech/lua-resty-http), [CJSON](https://github.com/openresty/lua-cjson) and [lua-rapidjson](https://github.com/xpol/lua-rapidjson/tree/v0.7.2) |
+| HTTP | Small JSON GET, 1 KiB JSON POST, and two fields from a 604,292-byte upstream response | `neocloud:http`, `@neoc/http` | [ngx_lua](https://github.com/openresty/lua-nginx-module), [lua-resty-http](https://github.com/ledgetech/lua-resty-http), [CJSON](https://github.com/openresty/lua-cjson) and [lua-rapidjson](https://github.com/xpol/lua-rapidjson/tree/v0.7.2) |
 | PostgreSQL | Indexed read of one text value | `neocloud:sql` | [pgmoon](https://github.com/leafo/pgmoon) |
 | Redis | GET of one seeded value on Valkey | `neocloud:cache` | [lua-resty-redis](https://github.com/openresty/lua-resty-redis) |
-| DynamoDB | Signed GetItem on LocalStack | [neoc-vnd-aws](https://github.com/flying-dice/neoc-vnd-aws) with `lib:http` | [Kong lua-resty-aws 1.7.3](https://github.com/Kong/lua-resty-aws/tree/1.7.3) |
+| DynamoDB | Signed GetItem on LocalStack | [neoc-vnd-aws](https://github.com/flying-dice/neoc-vnd-aws) with `@neoc/http` | [Kong lua-resty-aws 1.7.3](https://github.com/Kong/lua-resty-aws/tree/1.7.3) |
 
 NeoCloud uses its default two VMs per app and two Tokio worker threads. OpenResty
 uses two workers with `multi_accept on`, LuaJIT, its bundled CJSON parser and upstream HTTP keepalive. Each run checks the effective listener setting and saves it in `provenance.txt`.
@@ -106,10 +106,10 @@ Set `BENCH_HTTP_CONCURRENCY` from 1 to 32 for a local run; the hosted job uses 8
 ## Bridge and host behavior
 
 For a handler that needs a few fields, keep the large payload out of the
-application's working set by selecting them through `lib:http`.
+application's working set by selecting them through `@neoc/http`.
 
 ```luau
-local http = require("lib:http")
+local http = require("@neoc/http")
 local reply = assert(http.fetch(upstream_url))
 assert(reply.ok)
 local fields = assert(reply:json_fields({ "id", "state" }))

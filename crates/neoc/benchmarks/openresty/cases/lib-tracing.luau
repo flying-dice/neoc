@@ -1,4 +1,4 @@
-local tracing = require("lib:tracing")
+local tracing = require("@neoc/tracing")
 return {
     { "emit-warning-to-stderr", function()
         tracing.warn("baseline-tracing-event")

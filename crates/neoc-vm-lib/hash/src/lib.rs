@@ -1,6 +1,6 @@
 //! Cryptographic and non-cryptographic hashing: one-shot and streaming.
 //!
-//! Output is raw bytes; `lib:hex` and `lib:base64` turn it into text. `xxh3` and `xxh64` produce a 64-bit
+//! Output is raw bytes; `@neoc/hex` and `@neoc/base64` turn it into text. `xxh3` and `xxh64` produce a 64-bit
 //! integer, serialised big-endian, which is what other languages' `digest()` returns and what a hex dump shows.
 
 // What mlua-ir's macros imply, for the module below: a script's value is read before the call, so a function
@@ -108,7 +108,7 @@ impl mlua_ir::FromLuaArg for HashInput {
     }
 }
 
-#[mlua_ir::module("lib:hash")]
+#[mlua_ir::module("@neoc/hash")]
 pub mod hash {
     use std::sync::Arc;
 
@@ -214,7 +214,7 @@ pub mod hash {
     /// The digest of `data` under `algorithm`, as raw bytes.
     ///
     /// ```luau
-    /// local hex = require("lib:hex")
+    /// local hex = require("@neoc/hex")
     /// assert(hex.encode(hash.hash("md5", "abc")) == "900150983cd24fb0d6963f7d28e17f72")
     /// ```
     pub fn hash(algorithm: Algorithm, data: HashInput) -> Bytes {
@@ -235,7 +235,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:hash")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/hash")"#).eval().unwrap();
         lua.globals().set("hash", m).unwrap();
         lua
     }

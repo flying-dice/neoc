@@ -1,7 +1,7 @@
 --!strict
--- lib:hash as a script sees it: its answers (hash.json), then what it asserts.
-local hash = require("lib:hash")
-local hex = require("lib:hex")
+-- @neoc/hash as a script sees it: its answers (hash.json), then what it asserts.
+local hash = require("@neoc/hash")
+local hex = require("@neoc/hex")
 local out = {}
 
 local algos = { "sha256", "sha384", "sha512", "sha3_256", "sha3_512", "blake3", "xxh3", "xxh64", "md5", "sha1" }
@@ -38,7 +38,7 @@ do
 
   -- deliberate refusal tests: an algorithm that does not exist
   local ok, refused = pcall(hash.hash, "md4" :: any, "x")
-  assert(not ok and tostring(refused):find("lib:hash.hash: argument #1 'algorithm'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/hash.hash: argument #1 'algorithm'", 1, true))
   local ok2, refused2 = pcall(hash.Hasher.new, "md4" :: any)
   assert(not ok2 and tostring(refused2):find("argument #1 'algorithm'", 1, true))
 

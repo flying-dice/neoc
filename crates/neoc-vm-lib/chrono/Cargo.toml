@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-chrono"
-description = "lib:chrono"
+description = "@neoc/chrono"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -18,7 +18,7 @@ mlua-ir = { workspace = true }
 mlua = { workspace = true, features = ["async", "send", "macros"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
-# `lib:chrono`: civil dates, IANA zones, RFC 3339 and strftime (the default features bundle the tzdb on Windows).
+# `@neoc/chrono`: civil dates, IANA zones, RFC 3339 and strftime (the default features bundle the tzdb on Windows).
 jiff = "1.0"
 
 [dev-dependencies]

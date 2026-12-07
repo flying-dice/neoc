@@ -1,5 +1,5 @@
-local compress = require("lib:compress")
-local fs = require("std:fs")
+local compress = require("@neoc/compress")
+local fs = require("@neoc/fs")
 local raw = string.rep("neoc sample row 0123456789\0\xFF\n", 4096)
 local gzip = assert(fs.read("/opt/neoc-bench/payload.gz"))
 local zstd = assert(fs.read("/opt/neoc-bench/payload.zstd"))

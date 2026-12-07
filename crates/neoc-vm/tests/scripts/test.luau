@@ -1,7 +1,7 @@
 --!strict
--- lib:test as a script sees it: its answers (test.json), then what it asserts. (It prints its suites and tests, as it
+-- @neoc/test as a script sees it: its answers (test.json), then what it asserts. (It prints its suites and tests, as it
 -- does for a test script.)
-local test = require("lib:test")
+local test = require("@neoc/test")
 
 local out = {}
 
@@ -103,67 +103,67 @@ do
     raised(function()
       expect(1):toBe(2)
     end),
-    "lib:test.Matcher:toBe: not_equal: expected 1 to be 2"
+    "@neoc/test.Matcher:toBe: not_equal: expected 1 to be 2"
   )
   starts(
     raised(function()
       expect("1"):toBe(1)
     end),
-    'lib:test.Matcher:toBe: not_equal: expected "1" to be 1'
+    '@neoc/test.Matcher:toBe: not_equal: expected "1" to be 1'
   )
   starts(
     raised(function()
       expect({}):toBe {}
     end),
-    "lib:test.Matcher:toBe: not_equal: expected <table> to be <table>"
+    "@neoc/test.Matcher:toBe: not_equal: expected <table> to be <table>"
   )
   starts(
     raised(function()
       expect(false):toBeNil()
     end),
-    "lib:test.Matcher:toBeNil: not_nil: expected nil, got false"
+    "@neoc/test.Matcher:toBeNil: not_nil: expected nil, got false"
   )
   starts(
     raised(function()
       expect(nil):toBeTruthy()
     end),
-    "lib:test.Matcher:toBeTruthy: not_truthy: expected truthy, got nil"
+    "@neoc/test.Matcher:toBeTruthy: not_truthy: expected truthy, got nil"
   )
   starts(
     raised(function()
       expect(0):toBeFalsy()
     end),
-    "lib:test.Matcher:toBeFalsy: not_falsy: expected falsy, got 0"
+    "@neoc/test.Matcher:toBeFalsy: not_falsy: expected falsy, got 0"
   )
   starts(
     raised(function()
       expect("abc"):toContain("d")
     end),
-    'lib:test.Matcher:toContain: not_contained: "abc" does not contain "d"'
+    '@neoc/test.Matcher:toContain: not_contained: "abc" does not contain "d"'
   )
   starts(
     raised(function()
       expect({ "a" }):toContain("b")
     end),
-    'lib:test.Matcher:toContain: not_contained: table does not contain "b"'
+    '@neoc/test.Matcher:toContain: not_contained: table does not contain "b"'
   )
   starts(
     raised(function()
       expect(5):toContain(5)
     end),
-    "lib:test.Matcher:toContain: not_a_container: toContain requires a string or table value"
+    "@neoc/test.Matcher:toContain: not_a_container: toContain requires a string or table value"
   )
   starts(
     raised(function()
       expect(function() end):toThrow()
     end),
-    "lib:test.Matcher:toThrow: did_not_throw: expected function to throw, but it returned normally"
+    "@neoc/test.Matcher:toThrow: did_not_throw: expected function to throw, but it returned normally"
   )
   starts(
     raised(function()
       expect(5):toThrow()
     end),
-    "lib:test.Matcher:toThrow: not_a_function: toThrow requires a function value"
+    "@neoc/test.Matcher:toThrow: not_a_function: toThrow requires a function value"
   )
 
   -- a failed expectation fails its test and no other; the tests after it run
@@ -193,16 +193,16 @@ do
   local function refused(place: string, call: () -> ...unknown)
     starts(raised(call):gsub("^runtime error: ", ""), place)
   end
-  refused("lib:test.test: argument #2 'body': expected a function, got nil", function()
+  refused("@neoc/test.test: argument #2 'body': expected a function, got nil", function()
     return (test.test :: any)("name")
   end)
-  refused("lib:test.describe: argument #1 'name': expected a string, got function", function()
+  refused("@neoc/test.describe: argument #1 'name': expected a string, got function", function()
     return (test.describe :: any)(function() end)
   end)
-  refused("lib:test.expect: takes 1 argument, got more", function()
+  refused("@neoc/test.expect: takes 1 argument, got more", function()
     return (test.expect :: any)(1, 2)
   end)
-  refused("lib:test.Matcher:toBeNil: takes 0 arguments, got more", function()
+  refused("@neoc/test.Matcher:toBeNil: takes 0 arguments, got more", function()
     return (expect(nil) :: any):toBeNil(nil)
   end)
 end

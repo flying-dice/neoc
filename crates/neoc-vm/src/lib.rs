@@ -2,7 +2,7 @@
 //! read from that Rust (`mlua_ir::schema()`), so the declarations cannot drift from the code.
 //!
 //! This crate is the runtime as a whole, and what an embedder depends on: `neoc-vm-core` is the engine, the
-//! lifecycle and the scheduler, and the modules live in `neoc-vm-std` (`std:*`) and `neoc-vm-lib-*` (`lib:*`). This
+//! lifecycle and the scheduler, and the `@neoc/*` modules live in `neoc-vm-std` and `neoc-vm-lib-*`. This
 //! crate depends on them all, so that every module is linked (its `inventory`
 //! registration is in the program) and offers their paths as they were: [`make_engine`], [`modules`], [`lifecycle`]
 //! and the rest of the core, and [`declarations`], which writes the `.d.luau` / `.d.ts` files from the modules

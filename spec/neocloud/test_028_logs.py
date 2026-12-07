@@ -11,10 +11,10 @@ from neocloud.helpers import HTTP, app_archive, clean_env, routed, until
 STORY = "028"
 PRINTER = routed('''
   if req.path == "/print" then print("printed " .. req.path) return "ok" end
-  if req.path == "/warn" then require("lib:log").new({}):warn("a warning from the app") return "ok" end
+  if req.path == "/warn" then require("@neoc/log").new({}):warn("a warning from the app") return "ok" end
   if req.path == "/long" then print(string.rep("x", 20000)) return "ok" end
   if req.path == "/boom" then error("boom") end''', 'local _ = 0')
-APIS = HTTP + ["lib:log"]
+APIS = HTTP + ["@neoc/log"]
 
 
 @pytest.fixture(scope="module")
@@ -53,11 +53,11 @@ def test_deploys_rollbacks_and_dead_letters_are_logged_for_the_app(node):
     b = node.deploy(name, {"main.luau": code + "\n-- b"}, apis=HTTP + ["neocloud:queue"], queues={"q": {"max_retries": 0}}).data["revision"]
     node.post("/api/apps/%s/rollback" % name, {"revision": a})
     node.post("/api/apps/%s/queues/q/messages" % name, {"body": {"x": 1}})
-    node.post("/api/apps/%s/grants/lib:json" % name)
+    node.post("/api/apps/%s/grants/%%40neoc%%2Fjson" % name)
     assert node.wait_log(name, r"deployed %s" % a[:8]) and node.wait_log(name, r"deployed %s" % b[:8])
     assert node.wait_log(name, r"%s" % a[:8] + r".*roll|roll.*%s" % a[:8])
     assert node.wait_log(name, r"dead", timeout=20), node.log_text(name)
-    assert node.wait_log(name, r"added to the grants: lib:json")
+    assert node.wait_log(name, r"added to the grants: @neoc/json")
     assert node.wait_log(name, r"loaded [0-9a-f]{8} on this node")
 
 

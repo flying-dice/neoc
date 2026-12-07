@@ -68,7 +68,7 @@ an optional `neocloud.json`:
   "vars": { "GREETING": "hello" },
   "crons": ["*/5 * * * *"],
   "queues": { "jobs": { "max_retries": 3 } },
-  "apis": ["neocloud:http", "neocloud:kv", "lib:json"]
+  "apis": ["neocloud:http", "neocloud:kv", "@neoc/json"]
 }
 ```
 
@@ -183,7 +183,7 @@ saying how to build it. `bun run console` serves the console with hot reload aga
 Payloads never become Lua tables. Each of these is a handle:
 
 - the request (`req`);
-- every JSON value: KV values, message bodies, SQL rows, cache maps and lists, which come back as `lib:json` handles onto one Rust-held document, with scalars as plain values;
+- every JSON value: KV values, message bodies, SQL rows, cache maps and lists, which come back as `@neoc/json` handles onto one Rust-held document, with scalars as plain values;
 - a queue message.
 
 A table only exists when the script asks for one (`handle:to_table()`) or builds a small reply itself.
@@ -192,11 +192,11 @@ A table only exists when the script asks for one (`handle:to_table()`) or builds
 local http = require("neocloud:http")
 local kv = require("neocloud:kv")
 local queue = require("neocloud:queue")
-local json = require("lib:json")
+local json = require("@neoc/json")
 
 http.on_request(function(req)                 -- req.method, req.path, req.query, req.node
   if req.method == "POST" then
-    local order = req:json()                   -- one lib:json handle, not a table
+    local order = req:json()                   -- one @neoc/json handle, not a table
     kv.put("order:" .. order:get("id"), order) -- stored straight from the handle
     queue.send("orders", order)
     return http.response(202, order)           -- sent straight from the handle
@@ -215,7 +215,7 @@ end)
 A handler returns:
 
 - a string (text);
-- a `lib:json` handle (JSON);
+- a `@neoc/json` handle (JSON);
 - `http.response(status, body?, headers?)`;
 - a small table of plain values;
 - `nil` (204).
@@ -237,8 +237,9 @@ Each is available only when listed in the app's `apis` and granted.
 
 Apps can also be offered these neoc modules:
 
-- `std:collections`, `std:io`, `std:path`, `std:task`, `std:time`;
-- `lib:*`, except `test`, `compile`, `tempfile`, `vcr`, `archive` and `glob`.
+- `@neoc/collections`, `@neoc/io`, `@neoc/path`, `@neoc/task`, `@neoc/time`;
+- the rest of the gap-fillers (formerly `lib:*`), except `@neoc/test`, `@neoc/compile`, `@neoc/tempfile`, `@neoc/vcr`,
+  `@neoc/archive` and `@neoc/glob`.
 
 A format or protocol neoc does not carry (TOML, YAML, XML, JSON Schema and the like) is a native module the operator
 installs on the node's `LUA_CPATH`, granted per app like any other.
@@ -255,8 +256,8 @@ granted; the rest fails at the `require`:
 <module> isn't granted to <app>: declare it in neocloud.json "apis" and grant it (console: Environment)
 ```
 
-- **Declaring.** `"apis": ["neocloud:http", "neocloud:kv", "lib:json"]`: the modules the code requires, nothing
-  extra. A module NeoCloud doesn't offer (`lib:compile`, `std:fs`), or one listed twice, is refused at deploy.
+- **Declaring.** `"apis": ["neocloud:http", "neocloud:kv", "@neoc/json"]`: the modules the code requires, nothing
+  extra. A module NeoCloud doesn't offer (`@neoc/compile`, `@neoc/fs`), or one listed twice, is refused at deploy.
 - **Granting.** A grant belongs to the app and outlives its revisions. What decides whether a `require` works is the
   grant alone: a granted module works even if the manifest never declares it, and a declared module that isn't granted
   is `pending` and fails. Declaring is how an app asks; granting is the decision. The console's Environment page lists the
@@ -377,7 +378,7 @@ modules at startup, and use atomic backing-store operations for shared
 updates. Each request has its own deadline. Queue, cron and export handlers
 retain exclusive access to the VM.
 
-`lib:http.fetch` can reuse an HTTP/1.1 connection after its response body
+`@neoc/http.fetch` can reuse an HTTP/1.1 connection after its response body
 has been fully read. Each VM keeps up to 32 idle connections. Reuse requires
 the same origin and idle timeout. Requests with a custom CA open a fresh
 connection. Cancelling or abandoning an unread body closes its connection.
@@ -472,7 +473,7 @@ local adapter = require("neocloud:adapter")
 local url = adapter.config():get("url")      -- the config is a handle too
 
 return {
-  export_batch = function(batch)               -- one lib:json array handle
+  export_batch = function(batch)               -- one @neoc/json array handle
     local response = adapter.request("POST", url, batch)   -- sent from the handle; granted hosts only
     if response.status >= 300 then error("webhook answered " .. response.status) end
   end,
@@ -481,7 +482,7 @@ return {
 
 What an adapter can reach:
 
-- **Network:** only through `adapter.request`, and only to the hosts in its `grants`; `lib:http` isn't offered.
+- **Network:** only through `adapter.request`, and only to the hosts in its `grants`; `@neoc/http` isn't offered.
 - **Limits:** a 10 s budget and a 64 MiB heap.
 - **Feedback loops:** `config.exclude_apps` keeps a sink's own destination app out of its batches, so a webhook back to the platform can't feed on itself.
 
@@ -554,4 +555,4 @@ Trace a slow request, sample native stacks or investigate VM contention using th
 - more adapter-capable ports;
 - streaming responses and WebSockets;
 - multi-tenant auth;
-- an egress policy for apps' own `lib:http`.
+- an egress policy for apps' own `@neoc/http`.

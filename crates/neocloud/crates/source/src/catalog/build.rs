@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn accepting_grants_exactly_the_declared_modules_and_a_plain_deploy_changes_nothing() {
-        let declared = vec!["lib:json".to_owned()];
+        let declared = vec!["@neoc/json".to_owned()];
         assert!(
             matches!(grant_change(true, "install", &declared), GrantChange::Replace { modules, by: "install" } if modules == declared)
         );

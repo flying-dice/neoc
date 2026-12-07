@@ -103,7 +103,7 @@ impl SqlDatabase {
         self.inner.resolved.read_only
     }
 
-    /// Rows of a query as one `lib:json` array of row objects.
+    /// Rows of a query as one `@neoc/json` array of row objects.
     pub async fn query(
         &self,
         sql: String,
@@ -120,7 +120,7 @@ impl SqlDatabase {
         exec(self.inner.platform(), &scope, &sql, parameters).await
     }
 
-    /// Statements in one transaction (all apply or none do); one result each, as one `lib:json` array.
+    /// Statements in one transaction (all apply or none do); one result each, as one `@neoc/json` array.
     pub async fn batch(&self, statements: Unknown<BatchStatements>) -> mlua::Result<Array> {
         let scope = self.inner.access(true).await?.scope();
         batch(self.inner.platform(), &scope, statements, "batch").await
@@ -139,7 +139,7 @@ pub mod api {
         Ok(SqlDatabase { inner: Bound::open(lua, name, neocloud_domain::bundle::Kind::Sql)? })
     }
 
-    /// Rows of a query (or a statement with `RETURNING`) as one `lib:json` array of row objects, in the app's own
+    /// Rows of a query (or a statement with `RETURNING`) as one `@neoc/json` array of row objects, in the app's own
     /// schema.
     #[host("Wait")]
     pub async fn query(
@@ -162,7 +162,7 @@ pub mod api {
         super::exec(&ctx.platform, &ctx.app, &sql, parameters).await
     }
 
-    /// Statements in one transaction (all apply or none do); one result each, as one `lib:json` array.
+    /// Statements in one transaction (all apply or none do); one result each, as one `@neoc/json` array.
     #[host("Wait")]
     pub async fn batch(lua: Lua, statements: Unknown<BatchStatements>) -> mlua::Result<Array> {
         let ctx = context(&lua)?;

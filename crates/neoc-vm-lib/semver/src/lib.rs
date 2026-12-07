@@ -1,4 +1,4 @@
-//! Semantic versions, their order, and ranges: `lib:semver` (the `semver` crate).
+//! Semantic versions, their order, and ranges: `@neoc/semver` (the `semver` crate).
 //!
 //! `Version` is a parsed `SemVer` 2.0.0 version and `VersionReq` a parsed range; `valid`, `coerce`, `compare` and
 //! `satisfies` answer about versions still in text. Ranges are Cargo's: `^1.2`, `~1.2`, `>=1.0, <2.0`, `=1.2.3`,
@@ -82,7 +82,7 @@ fn coerce_version(text: &str) -> Option<Version> {
     })
 }
 
-#[mlua_ir::module("lib:semver")]
+#[mlua_ir::module("@neoc/semver")]
 pub mod semver {
     use ::semver::{BuildMetadata, Prerelease};
     use mlua_ir::{LuaError, Object, Shape};
@@ -373,7 +373,7 @@ mod tests {
 
     fn eval<T: mlua::FromLuaMulti>(code: &str) -> T {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:semver")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/semver")"#).eval().unwrap();
         lua.globals().set("semver", m).unwrap();
         lua.load(code).eval().unwrap()
     }
@@ -450,22 +450,22 @@ mod tests {
         let (version, range): (Vec<String>, Vec<String>) = eval(
             r#"
             local none, bad = semver.Version.parse("1.2")
-            assert(none == nil and bad.op == "lib:semver.Version.parse" and type(bad.reason) == "string")
+            assert(none == nil and bad.op == "@neoc/semver.Version.parse" and type(bad.reason) == "string")
             local also, range = semver.VersionReq.parse("not-a-range")
-            assert(also == nil and range.op == "lib:semver.VersionReq.parse")
+            assert(also == nil and range.op == "@neoc/semver.VersionReq.parse")
             return { bad.kind, bad.text, tostring(bad) }, { range.kind, range.text, tostring(range) }
             "#,
         );
         assert_eq!(version[..2], ["invalid_version", "1.2"]);
         assert!(
-            version[2].starts_with("lib:semver.Version.parse: invalid_version: invalid version \"1.2\": "),
+            version[2].starts_with("@neoc/semver.Version.parse: invalid_version: invalid version \"1.2\": "),
             "{}",
             version[2]
         );
         assert_eq!(range[..2], ["invalid_range", "not-a-range"]);
         assert!(
             range[2]
-                .starts_with("lib:semver.VersionReq.parse: invalid_range: invalid range \"not-a-range\": "),
+                .starts_with("@neoc/semver.VersionReq.parse: invalid_range: invalid range \"not-a-range\": "),
             "{}",
             range[2]
         );
@@ -531,7 +531,7 @@ mod tests {
         );
         assert_eq!(
             (kind.as_str(), text.as_str(), op.as_str()),
-            ("invalid_version", "not.a.ver", "lib:semver.compare")
+            ("invalid_version", "not.a.ver", "@neoc/semver.compare")
         );
     }
 
@@ -592,7 +592,7 @@ mod tests {
             local miss, none = semver.satisfies("2.0.0", "^1.0.0")
             assert(miss == false and none == nil)
             local answer, range = semver.satisfies("1.0.0", "<<bad>>")
-            assert(answer == nil and range.op == "lib:semver.satisfies")
+            assert(answer == nil and range.op == "@neoc/semver.satisfies")
             local _, version = semver.satisfies("nope", "^1")
             local _, npm = semver.satisfies("1.0.0", "^1 || ^2")
             return range.kind, range.text, version.kind, npm.kind
@@ -645,7 +645,7 @@ mod tests {
         let next: mlua::Function = lua
             .load(
                 r#"
-                local semver = require("lib:semver")
+                local semver = require("@neoc/semver")
                 return function(text, level)
                     return tostring(assert(assert(semver.Version.parse(text)):increment(level)))
                 end
@@ -700,7 +700,7 @@ mod tests {
                 { "1.0.0-rc.18446744073709551615", "prerelease" },
             } do
                 local next, err = assert(semver.Version.parse(case[1])):increment(case[2])
-                assert(next == nil and err.kind == "overflow" and err.op == "lib:semver.Version:increment")
+                assert(next == nil and err.kind == "overflow" and err.op == "@neoc/semver.Version:increment")
                 assert(err.message == "the " .. case[2] .. " number is the largest a version holds")
                 table.insert(out, err.level)
             end
@@ -725,8 +725,8 @@ mod tests {
             return tostring(level), tostring(text), tostring(object)
             "#,
         );
-        assert!(level.contains("lib:semver.Version:increment: argument #1 'level'"), "got: {level}");
-        assert!(text.contains("lib:semver.Version:compare: argument #1 'other'"), "got: {text}");
-        assert!(object.contains("lib:semver.compare: argument #1 'a'"), "got: {object}");
+        assert!(level.contains("@neoc/semver.Version:increment: argument #1 'level'"), "got: {level}");
+        assert!(text.contains("@neoc/semver.Version:compare: argument #1 'other'"), "got: {text}");
+        assert!(object.contains("@neoc/semver.compare: argument #1 'a'"), "got: {object}");
     }
 }

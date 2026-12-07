@@ -1,6 +1,6 @@
 --!strict
--- lib:url as a script sees it: its answers (url.json), then what it asserts.
-local url = require("lib:url")
+-- @neoc/url as a script sees it: its answers (url.json), then what it asserts.
+local url = require("@neoc/url")
 local out = {}
 
 local u = assert(url.parse("https://ada:secret@example.com:8443/a/b?x=1&y=2#frag"))
@@ -94,10 +94,10 @@ do
     local fine, why = pcall(function()
       a:with_port(port)
     end)
-    assert(not fine and tostring(why):find("lib:url.Url:with_port: argument #1 'port'", 1, true))
+    assert(not fine and tostring(why):find("@neoc/url.Url:with_port: argument #1 'port'", 1, true))
   end
   local fine, why = pcall(url.encode, "x", "bogus" :: any) -- deliberate refusal test: not a set
-  assert(not fine and tostring(why):find("lib:url.encode: argument #2 'set'", 1, true))
+  assert(not fine and tostring(why):find("@neoc/url.encode: argument #2 'set'", 1, true))
   local fine2, why2 = pcall(function()
     url.resolve(1 :: any, "x") -- deliberate refusal test: a number is not a base
   end)
@@ -106,19 +106,19 @@ do
   -- typed errors
   local _, invalid = url.parse("not a url")
   assert(invalid ~= nil)
-  assert(invalid.kind == "invalid_url" and invalid.input == "not a url" and invalid.op == "lib:url.parse")
-  assert(tostring(invalid):find("lib:url.parse: invalid_url:", 1, true))
+  assert(invalid.kind == "invalid_url" and invalid.input == "not a url" and invalid.op == "@neoc/url.parse")
+  assert(tostring(invalid):find("@neoc/url.parse: invalid_url:", 1, true))
   local _, unresolved = url.resolve("mailto:ada@example.com", "x")
   assert(unresolved ~= nil and unresolved.kind == "cannot_resolve" and unresolved.reference == "x")
   local _, scheme = a:with_scheme("not a scheme")
   assert(scheme ~= nil)
-  assert(scheme.kind == "invalid_scheme" and scheme.scheme == "not a scheme" and scheme.op == "lib:url.Url:with_scheme")
+  assert(scheme.kind == "invalid_scheme" and scheme.scheme == "not a scheme" and scheme.op == "@neoc/url.Url:with_scheme")
   local _, host = a:with_host("exa mple.com")
   assert(host ~= nil and host.kind == "invalid_host" and host.host == "exa mple.com")
   local _, port = assert(url.parse("mailto:ada@example.com")):with_port(25)
   assert(port ~= nil and port.kind == "cannot_set_port")
   local _, utf8 = url.decode("%FF%FE")
-  assert(utf8 ~= nil and utf8.kind == "invalid_utf8" and utf8.op == "lib:url.decode")
+  assert(utf8 ~= nil and utf8.kind == "invalid_utf8" and utf8.op == "@neoc/url.decode")
 end
 
 return out

@@ -1,8 +1,8 @@
 --!strict
--- lib:log as a script sees it: its answers (log.json), then what it asserts. A script cannot see what was written (the
+-- @neoc/log as a script sees it: its answers (log.json), then what it asserts. A script cannot see what was written (the
 -- Rust tests read the lines through a sink), so this is which calls are accepted; every logger here is silent, or the
 -- call is below the default level.
-local log = require("lib:log")
+local log = require("@neoc/log")
 local out = {}
 
 -- whether the call is refused (the words of a refusal differ)
@@ -88,7 +88,7 @@ do
     } :: { any }
   do
     local ok, refused = pcall(log.new, options)
-    assert(not ok and tostring(refused):find("lib:log.new: argument #1 'options'", 1, true), tostring(refused))
+    assert(not ok and tostring(refused):find("@neoc/log.new: argument #1 'options'", 1, true), tostring(refused))
   end
 
   -- fields: a table, keyed by names
@@ -97,13 +97,13 @@ do
     local ok, refused = pcall(function(): ...unknown
       logger:info("msg", fields)
     end)
-    assert(not ok and tostring(refused):find("lib:log.Logger:info: argument #2 'fields'", 1, true), tostring(refused))
+    assert(not ok and tostring(refused):find("@neoc/log.Logger:info: argument #2 'fields'", 1, true), tostring(refused))
     local ok_with, refused_with = pcall(logger.with, logger, fields)
-    assert(not ok_with and tostring(refused_with):find("lib:log.Logger:with: argument #1 'fields'", 1, true))
+    assert(not ok_with and tostring(refused_with):find("@neoc/log.Logger:with: argument #1 'fields'", 1, true))
     local ok_module, refused_module = pcall(function(): ...unknown
       log.trace("msg", fields)
     end)
-    assert(not ok_module and tostring(refused_module):find("lib:log.trace: argument #2 'fields'", 1, true))
+    assert(not ok_module and tostring(refused_module):find("@neoc/log.trace: argument #2 'fields'", 1, true))
   end
 
   -- a key that is not a string is still fine below the top
@@ -114,7 +114,7 @@ do
   local ok, refused = pcall(function(): ...unknown
     logger:info(5 :: any) -- deliberate refusal test: a number is not a message
   end)
-  assert(not ok and tostring(refused):find("lib:log.Logger:info: argument #1 'message'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/log.Logger:info: argument #1 'message'", 1, true))
 end
 
 return out

@@ -93,7 +93,7 @@ Feature: Check that a node is healthy
       | GET    | /api/apps/x/deployments/abc |
       | GET    | /api/apps/x/grants |
       | GET    | /api/apps/x/grants-history |
-      | DELETE | /api/apps/x/grants/lib:json |
+      | DELETE | /api/apps/x/grants/%40neoc%2Fjson |
       | GET    | /api/apps/x/secrets |
       | DELETE | /api/apps/x/secrets/S |
       | GET    | /api/apps/x/kv |
@@ -125,7 +125,7 @@ Feature: Check that a node is healthy
       | POST   | /api/apps/x/invoke |
       | PUT    | /api/apps/x/grants |
       | POST   | /api/apps/x/grants |
-      | POST   | /api/apps/x/grants/lib:json |
+      | POST   | /api/apps/x/grants/%40neoc%2Fjson |
       | PUT    | /api/apps/x/secrets/S |
       | POST   | /api/apps/x/sql |
       | POST   | /api/apps/x/queues/q/messages |

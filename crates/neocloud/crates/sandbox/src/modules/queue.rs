@@ -46,7 +46,7 @@ impl Message {
         self.attempts
     }
 
-    /// The body: a scalar or a `lib:json` handle.
+    /// The body: a scalar or a `@neoc/json` handle.
     pub fn body(&self) -> Option<Node> {
         json_handle((*self.body).clone())
     }

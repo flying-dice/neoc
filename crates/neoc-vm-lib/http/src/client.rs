@@ -1,4 +1,4 @@
-//! The client half of `lib:http`: what `fetch`, `request` and `events` are made of. The requests are `neoc-net`'s (the
+//! The client half of `@neoc/http`: what `fetch`, `request` and `events` are made of. The requests are `neoc-net`'s (the
 //! limits NEOC-259 decided, TLS by the platform verifier); this file holds the module's error, the line and event
 //! streams over a response body, and the reconnecting event source.
 
@@ -17,7 +17,7 @@ use neoc_vm_core::lifecycle::Life;
 /// Which time limit a `timed_out` request passed: the option that sets it, or the operating system's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Shape)]
 #[serde(rename_all = "snake_case")]
-#[shape(module = "lib:http")]
+#[shape(module = "@neoc/http")]
 pub enum TimeLimit {
     /// Connecting (the name lookup, the TCP connect and the TLS handshake) took longer than `connect_timeout`.
     ConnectTimeout,
@@ -44,7 +44,7 @@ impl From<neoc_net::TimeLimit> for TimeLimit {
 /// with a 4xx or 5xx status is a response, not an error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error, LuaError)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-#[shape(module = "lib:http")]
+#[shape(module = "@neoc/http")]
 pub enum FetchError {
     /// An option, a header, the method or the body was refused before anything was sent, or a call came after the
     /// thing it acts on was done (a write after `finish`).
@@ -288,7 +288,7 @@ pub(crate) fn lines(
 
 /// One server-sent event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Shape)]
-#[shape(module = "lib:http")]
+#[shape(module = "@neoc/http")]
 pub struct Event {
     /// Its type: the stream's `event:` field, or `"message"`.
     pub event: String,

@@ -1,19 +1,19 @@
 --!strict
--- Files as std:io readers and writers: what a script is answered (files.json). `Writer:write` / `flush`, `Reader` over
+-- Files as @neoc/io readers and writers: what a script is answered (files.json). `Writer:write` / `flush`, `Reader` over
 -- a file, and `io.copy`. It works in a directory of its own under the system's temporary directory and removes it at the end.
-local fs = require("std:fs")
-local io = require("std:io")
-local path = require("std:path")
-local env = require("std:env")
-local random = require("lib:random")
+local fs = require("@neoc/fs")
+local io = require("@neoc/io")
+local path = require("@neoc/path")
+local env = require("@neoc/env")
+local random = require("@neoc/random")
 
-local function reader(file: string): std_io_Reader
+local function reader(file: string): neoc_io_Reader
   return (assert(fs.open(file)))
 end
-local function writer(file: string): std_io_Writer
+local function writer(file: string): neoc_io_Writer
   return (assert(fs.create(file)))
 end
-local function appender(file: string): std_io_Writer
+local function appender(file: string): neoc_io_Writer
   return (assert(fs.append(file)))
 end
 

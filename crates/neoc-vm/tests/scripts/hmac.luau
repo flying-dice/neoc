@@ -1,7 +1,7 @@
 --!strict
--- lib:hmac as a script sees it: its answers (hmac.json), then what it asserts.
-local hmac = require("lib:hmac")
-local hex = require("lib:hex")
+-- @neoc/hmac as a script sees it: its answers (hmac.json), then what it asserts.
+local hmac = require("@neoc/hmac")
+local hex = require("@neoc/hex")
 local out = {}
 
 out.algorithms = hmac.algorithms()
@@ -45,7 +45,7 @@ do
 
   -- deliberate refusal tests: an algorithm that is not supported
   local ok, refused = pcall(hmac.hmac, "sha1" :: any, "k", "x")
-  assert(not ok and tostring(refused):find("lib:hmac.hmac: argument #1 'algorithm'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/hmac.hmac: argument #1 'algorithm'", 1, true))
   local ok2, refused2 = pcall(hmac.Hmac.new, "md5" :: any, "k")
   assert(not ok2 and tostring(refused2):find("argument #1 'algorithm'", 1, true))
 end

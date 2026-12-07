@@ -1,6 +1,6 @@
 --!strict
--- lib:regex as a script sees it: its answers (regex.json), then what it asserts.
-local regex = require("lib:regex")
+-- @neoc/regex as a script sees it: its answers (regex.json), then what it asserts.
+local regex = require("@neoc/regex")
 local out = {}
 
 out.is_match = { (regex.is_match("\\d+", "abc 123 def")), (regex.is_match("\\d+", "abc def")) }
@@ -81,10 +81,10 @@ do
   )
 
   local _, syntax = regex.is_match("(abc", "x")
-  assert(syntax ~= nil and syntax.kind == "syntax" and syntax.op == "lib:regex.is_match")
-  assert(tostring(syntax):find("lib:regex.is_match: syntax:", 1, true))
+  assert(syntax ~= nil and syntax.kind == "syntax" and syntax.op == "@neoc/regex.is_match")
+  assert(tostring(syntax):find("@neoc/regex.is_match: syntax:", 1, true))
   local _, lookaround = regex.Pattern.new("a(?=b)")
-  assert(lookaround ~= nil and lookaround.kind == "syntax" and lookaround.op == "lib:regex.Pattern.new")
+  assert(lookaround ~= nil and lookaround.kind == "syntax" and lookaround.op == "@neoc/regex.Pattern.new")
   local _, big = regex.Pattern.new("(?:(?:a{100}){100}){100}")
   assert(big ~= nil and big.kind == "too_big" and big.limit > 0)
 

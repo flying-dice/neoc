@@ -64,24 +64,24 @@ def trace_receiver(tmp_path_factory):
 def run_mode(sandbox, mode):
     marker = "trace-private-" + uuid4().hex
     code = f"""
-        local tracer = require("lib:tracing")
+        local tracer = require("@neoc/tracing")
         tracer.span("{marker}", {{ payload = "{marker}" }}):in_scope(function() return 1 end)
-        require("std:task").wait(0.001)
+        require("@neoc/task").wait(0.001)
         print("{marker}")
         if _NEOC_ARGS and _NEOC_ARGS[1] == "fail" then error("{marker}") end
     """
     params = {"env": {"NEOC_TRACE_ENDPOINT": None, "NEOC_TRACE_BRIDGE": None}}
     if mode == "eval":
-        command = ["run", "--allow", "lib:tracing,std:task", "-e", code]
+        command = ["run", "--allow", "@neoc/tracing,@neoc/task", "-e", code]
     elif mode == "file":
         name = sandbox.write(marker + ".luau", code)
-        command = ["run", "--allow", "lib:tracing,std:task", name]
+        command = ["run", "--allow", "@neoc/tracing,@neoc/task", name]
     elif mode == "package":
         package = sandbox.make_zip(marker + ".zip", {"main.luau": code})
-        command = ["run", "--allow", "lib:tracing,std:task", package]
+        command = ["run", "--allow", "@neoc/tracing,@neoc/task", package]
     else:
         sandbox.write("compiled/main.luau", code)
-        sandbox.write("compiled/neoc.json", '{"allow":["lib:tracing","std:task"]}')
+        sandbox.write("compiled/neoc.json", '{"allow":["@neoc/tracing","@neoc/task"]}')
         binary = sandbox.path("compiled") / marker
         build = sandbox.neoc("compile", "compiled", "-o", binary)
         assert build.returncode == 0, build
@@ -90,7 +90,7 @@ def run_mode(sandbox, mode):
     return sandbox, marker, command, params
 
 
-@pytest.mark.story("neoc", "024", ac=7)
+@pytest.mark.story("neoc", "024", ac=8)
 @pytest.mark.parametrize("mode", ("file", "eval", "package", "compiled"))
 def test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_values(trace_receiver, run_mode, mode):
     """Trace phases, durations and exit are available for four entry points with the bridge behind its separate switch."""

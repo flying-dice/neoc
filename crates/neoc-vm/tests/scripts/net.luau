@@ -1,7 +1,7 @@
 --!strict
--- std:net as a script sees it: its answers (net.json), then what it asserts. It binds loopback sockets on ports the
+-- @neoc/net as a script sees it: its answers (net.json), then what it asserts. It binds loopback sockets on ports the
 -- operating system picks.
-local net = require("std:net")
+local net = require("@neoc/net")
 local out = {}
 
 local bound, err = net.TcpListener.bind("127.0.0.1:0")
@@ -41,8 +41,8 @@ do
   -- the address is taken
   local taken, in_use = net.TcpListener.bind(addr)
   assert(taken == nil and in_use ~= nil and in_use.kind == "addr_in_use" and in_use.addr == addr)
-  assert(in_use.op == "std:net.TcpListener.bind" and in_use.message == addr .. ": " .. in_use.reason)
-  assert(tostring(in_use) == "std:net.TcpListener.bind: addr_in_use: " .. in_use.message)
+  assert(in_use.op == "@neoc/net.TcpListener.bind" and in_use.message == addr .. ": " .. in_use.reason)
+  assert(tostring(in_use) == "@neoc/net.TcpListener.bind: addr_in_use: " .. in_use.message)
 
   -- text that is not an address
   for _, text in { "no port", "", "127.0.0.1", "127.0.0.1:99999" } do
@@ -59,7 +59,7 @@ do
   local ok, refused = pcall(function()
     net.TcpListener.bind(8080 :: any) -- deliberate refusal test: a number is not an address
   end)
-  assert(not ok and tostring(refused):find("std:net.TcpListener.bind: argument #1 'addr': expected a string", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/net.TcpListener.bind: argument #1 'addr': expected a string", 1, true))
 end
 
 return out

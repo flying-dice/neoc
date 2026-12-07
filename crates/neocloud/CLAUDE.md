@@ -17,7 +17,7 @@ how to verify a change, the traps found so far, and what remains before rc1.
 
 - **Runtime:** the neoc Luau VM serves applications. NeoCloud’s platform modules use the `neocloud:` prefix.
 - **Reference first:** payloads never become Lua tables. Requests, messages, KV values, SQL rows and cache maps reach
-  scripts as `lib:json` handles onto one Rust-held document. An app builds replies with `json.object()` /
+  scripts as `@neoc/json` handles onto one Rust-held document. An app builds replies with `json.object()` /
   `json.array()`, or lets Postgres build the whole document. The notes example does the latter.
 - **Scope:** no Durable Objects; KV instead. Don't inherit complexity. The cheap things are in: secrets, vars, cron,
   queues. Multi-node is a must.
@@ -140,7 +140,7 @@ Rules for these runs:
   - option structs need `#[serde(default, deny_unknown_fields)]` and fields with a Shape, which `serde_json::Value`
     lacks; that is why `sql.batch` takes `Unknown<…>` and parses it in Rust;
   - async host functions go through `lifecycle::async_function` (`create_async_function` is disallowed).
-- **The app sandbox has no Luau `utf8` library.** Use `lib:unicode` (`grapheme_count`), which also gives the notes
+- **The app sandbox has no Luau `utf8` library.** Use `@neoc/unicode` (`grapheme_count`), which also gives the notes
   limits exact parity with JS `Intl.Segmenter`.
 - **Luau `string.lower` is ASCII-only, and so is Postgres `lower()` under the C locale.** The embedded Postgres
   initialises with C. Case-insensitive matching uses `lower(x COLLATE pg_c_utf8)` (Postgres 17+).
@@ -170,7 +170,7 @@ Rules for these runs:
    UTF-8.
 4. **Native modules (cpath) for adapters, and more adapter-capable ports** (only telemetry today).
 5. **Not yet built:** streaming responses and WebSockets, multi-tenant auth, an egress policy for apps' own
-   `lib:http`, and binding-level API docs.
+   `@neoc/http`, and binding-level API docs.
 
 ## Running it
 

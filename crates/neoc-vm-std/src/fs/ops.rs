@@ -1,4 +1,4 @@
-//! The filesystem operations behind `std:fs`, free of the Lua state so they can be tested and reasoned about alone.
+//! The filesystem operations behind `@neoc/fs`, free of the Lua state so they can be tested and reasoned about alone.
 //! [`FileKind`] and [`Metadata`] are also what a script is given.
 //!
 //! The rules every operation here keeps:
@@ -40,7 +40,7 @@ pub const MAX_ENTRIES: usize = 1 << 20;
 /// What a path is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Shape)]
 #[serde(rename_all = "snake_case")]
-#[shape(module = "std:fs")]
+#[shape(module = "@neoc/fs")]
 pub enum FileKind {
     /// A regular file.
     File,
@@ -68,7 +68,7 @@ impl From<fs::FileType> for FileKind {
 
 /// What the filesystem says of one path.
 #[derive(Clone, Debug, Serialize, Shape)]
-#[shape(module = "std:fs")]
+#[shape(module = "@neoc/fs")]
 pub struct Metadata {
     /// What the path is.
     pub kind: FileKind,

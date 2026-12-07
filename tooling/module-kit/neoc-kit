@@ -78,9 +78,9 @@ LUTE_UNOPTIMISED = {
 }
 # The namespaces neoc and Lute own (decision 033): a module takes none of them as its name or alias, spelled and cased as
 # neoc's resolver takes them. Luau's alias lookup ignores case, and neoc's resolver (crates/neoc-vm-core/src/
-# luau_require.rs, `to_alias_override`) lowercases the alias and answers `lute` from neoc_vm_core::lute (its ALIAS) and
-# `std` and `batteries` from neoc_vm_lute::MOUNTS before it looks at any .luaurc or .config.luau. `neoc` is reserved by
-# decision 033, but the resolver mounts nothing there until M5 renames the std:/lib: modules to @neoc/*.
+# luau_require.rs, `to_alias_override`) lowercases the alias and answers `lute` from neoc_vm_core::lute (its ALIAS),
+# `neoc` from neoc_vm_core::modules (its ALIAS: neoc's own library, `@neoc/fs`) and `std` and `batteries` from
+# neoc_vm_lute::MOUNTS before it looks at any .luaurc or .config.luau.
 # test_neoc_kit.py reads those sources and runs neoc itself, and fails when they and this tuple differ.
 RESERVED_NAMESPACES = ("neoc", "lute", "std", "batteries")
 REFERENCE_KINDS = ("openresty", "lua", "lute")
@@ -914,7 +914,7 @@ def stage(cfg):
 def commands(cfg, envs, options):
     """The command and environment of each side, given harness options (key=value words). Every side is told its
     runtime explicitly (`runtime=neoc|luajit|lute`): the harness never guesses it from what the runtime has loaded."""
-    allow = ",".join([cfg.name, "std:time"] + cfg.bench.get("allow", []))
+    allow = ",".join([cfg.name, "@neoc/time"] + cfg.bench.get("allow", []))
     sides = {}
     for side, env in envs.items():
         if side == "neoc":
@@ -1582,8 +1582,8 @@ GRANT_PATTERN = re.compile(r"@[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 
 def builtin_grant(grant):
     """What the kit's neoc says of the grant `grant` (`@lute/process`), by requiring it with nothing allowed in an empty
-    folder: "grantable" when neoc refuses it for want of a grant (a built-in module it registers: `@lute/*` today,
-    `@neoc/*` after M5), "library" when it is a module of Lute's own pure-Luau library (`@std`; `@batteries` is that
+    folder: "grantable" when neoc refuses it for want of a grant (a built-in module it registers: `@neoc/*` and
+    `@lute/*`), "library" when it is a module of Lute's own pure-Luau library (`@std`; `@batteries` is that
     library's own alias, which a script cannot require, as under Lute), which loads without a grant of its own (or refuses only for a `@lute/*` module it uses), else "unknown" (no built-in
     module of that name). neoc's own registry is the one list of built-in names, so the kit keeps none."""
     if not GRANT_PATTERN.fullmatch(grant):

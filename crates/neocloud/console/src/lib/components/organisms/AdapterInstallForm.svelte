@@ -3,7 +3,7 @@
 local url = adapter.config():get("url")
 
 return {
-\texport_batch = function(batch) -- a lib:json array handle
+\texport_batch = function(batch) -- a @neoc/json array handle
 \t\tlocal response = adapter.request("POST", url, batch)
 \t\tif response.status >= 300 then error("webhook answered " .. response.status) end
 \tend,

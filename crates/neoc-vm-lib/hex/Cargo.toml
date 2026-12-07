@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-hex"
-description = "lib:hex"
+description = "@neoc/hex"
 version.workspace = true
 edition.workspace = true
 publish = false

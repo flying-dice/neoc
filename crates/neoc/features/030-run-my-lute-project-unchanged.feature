@@ -1138,3 +1138,14 @@ Feature: Run my Lute project on neoc unchanged
       false	./main.luau:6: invalid argument #2 to 'Duration__add' (duration expected, got number)
       false	invalid argument #1 to 'since' (instant expected, got number)
       """
+
+  @ac-3 @needs-docker
+  Scenario: A script's error that quotes a failed require prints the same under neoc as under Lute
+    Given a file `wrap.luau` containing:
+      """
+      local ok, err = pcall(require, "./nothing")
+      error("Cannot load the configured JSON backend: " .. err)
+      """
+    When I compare the script `wrap.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same stderr

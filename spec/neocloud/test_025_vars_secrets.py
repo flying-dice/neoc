@@ -6,7 +6,7 @@ from harness import target
 from neocloud.helpers import HTTP, psql, routed, until
 
 STORY = "025"
-APIS = HTTP + ["neocloud:env", "lib:json"]
+APIS = HTTP + ["neocloud:env", "@neoc/json"]
 CODE = routed('''
   local v = env.get(req.path:sub(2))
   if v == nil then return http.response(404, "unset") end

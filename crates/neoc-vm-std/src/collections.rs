@@ -1,10 +1,10 @@
-//! Concurrent data structures: `std:collections`.
+//! Concurrent data structures: `@neoc/collections`.
 //!
 //! `Map` and `Counter` are handles on `Send + Sync` state behind an `Arc`: a copy of the handle (in another
-//! coroutine, or in a `std:thread` worker it was shared with) sees the same entries and the same count.
+//! coroutine, or in a `@neoc/thread` worker it was shared with) sees the same entries and the same count.
 //!
 //! ```lua
-//! local collections = require("std:collections")
+//! local collections = require("@neoc/collections")
 //! local cache = collections.Map.new()
 //! cache:set("k", "v")
 //! local hits = collections.Counter.new(0)
@@ -18,7 +18,7 @@
 //! - A value that is not plain data (a buffer, a function) is refused as an argument of `Map:set`, with its place.
 //! - `Counter` takes whole numbers only: `Counter.new(1.5)` is refused.
 
-#[mlua_ir::module("std:collections")]
+#[mlua_ir::module("@neoc/collections")]
 pub mod collections {
     use std::collections::BTreeMap;
     use std::sync::Arc;
@@ -170,7 +170,7 @@ pub mod collections {
 mod tests {
     fn eval<T: mlua::FromLuaMulti>(code: &str) -> T {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("std:collections")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/collections")"#).eval().unwrap();
         lua.globals().set("collections", m).unwrap();
         lua.load(code).eval().unwrap()
     }
@@ -267,7 +267,7 @@ mod tests {
         );
         assert_eq!(refused.len(), 4);
         assert!(
-            refused.iter().all(|e| e.contains("std:collections.Map:set: argument #2 'value'")),
+            refused.iter().all(|e| e.contains("@neoc/collections.Map:set: argument #2 'value'")),
             "{refused:#?}"
         );
         assert!(refused[0].contains("byte array") && refused[1].contains("byte array"), "{refused:#?}");
@@ -325,11 +325,11 @@ mod tests {
         );
         assert!(
             refused[0]
-                .contains("std:collections.Counter.new: argument #1 'initial': expected a whole number"),
+                .contains("@neoc/collections.Counter.new: argument #1 'initial': expected a whole number"),
             "{refused:#?}"
         );
-        assert!(refused[1].contains("std:collections.Counter:add: argument #1 'n'"), "{refused:#?}");
-        assert!(refused[2].contains("std:collections.Counter:set: argument #1 'n'"), "{refused:#?}");
-        assert!(refused[3].contains("std:collections.Counter:set: argument #1 'n'"), "{refused:#?}");
+        assert!(refused[1].contains("@neoc/collections.Counter:add: argument #1 'n'"), "{refused:#?}");
+        assert!(refused[2].contains("@neoc/collections.Counter:set: argument #1 'n'"), "{refused:#?}");
+        assert!(refused[3].contains("@neoc/collections.Counter:set: argument #1 'n'"), "{refused:#?}");
     }
 }

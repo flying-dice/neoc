@@ -18,7 +18,7 @@ Lute v1.0.0, pinned as the submodule `crates/neoc-vm-lute/lute`:
 Where neoc differs from Lute on purpose, the source says so beside the code and story 030 records it
 (`crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md`): a process the script started ends with the
 script (`exit`, Ctrl-C, a closed coroutine), and `env` changes are kept by the module, not written to the program's
-own environment (Rust's `setenv` is `unsafe`), so `std:env` and `std:process` do not see them.
+own environment (Rust's `setenv` is `unsafe`), so `@neoc/env` and `@neoc/process` do not see them.
 
 ## Layout
 

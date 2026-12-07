@@ -13,12 +13,12 @@ def test_projects_shows_the_nodes_and_a_card_per_app_with_revision_content_and_n
     release."""
     n = source_node
     direct = n.unique("card")
-    n.deploy(direct, {"main.luau": echo_app(), "public/a.txt": "a"}, apis=HTTP + ["lib:json"], vars={"A": "1"}, crons=["*/5 * * * *"])
+    n.deploy(direct, {"main.luau": echo_app(), "public/a.txt": "a"}, apis=HTTP + ["@neoc/json"], vars={"A": "1"}, crons=["*/5 * * * *"])
     hosts.publish("v1.0.0", {"c-1.0.0.tar.gz": app_archive("v1.0.0")})
     cat = n.unique("held")
     n.put("/api/apps/%s/source" % cat, {"kind": "github", "url": hosts.gh_origin, "token": hosts.GH_TOKEN, "location": "acme/apps", "asset": "c-*"})
     n.post("/api/apps/%s/source/releases/v1.0.0/accept" % cat)
-    hosts.publish("v2.0.0", {"c-2.0.0.tar.gz": app_archive("v2.0.0", apis=HTTP + ["lib:csv"])})
+    hosts.publish("v2.0.0", {"c-2.0.0.tar.gz": app_archive("v2.0.0", apis=HTTP + ["@neoc/csv"])})
     n.post("/api/apps/%s/source/sync" % cat)
     assert "spec-source" in [x["name"] for x in n.get("/api/cluster").data["nodes"]]
     cards = {p["name"]: p for p in n.get("/api/projects").data["projects"]}
@@ -27,7 +27,7 @@ def test_projects_shows_the_nodes_and_a_card_per_app_with_revision_content_and_n
     assert d["pending"] == [] and d["source"] is None
     c = cards[cat]
     assert c["source"]["kind"] == "github" and c["source"]["latest"] == "v2.0.0" and c["source"]["needs_approval"] == "v2.0.0"
-    assert c["source"]["extra"] == ["lib:csv"] and c["revision"]
+    assert c["source"]["extra"] == ["@neoc/csv"] and c["revision"]
 
 
 @pytest.mark.story("neocloud", "031", ac=2)
@@ -77,8 +77,8 @@ def test_the_request_runner_calls_the_app_and_shows_the_response(node):
 def test_the_code_editor_deploys_and_shows_the_resulting_revision(node):
     """The code editor deploys and shows the resulting revision (a deploy that leaves modules pending says so)."""
     app = node.unique("editor")
-    r = node.deploy(app, {"main.luau": echo_app("v1")}, apis=HTTP + ["lib:json"], grant=False)
-    assert r.status == 201 and r.data["revision"] and r.data["label"] and same(r.data["pending"], HTTP + ["lib:json"]), r.data
+    r = node.deploy(app, {"main.luau": echo_app("v1")}, apis=HTTP + ["@neoc/json"], grant=False)
+    assert r.status == 201 and r.data["revision"] and r.data["label"] and same(r.data["pending"], HTTP + ["@neoc/json"]), r.data
     got = node.get("/api/apps/%s/deployments/%s" % (app, r.data["revision"])).data
     assert got["bundle"]["files"] == {"main.luau": echo_app("v1")}
 

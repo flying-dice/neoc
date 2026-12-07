@@ -1,4 +1,4 @@
-local ini = require("lib:ini")
+local ini = require("@neoc/ini")
 local sections = {}
 for i = 1, 128 do
     sections[i] = string.format("[service%d]\n# details\nhost=example.local\nport=8443\nenabled=true\n", i)

@@ -15,8 +15,8 @@ path = "src/lib.rs"
 [dependencies]
 # The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
 neoc-vm-core = { workspace = true }
-# The client: HTTP requests and WebSocket connections (rustls, the platform's trust store), as `lib:http` and
-# `lib:websocket` make them, in curl's place.
+# The client: HTTP requests and WebSocket connections (rustls, the platform's trust store), as `@neoc/http` and
+# `@neoc/websocket` make them, in curl's place.
 neoc-net = { workspace = true }
 # The environment as `@lute/process.env` leaves it: the proxy variables are read there, as curl reads `setenv`'s.
 neoc-vm-lute-process = { workspace = true }

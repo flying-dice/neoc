@@ -134,14 +134,14 @@ mod tests {
     fn literal_names_are_found_and_computed_ones_are_not() {
         let source = r#"
 local http = require("neocloud:http")
-local json = require('lib:json')
-local time = require  "std:time"
+local json = require('@neoc/json')
+local time = require  "@neoc/time"
 local spaced = require( "my_lib" )
 local dynamic = require("neocloud:" .. name)
-local lookalike = my_require("lib:csv")
-local field = obj.require("lib:hex")
+local lookalike = my_require("@neoc/csv")
+local field = obj.require("@neoc/hex")
 "#;
-        let expected: BTreeSet<String> = ["my_lib", "neocloud:", "neocloud:http", "lib:json", "std:time"]
+        let expected: BTreeSet<String> = ["my_lib", "neocloud:", "neocloud:http", "@neoc/json", "@neoc/time"]
             .iter()
             .map(|n| (*n).to_owned())
             .collect();

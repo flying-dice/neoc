@@ -7,6 +7,8 @@ from neocloud.helpers import HTTP, echo_app, same, until
 
 STORY = "007"
 KV_APP = 'require("neocloud:http")\nrequire("neocloud:kv")\nrequire("neocloud:http").on_request(function() return "%s" end)\n'
+# requires `@neoc/time` with its scope in another case, and declares only `neocloud:http`
+TIME_APP = 'local time = require("@Neoc/time")\nrequire("neocloud:http").on_request(function() return "%s" end)\n'
 
 
 def two(node, label_a="a", label_b="b"):
@@ -74,6 +76,23 @@ def test_a_rollback_needing_a_revoked_module_is_held_until_accepted(node):
     assert ok.status == 200 and ok.data["held"] is False
     assert node.wait_app(app, lambda r: r.data == "A")
     assert "neocloud:kv" in node.grants(app)["granted"]
+
+
+@pytest.mark.story("neocloud", STORY, ac=3)
+def test_a_module_required_in_another_case_is_needed_by_the_revision_it_is_in(node):
+    """...a revision needs what its code requires, named as it loads: `require("@Neoc/time")` needs `@neoc/time`, even
+    when the revision does not declare it, so a rollback to it after `@neoc/time` is revoked is held too."""
+    app = node.unique("cased")
+    node.deploy(app, {"main.luau": echo_app("B")}, apis=HTTP)
+    assert node.post("/api/apps/%s/grants/%%40neoc%%2Ftime" % app).status == 200
+    a = node.deploy(app, {"main.luau": TIME_APP % "A"}, apis=HTTP).data["revision"]
+    assert node.wait_app(app, lambda r: r.data == "A"), "a granted module loads whatever the case of its scope"
+    node.deploy(app, {"main.luau": echo_app("C")}, apis=HTTP)
+    assert node.wait_app(app, lambda r: r.data == "C")
+    assert node.delete("/api/apps/%s/grants/%%40neoc%%2Ftime" % app).status == 200
+    r = node.post("/api/apps/%s/rollback" % app, {"revision": a})
+    assert r.status == 200 and r.data["held"] is True and same(r.data["extra"], ["@neoc/time"]), r
+    assert node.app(app).data == "C"
 
 
 @pytest.mark.story("neocloud", STORY, ac=3)

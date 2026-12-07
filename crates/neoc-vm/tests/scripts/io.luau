@@ -1,7 +1,7 @@
 --!strict
--- std:io as a script sees it: its answers (io.json), then what it asserts. Writers come from std:fs: `write`, `flush`
+-- @neoc/io as a script sees it: its answers (io.json), then what it asserts. Writers come from @neoc/fs: `write`, `flush`
 -- and `copy` are in files.luau.
-local io = require("std:io")
+local io = require("@neoc/io")
 local out = {}
 
 -- nil answers are kept apart from strings
@@ -56,7 +56,7 @@ do
     local ok, refused = pcall(function()
       again:read(count)
     end)
-    assert(not ok and tostring(refused):find("std:io.Reader:read: argument #1 'n'", 1, true))
+    assert(not ok and tostring(refused):find("@neoc/io.Reader:read: argument #1 'n'", 1, true))
   end
   assert(again:read_all() == "abc")
 
@@ -65,11 +65,11 @@ do
   local ok, refused = pcall(function()
     io.copy(again, again :: any)
   end)
-  assert(not ok and tostring(refused):find("std:io.copy: argument #2 'writer': expected a Writer", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/io.copy: argument #2 'writer': expected a Writer", 1, true))
   local first_ok, first = pcall(function()
     io.copy("text" :: any, again :: any)
   end)
-  assert(not first_ok and tostring(first):find("std:io.copy: argument #1 'reader': expected a Reader", 1, true))
+  assert(not first_ok and tostring(first):find("@neoc/io.copy: argument #1 'reader': expected a Reader", 1, true))
 end
 
 return out

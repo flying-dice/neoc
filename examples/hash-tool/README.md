@@ -2,7 +2,7 @@
 
 A command-line app with a native module of its own (`neoc init --kind app-rust`): `main.luau` prints each file's
 SHA-256, and the hashing is Rust, in `rust/` (the [`sha2`](https://crates.io/crates/sha2) crate). The Rust reads the file
-too, so the app loads no `std:fs`.
+too, so the app loads no `@neoc/fs`.
 
 ## Build and run
 

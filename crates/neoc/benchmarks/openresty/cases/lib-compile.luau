@@ -1,7 +1,7 @@
-local compile = require("lib:compile")
-local tempfile = require("lib:tempfile")
-local fs = require("std:fs")
-local process = require("std:process")
+local compile = require("@neoc/compile")
+local tempfile = require("@neoc/tempfile")
+local fs = require("@neoc/fs")
+local process = require("@neoc/process")
 local directory = assert(tempfile.tempdir())
 local root = directory:path()
 local entrypoint, output = root .. "/main.lua", root .. "/main"

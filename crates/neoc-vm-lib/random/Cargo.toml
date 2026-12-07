@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-random"
-description = "lib:random"
+description = "@neoc/random"
 version.workspace = true
 edition.workspace = true
 publish = false

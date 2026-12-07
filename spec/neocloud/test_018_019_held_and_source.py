@@ -31,12 +31,12 @@ def live(source_node, hosts):
 def test_a_release_declaring_the_granted_modules_or_fewer_deploys_as_usual(live):
     """A release declaring the granted modules or fewer deploys as usual."""
     n, h, app = live
-    n.post("/api/apps/%s/grants/lib:json" % app)
-    pub(h, "v1.1.0", apis=HTTP_ONLY + ["lib:json"])
+    n.post("/api/apps/%s/grants/%%40neoc%%2Fjson" % app)
+    pub(h, "v1.1.0", apis=HTTP_ONLY + ["@neoc/json"])
     assert sync(n, app)["live"] == "v1.1.0"
     pub(h, "v1.2.0", apis=HTTP_ONLY)
     assert sync(n, app)["live"] == "v1.2.0"
-    assert same(n.grants(app)["granted"], HTTP_ONLY + ["lib:json"]), "grants stay as they were when a release declares fewer"
+    assert same(n.grants(app)["granted"], HTTP_ONLY + ["@neoc/json"]), "grants stay as they were when a release declares fewer"
 
 
 @pytest.mark.story("neocloud", "018", ac=2)
@@ -44,15 +44,15 @@ def test_a_release_declaring_more_is_held_with_the_extra_modules_even_with_auto_
     """A release declaring more is shown as needing approval, with the extra modules listed, and is not deployed, even
     with auto-deploy on."""
     n, h, app = live
-    pub(h, "v1.1.0", apis=HTTP_ONLY + ["lib:regex"])
+    pub(h, "v1.1.0", apis=HTTP_ONLY + ["@neoc/regex"])
     v = sync(n, app)
     r = release_of(v, "v1.1.0")
-    assert r["status"] == "needs-approval" and r["needs_approval"] is True and r["extra"] == ["lib:regex"], r
+    assert r["status"] == "needs-approval" and r["needs_approval"] is True and r["extra"] == ["@neoc/regex"], r
     assert v["live"] == "v1.0.0"
     proj = [p for p in n.get("/api/projects").data["projects"] if p["name"] == app][0]
-    assert proj["source"]["needs_approval"] == "v1.1.0" and proj["source"]["extra"] == ["lib:regex"]
+    assert proj["source"]["needs_approval"] == "v1.1.0" and proj["source"]["extra"] == ["@neoc/regex"]
     by_hand = n.post("/api/apps/%s/source/releases/v1.1.0/deploy" % app)
-    assert by_hand.status == 202 and by_hand.data["needs_approval"] is True and by_hand.data["extra"] == ["lib:regex"]
+    assert by_hand.status == 202 and by_hand.data["needs_approval"] is True and by_hand.data["extra"] == ["@neoc/regex"]
     via_mcp = n.mcp("deploy_release", app=app, tag="v1.1.0")
     assert via_mcp["needs_approval"] is True and via_mcp["live"] is False
 
@@ -61,7 +61,7 @@ def test_a_release_declaring_more_is_held_with_the_extra_modules_even_with_auto_
 def test_the_live_version_keeps_running_while_a_release_is_held(live):
     """The live version keeps running while a release is held."""
     n, h, app = live
-    pub(h, "v1.1.0", apis=HTTP_ONLY + ["lib:regex"])
+    pub(h, "v1.1.0", apis=HTTP_ONLY + ["@neoc/regex"])
     sync(n, app)
     assert n.app(app).text == "v1.0.0" and n.app(app).headers["x-neocloud-revision"] == n.get("/api/apps").data["apps"][app]
 
@@ -71,29 +71,29 @@ def test_accepting_makes_the_grants_exactly_what_the_release_declares(live):
     """Accepting makes the app's grants exactly the modules that release declares and deploys it; nothing in a release
     grants itself."""
     n, h, app = live
-    n.post("/api/apps/%s/grants/std:time" % app)
-    pub(h, "v1.1.0", apis=HTTP_ONLY + ["lib:regex"])
+    n.post("/api/apps/%s/grants/%%40neoc%%2Ftime" % app)
+    pub(h, "v1.1.0", apis=HTTP_ONLY + ["@neoc/regex"])
     sync(n, app)
-    assert "lib:regex" not in n.grants(app)["granted"], "nothing grants itself"
+    assert "@neoc/regex" not in n.grants(app)["granted"], "nothing grants itself"
     assert n.post("/api/apps/%s/source/releases/v1.1.0/accept" % app).status == 201
     assert view(n, app)["live"] == "v1.1.0"
-    assert same(n.grants(app)["granted"], HTTP_ONLY + ["lib:regex"]), "std:time, no longer declared, is revoked"
+    assert same(n.grants(app)["granted"], HTTP_ONLY + ["@neoc/regex"]), "@neoc/time, no longer declared, is revoked"
 
 
 @pytest.mark.story("neocloud", "018", ac=5)
 def test_approval_can_be_given_from_the_api_or_mcp(live):
     """Approval can be given from the Releases page (the API behind it), the API or MCP."""
     n, h, app = live
-    pub(h, "v1.1.0", apis=HTTP_ONLY + ["lib:regex"])
+    pub(h, "v1.1.0", apis=HTTP_ONLY + ["@neoc/regex"])
     sync(n, app)
     out = n.mcp("accept_release", app=app, tag="v1.1.0")
     assert out["live"] is True and out["revision"]
     assert view(n, app)["live"] == "v1.1.0"
-    assert any(e["by"] == "mcp" and e["module"] == "lib:regex" for e in n.history(app))
-    pub(h, "v1.2.0", apis=HTTP_ONLY + ["lib:regex", "lib:csv"])
+    assert any(e["by"] == "mcp" and e["module"] == "@neoc/regex" for e in n.history(app))
+    pub(h, "v1.2.0", apis=HTTP_ONLY + ["@neoc/regex", "@neoc/csv"])
     sync(n, app)
     assert n.post("/api/apps/%s/source/releases/v1.2.0/accept" % app).status == 201
-    assert any(e["by"] == "install" and e["module"] == "lib:csv" for e in n.history(app))
+    assert any(e["by"] == "install" and e["module"] == "@neoc/csv" for e in n.history(app))
 
 
 @pytest.mark.story("neocloud", "018", ac=6)
@@ -101,9 +101,9 @@ def test_only_the_newest_held_release_waits_and_an_older_one_can_still_be_deploy
     """Only the newest held release waits: an older held release is superseded, though a person can still deploy it by
     hand."""
     n, h, app = live
-    pub(h, "v2.0.0", apis=HTTP_ONLY + ["lib:hex"])
+    pub(h, "v2.0.0", apis=HTTP_ONLY + ["@neoc/hex"])
     sync(n, app)
-    pub(h, "v2.1.0", apis=HTTP_ONLY + ["lib:hex", "lib:diff"])
+    pub(h, "v2.1.0", apis=HTTP_ONLY + ["@neoc/hex", "@neoc/diff"])
     v = sync(n, app)
     assert release_of(v, "v2.1.0")["status"] == "needs-approval"
     older = release_of(v, "v2.0.0")

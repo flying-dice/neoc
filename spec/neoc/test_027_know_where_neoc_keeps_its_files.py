@@ -48,7 +48,7 @@ def test_native_libraries_are_kept_under_the_cache_folder_by_hash(sandbox, nativ
 @pytest.mark.parametrize("where", ["home", "xdg"])
 def test_trust_answers_are_kept_under_the_config_folder_by_hash(sandbox, where):
     """Trust answers for archives are kept at `$XDG_CONFIG_HOME/neoc/trust/<sha256>.json`, else `~/.config/neoc/trust/<sha256>.json`."""
-    archive = sandbox.make_zip("app.zip", {"main.luau": 'require("std:fs")\nprint("RA" .. "N")'})
+    archive = sandbox.make_zip("app.zip", {"main.luau": 'require("@neoc/fs")\nprint("RA" .. "N")'})
     base = sandbox.home / ".config"
     env = {}
     if where == "xdg":
@@ -68,7 +68,7 @@ def test_an_empty_xdg_variable_counts_as_not_set(sandbox, native_libs):
     archive = native_package(sandbox, native_libs)
     res = sandbox.run("--allow", "hello_native", archive, env={"XDG_CACHE_HOME": ""})
     assert res.returncode == 0 and (sandbox.home / ".cache" / "neoc" / "native").is_dir(), res
-    trusted = sandbox.make_zip("t.zip", {"main.luau": 'require("std:fs")'})
+    trusted = sandbox.make_zip("t.zip", {"main.luau": 'require("@neoc/fs")'})
     child = sandbox.spawn("run", trusted, env={"XDG_CONFIG_HOME": ""})
     answer_prompt(child, "a")
     finish(child)
@@ -147,7 +147,7 @@ def test_deleting_the_cache_is_safe(sandbox, native_libs):
 @pytest.mark.story(*STORY, ac=6)
 def test_deleting_a_trust_file_is_safe_and_the_archive_asks_again(sandbox):
     """Deleting a trust file is safe: the archive asks again."""
-    archive = sandbox.make_zip("app.zip", {"main.luau": 'require("std:fs")\nprint("RA" .. "N")'})
+    archive = sandbox.make_zip("app.zip", {"main.luau": 'require("@neoc/fs")\nprint("RA" .. "N")'})
     child = sandbox.spawn("run", archive)
     answer_prompt(child, "a")
     assert finish(child)[1] == 0
@@ -157,15 +157,15 @@ def test_deleting_a_trust_file_is_safe_and_the_archive_asks_again(sandbox):
     child = sandbox.spawn("run", archive)
     prompt = answer_prompt(child, "n")
     finish(child)
-    assert "neoc wants to load std:fs" in prompt
+    assert "neoc wants to load @neoc/fs" in prompt
 
 
 @pytest.mark.story(*STORY, ac=7)
 @pytest.mark.native
 def test_apart_from_those_two_folders_neoc_writes_only_what_was_asked(sandbox, native_libs):
     """Apart from these two folders, neoc writes only what the person asked for: `neoc.json` on allow always, the files of `init`, the output of `bundle` and `compile`."""
-    sandbox.write("a.luau", 'require("lib:json")\nprint("a")')
-    sandbox.write("neoc.json", '{ "allow": ["lib:json"] }')
+    sandbox.write("a.luau", 'require("@neoc/json")\nprint("a")')
+    sandbox.write("neoc.json", '{ "allow": ["@neoc/json"] }')
     sandbox.write("main.luau", 'print("main")')
     archive = native_package(sandbox, native_libs)
     before = (tree(sandbox.work), tree(sandbox.home))

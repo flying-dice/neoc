@@ -1,4 +1,4 @@
-//! Worker VMs: `std:thread`.
+//! Worker VMs: `@neoc/thread`.
 //!
 //! `spawn` starts a fresh Lua engine that runs on the same tokio runtime as its parent and is offered the modules
 //! its parent was (see [`set_worker_engine`](neoc_vm_core::engine::set_worker_engine)). Modeled after Node's
@@ -6,12 +6,12 @@
 //! parent through a two-way channel, `thread.parent()`.
 //!
 //! ```lua
-//! local thread = require("std:thread")
-//! local collections = require("std:collections")
+//! local thread = require("@neoc/thread")
+//! local collections = require("@neoc/collections")
 //!
 //! local hits = collections.Counter.new()
 //! local worker = assert(thread.spawn([[
-//!     local thread = require("std:thread")
+//!     local thread = require("@neoc/thread")
 //!     thread.shared().hits:increment()
 //!     return ... * 2
 //! ]], 21, { hits = hits }))
@@ -51,7 +51,7 @@ use neoc_vm_core::panics;
 struct WorkerContext {
     parent: thread::Channel,
     shared: BTreeMap<String, thread::Shared>,
-    /// Where the parent's `lib:log` lines go, when its embedder took them: the worker logs there too.
+    /// Where the parent's `@neoc/log` lines go, when its embedder took them: the worker logs there too.
     log_sink: Option<LogFn>,
 }
 
@@ -81,7 +81,7 @@ async fn run_worker(
         .map_err(|reason| mlua::Error::runtime(format!("the worker's result is not plain data: {reason}")))
 }
 
-#[mlua_ir::module("std:thread")]
+#[mlua_ir::module("@neoc/thread")]
 pub mod thread {
     use std::collections::BTreeMap;
     use std::sync::Arc;
@@ -110,9 +110,9 @@ pub mod thread {
     /// State a worker shares with the script that started it: a handle on the same map, counter or socket.
     #[derive(Clone, OneOf)]
     pub enum Shared {
-        /// A `std:collections` map.
+        /// A `@neoc/collections` map.
         Map(Map),
-        /// A `std:collections` counter.
+        /// A `@neoc/collections` counter.
         Counter(Counter),
         /// A bound socket, for several workers to serve on.
         TcpListener(TcpListener),
@@ -366,7 +366,7 @@ mod tests {
 
     fn engine_in(life: Life) -> Lua {
         let lua = neoc_vm_core::make_engine_in(life).expect("engine");
-        for (global, module) in [("thread", "std:thread"), ("collections", "std:collections")] {
+        for (global, module) in [("thread", "@neoc/thread"), ("collections", "@neoc/collections")] {
             let table: mlua::Table = lua.load(format!("return require({module:?})")).eval().unwrap();
             lua.globals().set(global, table).unwrap();
         }
@@ -415,7 +415,7 @@ mod tests {
         .await;
         assert_eq!(kind, "failed");
         assert!(reason.contains("boom") && reason.contains("thread:worker"), "{reason}");
-        assert!(text.starts_with("std:thread.Worker:await: failed: "), "{text}");
+        assert!(text.starts_with("@neoc/thread.Worker:await: failed: "), "{text}");
         assert!(named.contains("sums") && !named.contains("thread:worker"), "{named}");
     }
 
@@ -452,7 +452,7 @@ mod tests {
     async fn messages_go_both_ways_in_order_as_plain_data() {
         let (first, second, done, echoed, nested): (String, String, String, String, String) = run(r#"
             local talker = assert(thread.spawn([[
-                local parent = require("std:thread").parent()
+                local parent = require("@neoc/thread").parent()
                 parent:send("hello")
                 parent:send("world")
                 return "done"
@@ -461,7 +461,7 @@ mod tests {
             local done = talker:await()
 
             local listener = assert(thread.spawn([[
-                local parent = require("std:thread").parent()
+                local parent = require("@neoc/thread").parent()
                 parent:send("ping")
                 return parent:receive() .. "!"
             ]]))
@@ -470,7 +470,7 @@ mod tests {
             local echoed = listener:await()
 
             local shaper = assert(thread.spawn([[
-                local msg = require("std:thread").parent():receive()
+                local msg = require("@neoc/thread").parent():receive()
                 return { received = msg.text, double = msg.n * 2, tags = msg.tags }
             ]]))
             shaper:send({ text = "hi", n = 21, tags = { "a", "b" } })
@@ -486,7 +486,7 @@ mod tests {
     async fn a_worker_can_be_terminated_and_awaited_once() {
         let kinds: Vec<String> = run(r#"
             local stuck = assert(thread.spawn([[
-                require("std:thread").parent():receive() -- never sent
+                require("@neoc/thread").parent():receive() -- never sent
                 return "should-not-reach"
             ]]))
             stuck:terminate()
@@ -508,7 +508,7 @@ mod tests {
         .await;
         assert_eq!(kinds[..3], ["terminated", "already_awaited", "closed"]);
         assert!(
-            kinds[3].starts_with("std:thread.Worker:send: closed: the other side has exited"),
+            kinds[3].starts_with("@neoc/thread.Worker:send: closed: the other side has exited"),
             "{}",
             kinds[3]
         );
@@ -518,7 +518,7 @@ mod tests {
     async fn a_script_that_is_not_a_worker_has_no_parent_and_nothing_shared() {
         let (parent_nil, shared_empty, in_worker): (bool, bool, String) = run(r#"
             local worker = assert(thread.spawn([[
-                local thread = require("std:thread")
+                local thread = require("@neoc/thread")
                 return type(thread.parent()) .. tostring(next(thread.shared()))
             ]], nil, {}))
             return thread.parent() == nil, next(thread.shared()) == nil, (worker:await())
@@ -534,7 +534,7 @@ mod tests {
             local c = collections.Counter.new()
             local workers = {}
             for i = 1, 4 do
-                workers[i] = assert(thread.spawn([[require("std:thread").shared().c:increment()]], nil, { c = c }))
+                workers[i] = assert(thread.spawn([[require("@neoc/thread").shared().c:increment()]], nil, { c = c }))
             end
             for _, w in ipairs(workers) do
                 w:await()
@@ -549,9 +549,9 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn shared_listener_across_spawn() {
         let (addr, worker_addr): (String, String) = run(r#"
-            local listener = assert(require("std:net").TcpListener.bind("127.0.0.1:0"))
+            local listener = assert(require("@neoc/net").TcpListener.bind("127.0.0.1:0"))
             local w = assert(thread.spawn(
-                [[return (assert(require("std:thread").shared().listener:addr()))]],
+                [[return (assert(require("@neoc/thread").shared().listener:addr()))]],
                 nil,
                 { listener = listener }
             ))
@@ -568,13 +568,13 @@ mod tests {
         let result: i64 = run(r#"
             local c = collections.Counter.new()
             local w = assert(thread.spawn([[
-                local thread = require("std:thread")
+                local thread = require("@neoc/thread")
                 local shared = thread.shared()
                 local child = assert(thread.spawn(thread.parent():receive(), nil, { c = shared.c }))
                 child:await()
                 shared.c:add(1)
             ]], nil, { c = c }))
-            w:send("require('std:thread').shared().c:add(10)")
+            w:send("require('@neoc/thread').shared().c:add(10)")
             w:await()
             return c:get()
             "#)
@@ -603,7 +603,7 @@ mod tests {
             local _, spawned = pcall(thread.spawn, "return 1", { buffer.create(2) })
             local _, deep_err = pcall(thread.spawn, "return 1", deep())
             local echo = assert(thread.spawn([[
-                local parent = require("std:thread").parent()
+                local parent = require("@neoc/thread").parent()
                 local ok, err = pcall(parent.send, parent, { buffer.create(2) })
                 parent:send(tostring(err))
             ]]))
@@ -615,10 +615,10 @@ mod tests {
             return tostring(spawned), tostring(deep_err), tostring(sent), from_worker, err.kind, err.reason
             "#)
         .await;
-        assert!(spawned.contains("std:thread.spawn: argument #2 'args'"), "{spawned}");
-        assert!(deep.contains("std:thread.spawn: argument #2 'args'"), "{deep}");
-        assert!(sent.contains("std:thread.Worker:send: argument #1 'value'"), "{sent}");
-        assert!(from_worker.contains("std:thread.Channel:send: argument #1 'value'"), "{from_worker}");
+        assert!(spawned.contains("@neoc/thread.spawn: argument #2 'args'"), "{spawned}");
+        assert!(deep.contains("@neoc/thread.spawn: argument #2 'args'"), "{deep}");
+        assert!(sent.contains("@neoc/thread.Worker:send: argument #1 'value'"), "{sent}");
+        assert!(from_worker.contains("@neoc/thread.Channel:send: argument #1 'value'"), "{from_worker}");
         assert_eq!(kind, "failed");
         assert!(reason.contains("the worker's result is not plain data"), "{reason}");
     }
@@ -630,7 +630,7 @@ mod tests {
         std::fs::write(
             &path,
             r#"
-            local thread = require("std:thread")
+            local thread = require("@neoc/thread")
             local args = ...
             local parent = thread.parent()
             parent:send("hello from file worker")
@@ -660,7 +660,7 @@ mod tests {
             local _, failed = failing:await()
 
             local none, err = thread.spawn_file(missing)
-            assert(none == nil and tostring(err):find("std:thread.spawn_file: unreadable: read ", 1, true))
+            assert(none == nil and tostring(err):find("@neoc/thread.spawn_file: unreadable: read ", 1, true))
             return squared, failed.reason, err.kind, err.path
             "#,
         )
@@ -703,10 +703,10 @@ mod tests {
             r#"
             hits = collections.Counter.new()
             worker = assert(thread.spawn([=[
-                local thread = require("std:thread")
+                local thread = require("@neoc/thread")
                 local hits = thread.shared().hits
                 child = assert(thread.spawn([[
-                    local thread = require("std:thread")
+                    local thread = require("@neoc/thread")
                     thread.shared().hits:increment()
                     thread.parent():receive()
                     thread.shared().hits:add(100)
@@ -716,7 +716,7 @@ mod tests {
                 hits:add(100)
             ]=], nil, { hits = hits }))
             while hits:get() < 2 do
-                require("std:time").sleep(require("std:time").Duration.from_millis(5))
+                require("@neoc/time").sleep(require("@neoc/time").Duration.from_millis(5))
             end
             return hits
             "#,
@@ -741,14 +741,14 @@ mod tests {
             flag = collections.Map.new()
             do
                 local worker = assert(thread.spawn([[
-                    local thread = require("std:thread")
+                    local thread = require("@neoc/thread")
                     thread.shared().flag:set("started", true)
-                    local time = require("std:time")
+                    local time = require("@neoc/time")
                     time.sleep(time.Duration.from_millis(300))
                     thread.shared().flag:set("finished", true)
                 ]], nil, { flag = flag }))
                 while not flag:has("started") do
-                    require("std:time").sleep(require("std:time").Duration.from_millis(5))
+                    require("@neoc/time").sleep(require("@neoc/time").Duration.from_millis(5))
                 end
             end
             "#,

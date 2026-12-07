@@ -57,7 +57,7 @@ impl State {
     }
 }
 
-#[mlua_ir::module("lib:hmac")]
+#[mlua_ir::module("@neoc/hmac")]
 pub mod hmac {
     use std::sync::Arc;
 
@@ -129,7 +129,7 @@ pub mod hmac {
     /// The tag of `data` under `algorithm` and `key`, as raw bytes.
     ///
     /// ```luau
-    /// local hex = require("lib:hex")
+    /// local hex = require("@neoc/hex")
     /// local tag = hmac.hmac("sha256", "Jefe", "what do ya want for nothing?")
     /// assert(hex.encode(tag) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
     /// ```
@@ -157,7 +157,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:hmac")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/hmac")"#).eval().unwrap();
         lua.globals().set("hmac", m).unwrap();
         lua
     }
@@ -284,7 +284,7 @@ mod tests {
     fn an_unsupported_algorithm_is_refused_with_its_place() {
         let lua = engine();
         for (code, place) in [
-            (r#"return hmac.hmac("sha1", "k", "x")"#, "lib:hmac.hmac: argument #1 'algorithm'"),
+            (r#"return hmac.hmac("sha1", "k", "x")"#, "@neoc/hmac.hmac: argument #1 'algorithm'"),
             (r#"return hmac.Hmac.new("md5", "k")"#, "argument #1 'algorithm'"),
         ] {
             let err = lua.load(code).eval::<mlua::Value>().unwrap_err().to_string();

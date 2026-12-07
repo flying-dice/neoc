@@ -51,7 +51,7 @@ fn the_engine_offers_it_only_when_its_offered_modules_name_it() {
         lua.load("return type(require('@lute/process').exit)").set_name("main.luau").eval::<String>()
     };
     assert!(open_with(&[]).is_err());
-    assert!(open_with(&["std:process"]).is_err());
+    assert!(open_with(&["@neoc/process"]).is_err());
     assert_eq!(open_with(&["@lute/process"]).ok().as_deref(), Some("function"));
 }
 
@@ -369,7 +369,7 @@ async fn in_a_coroutine_the_script_resumes_run_gives_its_result() {
     );
 }
 
-/// In the main chunk and in a `std:task` task of an engine as neoc builds it, the call waits without holding the
+/// In the main chunk and in a `@neoc/task` task of an engine as neoc builds it, the call waits without holding the
 /// VM: a task's process and the main chunk's run at once, and a ticking task ticks while they run.
 #[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
@@ -380,7 +380,7 @@ async fn in_a_task_and_the_main_chunk_run_waits_without_holding_the_vm() {
         .load(
             r#"
             local process = require("@lute/process")
-            local task = require("std:task")
+            local task = require("@neoc/task")
             local ticks = 0
             task.spawn(function()
                 for _ = 1, 4 do
@@ -490,7 +490,7 @@ async fn a_process_does_not_outlive_its_call_or_its_engine() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The process of a `std:task` task that is cancelled, and of a coroutine the script closes, is killed at once,
+/// The process of a `@neoc/task` task that is cancelled, and of a coroutine the script closes, is killed at once,
 /// while the script runs on (it once lived until the collector got to the thread, or to the end of the run).
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
@@ -503,7 +503,7 @@ async fn a_process_is_killed_when_its_task_is_cancelled_or_its_thread_closed() {
         .load(format!(
             r#"
             local process = require("@lute/process")
-            local task = require("std:task")
+            local task = require("@neoc/task")
             local t = task.spawn(function()
                 process.system("echo $$ > '{}'; exec sleep 300", {{ system = "/bin/sh" }})
             end)
@@ -693,7 +693,7 @@ fn exit_child() {
         let script = format!(
             r#"
             local process = require("@lute/process")
-            local task = require("std:task")
+            local task = require("@neoc/task")
             task.spawn(function()
                 process.system("echo $$ > '{pid_file}'; exec sleep 300", {{ system = "/bin/sh" }})
             end)

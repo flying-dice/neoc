@@ -1,4 +1,4 @@
-local pkey = require("lib:pkey")
+local pkey = require("@neoc/pkey")
 
 local function unhex(hex)
     return (hex:gsub("..", function(pair) return string.char(assert(tonumber(pair, 16))) end))

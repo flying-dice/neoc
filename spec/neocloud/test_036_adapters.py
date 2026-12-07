@@ -258,12 +258,12 @@ end }'''
 
 @pytest.mark.story("neocloud", "036", ac=5)
 def test_an_adapter_can_require_only_a_short_fixed_list_of_modules(node, sink, app, names):
-    """An adapter runs on its own sandboxed VM ... and can require only a short fixed list of modules (`std:time`,
-    `lib:json`, `lib:base64`, `lib:chrono`, `lib:compress`, `lib:crypto`, `lib:hash`, `lib:hex`, `lib:hmac`, `lib:random`,
-    `lib:text`, `lib:url`, `neocloud:adapter`)."""
-    allowed = ["std:time", "lib:json", "lib:base64", "lib:chrono", "lib:compress", "lib:crypto", "lib:hash", "lib:hex", "lib:hmac",
-               "lib:random", "lib:text", "lib:url", "neocloud:adapter"]
-    denied = ["neocloud:kv", "neocloud:sql", "neocloud:http", "lib:http", "lib:regex", "lib:csv", "std:io", "std:fs", "lib:websocket"]
+    """An adapter runs on its own sandboxed VM ... and can require only a short fixed list of modules (`@neoc/time`,
+    `@neoc/json`, `@neoc/base64`, `@neoc/chrono`, `@neoc/compress`, `@neoc/crypto`, `@neoc/hash`, `@neoc/hex`, `@neoc/hmac`, `@neoc/random`,
+    `@neoc/text`, `@neoc/url`, `neocloud:adapter`)."""
+    allowed = ["@neoc/time", "@neoc/json", "@neoc/base64", "@neoc/chrono", "@neoc/compress", "@neoc/crypto", "@neoc/hash", "@neoc/hex", "@neoc/hmac",
+               "@neoc/random", "@neoc/text", "@neoc/url", "neocloud:adapter"]
+    denied = ["neocloud:kv", "neocloud:sql", "neocloud:http", "@neoc/http", "@neoc/regex", "@neoc/csv", "@neoc/io", "@neoc/fs", "@neoc/websocket"]
     script = REPORT + 'return { export_batch = function()\n  for _, m in ipairs(%s) do local ok = pcall(require, m) report((ok and "yes:" or "no:") .. m) end\nend }' % (
         "{" + ", ".join(json.dumps(m) for m in allowed + denied) + "}")
     probe(node, sink, app, names, "mods-" + app, script)

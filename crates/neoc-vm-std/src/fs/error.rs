@@ -1,4 +1,4 @@
-//! The error of `std:fs`: a stable kind, the path (or the two paths) it is about, and the platform's own words.
+//! The error of `@neoc/fs`: a stable kind, the path (or the two paths) it is about, and the platform's own words.
 //!
 //! A script gets `{ kind, path?, to?, reason, message, op }`. The `kind` means the same on every platform, so a
 //! script branches on it (`err.kind == "not_found"`); `reason` is the operating system's wording and differs between
@@ -31,7 +31,7 @@ macro_rules! kinds {
         /// system's wording, for a person.
         #[derive(Debug, Clone, PartialEq, Eq, Serialize, LuaError)]
         #[serde(tag = "kind", rename_all = "snake_case")]
-        #[shape(module = "std:fs")]
+        #[shape(module = "@neoc/fs")]
         pub enum FsError {
             $(
                 $(#[$doc])*

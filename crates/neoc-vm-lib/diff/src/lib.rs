@@ -1,4 +1,4 @@
-//! Text differencing: `lib:diff`.
+//! Text differencing: `@neoc/diff`.
 //!
 //! Backed by the `similar` crate for the patience / Myers algorithms. Formatting, parsing and applying the unified
 //! diff text is hand-rolled, so the round trips are ours to keep:
@@ -42,7 +42,7 @@ fn wide(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-#[mlua_ir::module("lib:diff")]
+#[mlua_ir::module("@neoc/diff")]
 pub mod diff {
     use mlua_ir::{LuaError, Options, Shape};
     use serde::{Deserialize, Serialize};
@@ -680,7 +680,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:diff")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/diff")"#).eval().unwrap();
         lua.globals().set("diff", m).unwrap();
         lua
     }
@@ -768,7 +768,7 @@ mod tests {
             "1\n2\nX\n4\n5\n"
         );
         let err = refused(r#"return diff.lines("a", "b", { algorithm = "wagner" })"#);
-        assert!(err.contains("lib:diff.lines: argument #3 'opts'") && err.contains("wagner"), "{err}");
+        assert!(err.contains("@neoc/diff.lines: argument #3 'opts'") && err.contains("wagner"), "{err}");
     }
 
     #[test]
@@ -919,7 +919,7 @@ mod tests {
     fn parse_errors_are_typed() {
         let (kind, text) = parse_error("just some text\\nno headers\\n");
         assert_eq!(kind, "not_unified");
-        assert!(text.starts_with("lib:diff.parse_unified: not_unified:"), "{text}");
+        assert!(text.starts_with("@neoc/diff.parse_unified: not_unified:"), "{text}");
         assert_eq!(parse_error("--- a\\n+++ b\\n").0, "truncated");
         assert_eq!(parse_error("").0, "not_unified");
         assert_eq!(parse_error("--- a\\n+++ b\\n@@ not a header @@\\n").0, "invalid_hunk_header");
@@ -1050,7 +1050,7 @@ mod tests {
         );
         assert_eq!((kind.as_str(), hunk, line, op.as_str()), ("mismatch", 1, 2, "delete"));
         assert_eq!((expected.as_str(), found.as_str()), ("bravo\n", "BRAVO_NOT\n"));
-        assert!(text.starts_with("lib:diff.apply: mismatch:"), "{text}");
+        assert!(text.starts_with("@neoc/diff.apply: mismatch:"), "{text}");
     }
 
     #[test]
@@ -1091,7 +1091,7 @@ mod tests {
         );
         assert_eq!(kind, "malformed_patch");
         assert!(message.contains("not a unified diff"), "{message}");
-        assert!(text.starts_with("lib:diff.apply: malformed_patch:"), "{text}");
+        assert!(text.starts_with("@neoc/diff.apply: malformed_patch:"), "{text}");
     }
 
     #[test]
@@ -1120,7 +1120,7 @@ mod tests {
     fn an_invalid_op_is_refused_as_an_argument() {
         let err = refused(r#"return diff.apply_changes("x", { { op = "swap", value = "x" } })"#);
         assert!(
-            err.contains("lib:diff.apply_changes: argument #2 'changes'") && err.contains("swap"),
+            err.contains("@neoc/diff.apply_changes: argument #2 'changes'") && err.contains("swap"),
             "{err}"
         );
         let err = refused(r#"return diff.apply_changes("x", { { op = "equal" } })"#);

@@ -1,7 +1,7 @@
 --!strict
--- lib:http as a script sees it: its answers (http.json), then what it asserts. `serve_static` blocks while its server
+-- @neoc/http as a script sees it: its answers (http.json), then what it asserts. `serve_static` blocks while its server
 -- runs, so nothing is served here (the server is tested over a socket in Rust).
-local http = require("lib:http")
+local http = require("@neoc/http")
 local out = {}
 
 out.surface = type(http.serve_static)
@@ -11,8 +11,8 @@ out.wrong_arguments =
 
 -- what it asserts
 do
-  local net = require("std:net")
-  local tempfile = require("lib:tempfile")
+  local net = require("@neoc/net")
+  local tempfile = require("@neoc/tempfile")
 
   local dir = assert(tempfile.tempdir())
   local root = (dir:path():gsub("\\", "/"))
@@ -20,9 +20,9 @@ do
   -- a pattern that is not a glob
   local served, invalid = http.serve_static(root .. "/a[")
   assert(served == nil and invalid ~= nil and invalid.kind == "invalid_glob")
-  assert(invalid.pattern == root .. "/a[" and invalid.op == "lib:http.serve_static")
+  assert(invalid.pattern == root .. "/a[" and invalid.op == "@neoc/http.serve_static")
   assert(invalid.message == invalid.pattern .. ": " .. invalid.reason)
-  assert(tostring(invalid) == "lib:http.serve_static: invalid_glob: " .. invalid.message)
+  assert(tostring(invalid) == "@neoc/http.serve_static: invalid_glob: " .. invalid.message)
 
   -- a pattern whose fixed prefix is not a directory
   local _, walk = http.serve_static(root .. "/nope/**/*.png")
@@ -39,14 +39,14 @@ do
   -- an option that is misspelt or of the wrong type is refused with its place, not ignored
   local function refused(opts: any)
     local ok, why = pcall(http.serve_static :: any, root .. "/**/*.png", opts)
-    assert(not ok and tostring(why):find("lib:http.serve_static: argument #2 'opts'", 1, true), tostring(why))
+    assert(not ok and tostring(why):find("@neoc/http.serve_static: argument #2 'opts'", 1, true), tostring(why))
   end
   refused { prot = port }
   refused { port = "8080" }
   refused { port = 70000 }
   refused { host = 127 }
   local ok, why = pcall(http.serve_static :: any, 8080)
-  assert(not ok and tostring(why):find("lib:http.serve_static: argument #1 'glob_pattern'", 1, true))
+  assert(not ok and tostring(why):find("@neoc/http.serve_static: argument #1 'glob_pattern'", 1, true))
 
   dir:close()
 end

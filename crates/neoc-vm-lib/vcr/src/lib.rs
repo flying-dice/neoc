@@ -1,4 +1,4 @@
-//! Recorded calls: `lib:vcr`.
+//! Recorded calls: `@neoc/vcr`.
 //!
 //! A cassette is a JSON file of calls by key. `Cassette:play(key, call)` is, by the cassette's mode:
 //!
@@ -141,7 +141,7 @@ fn pair(values: Vec<Value>) -> (Value, Value) {
     (values.next().unwrap_or(Value::Nil), values.next().unwrap_or(Value::Nil))
 }
 
-#[mlua_ir::module("lib:vcr")]
+#[mlua_ir::module("@neoc/vcr")]
 pub mod vcr {
     use std::sync::Arc;
 
@@ -354,7 +354,7 @@ mod tests {
     fn engine() -> (Lua, tempfile::TempDir) {
         let lua = neoc_vm_core::make_engine().expect("engine");
         let dir = tempfile::tempdir().expect("tempdir");
-        lua.load(r#"vcr = require("lib:vcr") base64 = require("lib:base64")"#).exec().unwrap();
+        lua.load(r#"vcr = require("@neoc/vcr") base64 = require("@neoc/base64")"#).exec().unwrap();
         lua.globals().set("dir", dir.path().to_str().expect("utf-8").replace('\\', "/")).unwrap();
         (lua, dir)
     }
@@ -389,7 +389,7 @@ mod tests {
             local decoded, no_err = tape:play("base64.decode.hello", function() return base64.decode("aGVsbG8=") end)
             local failed, err = tape:play("base64.decode.invalid", function() return base64.decode("not*valid!") end)
             -- the error is the function's own, not a copy: it still has its text
-            assert(tostring(err):find("lib:base64.decode: ", 1, true))
+            assert(tostring(err):find("@neoc/base64.decode: ", 1, true))
             return encoded, none, decoded, no_err, failed, err.kind
             "#,
             );
@@ -438,7 +438,7 @@ mod tests {
             "#,
         );
         assert!(
-            err.contains(r#"lib:vcr.Cassette:play: duplicate_key: duplicate key "base64.encode.dupe""#),
+            err.contains(r#"@neoc/vcr.Cassette:play: duplicate_key: duplicate key "base64.encode.dupe""#),
             "{err}"
         );
         assert!(!lua.globals().get::<bool>("called").unwrap(), "the second call was not run");
@@ -479,7 +479,7 @@ mod tests {
         let out: String = run(
             &lua,
             r#"
-            local time = require("std:time")
+            local time = require("@neoc/time")
             local tape = assert(vcr.cassette({ path = dir .. "/tape.json", mode = "record" }))
             return tape:play("slow", function()
                 time.sleep(time.Duration.from_millis(5))
@@ -511,7 +511,7 @@ mod tests {
         ] {
             let err = raised(&lua, &format!(r#"tape:play("{key}", function() {call} end)"#));
             let place = format!(
-                r#"lib:vcr.Cassette:play: not_plain_data: the call "{key}" returned what is not plain data: "#
+                r#"@neoc/vcr.Cassette:play: not_plain_data: the call "{key}" returned what is not plain data: "#
             );
             assert!(err.contains(&place), "{key}: {err}");
         }
@@ -580,13 +580,13 @@ mod tests {
         );
         let twice = raised(&lua, r#"rep:play("base64.encode.key", function() return "ignored" end)"#);
         assert!(
-            twice.contains(r#"lib:vcr.Cassette:play: duplicate_key: duplicate key "base64.encode.key""#),
+            twice.contains(r#"@neoc/vcr.Cassette:play: duplicate_key: duplicate key "base64.encode.key""#),
             "{twice}"
         );
         let missing = raised(&lua, r#"rep:play("base64.encode.missing", function() return "ignored" end)"#);
         assert!(
             missing.contains(
-                r#"lib:vcr.Cassette:play: missing_key: no cassette entry for key "base64.encode.missing""#
+                r#"@neoc/vcr.Cassette:play: missing_key: no cassette entry for key "base64.encode.missing""#
             ),
             "{missing}"
         );
@@ -628,7 +628,7 @@ mod tests {
                 { mode = "record", path = dir .. "/no-dir/tape.json" },
             } do
                 local tape, err = vcr.cassette(config)
-                assert(tape == nil and err.op == "lib:vcr.cassette" and err.path == config.path, tostring(err))
+                assert(tape == nil and err.op == "@neoc/vcr.cassette" and err.path == config.path, tostring(err))
                 table.insert(out, err.kind)
             end
             return table.concat(out, ",")
@@ -649,7 +649,7 @@ mod tests {
                 .expect_err(config)
                 .to_string();
             assert!(
-                err.contains("lib:vcr.cassette: argument #1 'config'") && err.contains(reason),
+                err.contains("@neoc/vcr.cassette: argument #1 'config'") && err.contains(reason),
                 "{config}: {err}"
             );
         }
@@ -714,12 +714,12 @@ mod tests {
         let (lua, _dir) = engine();
         lua.load(r#"tape = assert(vcr.cassette({ mode = "off" }))"#).exec().unwrap();
         for (code, place) in [
-            (r#"tape:play("key")"#, "lib:vcr.Cassette:play: argument #2 'call'"),
-            (r#"tape:play("key", base64.encode("x"))"#, "lib:vcr.Cassette:play: argument #2 'call'"),
-            (r"tape:play(function() end)", "lib:vcr.Cassette:play: argument #1 'key'"),
+            (r#"tape:play("key")"#, "@neoc/vcr.Cassette:play: argument #2 'call'"),
+            (r#"tape:play("key", base64.encode("x"))"#, "@neoc/vcr.Cassette:play: argument #2 'call'"),
+            (r"tape:play(function() end)", "@neoc/vcr.Cassette:play: argument #1 'key'"),
             (
                 r#"tape:play("key", function() end, "x")"#,
-                "lib:vcr.Cassette:play: takes 2 arguments, got more",
+                "@neoc/vcr.Cassette:play: takes 2 arguments, got more",
             ),
         ] {
             let err = raised(&lua, code);

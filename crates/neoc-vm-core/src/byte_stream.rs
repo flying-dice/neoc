@@ -1,4 +1,4 @@
-//! The byte streams between a script and a process it started: what `std:process` uses, and what any other
+//! The byte streams between a script and a process it started: what `@neoc/process` uses, and what any other
 //! process module would share with it.
 //!
 //! - [`Output`] holds what the process wrote and the script has not read yet, up to [`OUTPUT_BUFFER`] bytes. Its

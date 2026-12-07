@@ -1,5 +1,5 @@
 -- A telemetry adapter: POSTs each batch of log records as JSON to `config.url`, with `config.token` (if given) as a
--- bearer token. The batch is a lib:json handle and is sent as it is: it never becomes Lua tables.
+-- bearer token. The batch is a @neoc/json handle and is sent as it is: it never becomes Lua tables.
 -- Install with grants for the webhook's host, e.g. { "collector.example.com:443" }.
 local adapter = require("neocloud:adapter")
 

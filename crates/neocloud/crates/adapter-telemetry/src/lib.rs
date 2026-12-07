@@ -5,8 +5,8 @@
 //! - `stdout` (`NEOCLOUD_TELEMETRY_STDOUT=1`): JSON lines, for a container log collector.
 //! - **Luau adapters:** a script uploaded through `POST /api/adapters`, stored in the platform store and run by every
 //!   node on its own sandboxed neoc VM. The script returns `{ export_batch = function(batch) ... end }`; `batch` is
-//!   one `lib:json` array handle, never tables. The adapter reaches the network only through
-//!   `require("neocloud:adapter").request(...)`, checked against its grants (`lib:http` isn't offered), under a
+//!   one `@neoc/json` array handle, never tables. The adapter reaches the network only through
+//!   `require("neocloud:adapter").request(...)`, checked against its grants (`@neoc/http` isn't offered), under a
 //!   time budget and a memory cap. A failing sink is logged and doesn't affect the others or any request.
 //!
 //! Native modules for adapters (a vendor's client library) come later.
@@ -31,20 +31,20 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-/// The modules an adapter may `require`. No `lib:http`: an adapter's network is `neocloud:adapter.request`.
+/// The modules an adapter may `require`. No `@neoc/http`: an adapter's network is `neocloud:adapter.request`.
 pub const ADAPTER_MODULES: &[&str] = &[
-    "std:time",
-    "lib:base64",
-    "lib:chrono",
-    "lib:compress",
-    "lib:crypto",
-    "lib:hash",
-    "lib:hex",
-    "lib:hmac",
-    "lib:json",
-    "lib:random",
-    "lib:text",
-    "lib:url",
+    "@neoc/time",
+    "@neoc/base64",
+    "@neoc/chrono",
+    "@neoc/compress",
+    "@neoc/crypto",
+    "@neoc/hash",
+    "@neoc/hex",
+    "@neoc/hmac",
+    "@neoc/json",
+    "@neoc/random",
+    "@neoc/text",
+    "@neoc/url",
     "neocloud:adapter",
 ];
 
@@ -118,7 +118,7 @@ impl AdapterResponse {
         String::from_utf8_lossy(&self.body).into_owned()
     }
 
-    /// The body parsed as JSON: a `lib:json` handle, a scalar, or `nil`.
+    /// The body parsed as JSON: a `@neoc/json` handle, a scalar, or `nil`.
     pub fn json(&self) -> mlua::Result<Option<Node>> {
         let value: Value =
             serde_json::from_slice(&self.body).map_err(|e| mlua::Error::runtime(format!("not JSON: {e}")))?;
@@ -141,7 +141,7 @@ pub mod adapter_api {
         Ok(adapter(lua)?.name.clone())
     }
 
-    /// The adapter's configuration: a `lib:json` handle (or `nil`).
+    /// The adapter's configuration: a `@neoc/json` handle (or `nil`).
     pub fn config(lua: &Lua) -> mlua::Result<Option<Node>> {
         Ok(json_handle(adapter(lua)?.config.clone()))
     }
@@ -264,8 +264,9 @@ impl LuauSink {
             return Ok(());
         }
         // the whole batch is one Rust-held document; the adapter gets a handle onto it
-        let batch =
-            Array::from_items(items).into_lua_ret(&self.lua, "lib:json.Array").map_err(|e| e.to_string())?;
+        let batch = Array::from_items(items)
+            .into_lua_ret(&self.lua, "@neoc/json.Array")
+            .map_err(|e| e.to_string())?;
         within_budget(&self.deadline, BUDGET, self.export.call_async::<()>(batch)).await
     }
 }

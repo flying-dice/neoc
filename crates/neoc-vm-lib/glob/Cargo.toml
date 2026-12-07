@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-glob"
-description = "lib:glob"
+description = "@neoc/glob"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -18,7 +18,7 @@ mlua-ir = { workspace = true }
 mlua = { workspace = true, features = ["async", "send", "macros"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
-# `lib:archive`, `lib:glob` and `lib:http`: iterative tree walks.
+# `@neoc/archive`, `@neoc/glob` and `@neoc/http`: iterative tree walks.
 walkdir = "2"
 globset = "0.4"
 

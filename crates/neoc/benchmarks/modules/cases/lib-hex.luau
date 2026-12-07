@@ -1,4 +1,4 @@
-local hex = require("lib:hex")
+local hex = require("@neoc/hex")
 local raw = string.rep("\222\173\190\239", 2048)
 local compact = string.rep("deadBEEF", 2048)
 local spaced = string.rep("de ad\tBE ef\n", 2048)

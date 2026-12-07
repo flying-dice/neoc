@@ -36,12 +36,16 @@ fn run_lua_script_executes() {
 /// The authoring language, end to end: `tests/fixtures/syntax.luau` is type-checked in strict mode against the
 /// generated declarations and is run here by `neoc run`, with type annotations, a
 /// type alias, a generic function, `continue`, compound assignment, string interpolation and an `if` expression, and
-/// typed values of the modules it requires (`std:time`, `lib:url`, `lib:semver`, `lib:json`).
+/// typed values of the modules it requires (`@neoc/time`, `@neoc/url`, `@neoc/semver`, `@neoc/json`).
 #[test]
 fn run_a_typed_luau_script_with_annotations_interpolation_and_continue() {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/syntax.luau");
     let out = Command::new(BIN)
-        .args(["run", "--allow", "std:time,lib:url,lib:semver,lib:json"])
+        .args([
+            "run",
+            "--allow",
+            "@neoc/time,@neoc/url,@neoc/semver,@neoc/json",
+        ])
         .arg(&script)
         .output()
         .unwrap();
@@ -124,7 +128,7 @@ fn run_lua_script_with_a_shebang_or_a_bom_executes_and_keeps_its_line_numbers() 
 
 /// `neoc run` builds its runtime with `neoc_vm::VM_THREAD_STACK` and runs the script on a worker: a script that
 /// recurses to Luau's 200-level C limit through Rust host functions ends in an error it can catch, in a debug build
-/// too (on tokio's 2 MiB workers, or the main thread, a `lib:cache` `on_evict` that re-enters the cache aborts the
+/// too (on tokio's 2 MiB workers, or the main thread, a `@neoc/cache` `on_evict` that re-enters the cache aborts the
 /// process there).
 #[test]
 fn run_survives_recursion_through_rust_host_functions_on_its_own_threads() {
@@ -134,14 +138,14 @@ fn run_survives_recursion_through_rust_host_functions_on_its_own_threads() {
         "nest.lua",
         r#"local cache
 local evicted = 0
-cache = require("lib:cache").Cache.new(1, nil, function() evicted = evicted + 1 cache:set("k" .. evicted, evicted) end)
+cache = require("@neoc/cache").Cache.new(1, nil, function() evicted = evicted + 1 cache:set("k" .. evicted, evicted) end)
 cache:set("a", 1)
 local ok = pcall(function() cache:set("b", 2) end)
 print("on_evict", ok, evicted > 100)
 "#,
     );
     let out = Command::new(BIN)
-        .args(["run", "--allow", "lib:cache"])
+        .args(["run", "--allow", "@neoc/cache"])
         .arg(&src)
         .output()
         .unwrap();
@@ -256,7 +260,7 @@ fn run_eval_takes_a_path_after_it_as_an_argument() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "script.lua|--");
 }
 
-/// `lib:compile` bundles a script into a standalone executable; running it
+/// `@neoc/compile` bundles a script into a standalone executable; running it
 /// passes its arguments through as `_NEOC_ARGS`, with no subcommand.
 #[test]
 fn compile_bundle_runs_standalone_with_arguments() {
@@ -273,12 +277,12 @@ fn compile_bundle_runs_standalone_with_arguments() {
         dir.path(),
         "build.lua",
         &format!(
-            "local ok, err = require(\"lib:compile\").bundle({{ entrypoint = \"main.lua\", output = \"{app_name}\" }})\nassert(ok, err)\n"
+            "local ok, err = require(\"@neoc/compile\").bundle({{ entrypoint = \"main.lua\", output = \"{app_name}\" }})\nassert(ok, err)\n"
         ),
     );
 
     let build = Command::new(BIN)
-        .args(["run", "--allow", "lib:compile"])
+        .args(["run", "--allow", "@neoc/compile"])
         .arg("build.lua")
         .current_dir(dir.path())
         .output()
@@ -318,7 +322,7 @@ fn run_lua_file_rejects_bytecode() {
     assert!(stderr.contains("binary"), "got: {stderr}");
 }
 
-const FAILING_TEST: &str = "local _t = require(\"lib:test\")\n_t.test(\"fails\", function()\n  _t.expect(1):toBe(2)\nend)\n";
+const FAILING_TEST: &str = "local _t = require(\"@neoc/test\")\n_t.test(\"fails\", function()\n  _t.expect(1):toBe(2)\nend)\n";
 
 #[test]
 fn run_test_lua_with_failing_expect_reports_and_exits_nonzero() {
@@ -327,7 +331,7 @@ fn run_test_lua_with_failing_expect_reports_and_exits_nonzero() {
         let path = write(dir.path(), name, FAILING_TEST);
 
         let out = Command::new(BIN)
-            .args(["run", "--allow", "lib:test"])
+            .args(["run", "--allow", "@neoc/test"])
             .arg(&path)
             .output()
             .unwrap();
@@ -343,7 +347,7 @@ fn run_non_test_suffix_is_not_summarised() {
     let path = write(dir.path(), "foo.test.txt", FAILING_TEST);
 
     let out = Command::new(BIN)
-        .args(["run", "--allow", "lib:test"])
+        .args(["run", "--allow", "@neoc/test"])
         .arg(&path)
         .output()
         .unwrap();
@@ -360,11 +364,11 @@ fn run_kills_a_hung_test_after_the_per_test_timeout() {
     let test = write(
         dir.path(),
         "hang.test.lua",
-        "local t = require(\"lib:test\")\nt.test(\"spins forever\", function() while true do end end)\n",
+        "local t = require(\"@neoc/test\")\nt.test(\"spins forever\", function() while true do end end)\n",
     );
 
     let out = Command::new(BIN)
-        .args(["run", "--allow", "lib:test"])
+        .args(["run", "--allow", "@neoc/test"])
         .arg(&test)
         .env("NEOC_TEST_TIMEOUT_SECS", "1")
         .output()
@@ -379,7 +383,7 @@ fn run_kills_a_hung_test_after_the_per_test_timeout() {
 /// Starts `sh`, which starts a `sleep` of its own, prints the two process ids and holds on to the handle, so that
 /// nothing but the end of `neoc` ends them. What follows it is how the script ends.
 #[cfg(unix)]
-const STARTS_A_PROCESS: &str = r#"local process = require("std:process")
+const STARTS_A_PROCESS: &str = r#"local process = require("@neoc/process")
 local child = assert(process.spawn({ program = "sh", args = { "-c", "sleep 300 & echo $$ $!; wait" } }))
 local ids = ""
 while not string.find(ids, "\n", 1, true) do
@@ -408,7 +412,7 @@ fn assert_no_process_outlives(name: &str, ending: &str, exit_code: i32) {
     let dir = tempdir().unwrap();
     let script = write(dir.path(), name, &format!("{STARTS_A_PROCESS}{ending}\n"));
     let out = Command::new(BIN)
-        .args(["run", "--allow", "std:process,lib:test"])
+        .args(["run", "--allow", "@neoc/process,@neoc/test"])
         .arg(&script)
         .env("NEOC_TEST_TIMEOUT_SECS", "1")
         .output()
@@ -442,12 +446,12 @@ fn a_process_a_script_started_does_not_outlive_the_run() {
     assert_no_process_outlives("raises.lua", "error(\"boom\")", 1);
     assert_no_process_outlives(
         "fails.test.lua",
-        "local t = require(\"lib:test\")\nt.test(\"fails\", function() t.expect(1):toBe(2) end)",
+        "local t = require(\"@neoc/test\")\nt.test(\"fails\", function() t.expect(1):toBe(2) end)",
         1,
     );
     assert_no_process_outlives(
         "hangs.test.lua",
-        "local t = require(\"lib:test\")\nt.test(\"spins\", function() while true do end end)",
+        "local t = require(\"@neoc/test\")\nt.test(\"spins\", function() while true do end end)",
         124,
     );
 }
@@ -455,8 +459,8 @@ fn a_process_a_script_started_does_not_outlive_the_run() {
 /// Waits in Luau for the shell that `@lute/process` started to write its id to the file `_NEOC_ARGS[1]`, and gives it.
 // Used only by the Unix process tests below; unused on Windows, where `-D warnings` refuses dead code.
 #[cfg(unix)]
-const WAITS_FOR_THE_PID: &str = r#"local fs = require("std:fs")
-local task = require("std:task")
+const WAITS_FOR_THE_PID: &str = r#"local fs = require("@neoc/fs")
+local task = require("@neoc/task")
 local file = _NEOC_ARGS[1]
 local function started()
     for _ = 1, 1000 do
@@ -483,7 +487,7 @@ fn a_process_lutes_run_started_does_not_outlive_its_worker_or_the_run() {
         &format!(
             "{WAITS_FOR_THE_PID}{}",
             r#"local process = require("@lute/process")
-local thread = require("std:thread")
+local thread = require("@neoc/thread")
 local worker = assert(thread.spawn(`require("@lute/process").system("echo $$ > '{file}'; exec sleep 300", \{ system = "/bin/sh" })`))
 local pid = started()
 worker:terminate()
@@ -579,7 +583,7 @@ fn the_binary_links_every_module_of_the_runtime() {
     }
     names.sort();
     assert!(
-        names.len() > 40 && names.iter().any(|n| n == "lib:http"),
+        names.len() > 40 && names.iter().any(|n| n == "@neoc/http"),
         "{names:?}"
     );
 
@@ -627,7 +631,7 @@ fn lute_process_exit_truncates_its_code_as_lute_does() {
 
 // --- permissions: a script loads only the modules it was allowed ---
 
-const LOADS_JSON: &str = "local x = 1\nlocal json = require(\"lib:json\")\nprint(\"loaded\")\n";
+const LOADS_JSON: &str = "local x = 1\nlocal json = require(\"@neoc/json\")\nprint(\"loaded\")\n";
 
 fn neoc(dir: &Path, args: &[&str]) -> std::process::Output {
     Command::new(BIN)
@@ -646,11 +650,11 @@ fn an_ungranted_module_is_denied_without_a_terminal_with_the_call_site_and_the_f
     assert_eq!(out.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("permission denied for module \"lib:json\""),
+        stderr.contains("permission denied for module \"@neoc/json\""),
         "{stderr}"
     );
     assert!(
-        stderr.contains("load.lua:2") && stderr.contains("require(\"lib:json\")"),
+        stderr.contains("load.lua:2") && stderr.contains("require(\"@neoc/json\")"),
         "{stderr}"
     );
     assert!(
@@ -668,14 +672,20 @@ fn eval_is_denied_at_its_own_call_site() {
     let dir = tempdir().unwrap();
     let out = neoc(
         dir.path(),
-        &["run", "-e", "local j = require(\"lib:json\")"],
+        &["run", "-e", "local j = require(\"@neoc/json\")"],
     );
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("<eval>:1"));
     assert!(
         neoc(
             dir.path(),
-            &["run", "--allow", "lib:json", "-e", "require(\"lib:json\")"]
+            &[
+                "run",
+                "--allow",
+                "@neoc/json",
+                "-e",
+                "require(\"@neoc/json\")"
+            ]
         )
         .status
         .success()
@@ -688,12 +698,17 @@ fn allow_flags_allow_repeated_and_comma_separated() {
     write(
         dir.path(),
         "load.lua",
-        "require(\"lib:json\") require(\"lib:hex\") print(\"ok\")",
+        "require(\"@neoc/json\") require(\"@neoc/hex\") print(\"ok\")",
     );
     let out = neoc(
         dir.path(),
         &[
-            "run", "--allow", "lib:hex", "--allow", "lib:json", "load.lua",
+            "run",
+            "--allow",
+            "@neoc/hex",
+            "--allow",
+            "@neoc/json",
+            "load.lua",
         ],
     );
     assert!(
@@ -704,13 +719,13 @@ fn allow_flags_allow_repeated_and_comma_separated() {
     assert!(
         neoc(
             dir.path(),
-            &["run", "--allow", "lib:hex,lib:json", "load.lua"]
+            &["run", "--allow", "@neoc/hex,@neoc/json", "load.lua"]
         )
         .status
         .success()
     );
     assert_eq!(
-        neoc(dir.path(), &["run", "--allow", "lib:hex", "load.lua"])
+        neoc(dir.path(), &["run", "--allow", "@neoc/hex", "load.lua"])
             .status
             .code(),
         Some(1)
@@ -739,7 +754,7 @@ fn a_config_found_above_the_working_directory_allows_its_modules() {
     write(
         dir.path(),
         "neoc.json",
-        r#"{ "name": "x", "allow": ["lib:json"] }"#,
+        r#"{ "name": "x", "allow": ["@neoc/json"] }"#,
     );
     write(dir.path(), "load.lua", LOADS_JSON);
     let nested = dir.path().join("a/b");
@@ -770,15 +785,15 @@ fn a_malformed_config_names_the_file() {
 fn an_unknown_module_in_a_flag_or_the_config_lists_the_close_ones() {
     let dir = tempdir().unwrap();
     write(dir.path(), "load.lua", LOADS_JSON);
-    let out = neoc(dir.path(), &["run", "--allow", "lib:jsn", "load.lua"]);
+    let out = neoc(dir.path(), &["run", "--allow", "@neoc/jsn", "load.lua"]);
     assert_eq!(out.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("unknown module \"lib:jsn\" in --allow"),
+        stderr.contains("unknown module \"@neoc/jsn\" in --allow"),
         "{stderr}"
     );
-    assert!(stderr.contains("lib:json"), "{stderr}");
-    write(dir.path(), "neoc.json", r#"{ "allow": ["lib:jsn"] }"#);
+    assert!(stderr.contains("@neoc/json"), "{stderr}");
+    write(dir.path(), "neoc.json", r#"{ "allow": ["@neoc/jsn"] }"#);
     let out = neoc(dir.path(), &["run", "load.lua"]);
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("in "),
@@ -786,7 +801,7 @@ fn an_unknown_module_in_a_flag_or_the_config_lists_the_close_ones() {
     );
 }
 
-/// A compiled script that is not a bundle (`lib:compile`'s) reports a refused module as `neoc run` does: the call
+/// A compiled script that is not a bundle (`@neoc/compile`'s) reports a refused module as `neoc run` does: the call
 /// site and the module, not a bare runtime error.
 #[test]
 fn a_compiled_script_reports_a_refused_module_with_its_call_site() {
@@ -794,16 +809,16 @@ fn a_compiled_script_reports_a_refused_module_with_its_call_site() {
     write(
         dir.path(),
         "main.lua",
-        "local x = 1\nrequire(\"lib:hex\")\n",
+        "local x = 1\nrequire(\"@neoc/hex\")\n",
     );
     write(
         dir.path(),
         "build.lua",
-        "assert(require(\"lib:compile\").bundle({ entrypoint = \"main.lua\", output = \"app\" }))\n",
+        "assert(require(\"@neoc/compile\").bundle({ entrypoint = \"main.lua\", output = \"app\" }))\n",
     );
     let build = neoc(
         dir.path(),
-        &["run", "--allow", "lib:compile,lib:json", "build.lua"],
+        &["run", "--allow", "@neoc/compile,@neoc/json", "build.lua"],
     );
     assert!(
         build.status.success(),
@@ -817,10 +832,10 @@ fn a_compiled_script_reports_a_refused_module_with_its_call_site() {
     assert_eq!(out.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("permission denied for module \"lib:hex\""),
+        stderr.contains("permission denied for module \"@neoc/hex\""),
         "{stderr}"
     );
-    assert!(stderr.contains("require(\"lib:hex\")"), "{stderr}");
+    assert!(stderr.contains("require(\"@neoc/hex\")"), "{stderr}");
 }
 
 #[test]
@@ -829,16 +844,16 @@ fn a_compiled_executable_carries_its_allowlist_and_never_asks() {
     write(
         dir.path(),
         "main.lua",
-        "print(pcall(require, \"lib:json\"))\nprint(pcall(require, \"lib:hex\"))\n",
+        "print(pcall(require, \"@neoc/json\"))\nprint(pcall(require, \"@neoc/hex\"))\n",
     );
     write(
         dir.path(),
         "build.lua",
-        "assert(require(\"lib:compile\").bundle({ entrypoint = \"main.lua\", output = \"app\" }))\n",
+        "assert(require(\"@neoc/compile\").bundle({ entrypoint = \"main.lua\", output = \"app\" }))\n",
     );
     let build = neoc(
         dir.path(),
-        &["run", "--allow", "lib:compile,lib:json", "build.lua"],
+        &["run", "--allow", "@neoc/compile,@neoc/json", "build.lua"],
     );
     assert!(
         build.status.success(),

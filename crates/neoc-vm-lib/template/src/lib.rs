@@ -1,4 +1,4 @@
-//! String templating: `lib:template` (the `tera` crate, 1.x).
+//! String templating: `@neoc/template` (the `tera` crate, 1.x).
 //!
 //! Jinja-style syntax (`{{ var }}`, `{% for %}`, `{% if %}`, `{%- -%}` whitespace control). `compile` parses a
 //! template once and `Template:render` renders it many times; `render` does both for a template used once;
@@ -33,8 +33,8 @@
 //!   compiled template is plain. Tera chooses by the template's name, so a one-off render that escapes is
 //!   registered under a name with the `__esc` suffix.
 //! - **A filter's output is escaped under autoescape.** A template that wants it raw chains Tera's `| safe`.
-//! - **One engine per VM.** Filters and compiled templates belong to the VM that made them (a `std:thread` worker
-//!   has its own). The engine is behind a lock, and a `Template` may move between `std:task` coroutines.
+//! - **One engine per VM.** Filters and compiled templates belong to the VM that made them (a `@neoc/thread` worker
+//!   has its own). The engine is behind a lock, and a `Template` may move between `@neoc/task` coroutines.
 //!
 //! ## A filter may not render
 //!
@@ -1023,7 +1023,7 @@ fn format_tera_error(e: &tera::Error) -> (String, bool) {
 // `add_filter`'s callback type is written in its signature, not behind an alias: the declarations take the
 // callback's parameter names from there, and the code the macro writes around it names the type again.
 #[allow(clippy::type_complexity)]
-#[mlua_ir::module("lib:template")]
+#[mlua_ir::module("@neoc/template")]
 pub mod template {
     use std::collections::HashMap;
     use std::sync::Arc;
@@ -1247,7 +1247,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: Table = lua.load(r#"return require("lib:template")"#).eval().unwrap();
+        let m: Table = lua.load(r#"return require("@neoc/template")"#).eval().unwrap();
         lua.globals().set("template", m).unwrap();
         lua
     }
@@ -1320,7 +1320,7 @@ mod tests {
             "local t = assert(template.compile(...)) local a, b = t:render({}) return t:render({})",
             direct,
         );
-        assert!(kind == "recursion_limit" && text.starts_with("lib:template.Template:render: "), "{text}");
+        assert!(kind == "recursion_limit" && text.starts_with("@neoc/template.Template:render: "), "{text}");
         let out: String = lua
             .load(r#"return template.render("{% macro hi(n) %}hi {{ n }}{% endmacro hi %}{{ self::hi(n=1) }}", {})"#)
             .eval()
@@ -1549,7 +1549,7 @@ mod tests {
         let lua = engine();
         let (kind, e) = failure_in(&lua, r#"return template.render("{{ missing }}", { other = 1 })"#, "");
         assert_eq!(kind, "failed");
-        assert!(e.starts_with("lib:template.render: failed: "), "got: {e}");
+        assert!(e.starts_with("@neoc/template.render: failed: "), "got: {e}");
         assert!(e.contains("missing"), "got: {e}");
     }
 
@@ -1566,7 +1566,7 @@ mod tests {
         let lua = engine();
         let (kind, e) = failure_in(&lua, r#"return template.compile("{% if %}")"#, "");
         assert_eq!(kind, "syntax");
-        assert!(e.starts_with("lib:template.compile: syntax: "), "got: {e}");
+        assert!(e.starts_with("@neoc/template.compile: syntax: "), "got: {e}");
         // a refused source leaves nothing behind in the engine
         let engine = super::engine_of(&lua);
         assert!(engine.tera.lock().templates.is_empty());
@@ -1680,7 +1680,7 @@ mod tests {
         .unwrap();
         let (kind, e) = failure_in(&lua, r#"return template.render("{{ x | kaboom }}", { x = 1 })"#, "");
         assert_eq!(kind, "failed");
-        assert!(e.starts_with("lib:template.render: failed: "), "got: {e}");
+        assert!(e.starts_with("@neoc/template.render: failed: "), "got: {e}");
         assert!(e.contains("kaboom"), "got: {e}");
         assert!(e.contains("filter exploded"), "got: {e}");
         // what a filter returns is plain data: a buffer fails the render, it is not written as numbers
@@ -1721,27 +1721,33 @@ mod tests {
     fn arguments_of_the_wrong_shape_are_refused() {
         let lua = engine();
         for (code, place) in [
-            (r#"return template.render("{{ x }}", 42)"#, "lib:template.render: argument #2 'context'"),
-            (r#"return template.render("{{ x }}", { 1, 2 })"#, "lib:template.render: argument #2 'context'"),
+            (r#"return template.render("{{ x }}", 42)"#, "@neoc/template.render: argument #2 'context'"),
+            (
+                r#"return template.render("{{ x }}", { 1, 2 })"#,
+                "@neoc/template.render: argument #2 'context'",
+            ),
             (
                 r#"return template.render("x", { b = buffer.create(2) })"#,
-                "lib:template.render: argument #2 'context'",
+                "@neoc/template.render: argument #2 'context'",
             ),
             (r#"return template.render("x", { deep = { b = buffer.create(2) } })"#, "argument #2 'context'"),
             (
                 r#"return template.render("x", {}, { autoescape = "yes" })"#,
-                "lib:template.render: argument #3 'options'",
+                "@neoc/template.render: argument #3 'options'",
             ),
             (
                 r#"return template.render("x", {}, { escape = true })"#,
-                "lib:template.render: argument #3 'options'",
+                "@neoc/template.render: argument #3 'options'",
             ),
             (
                 r#"return template.compile("x"):render(42)"#,
-                "lib:template.Template:render: argument #1 'context'",
+                "@neoc/template.Template:render: argument #1 'context'",
             ),
             (r#"return template.compile("x"):render({ b = buffer.create(2) })"#, "argument #1 'context'"),
-            (r#"return template.add_filter("f", "upper")"#, "lib:template.add_filter: argument #2 'filter'"),
+            (
+                r#"return template.add_filter("f", "upper")"#,
+                "@neoc/template.add_filter: argument #2 'filter'",
+            ),
         ] {
             let err = lua.load(code).eval::<Value>().expect_err(code).to_string();
             assert!(err.contains(place), "{code}: {err}");

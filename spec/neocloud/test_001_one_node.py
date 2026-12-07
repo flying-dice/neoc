@@ -28,7 +28,7 @@ STATE_APP = routed('''
     out:set("sql", sql.query("SELECT v FROM t"))
     out:set("secret", env.get("S"))
     return out
-  end''', 'local json = require("lib:json")')
+  end''', 'local json = require("@neoc/json")')
 
 
 @pytest.mark.story("neocloud", STORY, ac=1)
@@ -99,7 +99,7 @@ def test_state_survives_a_restart(fresh_node):
     """State survives a restart: an app deployed before the node stopped serves again after it starts, with its KV, SQL
     data and secrets."""
     n = fresh_node("spec-state")
-    assert n.deploy("keeper", {"main.luau": STATE_APP}, apis=HTTP + ["neocloud:kv", "neocloud:sql", "neocloud:env", "lib:json"]).status == 201
+    assert n.deploy("keeper", {"main.luau": STATE_APP}, apis=HTTP + ["neocloud:kv", "neocloud:sql", "neocloud:env", "@neoc/json"]).status == 201
     assert n.put("/api/apps/keeper/secrets/S", {"value": "shh"}).status in (200, 204)
     assert n.app("keeper", "/seed").data == "seeded"
     n.restart()

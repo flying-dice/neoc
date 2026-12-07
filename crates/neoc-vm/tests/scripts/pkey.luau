@@ -1,8 +1,8 @@
 --!strict
--- lib:pkey as a script sees it: its answers (pkey.json), then what it asserts. Generated keys are random, so they are
+-- @neoc/pkey as a script sees it: its answers (pkey.json), then what it asserts. Generated keys are random, so they are
 -- checked by what they do; Ed25519 signing is deterministic, so a fixed key (RFC 8032 test 1) is checked byte for byte.
-local pkey = require("lib:pkey")
-local hex = require("lib:hex")
+local pkey = require("@neoc/pkey")
+local hex = require("@neoc/hex")
 local out = {}
 
 out.algorithms = pkey.algorithms()
@@ -79,16 +79,16 @@ do
   local value, err = pkey.KeyPair.from_pem("ed25519", pem)
   assert(value == nil and err ~= nil)
   assert(err.kind == "invalid_key" and type(err.reason) == "string")
-  assert(err.op == "lib:pkey.KeyPair.from_pem")
-  assert(tostring(err):find("^lib:pkey%.KeyPair%.from_pem: invalid_key: "))
+  assert(err.op == "@neoc/pkey.KeyPair.from_pem")
+  assert(tostring(err):find("^@neoc/pkey%.KeyPair%.from_pem: invalid_key: "))
 
   local _, der = pkey.PublicKey.from_der("rsa-pss-sha256", "\1\2\3")
-  assert(der ~= nil and der.kind == "invalid_key" and der.op == "lib:pkey.PublicKey.from_der")
+  assert(der ~= nil and der.kind == "invalid_key" and der.op == "@neoc/pkey.PublicKey.from_der")
 
   local ok, refused = pcall(function()
     pkey.KeyPair.generate("rsa-1024" :: any) -- deliberate refusal test: not an algorithm
   end)
-  assert(not ok and tostring(refused):find("lib:pkey.KeyPair.generate: argument #1 'algorithm'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/pkey.KeyPair.generate: argument #1 'algorithm'", 1, true))
 end
 
 return out

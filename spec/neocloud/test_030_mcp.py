@@ -31,7 +31,7 @@ def world(source_node):
     cat = n.unique("catalog")
     n.put("/api/apps/%s/source" % cat, {"kind": "github", "url": hosts.gh_origin, "token": hosts.GH_TOKEN, "location": "acme/apps", "asset": "mcp-*"})
     n.post("/api/apps/%s/source/releases/v1.0.0/accept" % cat)
-    hosts.publish("v2.0.0", {"mcp-2.0.0.tar.gz": app_archive("v2.0.0", apis=HTTP + ["lib:json"])})
+    hosts.publish("v2.0.0", {"mcp-2.0.0.tar.gz": app_archive("v2.0.0", apis=HTTP + ["@neoc/json"])})
     yield n, direct, cat, hosts
     hosts.close()
 
@@ -108,8 +108,8 @@ def test_every_listed_tool_works(world, tool):
         "deploy_release": lambda: n.mcp("deploy_release", app=cat, tag="v2.0.0")["needs_approval"] is True,
         "accept_release": lambda: n.mcp("accept_release", app=cat, tag="v2.0.0")["live"] is True,
         "list_grants": lambda: "neocloud:http" in n.mcp("list_grants", app=app)["granted"],
-        "grant_module": lambda: "std:time" in n.mcp("grant_module", app=app, module="std:time")["granted"],
-        "revoke_module": lambda: "std:time" not in n.mcp("revoke_module", app=app, module="std:time")["granted"],
+        "grant_module": lambda: "@neoc/time" in n.mcp("grant_module", app=app, module="@neoc/time")["granted"],
+        "revoke_module": lambda: "@neoc/time" not in n.mcp("revoke_module", app=app, module="@neoc/time")["granted"],
         "grant_history": lambda: n.mcp("grant_history", app=app)["history"][0]["by"] == "mcp",
         "rollback_app": lambda: n.mcp("rollback_app", app=app, revision=n.mcp("list_revisions", app=app)[0]["id"])["held"] is False,
         "invoke_app": lambda: n.mcp("invoke_app", app=app, path="/")["body"] == "hi",
@@ -135,7 +135,7 @@ def test_every_listed_tool_works(world, tool):
         "remove_adapter": lambda: n.mcp("remove_adapter", name=installed(n)["name"])["removed"],
     }
     if tool == "grant_history":
-        n.mcp("grant_module", app=app, module="lib:csv")
+        n.mcp("grant_module", app=app, module="@neoc/csv")
     assert calls[tool]()
 
 
@@ -160,8 +160,8 @@ def test_deploys_and_rollbacks_name_the_app_and_what_changed(world):
 
 @pytest.mark.story("neocloud", STORY, ac=3)
 @pytest.mark.parametrize("tool,args", [("set_secret", {"name": "A", "value": "v"}), ("delete_secret", {"name": "A"}),
-                                       ("redrive_dead_letters", {}), ("grant_module", {"module": "lib:csv"}),
-                                       ("revoke_module", {"module": "lib:csv"})])
+                                       ("redrive_dead_letters", {}), ("grant_module", {"module": "@neoc/csv"}),
+                                       ("revoke_module", {"module": "@neoc/csv"})])
 def test_every_changing_tool_names_the_app(world, tool, args):
     """...a tool that changes something names the app (the secret, redrive and grant tools too)."""
     n, app, cat, hosts = world
@@ -173,12 +173,12 @@ def test_a_grant_revoke_or_acceptance_through_mcp_is_recorded_as_mcp(world):
     """A grant, revoke or acceptance made through MCP is recorded as made by `mcp`, in the app's log and per app in the
     console."""
     n, app, cat, hosts = world
-    n.mcp("grant_module", app=app, module="lib:hex")
-    n.mcp("revoke_module", app=app, module="lib:hex")
-    n.mcp("deploy_app", app=app, files={"main.luau": echo_app()}, apis=HTTP, grant=["lib:diff"])
+    n.mcp("grant_module", app=app, module="@neoc/hex")
+    n.mcp("revoke_module", app=app, module="@neoc/hex")
+    n.mcp("deploy_app", app=app, files={"main.luau": echo_app()}, apis=HTTP, grant=["@neoc/diff"])
     by = {(e["module"], e["action"]): e["by"] for e in n.history(app)}
-    assert by[("lib:hex", "granted")] == "mcp" and by[("lib:hex", "revoked")] == "mcp" and by[("lib:diff", "granted")] == "mcp"
-    assert n.wait_log(app, r"mcp added to the grants: lib:hex") and n.wait_log(app, r"mcp revoked lib:hex")
+    assert by[("@neoc/hex", "granted")] == "mcp" and by[("@neoc/hex", "revoked")] == "mcp" and by[("@neoc/diff", "granted")] == "mcp"
+    assert n.wait_log(app, r"mcp added to the grants: @neoc/hex") and n.wait_log(app, r"mcp revoked @neoc/hex")
 
 
 @pytest.mark.story("neocloud", STORY, ac=4)
@@ -188,11 +188,11 @@ def test_accepting_a_release_through_mcp_is_recorded_as_mcp(source_node):
     hosts = FakeHosts()
     try:
         n = source_node
-        hosts.publish("v1.0.0", {"acc-1.0.0.tar.gz": app_archive("v1.0.0", apis=HTTP + ["lib:csv"])})
+        hosts.publish("v1.0.0", {"acc-1.0.0.tar.gz": app_archive("v1.0.0", apis=HTTP + ["@neoc/csv"])})
         app = n.unique("accept")
         n.put("/api/apps/%s/source" % app, {"kind": "github", "url": hosts.gh_origin, "token": hosts.GH_TOKEN, "location": "acme/apps", "asset": "acc-*"})
         assert n.mcp("accept_release", app=app, tag="v1.0.0")["live"] is True
-        assert any(e["by"] == "mcp" and e["module"] == "lib:csv" for e in n.history(app))
+        assert any(e["by"] == "mcp" and e["module"] == "@neoc/csv" for e in n.history(app))
     finally:
         hosts.close()
 
@@ -204,7 +204,7 @@ def test_the_log_line_of_an_accepted_release_says_it_was_mcp(source_node):
     hosts = FakeHosts()
     try:
         n = source_node
-        hosts.publish("v1.0.0", {"acc-1.0.0.tar.gz": app_archive("v1.0.0", apis=HTTP + ["lib:csv"])})
+        hosts.publish("v1.0.0", {"acc-1.0.0.tar.gz": app_archive("v1.0.0", apis=HTTP + ["@neoc/csv"])})
         app = n.unique("acceptlog")
         n.put("/api/apps/%s/source" % app, {"kind": "github", "url": hosts.gh_origin, "token": hosts.GH_TOKEN, "location": "acme/apps", "asset": "acc-*"})
         n.mcp("accept_release", app=app, tag="v1.0.0")
@@ -219,7 +219,7 @@ def test_a_refusal_from_an_operation_says_what_to_do_next(world):
     """An error says what to do next (refusals from the operations do)."""
     n, app, cat, hosts = world
     with pytest.raises(McpError) as e:
-        n.mcp("grant_module", app=app, module="lib:compile")
+        n.mcp("grant_module", app=app, module="@neoc/compile")
     assert "isn't a module NeoCloud offers" in str(e.value)
     with pytest.raises(McpError) as e:
         n.mcp("rollback_app", app=app, revision="deadbeef")

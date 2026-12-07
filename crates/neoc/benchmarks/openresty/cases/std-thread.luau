@@ -1,4 +1,4 @@
-local thread = require("std:thread")
+local thread = require("@neoc/thread")
 local code = "local input = ...; return string.rep(input.text, input.count)"
 local input = { text = "worker-output-", count = 32 }
 return {
