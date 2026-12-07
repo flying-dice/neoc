@@ -37,6 +37,12 @@ pub trait ModuleSource: Send + Sync {
         self.read(path).is_some()
     }
 
+    /// Whether there is a file at `path` that can be read: what `require` by path finds, as Lute's resolver passes
+    /// over a file it may not read. A source whose files can all be read answers [`exists`](Self::exists).
+    fn readable(&self, path: &str) -> bool {
+        self.exists(path)
+    }
+
     /// Whether there is a folder at `path` (`""` is the source's root). A source that cannot tell says no, so only a
     /// file is ever found in it by `require` by path.
     fn is_dir(&self, _path: &str) -> bool {
@@ -55,6 +61,11 @@ impl ModuleSource for FsSource {
 
     fn exists(&self, path: &str) -> bool {
         Path::new(path).is_file()
+    }
+
+    fn readable(&self, path: &str) -> bool {
+        // a regular file only, so opening it never waits (a named pipe would wait for a writer)
+        self.exists(path) && ::std::fs::File::open(path).is_ok()
     }
 
     fn is_dir(&self, path: &str) -> bool {

@@ -343,6 +343,19 @@ fn a_file(cli: &mut Cli, path: String, step: &Step) {
     cli.write(&path, &format!("{}\n", docstring(step)));
 }
 
+/// Takes away every permission on a file the scenario wrote (Unix), so that whoever is not root may not read it.
+#[given(regex = r"^the file `([^`]+)` cannot be read$")]
+fn unreadable_file(cli: &mut Cli, path: String) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let file = cli.work().join(path);
+        fs::set_permissions(file, fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    #[cfg(not(unix))]
+    let _ = (cli, path);
+}
+
 #[given(regex = r"^these files each return their own path: (.+)$")]
 fn files_returning_their_path(cli: &mut Cli, paths: String) {
     for path in paths.split(", ") {

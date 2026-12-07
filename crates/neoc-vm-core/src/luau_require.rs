@@ -32,6 +32,9 @@ const EXTENSIONS: &[&str] = &["luau", "lua"];
 /// The configuration files Luau reads aliases from, in the order they are looked for.
 const CONFIGS: &[&str] = &[".luaurc", ".config.luau"];
 
+/// The mount only Lute's own library may require by its alias.
+const BATTERIES: &str = "batteries";
+
 /// Whether `name` is a path for Luau's require-by-string rather than a module name of the Lua 5.1 loaders.
 #[must_use]
 pub fn is_path(name: &str) -> bool {
@@ -117,7 +120,8 @@ impl LuteRequirer {
 
     fn is_file(&self, root: Root, path: &str) -> bool {
         match root {
-            Root::Source => self.source.exists(path),
+            // a file that cannot be read is not there, as Lute's resolver has it: "could not resolve child component"
+            Root::Source => self.source.readable(path),
             Root::Mount(mount) => neoc_vm_lute::file(mount, path).is_some(),
             Root::Native => crate::lute::file(path).is_some_and(|module| self.offers(module.name)),
         }
@@ -271,6 +275,11 @@ impl Require for LuteRequirer {
         }
         let mount =
             neoc_vm_lute::MOUNTS.iter().find(|mount| **mount == alias).ok_or(NavigateError::NotFound)?;
+        // `@batteries` is Lute's own: only its library reaches it (`RequireVfs::toAliasOverride`), and a script's
+        // `require("@batteries/...")` goes on to its own configuration, where it is not a valid alias unless defined
+        if *mount == BATTERIES && !matches!(self.root, Root::Mount(_)) {
+            return Err(NavigateError::NotFound);
+        }
         self.go(Root::Mount(mount), String::new())
     }
 
@@ -329,9 +338,11 @@ impl Require for LuteRequirer {
             Root::Mount(mount) => neoc_vm_lute::file(mount, file).map(String::into_bytes),
             Root::Source | Root::Native => self.source.read(file),
         };
-        let bytes = found.ok_or_else(|| {
-            mlua::Error::runtime(format!("module file '{}' could not be read", self.chunk_name(file)))
-        })?;
+        let Some(bytes) = found else {
+            // found, and gone or unreadable since: Lute's words, raised as its plain string
+            let message = format!("could not read file '{}'", self.chunk_name(file));
+            return lua.load("error((...), 0)").set_name("=require").into_function()?.bind(message);
+        };
         let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
         // In an engine made read-only, each module runs on a global table of its own, as Lute runs it.
         let chunk = match module_environment(lua)? {
@@ -407,6 +418,22 @@ mod tests {
             run(&files, "return type(require('@std/json').serialize)").ok().as_deref(),
             Some("function")
         );
+    }
+
+    /// `@batteries` is Lute's own: its library reaches it, a script does not, unless its configuration defines it.
+    #[test]
+    fn batteries_is_an_alias_of_lutes_library_alone() {
+        let refused = run(&[], "return require('@batteries/base64')").unwrap_err().to_string();
+        assert!(refused.contains("@batteries is not a valid alias"), "{refused}");
+        // a file of Lute's library (`@std/fs` requires `@batteries/collections/deque`)
+        use mlua::luau::Require;
+        let mut requirer = LuteRequirer::new(Arc::new(MemorySource::default()));
+        assert!(requirer.reset("@@std/fs.luau").is_ok());
+        assert!(requirer.to_alias_override("batteries").is_ok());
+        assert!(requirer.reset("@main.luau").is_ok());
+        assert!(requirer.to_alias_override("batteries").is_err());
+        let files = [(".luaurc", r#"{"aliases": {"batteries": "./mine"}}"#), ("mine/base64.luau", "return 'mine'")];
+        assert_eq!(run(&files, "return require('@batteries/base64')").ok().as_deref(), Some("mine"));
     }
 
     #[test]
@@ -555,7 +582,7 @@ mod tests {
             .set("require", lua.create_require_function(LuteRequirer::new(Arc::new(Unreadable))).unwrap())
             .unwrap();
         let error = lua.load("return require('./x')").set_name("main.luau").eval::<String>().unwrap_err();
-        assert!(error.to_string().contains("module file '@x.luau' could not be read"), "{error}");
+        assert!(error.to_string().contains("could not read file '@x.luau'"), "{error}");
     }
 
     #[test]

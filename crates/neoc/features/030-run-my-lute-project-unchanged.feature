@@ -228,6 +228,47 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same stderr
 
   @ac-3 @needs-docker
+  Scenario: @batteries is not a valid alias for a script, as under Lute, unless its configuration defines it
+    Given a file `main.luau` containing:
+      """
+      print(pcall(require, "@batteries/base64"))
+      print(pcall(function() return require("@batteries/base64") end))
+      print(require("./tools/use"))
+      """
+    And a file `tools/.luaurc` containing:
+      """
+      {"aliases": {"batteries": "./mine"}}
+      """
+    And a file `tools/mine/base64.luau` containing:
+      """
+      return "my own batteries"
+      """
+    And a file `tools/use.luau` containing:
+      """
+      return require("@batteries/base64")
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker @unix
+  Scenario: A module file that cannot be read is not found, as under Lute
+    Given a file `secret.luau` containing:
+      """
+      return "secret"
+      """
+    And the file `secret.luau` cannot be read
+    And a file `main.luau` containing:
+      """
+      print(pcall(function() return require("./secret") end))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
   Scenario: A function of a child VM answers with its arguments and then its results, as under Lute
     Given the environment variable `NEOC_ALLOW` is `@lute/vm`
     And a file `child.luau` containing:
