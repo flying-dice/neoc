@@ -90,7 +90,7 @@ def run_mode(sandbox, mode):
     return sandbox, marker, command, params
 
 
-@pytest.mark.story("neoc", "024", ac=7)
+@pytest.mark.story("neoc", "024", ac=8)
 @pytest.mark.parametrize("mode", ("file", "eval", "package", "compiled"))
 def test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_values(trace_receiver, run_mode, mode):
     """Trace phases, durations and exit are available for four entry points with the bridge behind its separate switch."""

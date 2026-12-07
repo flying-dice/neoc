@@ -116,6 +116,14 @@
       "029": {
         "kind": "product-only",
         "scope": "The module kit image and the reusable module workflows are NeoC distribution contracts with no OpenResty counterpart."
+      },
+      "030": {
+        "kind": "product-only",
+        "scope": "Running a Lute project unchanged is a compatibility contract with Lute, checked against Lute's own test files; OpenResty has no counterpart."
+      },
+      "031": {
+        "kind": "product-only",
+        "scope": "Lute's embedded @std/json is a Lute compatibility contract; OpenResty has no counterpart."
       }
     },
     "neocloud": {
@@ -688,6 +696,16 @@
     "neoc/021/6": {
       "kind": "paired-reference-lane",
       "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-args, which grades the neoc/OpenResty ratio of the workload (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py, decision neoc/024), not by a scenario; it moves into the features with the module kit's builtin mode."
+    },
+    "neoc/030/4": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against Lute v1.0.0, neoc's reference (decision neoc/026), by the paired Lute harness in crates/neoc/benchmarks/lute (fail above 1.5x, warn above 1.1x), not by a scenario.",
+      "document": "crates/neoc/benchmarks/lute/README.md"
+    },
+    "neoc/031/4": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against Lute v1.0.0, neoc's reference (decision neoc/026), by the paired Lute harness in crates/neoc/benchmarks/lute (fail above 1.5x, warn above 1.1x), not by a scenario.",
+      "document": "crates/neoc/benchmarks/lute/README.md"
     }
   },
   "partial_specs": {
