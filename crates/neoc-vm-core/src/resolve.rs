@@ -240,7 +240,8 @@ mod tests {
         let path = |p: &::std::path::Path| p.to_string_lossy().into_owned();
         assert_eq!(FsSource.read_or_why(&path(&file)), Ok(b"return 1".to_vec()));
         let missing = FsSource.read_or_why(&path(&dir.join("missing.luau"))).unwrap_err();
-        assert!(!missing.is_empty() && missing == missing.to_lowercase(), "{missing}");
+        // the OS words vary by locale; what neoc owns is that a reason is given and the errno suffix is gone
+        assert!(!missing.is_empty() && !missing.contains("os error"), "{missing}");
         // there, and failing in the read itself, after the open succeeded
         let folder = FsSource.read_or_why(&path(&dir)).unwrap_err();
         assert!(!folder.is_empty(), "{folder}");

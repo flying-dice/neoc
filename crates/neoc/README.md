@@ -248,11 +248,14 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
   when `require` has found a file and cannot read it, the error says `could not read module "<file>": <reason>` with the
   reason `read_or_why` returned for it (`FsSource` gives the operating system's, `permission denied`). Its default is
   `read`, with `it is gone or unreadable` as the reason, so a source needs no change unless it can say why a read failed.
-  **Removed:** `ModuleSource::readable(path) -> bool`, which the `lute` branch had before v0.3.0 and no release carried,
+  **Removed:** `ModuleSource::readable(path) -> bool` and the short-lived `ModuleSource::unreadable(path) -> Option<String>`,
+  both of which the `lute` branch had before v0.3.0 and no release carried,
   so neoc v0.2.0's trait is unchanged for an implementer. neoc is prerelease and owes no compatibility
   ([decision 036](requirements/decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md)), so there is no shim.
   To move, delete your `readable` and make `exists` answer whether the file is there; a file that is there and cannot be
-  read is found and then reported with its reason, not passed over as missing.
+  read is found and then reported with its reason, not passed over as missing. An `unreadable` implementation becomes
+  `read_or_why`: return the bytes, or the reason from the read you just attempted (`fs::read(path).map_err(...)`), so the
+  file is opened once.
 - `native` (`.loading_native(loader)`): a `neoc_vm::resolve::NativeLoader`, only if native code is allowed (`neoc-native`).
 - `cpath_first`: templates `package.cpath` starts with (where libraries the embedder unpacked are). `lua_path` and `lua_cpath`
   stand in for the environment variables, for an embedder that carries its own.
