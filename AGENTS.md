@@ -79,6 +79,13 @@ How a job uses it: a job `needs: [changes]` and either takes a job-level `if:` o
 skipped still reports success), or, for a matrix whose expanded names are required checks, gates its steps on a value that
 is empty when there is nothing to do (`ci.yml` `test`: `env.ARGS != ''`). Never run `cargo` bare when the list is empty.
 
+Lockfiles outside the workspace: the examples, the kit example and the native fixture are Cargo projects of their own
+whose committed `Cargo.lock` records workspace crates by path. The `lint` job runs `scripts/lockfiles.py check` on every
+change: it finds every tracked `Cargo.lock` but the root's that records a workspace crate, fails naming the file when one
+records another version than the workspace's, and runs `cargo metadata --locked --offline` on the rest. A version bump
+updates them with `cargo update --workspace --manifest-path <project>/Cargo.toml`; on a tag, the images workflow does so
+for every project `scripts/lockfiles.py list` finds.
+
 Plugging in a new suite:
 
 - A runtime crate's features (the `features/` folder of a crate under `crates/neoc-vm*`, such as

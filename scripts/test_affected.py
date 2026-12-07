@@ -176,7 +176,7 @@ class Selector(unittest.TestCase):
 
     def test_inert_script_runs_nothing(self):
         for path in ("scripts/install.sh", "scripts/lute-coverage.sh", "scripts/lute-coverage.check.sh",
-                     "scripts/lute.check.sh"):
+                     "scripts/lute.check.sh", "scripts/lockfiles.py", "scripts/test_lockfiles.py"):
             r = run(path)
             self.assertFalse(r["rust"] or r["full"] or r["images"] or r["lute"], path)
 

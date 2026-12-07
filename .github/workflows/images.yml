@@ -83,15 +83,18 @@ jobs:
       - name: Stamp version from tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
-      # The kit example and the module test fixture have lockfiles of their own that record their path dependencies
-      # (neoc-module, neoc-abi, neoc-module-spec) at the workspace version; once the stamp moves it, `cargo build
-      # --locked` in them fails. Re-record the workspace's own packages only (`--workspace` leaves every other locked package as it is).
+      # The examples, the kit example and the module test fixture have lockfiles of their own that record their path
+      # dependencies (neoc-module, neoc-abi, neoc-module-spec) at the workspace version; once the stamp moves it, `cargo
+      # build --locked` in them fails. `scripts/lockfiles.py list` finds them by search, as the lint job's check does.
+      # Re-record the workspace's own packages only (`--workspace` leaves every other locked package as it is).
       - name: Refresh path-dependency lockfiles after the stamp
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          for manifest in tooling/module-kit/example crates/neoc-module/tests/fixture; do
-            cargo update --workspace --manifest-path "$manifest/Cargo.toml"
-          done
+          projects=$(scripts/lockfiles.py list)
+          test -n "$projects"
+          while read -r project; do
+            cargo update --workspace --manifest-path "$project/Cargo.toml"
+          done <<< "$projects"
       - uses: docker/setup-buildx-action@v3
 
       - name: Image names and tags

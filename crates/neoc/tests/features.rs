@@ -1,6 +1,6 @@
 //! Runs `features/*.feature`, the executable specification of the `neoc` command line, with cucumber-rs, and the
 //! `features/` folder of each runtime crate (`crates/neoc-vm*`: a module's capabilities, as stories);
-//! `-- --input "$PWD/<crate>/features/*.feature"` runs one crate's alone.
+//! `-- --input "$PWD/<crate>/features/*.feature"` runs one crate's alone, and `--input <path>` one file or folder.
 //!
 //! Each scenario drives the built `neoc` binary as a user would: it runs it in a scratch folder with a home of its own
 //! and a clean environment, and reads what it printed and how it ended. The scenarios never reach into the source.
@@ -1399,38 +1399,79 @@ fn feature_folders() -> Vec<PathBuf> {
     folders
 }
 
-/// cucumber's own parser over each of [`feature_folders`], in turn. An `--input <glob>` on the command line replaces
-/// them, as it replaces the one folder of the stock parser: an absolute glob runs one crate's features alone.
+/// cucumber's own parser over each of [`feature_folders`], in turn. An `--input` on the command line replaces them, as
+/// it replaces the one folder of the stock parser: a feature file, a folder of them, or a glob (an absolute glob runs
+/// one crate's features alone).
 struct Folders;
 
+/// `--input`, as [`cucumber::parser::basic::Cli`] reads it, except that the value may also be a plain path. The stock
+/// option takes a glob only, and a glob that names one file literally matches nothing (NEOC-722).
+#[derive(Clone, Debug, Default, clap::Args)]
+#[group(skip)]
+struct Input {
+    /// A feature file, a folder of feature files, or a glob pattern to look for feature files with. If not specified,
+    /// runs the `features/` folder of neoc and of every runtime crate.
+    #[arg(
+        id = "input",
+        long = "input",
+        short = 'i',
+        value_name = "file|folder|glob",
+        global = true,
+        value_parser = input_value
+    )]
+    features: Option<String>,
+}
+
+/// An `--input` value: a path that exists as it is, or else a valid glob.
+fn input_value(value: &str) -> Result<String, String> {
+    if std::path::Path::new(value).exists() {
+        return Ok(value.to_owned());
+    }
+    value
+        .parse::<cucumber::parser::basic::Walker>()
+        .map(|_| value.to_owned())
+        .map_err(|error| error.to_string())
+}
+
 impl cucumber::Parser<Vec<PathBuf>> for Folders {
-    type Cli = cucumber::parser::basic::Cli;
+    type Cli = Input;
     type Output = futures::stream::Iter<
         std::vec::IntoIter<cucumber::parser::Result<cucumber::gherkin::Feature>>,
     >;
 
     fn parse(self, folders: Vec<PathBuf>, cli: Self::Cli) -> Self::Output {
-        if cli.features.is_some() {
-            return cucumber::parser::Basic::new().parse(PathBuf::new(), cli);
+        let basic = cucumber::parser::basic::Cli::default;
+        match cli.features {
+            // the stock parser reads a file, or walks a folder for `*.feature`, when it is handed the path itself
+            Some(path) if std::path::Path::new(&path).exists() => {
+                cucumber::parser::Basic::new().parse(PathBuf::from(path), basic())
+            }
+            Some(glob) => cucumber::parser::Basic::new().parse(
+                PathBuf::new(),
+                cucumber::parser::basic::Cli {
+                    features: Some(
+                        glob.parse()
+                            .expect("`input_value` accepts only a valid glob"),
+                    ),
+                },
+            ),
+            None => futures::stream::iter(
+                folders
+                    .into_iter()
+                    .flat_map(|folder| {
+                        cucumber::parser::Basic::new()
+                            .parse(folder, basic())
+                            .into_inner()
+                    })
+                    .collect::<Vec<_>>(),
+            ),
         }
-        let features = folders
-            .into_iter()
-            .flat_map(|folder| {
-                cucumber::parser::Basic::new()
-                    .parse(folder, Self::Cli::default())
-                    .into_inner()
-            })
-            .collect::<Vec<_>>();
-        futures::stream::iter(features)
     }
 }
 
 /// The options cucumber reads from a command line, for the runner and writer this suite uses.
-type Options = cucumber::cli::Opts<
-    cucumber::parser::basic::Cli,
-    cucumber::runner::basic::Cli,
-    cucumber::writer::basic::Cli,
->;
+type Options =
+    cucumber::cli::Opts<Input, cucumber::runner::basic::Cli, cucumber::writer::basic::Cli>;
 
 /// The options of `args` alone: cucumber also reads `CUCUMBER_FILTER_TAGS` from the environment for `--tags`, which would
 /// filter out the guards' fixed probes (or conflict with their `--name`) in a caller whose shell sets it. Only the real
@@ -1551,6 +1592,54 @@ fn check_the_guards() {
     assert!(
         timed_out.is_err_and(|why| why.contains("deadline")) && started.elapsed() < DEADLINE,
         "a program that does not end must be killed at its deadline"
+    );
+}
+
+/// `--input` selects a feature file by its plain path, absolute or relative, as well as a folder or a glob (NEOC-722). The
+/// parser alone: no scenario runs.
+///
+/// The inputs are lexical paths, as a person types them. What the parser returns is lexical for a glob and canonical for
+/// a path (on Windows, canonical is the verbatim `\\?\D:\...`), so both sides are canonicalized before they are compared.
+fn check_the_input() {
+    let name = "030-run-my-lute-project-unchanged.feature";
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("features");
+    let canonical = |path: &std::path::Path| path.canonicalize().unwrap();
+    let (file, canonical_folder) = (canonical(&folder.join(name)), canonical(&folder));
+    let selected = |input: &str| -> Vec<PathBuf> {
+        let options = without_environment(&["features", "--input", input]);
+        cucumber::Parser::parse(Folders, feature_folders(), options.parser)
+            .into_inner()
+            .map(|feature| canonical(&feature.unwrap().path.unwrap()))
+            .collect()
+    };
+    // a glob is written with `/`, which every platform takes as a separator, where a `\` can be read as an escape
+    let pattern = |glob: &str| format!("{}/{glob}", folder.to_string_lossy().replace('\\', "/"));
+    assert_eq!(
+        selected(&folder.join(name).to_string_lossy()),
+        std::slice::from_ref(&file),
+        "an absolute file path selects that file alone"
+    );
+    // the test runs in the package's folder, as `cargo test` starts it
+    assert_eq!(
+        selected(&format!("features/{name}")),
+        std::slice::from_ref(&file),
+        "a relative file path selects that file alone"
+    );
+    let glob = selected(&pattern("030-*.feature"));
+    assert!(
+        glob.contains(&file) && glob.iter().all(|path| path.starts_with(&canonical_folder)),
+        "a glob still selects what it matches: {glob:?}"
+    );
+    let whole = selected(&folder.to_string_lossy());
+    assert!(
+        whole.len() > 1
+            && whole.contains(&file)
+            && whole.iter().all(|path| path.starts_with(&canonical_folder)),
+        "a folder selects every feature file in it: {whole:?}"
+    );
+    assert!(
+        selected(&pattern("no-such-*.feature")).is_empty(),
+        "a glob that matches nothing selects nothing (the guards then refuse the run)"
     );
 }
 
@@ -1914,6 +2003,7 @@ fn main() {
         _ => {}
     }
     check_the_lute_bug_lint();
+    check_the_input();
     check_the_guards();
     check_the_process_probe();
     guards_ignore_the_environment();

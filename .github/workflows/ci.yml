@@ -100,6 +100,10 @@ jobs:
       # the launcher's completion check on a stand-in Lute: a run cut short does not pass, whatever its exit status
       - name: Check the launcher's completion check
         run: scripts/lute.check.sh
+      # every Cargo.lock outside the workspace that records a workspace crate (found by search) records its version and
+      # resolves unchanged: a version bump that leaves one behind fails here, naming the file (NEOC-731)
+      - name: Check out-of-workspace lockfiles record the workspace version
+        run: scripts/lockfiles.py check
       # the selector's black-box spec (Gherkin, run by behave as fd-build names for a Python CLI): it drives the entry point on temporary Git repositories
       - name: Spec the change selector (behave)
         run: pipx run --spec behave==1.3.3 behave scripts/features
