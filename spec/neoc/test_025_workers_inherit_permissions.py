@@ -7,6 +7,11 @@ from harness.runner import PROMPT_END, answer_prompt, finish, flat
 STORY = ("neoc", "025")
 
 
+GLOBALS = ["load", "loadstring", "dofile", "loadfile", "getfenv", "setfenv", "newproxy", "module", "collectgarbage",
+           "gcinfo", "io", "os", "debug", "utf8", "string.dump", "coroutine.close"]
+REMOVED = ["load", "loadstring", "dofile", "loadfile", "getfenv", "setfenv", "module", "io", "string.dump"]
+
+
 def spawn_script(worker, after=""):
     return ('local thread = require("@neoc/thread")\nlocal h = thread.spawn([[\n%s\n]])\nlocal r, e = pcall(function() return h:await() end)\n%s' % (worker, after))
 
@@ -62,14 +67,19 @@ def test_an_answer_given_for_a_worker_holds_for_the_script_and_other_workers(san
 def test_a_worker_finds_luau_files_as_its_parent_does_and_has_the_same_globals_removed(sandbox):
     """A worker finds Luau files and native libraries as its parent does, and is subject to the same unsafe-globals removal."""
     sandbox.write("shared_mod.luau", 'return "found by the worker"')
+    # Lute's built-ins (newproxy, gcinfo, os, debug, utf8, coroutine.close) and neoc's collectgarbage (decision 038) stay;
+    # the worker must see exactly what its parent sees.
+    globals = ", ".join("typeof(%s)" % name for name in GLOBALS)
     worker = ('print(require("shared_mod"))\n'
-              'print(load, loadstring, dofile, loadfile, getfenv, setfenv, newproxy, module, collectgarbage, gcinfo, io, os, debug, utf8, string.dump, coroutine.close)\n'
-              'print(package.path)')
-    sandbox.write("main.luau", spawn_script(worker))
+              'print(%s)\n'
+              'print(package.path)' % globals)
+    sandbox.write("main.luau", spawn_script(worker, after="print(%s)" % globals))
     res = sandbox.run("--allow", "@neoc/thread", "main.luau", env={"LUA_PATH": "./?.luau"})
     lines = res.stdout.splitlines()
     assert res.returncode == 0 and lines[0] == "found by the worker", res
-    assert lines[1].split("\t") == ["nil"] * 16, res
+    seen = dict(zip(GLOBALS, lines[1].split("\t")))
+    assert lines[1] == lines[3], res  # the worker has the parent's globals, no more and no fewer
+    assert [name for name in GLOBALS if seen[name] == "nil"] == REMOVED, res
     assert lines[2] == "./?.luau"  # LUA_PATH reaches the worker too
 
 

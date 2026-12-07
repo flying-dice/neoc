@@ -28,7 +28,8 @@ The options are Luau's, not Lua 5.1's or mlua's. Lute is built on Luau, and Luau
 
 - `crates/neoc-vm-core/features/collect-garbage.feature` holds the `@neoc-only` scenarios for each option and each error. One `@needs-lute` scenario runs the same script on the pinned Lute and pins its answer, `nil`. If a later pin of Lute gains `collectgarbage`, that scenario fails, and this decision is revisited so that neoc follows Lute's options.
 - `crates/neocloud/features/033-keep-an-app-within-limits.feature` (criterion 8 of NeoCloud's story 033) deploys an app to a running node and checks that `"count"` answers and a collection is refused there. A NeoCloud app starts no workers: `@neoc/thread` is not in NeoCloud's offered catalogue.
-- The engine's unit tests check the count-only engine and its workers, and check that a collection frees what nothing refers to (a weak table's value is cleared).
+- The engine's unit tests check the count-only engine and its workers, and check that a collection frees what nothing refers to (a weak table's value is cleared). Workers of a count-only engine are checked only there, at the engine: no product starts one today. The feature checks a `neoc run` worker, which collects.
+- `spec/neoc/test_025_workers_inherit_permissions.py` checks that a worker of `neoc run` sees the same globals as its parent, `collectgarbage` among them.
 
 ## Related
 
