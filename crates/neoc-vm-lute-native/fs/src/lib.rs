@@ -173,6 +173,7 @@ fn uv_strerror(error: &io::Error) -> String {
             Errno::SPIPE => "invalid seek",
             Errno::FAULT => "bad address in system call argument",
             Errno::AGAIN => "resource temporarily unavailable",
+            Errno::PIPE => "broken pipe",
             _ => "unknown error",
         };
         return text.to_owned();
@@ -458,6 +459,8 @@ fn type_name(kind: std::fs::FileType) -> &'static str {
     } else if cfg!(unix) && is_socket(kind) {
         "socket"
     } else {
+        // excluded from coverage: on Unix only a BSD union mount's whiteout entry gets here, which no test can make;
+        // elsewhere (Windows) an entry that is no folder, file or link
         "unknown"
     }
 }
@@ -702,11 +705,12 @@ fn fill(source: &mut File, metadata: &std::fs::Metadata, dest: &mut File) -> io:
     if (metadata.dev(), metadata.ino()) == (existing.dev(), existing.ino()) {
         return Ok(());
     }
-    if let Err(error) = dest.set_len(0) {
-        // libuv lets pass an empty file it could not truncate (ceph-fuse refuses a new read-only file).
-        if error.kind() != io::ErrorKind::PermissionDenied || existing.len() > 0 {
-            return Err(error);
-        }
+    if let Err(error) = dest.set_len(0)
+        && truncation_refused(&error, existing.len())
+    {
+        // excluded from coverage on macOS: a test reaches it only on Linux (a FIFO cannot be truncated there);
+        // macOS truncates anything this open can open for writing
+        return Err(error);
     }
     let times =
         std::fs::FileTimes::new().set_accessed(metadata.accessed()?).set_modified(metadata.modified()?);
@@ -715,6 +719,13 @@ fn fill(source: &mut File, metadata: &std::fs::Metadata, dest: &mut File) -> io:
     let _ = std::os::unix::fs::fchown(&*dest, Some(metadata.uid()), Some(metadata.gid()));
     dest.set_permissions(std::fs::Permissions::from_mode(metadata.mode() & 0o7777))?;
     io::copy(source, dest).map(drop)
+}
+
+/// Whether a destination that could not be truncated fails the copy: libuv lets pass an empty file it could not
+/// truncate (ceph-fuse refuses a new read-only file).
+#[cfg(unix)]
+fn truncation_refused(error: &io::Error, existing: u64) -> bool {
+    error.kind() != io::ErrorKind::PermissionDenied || existing > 0
 }
 
 /// libuv 1.50's `fs__copyfile` on Windows: `CopyFileW`, and when that refuses because the file is busy, success if the
@@ -752,9 +763,8 @@ fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
             let reader = std::fs::read_dir(path_of(&path)).or_else(|error| refused(listing(&error)))?;
             let mut entries = Vec::new();
             for entry in reader {
-                let entry = entry.or_else(|error| {
-                    refused(format!("listdir: Error reading directory entry ({})", uv_strerror(&error)))
-                })?;
+                // the system failing to read an entry of a folder it opened: no test can make it
+                let entry = entry.map_err(|error| entry_error(&error))?;
                 let kind = entry.file_type().map_or("unknown", type_name);
                 entries.push((os_bytes(&entry.file_name()), kind));
             }
@@ -771,6 +781,11 @@ fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
         }
         Ok(table)
     })
+}
+
+/// The error of an entry of a folder that could not be read.
+fn entry_error(error: &io::Error) -> LuteError {
+    LuteError::Plain(format!("listdir: Error reading directory entry ({})", uv_strerror(error)))
 }
 
 // ---- watching ----
@@ -835,7 +850,7 @@ fn watch(lua: &Lua, args: MultiValue) -> LuteResult<AnyUserData> {
     let path = check_string(lua, &args, 1, "watch")?;
     let callback = check_function(&args, 2, "watch")?;
     let (hold, callbacks) = scheduler::hold(lua, callback)?;
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+    let made = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         let Ok(event) = event else { return };
         let Some((rename, change)) = events(event.kind) else { return };
         for changed in &event.paths {
@@ -847,8 +862,9 @@ fn watch(lua: &Lua, args: MultiValue) -> LuteResult<AnyUserData> {
                 Ok(MultiValue::from_iter([Value::String(lua.create_string(name)?), Value::Table(event)]))
             });
         }
-    })
-    .or_else(|error| fail(watch_error(&error)))?;
+    });
+    // its error is the system refusing a watcher (out of inotify instances), which no test can make it do
+    let mut watcher = made.or_else(|error| fail(watch_error(&error)))?;
     watcher
         .watch(&path_of(&path), notify::RecursiveMode::NonRecursive)
         .or_else(|error| fail(watch_error(&error)))?;
@@ -1438,5 +1454,142 @@ mod tests {
     #[test]
     fn the_module_is_registered_at_lute_fs() {
         assert!(neoc_vm_core::lute::module("fs").is_some());
+    }
+
+    /// Work that panics on the blocking pool is refused with what tokio says of it, not a panic of the VM.
+    #[test]
+    fn blocking_work_that_panics_is_refused() {
+        let refused =
+            runtime().block_on(super::blocking(|| -> super::LuteResult<()> { panic!("the work broke") }));
+        assert!(matches!(refused, Err(super::LuteError::Plain(text)) if text.contains("panicked")));
+    }
+
+    /// An error with no system code (as Windows reports them, mapped by kind) is worded as libuv maps it.
+    #[test]
+    fn an_error_without_a_system_code_is_worded_by_its_kind() {
+        use std::io::{Error, ErrorKind};
+        for (kind, text) in [
+            (ErrorKind::NotFound, "no such file or directory"),
+            (ErrorKind::PermissionDenied, "permission denied"),
+            (ErrorKind::AlreadyExists, "file already exists"),
+            (ErrorKind::InvalidInput, "invalid argument"),
+            (ErrorKind::DirectoryNotEmpty, "directory not empty"),
+            (ErrorKind::NotADirectory, "not a directory"),
+            (ErrorKind::ResourceBusy, "resource busy or locked"),
+            (ErrorKind::Other, "unknown error"),
+        ] {
+            assert_eq!(super::uv_strerror(&Error::from(kind)), text, "{kind:?}");
+        }
+    }
+
+    /// A read or write that finds the file closed once it gets it (the close came between the call's check and its
+    /// work) is refused as a closed handle is.
+    #[test]
+    fn a_read_or_write_that_finds_the_file_gone_is_refused_as_closed() {
+        let (lua, dir) = lua("gone");
+        let gone = super::Handle(std::sync::Arc::new(super::OpenFile {
+            closed: std::sync::atomic::AtomicBool::new(false),
+            file: std::sync::Mutex::new(None),
+        }));
+        lua.globals().set("gone", lua.create_userdata(gone).unwrap()).unwrap();
+        assert_eq!(caught(&lua, "fs.read(gone)"), "File handle is closed");
+        assert_eq!(caught(&lua, "fs.write(gone, 'x')"), "File handle is closed");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A block device is named `block`, as Lute names it (where the system has one to look at).
+    #[cfg(unix)]
+    #[test]
+    fn a_block_device_is_named_block() {
+        use std::os::unix::fs::FileTypeExt as _;
+        let devices = std::fs::read_dir("/dev").unwrap().filter_map(Result::ok);
+        let block =
+            devices.filter_map(|entry| entry.metadata().ok()).find(|meta| meta.file_type().is_block_device());
+        if let Some(block) = block {
+            assert_eq!(super::type_name(block.file_type()), "block");
+        }
+    }
+
+    /// A time the system does not keep is zero, as libuv leaves it; one before the epoch is negative in both parts.
+    #[test]
+    fn times_the_system_does_not_keep_or_before_the_epoch() {
+        assert_eq!(super::timespec(Err(std::io::Error::other("not kept"))), (0, 0));
+        let before = std::time::SystemTime::UNIX_EPOCH - std::time::Duration::from_millis(1500);
+        assert_eq!(super::timespec(Ok(before)), (-1, -500_000_000));
+    }
+
+    /// A copy that fails once the destination is open leaves no destination: here onto a FIFO whose reader stops
+    /// early, so the copy's writes fail once the pipe is full (on Linux, a FIFO cannot even be truncated).
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_that_fails_once_the_destination_is_open_removes_it() {
+        let (lua, dir) = lua("copy-fails");
+        let path = dir.to_string_lossy().into_owned();
+        // more than any pipe holds
+        std::fs::write(dir.join("source"), vec![b'x'; 4 << 20]).unwrap();
+        let fifo = dir.join("fifo");
+        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        // a reader, so the copy's open of the FIFO for writing goes through, that reads one byte and goes
+        let reading = fifo.clone();
+        let reader = std::thread::spawn(move || {
+            let mut byte = [0; 1];
+            let _ = std::io::Read::read(&mut std::fs::File::open(reading).unwrap(), &mut byte);
+        });
+        let refused = caught(&lua, r#"fs.copy(dir .. "/source", dir .. "/fifo")"#);
+        let refusal = if cfg!(target_os = "linux") { "invalid argument" } else { "broken pipe" };
+        assert_eq!(refused, format!("copy: Error copying file from {path}/source to {path}/fifo: {refusal}"));
+        reader.join().unwrap();
+        assert!(!fifo.exists(), "the failed copy's destination was left");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A destination that could not be truncated fails a copy, unless it is empty and the refusal is a permission
+    /// (ceph-fuse refuses a new read-only file), as libuv has it.
+    #[cfg(unix)]
+    #[test]
+    fn a_destination_that_cannot_be_truncated_fails_a_copy_unless_empty_and_refused() {
+        use std::io::{Error, ErrorKind};
+        assert!(!super::truncation_refused(&Error::from(ErrorKind::PermissionDenied), 0));
+        assert!(super::truncation_refused(&Error::from(ErrorKind::PermissionDenied), 5));
+        assert!(super::truncation_refused(&Error::from(ErrorKind::InvalidInput), 0));
+    }
+
+    /// An entry of a folder that cannot be read is worded as Lute words it.
+    #[test]
+    fn an_unreadable_entry_is_worded_as_lute_words_it() {
+        let error = super::entry_error(&std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        assert!(
+            matches!(error, super::LuteError::Plain(text) if text == "listdir: Error reading directory entry (permission denied)")
+        );
+    }
+
+    /// An access alone is not an event; watching with no callback, or what cannot be watched, is refused in Lute's
+    /// words; a watch error is worded as libuv words it.
+    #[test]
+    fn watching_what_cannot_be_watched_is_refused_in_lutes_words() {
+        assert_eq!(super::events(notify::EventKind::Access(notify::event::AccessKind::Any)), None);
+        let (lua, dir) = scheduled_engine("watch-refused");
+        assert_eq!(
+            caught(&lua, "fs.watch(dir, 'x')"),
+            "main.luau:1: invalid argument #2 to 'watch' (function expected, got string)"
+        );
+        assert_eq!(
+            caught(&lua, r#"fs.watch(dir .. "/none", function() end)"#),
+            "main.luau:1: no such file or directory"
+        );
+        let io = notify::Error::io(std::io::Error::from_raw_os_error(2));
+        assert_eq!(super::watch_error(&io), super::uv_strerror(&std::io::Error::from_raw_os_error(2)));
+        assert_eq!(super::watch_error(&notify::Error::path_not_found()), "no such file or directory");
+        assert_eq!(
+            super::watch_error(&notify::Error::new(notify::ErrorKind::MaxFilesWatch)),
+            "no space left on device"
+        );
+        assert_eq!(super::watch_error(&notify::Error::generic("anything else")), "unknown error");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// [`scheduled`]'s engine, for calls that need a scheduler outside a run (`watch` holds a handle).
+    fn scheduled_engine(name: &str) -> (mlua::Lua, std::path::PathBuf) {
+        scheduled(name)
     }
 }
