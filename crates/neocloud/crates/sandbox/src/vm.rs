@@ -926,24 +926,313 @@ mod tests {
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("outside.luau"), "return 'the host'").unwrap();
         assert!(outside.join("outside.luau").is_file());
-        let folder = outside.to_string_lossy().replace('\\', "/");
-        let config = format!(r#"{{"aliases": {{"outside": "{folder}", "root": "/"}}}}"#);
+        let host = HostFile::new("resolver");
         let app: Bundle = serde_json::from_value(serde_json::json!({
-            "files": { "main.luau": "return 'main'", ".luaurc": config }
+            "files": { "main.luau": "return 'main'", ".luaurc": host.config() }
         }))
         .unwrap();
-        let root = folder.trim_start_matches('/');
         let attempts = [
             ("return require('@outside/outside')".to_owned(), "could not jump to alias"),
-            (format!("return require('@root/{root}/outside')"), "could not jump to alias"),
+            (format!("return require('@root/{}/outside')", host.below_root()), "could not jump to alias"),
             ("return require('../outside')".to_owned(), "could not get parent"),
-            (format!("return require('{folder}/outside')"), "not found"),
-            (format!("package.path = '{folder}/?.luau' return require('outside')"), "not found"),
+            (format!("return require('{}/outside')", host.folder), "not found"),
+            (format!("package.path = '{}/?.luau' return require('outside')", host.folder), "not found"),
         ];
         for (script, refusal) in attempts {
             let answer = run(&app, &script);
             assert!(answer.as_ref().is_err_and(|e| e.to_string().contains(refusal)), "{script}: {answer:?}");
         }
-        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    /// A Luau file on the host, outside the bundle, in a folder of its own that the test removes.
+    struct HostFile {
+        dir: std::path::PathBuf,
+        /// The folder, written with `/`.
+        folder: String,
+    }
+
+    impl HostFile {
+        fn new(test: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("neocloud-outside-{test}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("outside.luau"), "return 'the host'").unwrap();
+            assert!(dir.join("outside.luau").is_file());
+            let folder = dir.to_string_lossy().replace('\\', "/");
+            Self { dir, folder }
+        }
+
+        /// The folder's file-system root (`/`, or a drive's `C:/`) and the rest of its path below it.
+        fn root(&self) -> (&str, &str) {
+            let at = self.folder.find('/').unwrap();
+            self.folder.split_at(at + 1)
+        }
+
+        fn below_root(&self) -> &str {
+            self.root().1
+        }
+
+        /// A `.luaurc` with the aliases `outside` (the folder) and `root` (its file-system root).
+        fn config(&self) -> String {
+            format!(r#"{{"aliases": {{"outside": "{}", "root": "{}"}}}}"#, self.folder, self.root().0)
+        }
+    }
+
+    impl Drop for HostFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// The ports a load reaches none of: every call fails.
+    struct NoPorts;
+
+    fn unused<'a, T: 'a>() -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<T>> {
+        Box::pin(async { anyhow::bail!("no port in this test") })
+    }
+
+    impl KvPort for NoPorts {
+        fn get<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<Option<Value>>> {
+            unused()
+        }
+        fn put<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: Value,
+            _: Option<f64>,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<()>> {
+            unused()
+        }
+        fn delete<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<bool>> {
+            unused()
+        }
+        fn list<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: i64,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<Vec<neocloud_ports::KvEntry>>> {
+            unused()
+        }
+        fn sweep(&self) -> neocloud_ports::BoxFuture<'_, neocloud_ports::PortResult<u64>> {
+            unused()
+        }
+    }
+
+    impl QueuePort for NoPorts {
+        fn name(&self) -> &'static str {
+            "none"
+        }
+        fn send<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: Value,
+            _: f64,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<i64>> {
+            unused()
+        }
+        fn claim(
+            &self,
+            _: i64,
+            _: f64,
+        ) -> neocloud_ports::BoxFuture<'_, neocloud_ports::PortResult<Vec<Message>>> {
+            unused()
+        }
+        fn ack(&self, _: i64) -> neocloud_ports::BoxFuture<'_, neocloud_ports::PortResult<()>> {
+            unused()
+        }
+        fn retry(&self, _: i64, _: f64) -> neocloud_ports::BoxFuture<'_, neocloud_ports::PortResult<()>> {
+            unused()
+        }
+        fn dead_letter<'a>(
+            &'a self,
+            _: &'a Message,
+            _: &'a str,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<()>> {
+            unused()
+        }
+        fn dead_letters<'a>(
+            &'a self,
+            _: &'a str,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<Vec<neocloud_ports::DeadLetter>>>
+        {
+            unused()
+        }
+        fn redrive<'a>(
+            &'a self,
+            _: &'a str,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<u64>> {
+            unused()
+        }
+        fn depth<'a>(
+            &'a self,
+            _: &'a str,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<Vec<(String, i64)>>> {
+            unused()
+        }
+    }
+
+    impl CachePort for NoPorts {
+        fn name(&self) -> &'static str {
+            "none"
+        }
+        fn exec<'a>(
+            &'a self,
+            _: &'a str,
+            _: neocloud_ports::Command,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<neocloud_ports::Reply>> {
+            unused()
+        }
+    }
+
+    impl SqlPort for NoPorts {
+        fn query<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: Vec<Value>,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<Value>> {
+            unused()
+        }
+        fn query_read_only<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: Vec<Value>,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<Value>> {
+            unused()
+        }
+        fn exec<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: Vec<Value>,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<Value>> {
+            unused()
+        }
+        fn batch<'a>(
+            &'a self,
+            _: &'a str,
+            _: Vec<(String, Vec<Value>, bool)>,
+        ) -> neocloud_ports::BoxFuture<'a, neocloud_ports::PortResult<Value>> {
+            unused()
+        }
+    }
+
+    impl AdapterValidator for NoPorts {
+        fn validate<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: Value,
+            _: Vec<String>,
+        ) -> neocloud_ports::BoxFuture<'a, Result<(), String>> {
+            Box::pin(async { Err("no adapters in this test".to_owned()) })
+        }
+    }
+
+    impl resources::ResourceHost for NoPorts {
+        fn resolve<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a neocloud_domain::resource::Uri,
+        ) -> resources::ResourceResult<'a, neocloud_domain::resource::Resolved> {
+            Box::pin(async { anyhow::bail!("no resources in this test") })
+        }
+        fn invoke<'a>(
+            self: Arc<Self>,
+            _: &'a str,
+            _: &'a neocloud_domain::resource::Uri,
+            _: Vec<Value>,
+        ) -> resources::ResourceResult<'a, Vec<Value>> {
+            Box::pin(async { anyhow::bail!("no resources in this test") })
+        }
+    }
+
+    /// The app `bundle` loaded as a node loads a deployed revision (`Vm::load`), granted nothing: what its entry printed,
+    /// line by line, or why the load failed.
+    async fn deploy(bundle: Bundle) -> Result<Vec<String>, String> {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+        let ports = Arc::new(NoPorts);
+        let platform = Arc::new(Platform {
+            node: "test".to_owned(),
+            kv: ports.clone(),
+            queue: ports.clone(),
+            cache: ports.clone(),
+            sql: ports.clone(),
+            logs: Logs::new(tx),
+            call_budget: Duration::from_secs(5),
+            vm_memory_bytes: 64 << 20,
+            adapters: Value::Null,
+            adapter_validator: ports.clone(),
+            native: Arc::new(NativeModules::default()),
+        });
+        let resources = Resources { bundle: Arc::new(bundle), host: ports };
+        let loaded = Vm::load(
+            "notes",
+            "1",
+            resources,
+            &BTreeMap::new(),
+            neocloud_domain::bindings::Table::new(),
+            &BTreeSet::new(),
+            platform,
+        )
+        .await;
+        let mut printed = Vec::new();
+        while let Ok(record) = rx.try_recv() {
+            printed.push(record.message);
+        }
+        loaded.map(|_| printed).map_err(|error| error.to_string())
+    }
+
+    /// A deployed app, loaded through `Vm::load` with its yielding `require`, loads its own bundled module and none of a
+    /// host file that is there outside its bundle: not by an absolute alias it carries, an alias to the file's root, `..`
+    /// past the bundle's root, an absolute name or an absolute `package.path`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_deployed_app_loads_its_own_module_and_no_host_file_that_is_there() {
+        let host = HostFile::new("deployed");
+        let main = format!(
+            r#"
+print("bundled: " .. require("lib.helper"))
+for _, attempt in {{
+    function() return require("@outside/outside") end,
+    function() return require("@root/{below}/outside") end,
+    function() return require("../outside") end,
+    function() return require("{folder}/outside") end,
+    function() package.path = "{folder}/?.luau" return require("outside") end,
+}} do
+    local ok, result = pcall(attempt)
+    print(if ok then "reached " .. tostring(result) else (string.split(tostring(result), "\n")[1]))
+end
+"#,
+            below = host.below_root(),
+            folder = host.folder,
+        );
+        let app: Bundle = serde_json::from_value(serde_json::json!({
+            "files": { "main.luau": main, "lib/helper.luau": "return 'the bundle'", ".luaurc": host.config() }
+        }))
+        .unwrap();
+        let printed = deploy(app).await.unwrap();
+        assert_eq!(printed.len(), 6, "{printed:#?}");
+        assert_eq!(printed[0], "bundled: the bundle");
+        // a path (`./`, `../`, `@`) is refused before it is resolved: the yielding `require` cannot run Luau's navigator
+        // (story 030, "Path requires do not work in NeoCloud apps yet"); `an_app_reaches_no_host_file_that_is_there`
+        // checks the resolver itself
+        for line in &printed[1..4] {
+            assert!(line.ends_with("require is not supported in this context"), "{printed:#?}");
+        }
+        // a name is looked for in the bundle alone, whatever `package.path` says
+        assert!(printed[4].contains(&format!("module '{}/outside' not found", host.folder)), "{printed:#?}");
+        assert!(printed[5].contains("module 'outside' not found"), "{printed:#?}");
+        assert!(!printed.iter().any(|line| line.contains("the host")), "{printed:#?}");
     }
 }

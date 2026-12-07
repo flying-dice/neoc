@@ -409,9 +409,12 @@ impl Require for LuteRequirer {
 
     fn to_parent(&mut self) -> Result<(), NavigateError> {
         let root = self.style(self.root).root(&self.path);
-        if self.path.is_empty() || root == Some(self.path.as_str()) {
-            // The source's root, or the root an absolute path is below (`/`; on Windows `C:/` or a network share): Luau
-            // stops looking for configuration here, and a path cannot climb above it.
+        // A path that ends in `..` stands above the source's root (`../project` climbed to `..`): what is above it is
+        // not known from the path, and it is never the source's root, which is below it
+        let above = self.path.rsplit('/').next() == Some("..");
+        if self.path.is_empty() || root == Some(self.path.as_str()) || above {
+            // The source's root, the root an absolute path is below (`/`; on Windows `C:/` or a network share), or the
+            // farthest a relative path names: Luau stops looking for configuration here, and a path cannot climb above it.
             return Err(NavigateError::NotFound);
         }
         // the last component goes, whole (Lute's `ModulePath::toParent`), and what is left of an absolute path is never
@@ -788,6 +791,36 @@ mod tests {
         let answer =
             run_from(ExactSource::windows(&files), r"@C:\project\main.luau", "return require('@util')");
         assert_eq!(answer.as_deref(), Ok("C:/lib/util.luau"));
+    }
+
+    /// A script named by a relative path that starts above the source's root (`../project/main.luau`, a sibling of the
+    /// folder neoc runs in) climbs as far as that leading `..` and no further: the parent of `..` is not known from the
+    /// path, and it is never the source's root, which is below it. So the configuration search reads `../project` and
+    /// `..`, never the working folder's, and `../../x` is refused rather than read from the working folder.
+    #[test]
+    fn a_path_that_starts_above_the_root_climbs_to_its_leading_parent_and_stops() {
+        let files = [
+            ("../.luaurc", r#"{"aliases": {"above": "./project/lib"}}"#),
+            ("../project/main.luau", "return 'main'"),
+            ("../project/lib.luau", "return debug.info(1, 's')"),
+            ("../sibling.luau", "return 'sibling'"),
+            (".luaurc", r#"{"aliases": {"here": "./x"}}"#),
+            ("x.luau", "return 'the working folder'"),
+        ];
+        let sources: [(&str, Arc<dyn crate::resolve::ModuleSource>); 2] =
+            [("posix", ExactSource::new(&files)), ("windows", ExactSource::windows(&files))];
+        for (name, source) in sources {
+            let script = "return require('@above') .. ', ' .. require('../sibling')";
+            let answer = run_from(source.clone(), "@../project/main.luau", script);
+            assert_eq!(answer.as_deref(), Ok("../project/lib.luau, sibling"), "{name}");
+            let answer = run_from(source.clone(), "@../project/main.luau", "return require('@here')");
+            assert!(
+                answer.as_ref().is_err_and(|e| e.contains("@here is not a valid alias")),
+                "{name}: {answer:?}"
+            );
+            let answer = run_from(source, "@../project/main.luau", "return require('../../x')");
+            assert!(answer.as_ref().is_err_and(|e| e.contains("could not get parent")), "{name}: {answer:?}");
+        }
     }
 
     /// An alias's path is walked a component at a time, split only at `/`, as Luau's navigator walks it
