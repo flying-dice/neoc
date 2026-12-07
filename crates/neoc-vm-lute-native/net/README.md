@@ -34,11 +34,16 @@ Where neoc differs from Lute, story 030 records it
   and a proxy that cannot be used keep the words of neoc's HTTP layer (`@neoc-only` scenarios).
 - **What neoc does not build.** `tls` on a server is refused with a clear error; a proxy is `http://` (curl takes
   `https://` and SOCKS too); a response's header names are lower case and those of the last response of a redirect
-  chain; a POST or PUT with no body carries `Content-Length: 0`; a request body is read up to 64 MiB and a longer
-  one is answered `413`.
+  chain; a POST or PUT with no body carries `Content-Length: 0`; a hop to another origin also drops `Origin` and
+  `Host`; a request body is read up to 64 MiB and a longer one is answered `413`; a response status outside 100-999
+  is answered `500`, where Lute writes it as it is; an IPv6 `no_proxy` range matches (Lute's curl does not); two
+  servers of one process that both ask for `reuseport` share a port (Lute refuses the second in one process).
 - **Where Lute is buggy, neoc is not** (`@lute-bug` scenarios, each citing a file in `.issues/lute/`): closing a
   server twice or from its own handler, a header whose name is a number, a request to a server through a proxy
   (`505`), and a message sent from `open`.
+- **Where neoc followed Lute's C++ to the byte** (found by comparing, and kept by scenarios): a string result, an
+  error and a header value end at a NUL; a query value is decoded as uWebSockets decodes it, bytes that are no hex
+  digit included; `no_proxy` is split at commas alone; a light userdata is no handle.
 
 ## Layout
 

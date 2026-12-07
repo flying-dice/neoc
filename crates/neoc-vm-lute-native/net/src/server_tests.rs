@@ -114,7 +114,7 @@ fn a_response_is_written_as_lute_writes_it() {
                 if req.path == "/status" then return { status = 70000, body = "x" } end
                 if req.path == "/negative" then return { status = -1, body = "x" } end
                 if req.path == "/bare" then return {} end
-                return { headers = { ["bad name"] = "v", ["X-Bad"] = "a\nb", ["X-Good"] = "g\0h", [3] = "n" }, body = "ok" }
+                return { headers = { ["bad name"] = "v", ["X-Bad"] = "a\nb", ["X-Good"] = "g\0h", [3] = "n", ["X-Skip"] = true }, body = "ok" }
             end,
         })
         local function get(path)
