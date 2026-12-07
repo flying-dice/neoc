@@ -31,6 +31,36 @@ Feature: Collect garbage and read the heap's size
       """
 
   @neoc-only
+  Scenario: A collection frees what nothing refers to any more
+    Given a file `main.luau` containing:
+      """
+      local weak = setmetatable({}, { __mode = "v" })
+      local function keepWeakly()
+      	weak.value = {}
+      end
+      keepWeakly()
+      print("before:", weak.value ~= nil)
+      collectgarbage()
+      print("after collectgarbage():", weak.value == nil)
+      keepWeakly()
+      collectgarbage("collect")
+      print("after collectgarbage(\"collect\"):", weak.value == nil)
+      local kept = {}
+      weak.value = kept
+      collectgarbage()
+      print("still referred to:", weak.value == kept)
+      """
+    When I run neoc run main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      before:	true
+      after collectgarbage():	true
+      after collectgarbage("collect"):	true
+      still referred to:	true
+      """
+
+  @neoc-only
   Scenario: The count is the heap's size in whole KiB, as gcinfo gives it
     Given a file `main.luau` containing:
       """

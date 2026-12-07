@@ -334,30 +334,51 @@ fn install_collect_garbage(lua: &Lua) -> mlua::Result<()> {
     lua.globals().raw_set("collectgarbage", collect)
 }
 
-/// `collectgarbage(option)`: the option read as `luaL_optstring` reads it (nil is `"collect"`, a number is its string
-/// form, which is never an option, and a string ends at its first NUL, as C compares it).
+/// The longest option, `"collect"`, and one byte more: what of a string option is compared, so that a longer one is
+/// told apart without reading the rest of it.
+const OPTION_PREFIX: usize = 8;
+
+/// What `collectgarbage` does with the option it was given.
+#[derive(Debug, PartialEq, Eq)]
+enum GcOption {
+    Collect,
+    Count,
+    Other,
+}
+
+/// The option as `luaL_optstring` reads it: nil is `"collect"`, a number is its string form (never an option), and a
+/// string ends at its first NUL, as C compares it. Only the first [`OPTION_PREFIX`] bytes are looked at, borrowed.
+fn collect_option(option: &[u8]) -> GcOption {
+    let prefix = &option[..option.len().min(OPTION_PREFIX)];
+    match prefix.split(|&byte| byte == 0).next() {
+        Some(b"collect") => GcOption::Collect,
+        Some(b"count") => GcOption::Count,
+        _ => GcOption::Other,
+    }
+}
+
+/// `collectgarbage(option)`, the option read by [`collect_option`].
 fn collect_garbage(
     lua: &Lua,
     gcinfo: &mlua::Function,
     option: &Value,
 ) -> crate::lute::LuteResult<mlua::Variadic<f64>> {
-    let collects = lua.app_data_ref::<Collects>().is_some();
-    let refused = if collects { COLLECT_OR_COUNT } else { COUNT_ONLY };
     let option = match option {
-        Value::Nil => b"collect".to_vec(),
-        Value::String(option) => {
-            option.as_bytes().split(|&byte| byte == 0).next().unwrap_or_default().to_vec()
-        }
-        Value::Integer(_) | Value::Number(_) => Vec::new(),
+        Value::Nil => GcOption::Collect,
+        Value::String(option) => collect_option(&option.as_bytes()),
+        Value::Integer(_) | Value::Number(_) => GcOption::Other,
         other => return Err(crate::lute::type_error(Some(other), 1, "collectgarbage", "string")),
     };
-    match option.as_slice() {
-        b"count" => Ok(mlua::Variadic::from_iter([gcinfo.call::<f64>(())?])),
-        b"collect" if collects => {
+    let collects = lua.app_data_ref::<Collects>().is_some();
+    match option {
+        GcOption::Count => Ok(mlua::Variadic::from_iter([gcinfo.call::<f64>(())?])),
+        GcOption::Collect if collects => {
             lua.gc_collect()?;
             Ok(mlua::Variadic::new())
         }
-        _ => Err(crate::lute::LuteError::Located(refused.to_owned())),
+        _ => Err(crate::lute::LuteError::Located(
+            (if collects { COLLECT_OR_COUNT } else { COUNT_ONLY }).to_owned(),
+        )),
     }
 }
 
@@ -552,6 +573,23 @@ mod tests {
             .eval()
             .expect("script");
         assert_eq!((none, collected), (0, 0));
+        let freed: (bool, bool, bool) = lua
+            .load(
+                r#"
+                local weak = setmetatable({}, { __mode = "v" })
+                local function keepWeakly() weak.value = {} end
+                keepWeakly()
+                local before = weak.value ~= nil
+                collectgarbage()
+                local byDefault = weak.value == nil
+                keepWeakly()
+                collectgarbage("collect")
+                return before, byDefault, weak.value == nil
+                "#,
+            )
+            .eval()
+            .expect("script");
+        assert_eq!(freed, (true, true, true), "what nothing refers to is freed by a collection");
         assert!(
             count > 0.0 && count.fract() == 0.0 && (count - gcinfo).abs() <= 1.0,
             "{count} KiB, gcinfo {gcinfo}"
@@ -583,6 +621,26 @@ mod tests {
                 wrong,
             ]
         );
+    }
+
+    /// The option is read from a borrowed prefix: a longer string is told apart at the byte after `"collect"`, and a
+    /// NUL ends it, as C compares it.
+    #[test]
+    fn the_option_is_read_as_c_reads_it() {
+        for (option, read) in [
+            (&b"collect"[..], GcOption::Collect),
+            (b"count", GcOption::Count),
+            (b"collect\0and more", GcOption::Collect),
+            (b"count\0", GcOption::Count),
+            (b"collectX", GcOption::Other),
+            (b"collected garbage", GcOption::Other),
+            (b"countdown", GcOption::Other),
+            (b"coun", GcOption::Other),
+            (b"", GcOption::Other),
+            (b"\0count", GcOption::Other),
+        ] {
+            assert_eq!(collect_option(option), read, "{:?}", String::from_utf8_lossy(option));
+        }
     }
 
     /// An engine built from [`make_bare_engine`] alone (a `NeoCloud` app) only counts, and so do its workers; one
