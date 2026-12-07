@@ -30,6 +30,9 @@ use neoc_vm_core::mlua::{self, AnyUserData, Lua, MultiValue, Table, UserData, Us
 use neoc_vm_core::scheduler;
 use notify::Watcher as _;
 
+#[cfg(any(not(unix), test))]
+mod windows;
+
 neoc_vm_core::inventory::submit! {
     neoc_vm_core::lute::LuteModule { name: "fs", open }
 }
@@ -139,49 +142,61 @@ fn shown(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-/// libuv's text for an I/O error (`uv_strerror`).
+/// libuv's text for an I/O error (`uv_strerror` of the code libuv makes of the system's).
 fn uv_strerror(error: &io::Error) -> String {
-    #[cfg(unix)]
-    if let Some(code) = error.raw_os_error() {
-        use rustix::io::Errno;
-        let errno = Errno::from_raw_os_error(code);
-        let text = match errno {
-            Errno::ACCESS => "permission denied",
-            Errno::PERM => "operation not permitted",
-            Errno::NOENT => "no such file or directory",
-            Errno::EXIST => "file already exists",
-            Errno::NOTDIR => "not a directory",
-            Errno::ISDIR => "illegal operation on a directory",
-            Errno::NOTEMPTY => "directory not empty",
-            Errno::XDEV => "cross-device link not permitted",
-            Errno::INVAL => "invalid argument",
-            Errno::BADF => "bad file descriptor",
-            Errno::LOOP => "too many symbolic links encountered",
-            Errno::NAMETOOLONG => "name too long",
-            Errno::NOSPC => "no space left on device",
-            Errno::ROFS => "read-only file system",
-            Errno::MLINK => "too many links",
-            Errno::BUSY => "resource busy or locked",
-            Errno::MFILE => "too many open files",
-            Errno::NFILE => "file table overflow",
-            Errno::IO => "i/o error",
-            Errno::FBIG => "file too large",
-            Errno::NOMEM => "not enough memory",
-            Errno::TXTBSY => "text file is busy",
-            Errno::NXIO => "no such device or address",
-            Errno::NODEV => "no such device",
-            Errno::SPIPE => "invalid seek",
-            Errno::FAULT => "bad address in system call argument",
-            Errno::AGAIN => "resource temporarily unavailable",
-            Errno::PIPE => "broken pipe",
-            _ => "unknown error",
-        };
-        return text.to_owned();
+    error.raw_os_error().map_or_else(|| kind_text(error.kind()), system_text).to_owned()
+}
+
+/// `uv_strerror`'s text for libuv's "no such file or directory" (`UV_ENOENT`).
+const NO_ENTRY: &str = "no such file or directory";
+
+/// libuv's text for a system code. On Unix libuv's code is the errno itself, negated.
+#[cfg(unix)]
+fn system_text(code: i32) -> &'static str {
+    use rustix::io::Errno;
+    match Errno::from_raw_os_error(code) {
+        Errno::ACCESS => "permission denied",
+        Errno::PERM => "operation not permitted",
+        Errno::NOENT => NO_ENTRY,
+        Errno::EXIST => "file already exists",
+        Errno::NOTDIR => "not a directory",
+        Errno::ISDIR => "illegal operation on a directory",
+        Errno::NOTEMPTY => "directory not empty",
+        Errno::XDEV => "cross-device link not permitted",
+        Errno::INVAL => "invalid argument",
+        Errno::BADF => "bad file descriptor",
+        Errno::LOOP => "too many symbolic links encountered",
+        Errno::NAMETOOLONG => "name too long",
+        Errno::NOSPC => "no space left on device",
+        Errno::ROFS => "read-only file system",
+        Errno::MLINK => "too many links",
+        Errno::BUSY => "resource busy or locked",
+        Errno::MFILE => "too many open files",
+        Errno::NFILE => "file table overflow",
+        Errno::IO => "i/o error",
+        Errno::FBIG => "file too large",
+        Errno::NOMEM => "not enough memory",
+        Errno::TXTBSY => "text file is busy",
+        Errno::NXIO => "no such device or address",
+        Errno::NODEV => "no such device",
+        Errno::SPIPE => "invalid seek",
+        Errno::FAULT => "bad address in system call argument",
+        Errno::AGAIN => "resource temporarily unavailable",
+        Errno::PIPE => "broken pipe",
+        _ => "unknown error",
     }
-    // Elsewhere (Windows) by kind, as libuv maps the system's codes (`uv_translate_sys_error`): `ERROR_DIR_NOT_EMPTY`
-    // is `ENOTEMPTY`, `ERROR_DIRECTORY` is `ENOTDIR` and a sharing or lock violation is `EBUSY`.
-    match error.kind() {
-        io::ErrorKind::NotFound => "no such file or directory",
+}
+
+/// On Windows libuv translates the system's code first (`uv_translate_sys_error`).
+#[cfg(not(unix))]
+fn system_text(code: i32) -> &'static str {
+    windows::text(code)
+}
+
+/// An error with no system code, by its kind, worded as libuv words the code the kind stands for.
+fn kind_text(kind: io::ErrorKind) -> &'static str {
+    match kind {
+        io::ErrorKind::NotFound => NO_ENTRY,
         io::ErrorKind::PermissionDenied => "permission denied",
         io::ErrorKind::AlreadyExists => "file already exists",
         io::ErrorKind::InvalidInput => "invalid argument",
@@ -190,7 +205,32 @@ fn uv_strerror(error: &io::Error) -> String {
         io::ErrorKind::ResourceBusy => "resource busy or locked",
         _ => "unknown error",
     }
-    .to_owned()
+}
+
+/// Which way a handle's bytes were going when the system refused them.
+#[derive(Clone, Copy)]
+enum Transfer {
+    Read,
+    Write,
+}
+
+/// libuv's text for a failed read or write of a handle. Unix's `read` and `write` refuse a handle opened without the
+/// access with `EBADF` themselves; libuv's Windows `fs__read` and `fs__write` make the same of the system's refusal.
+fn transfer_strerror(error: &io::Error, transfer: Transfer) -> String {
+    error
+        .raw_os_error()
+        .map_or_else(|| kind_text(error.kind()), |code| transfer_text(code, transfer))
+        .to_owned()
+}
+
+#[cfg(unix)]
+fn transfer_text(code: i32, _: Transfer) -> &'static str {
+    system_text(code)
+}
+
+#[cfg(not(unix))]
+fn transfer_text(code: i32, transfer: Transfer) -> &'static str {
+    windows::transfer_text(code, transfer)
 }
 
 // ---- handles ----
@@ -355,9 +395,9 @@ fn read(
                 return refused("File handle is closed");
             };
             let mut bytes = Vec::new();
-            file.read_to_end(&mut bytes)
-                .map(|_| bytes)
-                .or_else(|error| refused(format!("Error reading file: {}", uv_strerror(&error))))
+            file.read_to_end(&mut bytes).map(|_| bytes).or_else(|error| {
+                refused(format!("Error reading file: {}", transfer_strerror(&error, Transfer::Read)))
+            })
         })
         .await?;
         Ok(lua.create_string(bytes)?)
@@ -375,8 +415,9 @@ fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
         let Some(file) = guard.as_mut() else {
             return refused("File handle is closed");
         };
-        file.write_all(&contents)
-            .or_else(|error| refused(format!("Error writing file: {}", uv_strerror(&error))))
+        file.write_all(&contents).or_else(|error| {
+            refused(format!("Error writing file: {}", transfer_strerror(&error, Transfer::Write)))
+        })
     }))
 }
 
@@ -580,7 +621,8 @@ fn stat(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResu
     })
 }
 
-/// `exists(path)`: whether `path` leads to something (`access(F_OK)`); only "no such entry" is a plain `false`.
+/// `exists(path)`: whether `path` leads to something (`access(F_OK)`); only what libuv calls no such entry
+/// (`UV_ENOENT`, which on Windows is also a path under a file and a name the system refuses) is a plain `false`.
 fn exists(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<bool>> + use<>> {
     if args.len() > 1 {
         return fail("exists: too many arguments supplied\n");
@@ -588,10 +630,10 @@ fn exists(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRe
     let path = check_string(lua, &args, 1, "exists")?;
     Ok(blocking(move || match std::fs::metadata(path_of(&path)) {
         Ok(_) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => {
-            refused(format!("exists: Error checking existence of {}: {}", shown(&path), uv_strerror(&error)))
-        }
+        Err(error) => match uv_strerror(&error) {
+            text if text == NO_ENTRY => Ok(false),
+            text => refused(format!("exists: Error checking existence of {}: {text}", shown(&path))),
+        },
     }))
 }
 
@@ -921,7 +963,7 @@ mod tests {
     fn caught(lua: &mlua::Lua, code: &str) -> String {
         let (kind, message): (String, String) = lua
             .load(format!(
-                "local ok, e = pcall(function() {code} end) assert(not ok, 'no error') return typeof(e), e"
+                "local ok, e = pcall(function() {code} end) assert(not ok, 'no error: ' .. {code:?}) return typeof(e), e"
             ))
             .set_name("@main.luau")
             .eval_now()
@@ -1255,10 +1297,23 @@ mod tests {
             format!("Error getting type of file {path}/none: no such file or directory")
         );
         assert_eq!(caught(&lua, "fs.exists('a', 'b')"), "main.luau:1: exists: too many arguments supplied\n");
+        // A path under a file: Unix's `access` says `ENOTDIR`, which Lute raises. Windows' `GetFileAttributesW` says
+        // `ERROR_PATH_NOT_FOUND` (libuv's `fs__access`, `src/win/fs.c:2465`), which libuv translates to `UV_ENOENT`
+        // (`src/win/error.c:142`), as it does a name the system refuses (`ERROR_INVALID_NAME`, `:138`); Lute's
+        // `exists` answers `false` for `UV_ENOENT` (`lute/fs/src/fs_impl.cpp:430`).
+        #[cfg(unix)]
         assert_eq!(
             caught(&lua, r#"fs.exists(dir .. "/f/under")"#),
             format!("exists: Error checking existence of {path}/f/under: not a directory")
         );
+        #[cfg(not(unix))]
+        {
+            let found: (bool, bool) = lua
+                .load(r#"return fs.exists(dir .. "/f/under"), fs.exists(dir .. "/bad<name")"#)
+                .eval_now()
+                .unwrap();
+            assert_eq!(found, (false, false));
+        }
         for call in ["link", "symlink", "copy"] {
             assert_eq!(
                 caught(&lua, &format!("fs.{call}('a', 'b', 'c')")),
@@ -1283,8 +1338,13 @@ mod tests {
     fn a_closed_or_read_only_handle_refuses_a_write() {
         let (lua, dir) = lua("handles");
         std::fs::write(dir.join("f"), "x").unwrap();
+        // Unix's `write` and `read` say `EBADF` for a handle opened without the access; Windows says
+        // `ERROR_ACCESS_DENIED`, which libuv's `fs__write` and `fs__read` take as `ERROR_INVALID_FLAGS`
+        // (`src/win/fs.c:1090`, `:884`), `UV_EBADF` (`src/win/error.c:82`)
         let e = caught(&lua, r#"local h = fs.open(dir .. "/f") fs.write(h, "y")"#);
         assert_eq!(e, "Error writing file: bad file descriptor");
+        let e = caught(&lua, r#"local h = fs.open(dir .. "/f", "w") fs.read(h)"#);
+        assert_eq!(e, "Error reading file: bad file descriptor");
         let e = caught(&lua, r#"local h = fs.open(dir .. "/f", "w") fs.close(h) fs.write(h, "y")"#);
         assert_eq!(e, "main.luau:1: File handle is closed");
         let e = caught(&lua, r#"local h = fs.open(dir .. "/f", "w") fs.write(h, {})"#);
