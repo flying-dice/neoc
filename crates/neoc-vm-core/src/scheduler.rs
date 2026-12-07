@@ -921,16 +921,18 @@ struct YieldGlobals(mlua::Table);
 /// script that shadows `coroutine` changes nothing, and a call that goes pending where the thread may not yield is let
 /// go of ([`refused`]).
 ///
-/// An embedder's state that mlua sandboxed (`Lua::sandbox(true)`) refuses a swap of its globals: there `make` runs on
-/// the globals as they are, as it always did ([`on_built_ins`](crate::engine::on_built_ins)), and a refused yield's
-/// call is let go of only when the collector frees it.
+/// Where the yield cannot be set up, `make` runs on the globals as they are, as it always did
+/// ([`on_built_ins`](crate::engine::on_built_ins)), and a refused yield's call is let go of only when the collector
+/// frees it: an embedder's state with no `coroutine` library (mlua loads it as it makes the function), and one that
+/// mlua sandboxed (`Lua::sandbox(true)`), which refuses a swap of its globals.
 ///
 /// # Errors
-/// What `make` fails with; the engine has no `coroutine` library, cannot allocate the table, or its globals cannot be
-/// put back.
+/// What `make` fails with, or the script's globals cannot be put back.
 pub(crate) fn on_refusable_yield<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
-    let globals = yield_globals(lua)?;
     let own = lua.globals();
+    let Ok(globals) = yield_globals(lua) else {
+        return crate::engine::on_built_ins(lua, make);
+    };
     if lua.set_globals(globals).is_err() {
         return crate::engine::on_built_ins(lua, make);
     }
@@ -1363,7 +1365,13 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving
                 return;
             }
             match panics::caught_sync(|| step.call::<Option<bool>>(id)) {
-                Ok(Ok(None)) => return,
+                Ok(Ok(None)) => {
+                    // stopped: a wake that reached this loop may have been meant for the loop now driving (both
+                    // wait on the one `Notify`, and this one may have waited there since before its stop), so it is
+                    // passed on; at worst the driver looks again for work and finds none
+                    shared.wake.notify_one();
+                    return;
+                }
                 Ok(Ok(Some(stepped))) => {
                     #[cfg(test)]
                     shared.stepped.lock().push(driving.driver);

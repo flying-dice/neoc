@@ -1686,6 +1686,62 @@ fn an_embedders_sandboxed_state_makes_async_functions_that_wait() {
     assert_eq!(answer, 10);
 }
 
+/// The same on a sandboxed state with no standard library at all: the refusable yield needs the `coroutine` library,
+/// which mlua loads itself as it makes an async function, so the function is made as mlua makes it. The setup once
+/// failed on the missing library first.
+#[test]
+fn an_embedders_sandboxed_state_without_coroutine_makes_async_functions_that_wait() {
+    let lua = Lua::new_with(mlua::StdLib::NONE, mlua::LuaOptions::default()).expect("state");
+    lua.sandbox(true).expect("sandbox");
+    let pause = crate::lifecycle::async_function(&lua, Role::Timer, |_, ms: u64| async move {
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+        Ok(ms * 3)
+    })
+    .expect("an async function on a state with no coroutine library");
+    let answer: u64 = runtime().block_on(pause.call_async(5)).expect("pause");
+    assert_eq!(answer, 15);
+}
+
+/// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not
+/// swallow a wake meant for the loop that replaced it: both waited on the one `Notify`, a callback's wake went to the
+/// stopped loop, which ended at its check, and the callback sat queued until unrelated work woke the new loop.
+#[test]
+fn a_stopped_loop_passes_on_a_wake_meant_for_its_replacement() {
+    let lua = engine();
+    let given = with_hold(&lua);
+    let shared = shared_of(&lua);
+    let (idle, idled) = std::sync::mpsc::channel::<()>();
+    *shared.idle.lock() = Some(idle);
+    let until_idle = || async {
+        while idled.try_recv().is_err() {
+            tokio::task::yield_now().await;
+        }
+    };
+    runtime().block_on(async {
+        lua.load("log = {} watch(function(word) table.insert(log, word) end)")
+            .exec_async()
+            .await
+            .expect("exec");
+        let callbacks = given.recv().expect("callbacks");
+        tokio::time::timeout(Duration::from_secs(10), until_idle()).await.expect("the first loop waits");
+        // the stop in the gap: the first loop waits for its next event, its abort handle not kept yet
+        drop(std::mem::take(&mut shared.handles.lock().items));
+        shared.abort_own();
+        assert_eq!(shared.state.lock().driver, None);
+        ensure_driven(&lua, &shared).expect("a new loop");
+        tokio::time::timeout(Duration::from_secs(10), until_idle()).await.expect("the new loop waits");
+        callbacks.call(word("after"));
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while log(&lua).is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the callback's wake reached the loop now driving");
+    });
+    assert_eq!(log(&lua), ["after"]);
+}
+
 /// A run started while the engine's own loop drives its threads leaves the loop in charge when it ends.
 #[test]
 fn a_run_leaves_the_loop_that_drove_before_it_in_charge() {
