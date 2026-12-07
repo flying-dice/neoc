@@ -481,6 +481,32 @@ fn deferred_tasks_take_turns_at_their_waits() {
     });
 }
 
+/// The same order when the clock has already reached the tick a wait of no time rounds up to by the time the wait is
+/// first polled. A paused clock stands exactly on a tick, the case a running clock reaches only when the wait is
+/// preempted across a millisecond boundary while another thread turns tokio's timer wheel (CI run 47756607484): a wait
+/// on tokio's own timer then ended in its first poll, without yielding, and `a` ran on to "a2" before `b` started.
+#[test]
+fn a_wait_of_no_time_yields_even_when_its_deadline_has_passed_at_its_first_poll() {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap();
+    rt.block_on(async {
+        let e = engine();
+        let order: Vec<String> = e
+            .load(
+                r#"
+                local order = {}
+                local a = defer(function() table.insert(order, "a1") wait(0) table.insert(order, "a2") end)
+                local b = defer(function() table.insert(order, "b1") wait(0) table.insert(order, "b2") end)
+                await(a) await(b)
+                return order
+            "#,
+            )
+            .eval_async()
+            .await
+            .expect("defer");
+        assert_eq!(order, ["a1", "b1", "a2", "b2"]);
+    });
+}
+
 /// A task whose thread the script closes ends as cancelled, and whoever awaits it goes on.
 #[test]
 fn a_task_whose_thread_is_closed_ends_as_cancelled() {
@@ -540,10 +566,13 @@ fn a_task_closed_or_cancelled_after_its_next_turn_was_queued_still_ends() {
 }
 
 /// `Scheduler::run` (what `neoc run` does) lasts until no work is left: a task still waiting when the main chunk
-/// returns is waited for, not cancelled.
+/// returns is waited for, not cancelled. On a paused clock: a timer's deadline counts from the call that set it, so on
+/// a running clock a main chunk held up for more than 10 ms between the `delay` and the `wait` rightly fired the delay
+/// first (seen under load).
 #[test]
 fn a_run_waits_for_the_tasks_the_script_left() {
-    rt().block_on(async {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap();
+    rt.block_on(async {
         let e = engine();
         let main = e
             .load(

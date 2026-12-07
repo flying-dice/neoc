@@ -1297,6 +1297,10 @@ fn a_run_ends_at_once_when_its_last_task_is_cancelled_from_another_thread() {
         // wake, is one the run never sees (its check for work left is behind it)
         let (idle, idled) = std::sync::mpsc::channel::<()>();
         *shared_of(&lua).idle.lock() = Some(idle);
+        // a wake nothing waited for, left over: the run's first wait for an event ends at once on it, and the signal
+        // must not come before that wait (the cancel would then be seen by the run's next look for work, not by its
+        // wake)
+        shared_of(&lua).wake.notify_one();
         let canceller = std::thread::spawn(move || {
             let task = handed.recv_timeout(Duration::from_secs(10)).expect("the task");
             idled.recv_timeout(Duration::from_secs(10)).expect("the run waiting for its next event");
@@ -1313,6 +1317,33 @@ fn a_run_ends_at_once_when_its_last_task_is_cancelled_from_another_thread() {
         assert!(started.elapsed() < Duration::from_secs(5), "{how}: the run waited after the cancel");
         assert!(shared_of(&lua).state.lock().task_threads.is_empty(), "{how}: the task's record was kept");
     }
+}
+
+/// The run's idle signal, which the cross-thread cancel test waits for, comes once the run's wait for its next event
+/// has polled `Pending`, so a cancel after it reaches the run only by waking it. It came before the wait was polled: a
+/// wake left over from before (a `Notify` permit) then ended that wait at once, and a fast canceller's cancel was seen
+/// by the run's next look for work, not by its wake (story 030's deferred test refinement).
+#[test]
+fn the_idle_signal_comes_only_once_the_wait_for_the_next_event_is_pending() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let (idle, idled) = std::sync::mpsc::channel::<()>();
+    *shared.idle.lock() = Some(idle);
+    let waker = futures::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    // a wake nothing waited for, left over
+    shared.wake.notify_one();
+    let mut first = Box::pin(next_event(&shared));
+    assert!(first.as_mut().poll(&mut cx).is_ready(), "the left-over wake ends the first wait at once");
+    assert!(idled.try_recv().is_err(), "the idle signal came for a wait that never waited");
+    let mut second = Box::pin(next_event(&shared));
+    assert!(second.as_mut().poll(&mut cx).is_pending(), "nothing is left to end the second wait");
+    assert!(idled.try_recv().is_ok(), "the idle signal did not come for a wait that waits");
+    assert!(second.as_mut().poll(&mut cx).is_pending(), "a wait polled again without a wake still waits");
+    assert!(idled.try_recv().is_err(), "the idle signal came twice for one wait");
+    // what wakes the run after the signal is a wake that comes after it (a cancel's)
+    shared.wake.notify_one();
+    assert!(second.as_mut().poll(&mut cx).is_ready(), "the wake ends the wait");
 }
 
 /// The queue and the timers find a thread's entries by the key its record took when it was made, never in the

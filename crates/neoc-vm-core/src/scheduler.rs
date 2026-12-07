@@ -14,8 +14,9 @@
 //!   replaced is passed over.
 //! - **Timers** are the scheduler's own, one ordered queue as libuv's: `std:task`'s `delay` parks its new thread on
 //!   one, each `@lute/task.delay` is a timer that queues its thread when it fires (two delays of a thread resume it
-//!   twice, as Lute's two timers do), and `@lute/task.wait` waits on one ([`sleep`]). Each step first fires the timers that are due, in the order of their
-//!   deadlines and then of their making, so a `task.delay(0, f)` made before a `task.wait()` runs `f` first.
+//!   twice, as Lute's two timers do), and `@lute/task.wait` and `std:task`'s `wait` wait on one ([`sleep`]). Each
+//!   step first fires the timers that are due, in the order of their deadlines and then of their making, so a
+//!   `task.delay(0, f)` made before a `task.wait()` runs `f` first.
 //! - **A step** ([`step`]) fires the timers due, takes in every continuation, then resumes the thread at the front,
 //!   and runs while the VM is locked, so nothing the script does can come between a check and a resume (a task
 //!   cancelled by the script in the same breath as its time came never runs).
@@ -630,7 +631,8 @@ struct Shared {
     close: OnceLock<Function>,
     /// The engine, for a cancellation that lets go of a task's thread in the call ([`Shared::cancel`]).
     lua: OnceLock<mlua::WeakLua>,
-    /// Tests only: told each time the run has found work left and goes on to wait for its next event.
+    /// Tests only: told each time the run has found work left and its wait for its next event has polled `Pending`
+    /// ([`told_when_pending`]).
     #[cfg(test)]
     idle: Mutex<Option<std::sync::mpsc::Sender<()>>>,
 }
@@ -812,10 +814,33 @@ impl Drop for Scheduler {
 
 /// Wait for a continuation, or for the next timer's deadline if there is one.
 async fn next_event(shared: &Shared) {
+    let event = wait_for_event(shared);
     #[cfg(test)]
-    if let Some(idle) = &*shared.idle.lock() {
-        let _ = idle.send(());
-    }
+    let event = told_when_pending(shared, event);
+    event.await;
+}
+
+/// Tests only: `event`, with [`Shared::idle`] told once it has polled `Pending`, when the run truly waits: a wake left
+/// over from before (a `Notify` permit) has not ended it at once, so what wakes it is what comes after the signal.
+#[cfg(test)]
+async fn told_when_pending(shared: &Shared, event: impl Future<Output = ()>) {
+    let mut event = std::pin::pin!(event);
+    let mut told = false;
+    std::future::poll_fn(|cx| {
+        let polled = event.as_mut().poll(cx);
+        if polled.is_pending() && !told {
+            told = true;
+            if let Some(idle) = &*shared.idle.lock() {
+                let _ = idle.send(());
+            }
+        }
+        polled
+    })
+    .await;
+}
+
+/// The wait of [`next_event`].
+async fn wait_for_event(shared: &Shared) {
     match shared.next_deadline() {
         Some(at) => {
             tokio::select! {
