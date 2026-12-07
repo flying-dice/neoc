@@ -134,10 +134,11 @@ Feature: Run a program and read what it wrote
   Scenario: A program whose end the system will not report fails the call once it has ended
     A sandbox that refuses the ordinary wait for a child (`wait4`) leaves no way to read how a program ended. neoc
     waits in `waitid` until the program has ended, then fails the call in Lute's `Process error` words, with libuv's
-    text for the refusal, so no program runs on behind the failed call (story 024). The script looks at once, so a
-    call that returned while the program still ran would show it running. Lute v1.0.0 crashes here instead (status 133
+    text for the refusal, so no program runs on behind the failed call (story 024). The call lasts as long as the program,
+    and the script looks at once, so a call that returned while the program still ran would show it running. Lute v1.0.0 crashes here instead (status 133
     in its image), a Lute bug: `.issues/lute/a-refused-wait4-crashes-process-run.md`. So neoc runs alone, in Lute's
-    image, under a seccomp filter that refuses the call, and nothing is compared with Lute.
+    image, under a seccomp filter that refuses the call, and nothing is compared with Lute. The program is `sleep`
+    itself, not a shell: a shell that starts `sleep` cannot wait for it under the same filter, and leaves it behind.
 
     Given the environment variable `NEOC_ALLOW` is `@lute/process,@lute/fs`
     And the container's system refuses the call `wait4`
@@ -164,7 +165,9 @@ Feature: Run a program and read what it wrote
       	return count
       end
       print("running before:", running())
-      print(pcall(process.run, { "sh", "-c", "sleep 1" }))
+      local started = os.time()
+      print(pcall(process.run, { "sleep", "3" }))
+      print("ran to its end:", os.time() - started >= 2)
       print("running after:", running())
       """
     When neoc runs the script `main.luau` in Lute's image
@@ -173,6 +176,7 @@ Feature: Run a program and read what it wrote
       """
       running before:	0
       false	Process error: operation not permitted
+      ran to its end:	true
       running after:	0
       """
 
