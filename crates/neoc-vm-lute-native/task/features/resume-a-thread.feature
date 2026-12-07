@@ -76,7 +76,12 @@ Feature: Resume a suspended thread
       the outer thread goes on
       """
 
+  @lute-bug
   Scenario: A thread that fails is reported and the caller goes on
+    Lute exits 0 here (it exits 1 for a failed thread only when nothing else is left to run); neoc exits 1 for every
+    thread that fails and is not caught (story 024). See
+    `.issues/lute/a-thread-that-fails-sets-the-exit-status-only-when-it-ends-the-run.md`. Not compared with Lute.
+
     Given a file `main.luau` containing:
       """
       local task = require("@lute/task")
@@ -87,5 +92,6 @@ Feature: Resume a suspended thread
       print("the caller goes on", coroutine.status(co))
       """
     When I run neoc run --allow @lute/task main.luau
-    Then stdout is `the caller goes on	dead`
+    Then it exits with status 1
+    And stdout is `the caller goes on	dead`
     And stderr says `main.luau:3: the thread failed`

@@ -57,15 +57,26 @@ Feature: Wait for a duration
     Then it exits with status 0
     And stdout is `true	true	true	true`
 
-  Scenario: task.wait of less than a millisecond waits no time
+  Scenario: task.wait of less than a millisecond still yields
+    The exact time (a time is cut to whole milliseconds, so this one is none) is proved on a paused clock in the unit
+    tests; here only that the wait gives the queued threads their turn first.
+
     Given a file `main.luau` containing:
       """
       local task = require("@lute/task")
-      print(math.floor(task.wait(0.0004) * 1000))
+      task.defer(function()
+      	print("deferred")
+      end)
+      task.wait(0.0004)
+      print("waited")
       """
     When I run neoc run --allow @lute/task main.luau
     Then it exits with status 0
-    And stdout is `0`
+    And stdout is:
+      """
+      deferred
+      waited
+      """
 
   @lute-bug
   Scenario: A negative wait is none

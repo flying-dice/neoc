@@ -134,11 +134,13 @@ return function(...)
 end
 "##;
 
-#[allow(clippy::unit_arg)] // `Ok(next_turn().await)`: the turn's wait has no value, and the call is its one line
 fn defer_self(lua: &Lua) -> mlua::Result<mlua::Function> {
     let queue = lua.create_function(|lua, ()| scheduler::defer_current(lua))?;
-    let turn =
-        lifecycle::async_function(lua, Role::Timer, |_, ()| async { Ok(scheduler::next_turn().await) })?; // coverage-unit-only: only the main chunk of an engine its embedder drives (`exec_async`, as `NeoCloud` does) is not a thread of the scheduler, and the built `neoc` runs every main chunk, on the scheduler. Unit test: `tests::defer_self_in_the_main_chunk_of_an_embedded_engine_gives_way_and_goes_on`
+    let turn = lifecycle::async_function(lua, Role::Timer, |_, ()| async {
+        // coverage-unit-only: only the main chunk of an engine its embedder drives (`exec_async`, as `NeoCloud` does) is not a thread of the scheduler, and the built `neoc` runs every main chunk on the scheduler. Unit test: `tests::defer_self_in_the_main_chunk_of_an_embedded_engine_gives_way_and_goes_on`
+        scheduler::next_turn().await;
+        Ok(()) // coverage-unit-only: only the main chunk of an engine its embedder drives (`exec_async`, as `NeoCloud` does) is not a thread of the scheduler, and the built `neoc` runs every main chunk on the scheduler. Unit test: `tests::defer_self_in_the_main_chunk_of_an_embedded_engine_gives_way_and_goes_on`
+    })?; // coverage-unit-only: only the main chunk of an engine its embedder drives (`exec_async`, as `NeoCloud` does) is not a thread of the scheduler, and the built `neoc` runs every main chunk on the scheduler. Unit test: `tests::defer_self_in_the_main_chunk_of_an_embedded_engine_gives_way_and_goes_on`
     // on the engine's own built-ins: a script that shadowed `coroutine` before it required the module changes nothing
     lua.load(DEFER_SELF)
         .set_name("=task.deferSelf")

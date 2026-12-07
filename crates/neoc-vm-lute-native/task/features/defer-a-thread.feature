@@ -67,7 +67,12 @@ Feature: Defer a thread until the caller has yielded
       deferred	3
       """
 
+  @lute-bug
   Scenario: A deferred function that fails is reported and the next one still runs
+    Lute exits 0 here (it exits 1 for a failed thread only when nothing else is left to run); neoc exits 1 for every
+    thread that fails and is not caught (story 024). See
+    `.issues/lute/a-thread-that-fails-sets-the-exit-status-only-when-it-ends-the-run.md`. Not compared with Lute.
+
     Given a file `main.luau` containing:
       """
       local task = require("@lute/task")
@@ -80,7 +85,8 @@ Feature: Defer a thread until the caller has yielded
       print("queued")
       """
     When I run neoc run --allow @lute/task main.luau
-    Then stdout is:
+    Then it exits with status 1
+    And stdout is:
       """
       queued
       the next one still runs

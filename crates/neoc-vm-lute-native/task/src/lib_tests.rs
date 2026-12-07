@@ -1,5 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::future::Future;
+
 use neoc_vm_core::mlua::{self, Lua};
 
 /// An engine with `task` as a global, made as `neoc run` makes one.
@@ -552,7 +554,7 @@ fn a_threads_status_is_named_as_coroutine_status_names_it() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn defer_self_in_the_main_chunk_of_an_embedded_engine_gives_way_and_goes_on() {
     let lua = lua();
-    lua.load(
+    let chunk = lua.load(
         r#"
         log = {}
         task.defer(function() table.insert(log, "other") end)
@@ -560,11 +562,14 @@ async fn defer_self_in_the_main_chunk_of_an_embedded_engine_gives_way_and_goes_o
         task.deferSelf()
         table.insert(log, "after")
         "#,
-    )
-    .set_name("@main.luau")
-    .exec_async()
-    .await
-    .expect("run");
+    );
+    let chunk = chunk.set_name("@main.luau");
+    let mut run = Box::pin(chunk.exec_async());
+    // `deferSelf` gives way: the chunk is still pending after its first poll, with only what came before it done
+    let first = std::future::poll_fn(|cx| std::task::Poll::Ready(run.as_mut().poll(cx))).await;
+    assert!(first.is_pending(), "deferSelf returned at once");
+    assert!(!log(&lua).contains(&"after".to_string()), "the chunk went on past deferSelf");
+    run.await.expect("run");
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         while log(&lua).len() < 3 {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
@@ -576,4 +581,54 @@ async fn defer_self_in_the_main_chunk_of_an_embedded_engine_gives_way_and_goes_o
     assert_eq!(log.remove(0), "before");
     log.sort();
     assert_eq!(log, ["after", "other"]);
+}
+
+/// On a paused clock the time a wait or a delay takes is exact: a time is cut to whole milliseconds as Lute cuts it
+/// (`0.0004` s is none, `0.0159` s is 15 ms), a `Duration` waits as long as the seconds it holds, and delays fire in
+/// the order of their deadlines, whatever order they were made in.
+#[tokio::test(start_paused = true)]
+async fn waits_and_delays_take_exactly_the_whole_milliseconds_asked() {
+    let lua = lua();
+    let time = neoc_vm_lute_time::open(&lua).expect("time");
+    lua.globals().set("time", time).expect("global");
+    let start = tokio::time::Instant::now();
+    #[allow(clippy::cast_precision_loss)]
+    let now = lua.create_function(move |_, ()| Ok(start.elapsed().as_nanos() as f64 / 1e6)).expect("now");
+    lua.globals().set("now", now).expect("global");
+    run(
+        &lua,
+        r#"
+        log = {}
+        local function at(name) table.insert(log, name .. "@" .. now()) end
+        task.delay(500, function() at("last") end)
+        task.delay(0.5, function() at("last") end)
+        task.delay(0.2, function() at("middle") end)
+        task.delay(0.01, function() at("first") end)
+        task.delay(time.duration.milliseconds(30), function() at("duration") end)
+        task.delay(time.duration.seconds(1) - time.duration.milliseconds(900), function() at("derived") end)
+        task.delay(0.0209, function() at("cut") end)
+        table.insert(log, "short " .. task.wait(0.0004))
+        table.insert(log, "cut " .. task.wait(0.0159))
+        table.insert(log, "duration " .. task.wait(time.duration.milliseconds(40)))
+        "#,
+    )
+    .await
+    .expect("run");
+    let log = log(&lua);
+    // `delay(500)` is 500 s, so it is last of all; the others are in the order of their deadlines
+    assert_eq!(
+        log,
+        [
+            "short 0",
+            "first@10",
+            "cut 0.015",
+            "cut@20",
+            "duration@30",
+            "duration 0.04",
+            "derived@100",
+            "middle@200",
+            "last@500",
+            "last@500000"
+        ]
+    );
 }

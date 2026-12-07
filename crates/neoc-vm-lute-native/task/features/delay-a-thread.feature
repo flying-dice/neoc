@@ -64,19 +64,26 @@ Feature: Delay a thread until a time has passed
       the thread runs	1	2
       """
 
-  Scenario: Delayed threads run in the order of their deadlines
+  Scenario: Every delayed thread runs, and the run lasts until the last has
+    The order of deadlines, and a duration's exact length, are proved on a paused clock in the unit tests: neoc counts
+    each deadline from its own `delay` call, so a script held up for longer than the gap between two deadlines would
+    reorder them, and no feature can rule that out.
+
     Given a file `main.luau` containing:
       """
       local task = require("@lute/task")
-      task.delay(0.5, function()
-      	print("last")
-      end)
-      task.delay(0.2, function()
-      	print("middle")
-      end)
-      task.delay(0.01, function()
-      	print("first")
-      end)
+      local ran = 0
+      local function done(name)
+      	return function()
+      		ran += 1
+      		if ran == 3 then
+      			print("all three ran, the last was " .. name)
+      		end
+      	end
+      end
+      task.delay(0.05, done("a"))
+      task.delay(0.03, done("a"))
+      task.delay(0.01, done("a"))
       print("the caller finishes")
       """
     When I run neoc run --allow @lute/task main.luau
@@ -84,9 +91,7 @@ Feature: Delay a thread until a time has passed
     And stdout is:
       """
       the caller finishes
-      first
-      middle
-      last
+      all three ran, the last was a
       """
 
   Scenario: Delays of no time run in the order they were made, after the caller finishes
