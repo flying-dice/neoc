@@ -90,13 +90,17 @@ Feature: Upgrade a request in the handler, and only there
       end
       local saved, light
       local serverHandle
-      local server = net.server.serve({
+      local server
+      server = net.server.serve({
       	port = 0,
       	handler = function(req, current)
       		saved = { req, current }
       		light = next(getmetatable(req))
       		if req.path == "/ws" then
       			current:upgrade(req)
+      			return nil
+      		elseif req.path == "/ws-via-server" then
+      			server:upgrade(req)
       			return nil
       		end
       		return "answered"
@@ -110,6 +114,7 @@ Feature: Upgrade a request in the handler, and only there
       local headers = { ["Sec-WebSocket-Key"] = "dGhlIHNhbXBsZSBub25jZQ==", ["Sec-WebSocket-Version"] = "13" }
       net.client.request(`127.0.0.1:{server.port}/plain`, { headers = headers })
       print("a late upgrade", saved[2]:upgrade(saved[1]))
+      print("a late upgrade through the server", server:upgrade(saved[1]))
       print("the key", typeof(light))
       local opened = false
       local ws = net.client.websocket(`ws://127.0.0.1:{server.port}/ws`, { onopen = function() opened = true end })
@@ -129,6 +134,17 @@ Feature: Upgrade a request in the handler, and only there
       show("client close newproxy", ws.close, newproxy())
       show("client close light", ws.close, light)
       ws:close()
+      local viaServer = false
+      local second = net.client.websocket(`ws://127.0.0.1:{server.port}/ws-via-server`, {
+      	onopen = function()
+      		viaServer = true
+      	end,
+      })
+      wait(function()
+      	return viaServer
+      end)
+      print("an upgrade through the server's own function opens")
+      second:close()
       server.close()
       """
     When I run neoc run --allow @lute/net --allow @lute/task main.luau
@@ -136,6 +152,7 @@ Feature: Upgrade a request in the handler, and only there
     And stdout is:
       """
       a late upgrade	false
+      a late upgrade through the server	false
       the key	userdata
       server send newproxy	true	0
       server send light	false	invalid argument #1 to 'ServerWebSocketHandle.send' (userdata expected, got userdata)
@@ -145,6 +162,7 @@ Feature: Upgrade a request in the handler, and only there
       client send light	false	invalid argument #1 to 'WebSocketHandle.send' (userdata expected, got userdata)
       client close newproxy	false	Invalid websocket
       client close light	false	invalid argument #1 to 'WebSocketHandle.close' (userdata expected, got userdata)
+      an upgrade through the server's own function opens
       """
 
   Scenario: A WebSocket's callbacks are refused the wrong arguments in Lute's words

@@ -333,17 +333,16 @@ fn arguments_are_read_and_refused_as_luau_reads_them() {
         "invalid argument #2 to 'f' (string expected, got boolean)"
     );
     let light = Value::LightUserData(mlua::LightUserData(std::ptr::null_mut()));
-    assert_eq!(super::type_name(Some(&light)), "userdata");
-    assert_eq!(super::type_name(None), "no value");
+    assert_eq!(super::type_name(&light), "userdata");
 }
 
 /// A number is named `number`, whether mlua has it as an integer or not, as `luaL_typename` names it.
 #[test]
 fn a_number_is_named_number() {
     use mlua::Value;
-    assert_eq!(super::type_name(Some(&Value::Integer(1))), "number");
-    assert_eq!(super::type_name(Some(&Value::Number(1.5))), "number");
-    assert_eq!(super::type_name(Some(&Value::Boolean(true))), "boolean");
+    assert_eq!(super::type_name(&Value::Integer(1)), "number");
+    assert_eq!(super::type_name(&Value::Number(1.5)), "number");
+    assert_eq!(super::type_name(&Value::Boolean(true)), "boolean");
 }
 
 /// A payload is binary from a buffer, text from a string or a number, and refused otherwise; text that is not UTF-8

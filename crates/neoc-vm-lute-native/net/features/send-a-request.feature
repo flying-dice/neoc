@@ -81,6 +81,7 @@ Feature: Send a request and read the response
       end
       sent("plain", base .. "/plain")
       sent("with scheme", "http://" .. base .. "/scheme")
+      sent("not strings", base .. "/skip", { headers = { ["X-Skip"] = true, ["X-Table"] = {}, ["X-Keep"] = "1" } })
       sent("accept", base .. "/accept", { headers = { Accept = "text/plain" } })
       sent("lower accept", base .. "/lower", { headers = { accept = "text/csv" } })
       sent("body", base .. "/body", { body = "forced" })
@@ -99,6 +100,7 @@ Feature: Send a request and read the response
       """
       plain	GET	/plain	0	accept=*/*
       with scheme	GET	/scheme	0	accept=*/*
+      not strings	GET	/skip	0	accept=*/*;x-keep=1
       accept	GET	/accept	0	accept=text/plain
       lower accept	GET	/lower	0	accept=text/csv
       body	POST	/body	6	accept=*/*;content-length=6;content-type=application/x-www-form-urlencoded

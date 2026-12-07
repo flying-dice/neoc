@@ -422,6 +422,8 @@ Feature: Talk over a WebSocket, from the client and from the server
       		done = true
       	end,
       })
+      -- a connection with no callbacks ends as quietly
+      local quiet = net.client.websocket(`ws://127.0.0.1:{server.port}/`)
       wait(function()
       	return opened
       end)

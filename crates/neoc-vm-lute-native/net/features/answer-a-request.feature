@@ -26,7 +26,7 @@ Feature: Answer a request with what the handler returns
       		elseif p == "/number" then
       			return 42
       		elseif p == "/table" then
-      			return { status = 201, body = "made", headers = { ["X-One"] = "1", ["X-Two"] = 2 } }
+      			return { status = 201, body = "made", headers = { ["X-One"] = "1", ["X-Two"] = 2, ["X-Skip"] = true } }
       		elseif p == "/teapot" then
       			return { status = 418, body = "tea" }
       		elseif p == "/empty" then
@@ -192,6 +192,7 @@ Feature: Answer a request with what the handler returns
       	task.deferSelf()
       end
       print("a websocket is accepted with no handler")
+      ws:send("no message callback to take it")
       ws:close()
       while closed == nil do
       	task.deferSelf()

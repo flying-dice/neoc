@@ -464,3 +464,58 @@ fn a_connection_outlives_its_handle() {
     peer.join().unwrap();
     assert_eq!(strings(&lua, "got"), ["late greeting"]);
 }
+
+/// What the script sets is what is sent: an `Accept` of its own, a `Content-Type` of its own with a body, and no
+/// header whose value is no string or number.
+#[test]
+fn the_scripts_headers_are_sent_and_what_is_no_header_is_not() {
+    let lua = lua();
+    run(
+        &lua,
+        r#"
+        local seen
+        local instance = server.serve({ port = 0, handler = function(req) seen = req return "" end })
+        client.request(`127.0.0.1:{instance.port}/`, {
+            body = "a,b",
+            headers = { ["X-Skip"] = true, ["X-Keep"] = "1", Accept = "text/csv", ["Content-Type"] = "text/csv" },
+        })
+        results = {
+            tostring(seen.headers["x-skip"]),
+            seen.headers["x-keep"],
+            seen.headers.accept,
+            seen.headers["content-type"],
+        }
+        instance.close()
+        "#,
+    );
+    assert_eq!(strings(&lua, "results"), ["nil", "1", "text/csv", "text/csv"]);
+}
+
+/// A connection with no callbacks at all still ends as the peer ends it, and a second close is nothing.
+#[test]
+fn a_connection_without_callbacks_ends_quietly() {
+    let lua = lua();
+    run(
+        &lua,
+        r#"
+        local ended = false
+        local instance = server.serve({
+            port = 0,
+            handler = function(req, current) current:upgrade(req) return nil end,
+            websocket = {
+                message = function(ws) ws:send("echo") ws:close() end,
+                close = function() ended = true end,
+            },
+        })
+        local ws = client.websocket(`ws://127.0.0.1:{instance.port}/`)
+        ws:send("a")
+        while not ended do pass() end
+        ws:close()
+        ws:close()
+        instance.close()
+        "#,
+    );
+    let (port, peer) = outside_peer(Peer::Resets);
+    run(&lua, &format!(r#"client.websocket("ws://127.0.0.1:{port}")"#));
+    peer.join().unwrap();
+}

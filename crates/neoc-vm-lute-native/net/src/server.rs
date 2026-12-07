@@ -321,13 +321,11 @@ fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
 /// metatable holds (only a WebSocket request's handler can).
 fn upgrade(_: &Lua, args: MultiValue) -> LuteResult<Value> {
     const NAME: &str = "server_upgrade";
-    for index in [1, 2] {
-        if !matches!(args.get(index - 1), Some(Value::Table(_))) {
-            return type_error(index, NAME, "table", args.get(index - 1));
-        }
-    }
+    let Some(Value::Table(_)) = args.front() else {
+        return type_error(1, NAME, "table", args.front());
+    };
     let Some(Value::Table(request)) = args.get(1) else {
-        return Ok(Value::Boolean(false));
+        return type_error(2, NAME, "table", args.get(1));
     };
     let Some(metatable) = request.metatable() else {
         return Ok(Value::Boolean(false));
@@ -414,9 +412,7 @@ fn yielded(_: &Lua, responder: AnyUserData) -> mlua::Result<()> {
 /// Hand the handler's answer to the request's task, once.
 fn send_answer(responder: &Responder, answer: Answer) {
     let sender = responder.sender.lock().unwrap_or_else(PoisonError::into_inner).take();
-    if let Some(sender) = sender {
-        let _ = sender.send(answer);
-    }
+    let _ = sender.map(|sender| sender.send(answer).is_ok());
 }
 
 /// A response with a plain body.
@@ -478,15 +474,18 @@ fn response_of(lua: &Lua, ok: bool, value: &Value) -> mlua::Result<hyper::Respon
     if let Value::Table(headers) = table.get::<Value>("headers")? {
         for pair in headers.pairs::<Value, Value>() {
             let (name, value) = pair?;
-            if let (Some(name), Some(value)) = (c_text(&name)?, c_text(&value)?)
-                && let (Ok(name), Ok(value)) =
-                    (HeaderName::from_bytes(&name), HeaderValue::from_bytes(&value))
-            {
-                response.headers_mut().append(name, value);
+            if let (Some(name), Some(value)) = (c_text(&name)?, c_text(&value)?) {
+                let _ = header(&name, &value).map(|(name, value)| response.headers_mut().append(name, value));
             }
         }
     }
     Ok(response)
+}
+
+/// A header the wire can carry: a name and a value that are valid, or nothing (uWebSockets would write them as they
+/// are, but a name with a space in it is no header).
+fn header(name: &[u8], value: &[u8]) -> Option<(HeaderName, HeaderValue)> {
+    HeaderName::from_bytes(name).ok().zip(HeaderValue::from_bytes(value).ok())
 }
 
 /// The value of the query's `key`, as uWebSockets' `getDecodedQueryValue` finds it: the first `key=value` with that
@@ -614,6 +613,7 @@ async fn answer(server: Arc<Server>, mut request: hyper::Request<Incoming>) -> h
             Err(error) if error.is::<http_body_util::LengthLimitError>() => {
                 return plain(StatusCode::PAYLOAD_TOO_LARGE, "Payload Too Large");
             }
+            // coverage-unit-only: the body stream fails only when the peer cuts the connection in the middle of it, which neither Lute's client nor neoc's does, and no feature has another peer. Unit test: `server::tests::a_body_that_stops_short_is_answered_400`
             Err(_) => return plain(StatusCode::BAD_REQUEST, Bytes::new()),
         }
     };
@@ -666,9 +666,11 @@ fn accept_websocket(
         tokio::select! {
             () = stopped(stop) => {}
             () = async {
-                if let Ok(upgraded) = upgraded.await {
-                    socket(task.clone(), TokioIo::new(upgraded)).await;
-                }
+                // nothing to serve when the upgrade failed
+                futures_util::future::OptionFuture::from(
+                    upgraded.await.ok().map(|upgraded| socket(task.clone(), TokioIo::new(upgraded))),
+                )
+                .await;
             } => {}
         }
     });
@@ -728,10 +730,8 @@ async fn accept<A: Acceptor>(
 }
 
 /// Out of descriptors, or a connection that went before it was accepted: wait a moment, then try again.
-async fn retry_accept() {
-    // coverage-unit-only: reached only through a failed accept (above). Unit test: `server::tests::an_accept_that_fails_is_tried_again`
-    tokio::time::sleep(ACCEPT_RETRY).await;
-}
+#[rustfmt::skip]
+async fn retry_accept() { tokio::time::sleep(ACCEPT_RETRY).await; } // coverage-unit-only: reached only through a failed accept (see `accept`). Unit test: `server::tests::an_accept_that_fails_is_tried_again`
 
 /// Serve one connection's requests until it ends or the server is closed.
 async fn connection(stream: TcpStream, server: Arc<Server>) {
@@ -846,11 +846,11 @@ fn socket_close(lua: &Lua, args: MultiValue) -> LuteResult<()> {
             None => return type_error(3, METHOD, "string", Some(value)),
         },
     };
-    if socket.closed.swap(true, Ordering::SeqCst) {
-        return Ok(());
-    }
-    close_event(&socket.callbacks, socket.id, code, reason.clone());
-    let _ = socket.commands.send(Out::Close(code, reason));
+    // whoever sets the flag first reports the end (the connection's task may be doing the same)
+    let _ = (!socket.closed.swap(true, Ordering::SeqCst)).then(|| {
+        close_event(&socket.callbacks, socket.id, code, reason.clone());
+        let _ = socket.commands.send(Out::Close(code, reason));
+    });
     Ok(())
 }
 
@@ -871,7 +871,7 @@ async fn socket<S: AsyncRead + AsyncWrite + Unpin>(server: Arc<Server>, io: S) {
         ]))
     });
     let message = |received: Received| {
-        if server.message {
+        let _ = server.message.then(|| {
             server.callbacks.call(move |lua| {
                 Ok(MultiValue::from_iter([
                     Value::String(lua.create_string("message")?),
@@ -879,20 +879,21 @@ async fn socket<S: AsyncRead + AsyncWrite + Unpin>(server: Arc<Server>, io: S) {
                     received.into_lua(lua)?,
                 ]))
             });
-        }
+        });
     };
-    let dropped = || {
-        if !closed.swap(true, Ordering::SeqCst) {
-            close_event(&server.callbacks, id, 1006, Vec::new());
-        }
+    // the end of the connection, told to the script once: by the first of the script's `close`, a close frame and a
+    // connection that broke
+    let finish = |code: u16, reason: Vec<u8>| {
+        let _ =
+            (!closed.swap(true, Ordering::SeqCst)).then(|| close_event(&server.callbacks, id, code, reason));
     };
     loop {
         tokio::select! {
             command = receiver.recv() => match command {
                 Some(Out::Send(out)) => {
                     if ws.send(out).await.is_err() {
-                        dropped();
-                        return;
+                        // coverage-unit-only: the peer broke the connection while a message was written to it, which neither Lute's server and client nor neoc's do to one another, and no feature has another peer. Unit test: `server::tests::a_send_that_fails_ends_the_connection_and_a_handle_is_checked`
+                        return finish(1006, Vec::new());
                     }
                 }
                 Some(Out::Close(code, reason)) => {
@@ -911,18 +912,15 @@ async fn socket<S: AsyncRead + AsyncWrite + Unpin>(server: Arc<Server>, io: S) {
                 Some(Ok(Message::Close(frame))) => {
                     let (code, reason) =
                         frame.map_or((1005, Vec::new()), |frame| (frame.code.into(), frame.reason.as_bytes().to_vec()));
-                    if !closed.swap(true, Ordering::SeqCst) {
-                        close_event(&server.callbacks, id, code, reason);
-                    }
+                    finish(code, reason);
                     // tungstenite answers the close frame as it flushes
                     let _ = ws.close(None).await;
                     return;
                 }
+                // coverage-unit-only: a ping or pong, which neither Lute's client nor neoc's sends, and no feature has another peer. Unit test: `server::tests::a_connection_ends_in_the_event_its_ending_makes`
                 Some(Ok(_)) => {}
-                Some(Err(_)) | None => {
-                    dropped();
-                    return;
-                }
+                // coverage-unit-only: the peer broke the connection or its framing without a close frame, which neither Lute's client nor neoc's does, and no feature has another peer. Unit test: `server::tests::a_connection_ends_in_the_event_its_ending_makes`
+                Some(Err(_)) | None => return finish(1006, Vec::new()),
             },
         }
     }

@@ -75,6 +75,7 @@ fn upgrade_is_refused_the_wrong_arguments_and_a_late_call() {
         client.request(`127.0.0.1:{instance.port}/`, { headers = key })
         results = {
             tostring(saved[2]:upgrade(saved[1])),
+            tostring(instance:upgrade(saved[1])),
             select(2, pcall(instance.upgrade)),
             select(2, pcall(instance.upgrade, 1, 2)),
             select(2, pcall(instance.upgrade, {})),
@@ -87,6 +88,7 @@ fn upgrade_is_refused_the_wrong_arguments_and_a_late_call() {
     assert_eq!(
         strings(&lua, "results"),
         [
+            "false",
             "false",
             "missing argument #1 to 'server_upgrade' (table expected)",
             "invalid argument #1 to 'server_upgrade' (table expected, got number)",
@@ -571,4 +573,36 @@ fn a_send_to_a_connection_that_ended_answers_zero() {
         "#,
     );
     assert_eq!(strings(&lua, "results"), ["0"]);
+}
+
+/// A handler can upgrade through the server table itself (not the one it was given), and a server whose WebSocket has no
+/// `message` callback takes a message and says nothing.
+#[test]
+fn a_handler_upgrades_through_the_server_and_a_message_with_no_callback_is_dropped() {
+    let lua = lua();
+    run(
+        &lua,
+        r"
+        local log = {}
+        local instance
+        instance = server.serve({
+            port = 0,
+            handler = function(req)
+                instance:upgrade(req)
+                return nil
+            end,
+            websocket = {
+                open = function() table.insert(log, 'open') end,
+                close = function(_, code) table.insert(log, 'close ' .. code) end,
+            },
+        })
+        local ws = client.websocket(`ws://127.0.0.1:{instance.port}/`, {})
+        ws:send('ignored')
+        ws:close()
+        while #log < 2 do pass() end
+        results = log
+        instance.close()
+        ",
+    );
+    assert_eq!(strings(&lua, "results"), ["open", "close 1005"]);
 }

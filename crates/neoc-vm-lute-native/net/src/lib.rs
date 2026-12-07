@@ -52,13 +52,12 @@ pub(crate) fn fail<T>(message: impl Into<String>) -> LuteResult<T> {
 }
 
 /// `luaL_typename`: an argument's type as Luau names it, `no value` when there is none.
-pub(crate) fn type_name(value: Option<&Value>) -> &'static str {
+pub(crate) fn type_name(value: &Value) -> &'static str {
     match value {
-        None => "no value",
-        Some(Value::UserData(_) | Value::LightUserData(_)) => "userdata",
+        Value::UserData(_) | Value::LightUserData(_) => "userdata",
         // Luau has one number type; `integer` is mlua's own name for a number with no fraction
-        Some(Value::Integer(_) | Value::Number(_)) => "number",
-        Some(value) => value.type_name(),
+        Value::Integer(_) | Value::Number(_) => "number",
+        value => value.type_name(),
     }
 }
 
@@ -73,7 +72,7 @@ pub(crate) fn type_error<T>(
         None => fail(format!("missing argument #{index} to '{function}' ({expected} expected)")),
         Some(value) => fail(format!(
             "invalid argument #{index} to '{function}' ({expected} expected, got {})",
-            type_name(Some(value))
+            type_name(value)
         )),
     }
 }
@@ -136,6 +135,7 @@ impl Payload {
             Self::Text(bytes) => match String::from_utf8(bytes) {
                 Ok(text) => Message::Text(text.into()),
                 Err(error) => {
+                    // coverage-unit-only: the bytes go in a text frame as they are, for a peer that takes them; the only peer a feature has is neoc's, which refuses a text frame that is not UTF-8. Unit test: `tests::a_payload_is_read_and_framed_as_lute_sends_it`
                     Message::Frame(Frame::message(error.into_bytes(), OpCode::Data(Data::Text), true))
                 }
             },

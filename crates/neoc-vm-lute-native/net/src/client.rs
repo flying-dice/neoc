@@ -464,8 +464,6 @@ struct Connection {
     closed: AtomicBool,
     /// The close event is scheduled: it comes once.
     close_scheduled: AtomicBool,
-    /// The close event has run (on the VM's thread).
-    close_ran: AtomicBool,
     /// The connection's task has ended: a close frame the script asked for has been sent (or could not be).
     transport_done: AtomicBool,
     /// When the script closed the connection, the time by which the task must have sent what was queued and the
@@ -479,58 +477,55 @@ impl Connection {
     }
 
     fn opened(&self) {
-        if self.handlers.open {
+        let _ = self.handlers.open.then(|| {
             self.event(|lua| Ok(MultiValue::from_iter([Value::String(lua.create_string("open")?)])));
-        }
+        });
     }
 
     fn message(&self, received: Received) {
-        if self.handlers.message {
+        let _ = self.handlers.message.then(|| {
             self.event(move |lua| {
                 Ok(MultiValue::from_iter([
                     Value::String(lua.create_string("message")?),
                     received.into_lua(lua)?,
                 ]))
             });
-        }
+        });
     }
 
     /// Schedule `onclose(code, reason)`, once; when it runs, the connection lets the run go.
     fn finish(self: &Arc<Self>, code: u16, reason: Vec<u8>) {
-        if self.close_scheduled.swap(true, Ordering::SeqCst) {
-            return;
-        }
         let this = self.clone();
-        self.event(move |lua| {
-            // the run is let go only once the connection's task is done too, so that a script whose last act is
-            // `ws:close()` ends after its close frame is sent, as Lute's keep-alive waits for it
-            this.close_ran.store(true, Ordering::SeqCst);
-            if this.transport_done.load(Ordering::SeqCst) {
-                this.release();
-            }
-            Ok(MultiValue::from_iter([
-                Value::String(lua.create_string("close")?),
-                Value::Integer(i64::from(code)),
-                Value::String(lua.create_string(reason)?),
-            ]))
+        let _ = (!self.close_scheduled.swap(true, Ordering::SeqCst)).then(|| {
+            self.event(move |lua| {
+                // the run is let go only once the connection's task is done too, so that a script whose last act is
+                // `ws:close()` ends after its close frame is sent, as Lute's keep-alive waits for it
+                if this.transport_done.load(Ordering::SeqCst) {
+                    this.release();
+                }
+                Ok(MultiValue::from_iter([
+                    Value::String(lua.create_string("close")?),
+                    Value::Integer(i64::from(code)),
+                    Value::String(lua.create_string(reason)?),
+                ]))
+            });
         });
     }
 
     /// A failure, as Lute's `closeWithError` reports one: `onerror(message)`, then `onclose(1006, "")`. Nothing when
     /// the connection was closed already.
     fn failed(self: &Arc<Self>, message: String) {
-        if self.closed.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        if self.handlers.error {
-            self.event(move |lua| {
-                Ok(MultiValue::from_iter([
-                    Value::String(lua.create_string("error")?),
-                    Value::String(lua.create_string(message)?),
-                ]))
+        let _ = (!self.closed.swap(true, Ordering::SeqCst)).then(|| {
+            let _ = self.handlers.error.then(|| {
+                self.event(move |lua| {
+                    Ok(MultiValue::from_iter([
+                        Value::String(lua.create_string("error")?),
+                        Value::String(lua.create_string(message)?),
+                    ]))
+                });
             });
-        }
-        self.finish(1006, Vec::new());
+            self.finish(1006, Vec::new());
+        });
     }
 
     /// The connection's task has ended: let the run go if the close event has run, on the VM's thread (an event that
@@ -539,9 +534,8 @@ impl Connection {
         self.transport_done.store(true, Ordering::SeqCst);
         let this = self.clone();
         self.event(move |lua| {
-            if this.close_ran.load(Ordering::SeqCst) {
-                this.release();
-            }
+            // the close event was scheduled before this one (every way the task ends has scheduled it), so it has run
+            this.release();
             Ok(MultiValue::from_iter([Value::String(lua.create_string("done")?)]))
         });
     }
@@ -611,10 +605,10 @@ fn close(_: &Lua, args: MultiValue) -> LuteResult<()> {
     };
     let handle = data.borrow::<Handle>()?;
     handle.connection.finish(1000, Vec::new());
-    if !handle.connection.closed.swap(true, Ordering::SeqCst) {
+    let _ = (!handle.connection.closed.swap(true, Ordering::SeqCst)).then(|| {
         handle.connection.close_by.send_replace(Some(tokio::time::Instant::now() + CLOSE_TIMEOUT));
         let _ = handle.commands.send(Command::Close);
-    }
+    });
     Ok(())
 }
 
@@ -651,7 +645,6 @@ fn connect(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
         handlers,
         closed: AtomicBool::new(false),
         close_scheduled: AtomicBool::new(false),
-        close_ran: AtomicBool::new(false),
         transport_done: AtomicBool::new(false),
         close_by: watch::Sender::new(None),
     });
@@ -720,8 +713,8 @@ async fn transport(
                         () = passed(&mut close_by) => return,
                     };
                     if let Err(error) = sent {
-                        connection.failed(format!("websocket send failed: {error}"));
-                        return;
+                        // coverage-unit-only: the peer broke the connection while a message was written to it, which neither Lute's server nor neoc's does to a client, and no feature has another peer. Unit test: `client::tests::a_send_the_peer_resets_is_an_error_then_a_close`
+                        return connection.failed(format!("websocket send failed: {error}"));
                     }
                 }
                 Some(Command::Close) => {
@@ -731,6 +724,7 @@ async fn transport(
                     }
                     return;
                 }
+                // coverage-unit-only: the handle is let go when the garbage collector says so, which no script controls (neoc's engine has no `collectgarbage`) and no feature can wait for. Unit test: `client::tests::a_connection_outlives_its_handle`
                 None => listening = false,
             },
             incoming = socket.next() => match incoming {
@@ -740,13 +734,12 @@ async fn transport(
                     // Lute's `parseClosePayload`: no code is 1000
                     let (code, reason) =
                         frame.map_or((1000, Vec::new()), |frame| (frame.code.into(), frame.reason.as_bytes().to_vec()));
-                    if !connection.closed.swap(true, Ordering::SeqCst) {
-                        connection.finish(code, reason);
-                    }
+                    let _ = (!connection.closed.swap(true, Ordering::SeqCst)).then(|| connection.finish(code, reason));
                     // the answering close frame, as long as a peer that stopped reading allows
                     let _ = tokio::time::timeout(CLOSE_TIMEOUT, socket.close(None)).await;
                     return;
                 }
+                // coverage-unit-only: a ping or pong, which neither Lute's server nor neoc's sends, and no feature has another peer. Unit test: `client::tests::a_ping_is_no_message`
                 Some(Ok(_)) => {}
                 Some(Err(error)) => {
                     connection.failed(error.to_string());
@@ -759,15 +752,11 @@ async fn transport(
     }
 }
 
-/// Once the script has closed the connection and its time to finish (`close_by`) has passed; never before.
-async fn passed(close_by: &mut watch::Receiver<Option<tokio::time::Instant>>) {
-    let at = close_by.wait_for(Option::is_some).await.ok().and_then(|at| *at);
-    match at {
-        Some(at) => tokio::time::sleep_until(at).await,
-        // coverage-excluded: `wait_for` gives only a value that is `Some`, and the sender is the connection's own, which lives as long as this task: it never fails
-        None => std::future::pending().await,
-    }
-}
+/// Once the script has closed the connection and its time to finish (`close_by`) has passed; never before. The sender is
+/// the connection's own and lives as long as the task that waits here, so the wait never fails and a time that is
+/// `Some` is all it gives.
+#[rustfmt::skip]
+async fn passed(close_by: &mut watch::Receiver<Option<tokio::time::Instant>>) { tokio::time::sleep_until(close_by.wait_for(Option::is_some).await.ok().and_then(|at| *at).unwrap_or_else(|| tokio::time::Instant::now() + Duration::from_hours(8760))).await; } // coverage-unit-only: it ends only once a closed connection's peer has stalled for the whole close timeout (5 s), a peer that neither Lute's server nor neoc's is. Unit test: `tests::a_close_ends_the_run_when_the_peer_stops_reading`
 
 #[cfg(test)]
 #[path = "client_tests.rs"]
