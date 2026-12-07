@@ -55,7 +55,7 @@ def test_every_failure_of_a_run_exits_1(sandbox):
     assert sandbox.run("fine.luau").returncode == 1  # an invalid neoc.json
 
 
-@pytest.mark.story(*STORY, ac=3)
+@pytest.mark.story(*STORY, ac=4)
 @pytest.mark.parametrize("args", [["bogus"], ["run", "--nope", "x.luau"], ["run", "--lua", "x.luau"],
                                   ["build", "x.luau"], ["check", "x.luau"], ["fmt"], ["lsp"], ["run", "--neoc", "x.luau"],
                                   ["run"]],
@@ -68,7 +68,7 @@ def test_a_mistake_in_the_command_line_exits_2(sandbox, args):
     assert res.returncode == 2 and "never" not in res.stdout, res
 
 
-@pytest.mark.story(*STORY, ac=4)
+@pytest.mark.story(*STORY, ac=5)
 def test_a_test_that_hangs_past_its_limit_exits_124(sandbox):
     """A test that hangs past its limit exits 124."""
     sandbox.write("hang.test.lua", 'local t = require("@neoc/test")\nt.test("spins", function() while true do end end)')
@@ -76,7 +76,7 @@ def test_a_test_that_hangs_past_its_limit_exits_124(sandbox):
     assert res.returncode == 124, res
 
 
-@pytest.mark.story(*STORY, ac=5)
+@pytest.mark.story(*STORY, ac=6)
 @pytest.mark.skipif(os.name != "posix", reason="process ids and ps")
 @pytest.mark.parametrize("name,ending,code", [
     ("ends", "", 0),
@@ -147,7 +147,7 @@ def wait_ready(sandbox, proc, timeout=20):
     raise AssertionError("the script never got ready (rc=%r): %r" % (proc.poll(), (sandbox.root / "out.txt").read_text()))
 
 
-@pytest.mark.story(*STORY, ac=6)
+@pytest.mark.story(*STORY, ac=7)
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT], ids=["sigterm", "ctrl-c"])
 def test_a_signal_tells_the_script_to_shut_down_and_the_run_ends_when_it_has(sandbox, sig):
     """Ctrl-C and SIGTERM do not kill the run outright: they tell the script to shut down (what `@neoc/workers` offers as `on_shutdown`), and the run ends when the script and its background work have."""
@@ -164,11 +164,10 @@ def test_a_signal_tells_the_script_to_shut_down_and_the_run_ends_when_it_has(san
     assert "shutting down cleanly" in out
 
 
-@pytest.mark.story(*STORY, ac=6)
-@pytest.mark.xfail(strict=True, reason="vault: Status today = partly met 6 (open question 21): a script that never waits for the "
-                                       "shutdown signal may not be interruptible")
+@pytest.mark.story(*STORY, ac=7)
 def test_a_script_that_never_waits_for_the_signal_is_still_interrupted(sandbox):
-    """...(and a script that ignores the shutdown signal still ends when it is sent Ctrl-C)."""
+    """...any other run ends there, with status 130 (SIGINT): a script that ignores the shutdown signal still ends when it
+    is sent Ctrl-C, as Lute's does (open question 21, settled)."""
     proc = start(sandbox, 'local time = require("@neoc/time")\nrequire("@neoc/fs").write("ready.txt", "1")\nwhile true do time.sleep(time.Duration.from_millis(50)) end')
     try:
         wait_ready(sandbox, proc)
@@ -181,3 +180,5 @@ def test_a_script_that_never_waits_for_the_signal_is_still_interrupted(sandbox):
     finally:
         if proc.poll() is None:
             proc.kill()
+    # neoc ended the run itself, with the status of the signal (a process killed by SIGINT would read -2 here)
+    assert proc.returncode == 130, (proc.returncode, (sandbox.root / "out.txt").read_text())

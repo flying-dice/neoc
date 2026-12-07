@@ -18,7 +18,7 @@ As a CI author or someone wrapping neoc in a script, I want a run's exit status 
 - Ctrl-C and SIGTERM end a run, as Lute's ends on Ctrl-C, whatever the script is doing (a loop that never yields included). The first signal fires the shutdown signal (`@neoc/workers`' `on_shutdown`): a script waiting on it is left to clean up, and the run ends when the script and its background work have; any other run ends there, with status 130 (SIGINT) or 143 (SIGTERM). A second signal ends the run at once, with the status of that signal.
 - An operator can opt into a standalone script execution trace for file, inline, package and compiled runs. The capture records runtime phase names, durations and exit code. Detailed Rust–Luau binding names require a separate switch. Source, paths, arguments, logs, errors and payloads stay out of the capture. Script output and exit status retain their usual meaning. One capture command saves the trace archive, timeline and report, including for short successful scripts.
 
-**Status today:** met 1 to 8 (8 verified against local Jaeger across all four execution modes; 2, 3 and 7 by [the feature](../../features/024-rely-on-exit-status.feature): tasks are drained since story 030 step 8, and 7 follows the rule that settled open question 21).
+**Status today:** met 1 to 8 (8 verified against local Jaeger across all four execution modes; 2, 3 and 7 by [the feature](../../features/024-rely-on-exit-status.feature): tasks are drained since story 030 step 8, and 7 follows the rule that settled open question 21; the spec checks 7 too, with the status 130 that rule gives, since its strict xfail from before the rule was removed).
 
 *Inferred from the code and its tests.*
 
