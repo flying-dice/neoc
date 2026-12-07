@@ -22,7 +22,7 @@
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
@@ -113,25 +113,39 @@ struct Input {
 struct InputState {
     /// The chunks read and not yet taken.
     chunks: VecDeque<Chunk>,
-    /// The reads waiting for a chunk, oldest first: only the oldest takes one.
-    readers: VecDeque<Reader>,
+    /// The reads in line, by number: the waker of the thread waiting in each, once it has been polled. A read's own
+    /// entry is found by its number, never by a walk over the line.
+    waiting: HashMap<u64, Option<Waker>>,
+    /// The numbers of the reads in line, oldest first: only the oldest takes a chunk. A read given up leaves its
+    /// number behind until it comes to the front, or until those left behind are half the line (and at least
+    /// [`MIN_COMPACT`]), when they are cleared out in one pass.
+    line: VecDeque<u64>,
     /// The number of the last read made.
     last_reader: u64,
     /// The chunks asked of the input's thread and not yet read.
     asked: usize,
 }
 
-/// A read in line: its number, and the waker of the thread waiting in it once it has been polled.
-struct Reader {
-    id: u64,
-    waker: Option<Waker>,
-}
+/// The fewest numbers left behind in the line that are cleared out at once.
+const MIN_COMPACT: usize = 64;
 
 impl InputState {
+    /// The number of the oldest read still waiting; the numbers left behind before it are cleared away.
+    fn oldest(&mut self) -> Option<u64> {
+        while let Some(&id) = self.line.front() {
+            if self.waiting.contains_key(&id) {
+                return Some(id);
+            }
+            self.line.pop_front();
+        }
+        None
+    }
+
     /// Wake the oldest read if a chunk is there for it.
     fn wake_oldest(&mut self) {
         if !self.chunks.is_empty()
-            && let Some(waker) = self.readers.front_mut().and_then(|reader| reader.waker.take())
+            && let Some(id) = self.oldest()
+            && let Some(waker) = self.waiting.get_mut(&id).and_then(Option::take)
         {
             waker.wake();
         }
@@ -151,7 +165,7 @@ impl Input {
     /// already, so it reads only when asked.
     fn read(&self) -> LuteResult<Read<'_>> {
         let mut state = self.lock();
-        if state.chunks.len() + state.asked <= state.readers.len() {
+        if state.chunks.len() + state.asked <= state.waiting.len() {
             self.requests
                 .send(())
                 .map_err(|_| LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into())))?;
@@ -159,7 +173,8 @@ impl Input {
         }
         state.last_reader += 1;
         let id = state.last_reader;
-        state.readers.push_back(Reader { id, waker: None });
+        state.waiting.insert(id, None);
+        state.line.push_back(id);
         Ok(Read { input: self, id, done: false })
     }
 
@@ -186,18 +201,17 @@ impl Future for Read<'_> {
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Chunk> {
         let id = self.id;
         let mut state = self.input.lock();
-        if state.readers.front().is_some_and(|reader| reader.id == id)
+        if state.oldest() == Some(id)
             && let Some(chunk) = state.chunks.pop_front()
         {
-            state.readers.pop_front();
+            state.line.pop_front();
+            state.waiting.remove(&id);
             state.wake_oldest();
             drop(state);
             self.done = true;
             return Poll::Ready(chunk);
         }
-        if let Some(reader) = state.readers.iter_mut().find(|reader| reader.id == id) {
-            reader.waker = Some(cx.waker().clone());
-        }
+        state.waiting.insert(id, Some(cx.waker().clone()));
         Poll::Pending
     }
 }
@@ -209,11 +223,13 @@ impl Drop for Read<'_> {
             return;
         }
         let mut state = self.input.lock();
-        if let Some(place) = state.readers.iter().position(|reader| reader.id == self.id) {
-            state.readers.remove(place);
-            if place == 0 {
-                state.wake_oldest();
-            }
+        state.waiting.remove(&self.id);
+        if state.line.front() == Some(&self.id) {
+            state.line.pop_front();
+            state.wake_oldest();
+        } else if state.line.len() - state.waiting.len() >= MIN_COMPACT.max(state.waiting.len()) {
+            let InputState { line, waiting, .. } = &mut *state;
+            line.retain(|id| waiting.contains_key(id));
         }
     }
 }
@@ -622,5 +638,103 @@ mod tests {
     #[test]
     fn the_module_is_registered_at_lute_io() {
         assert!(neoc_vm_core::lute::module("io").is_some());
+    }
+
+    /// Many reads in line are made, polled and given up without a walk over the line for each (each read once
+    /// scanned all the older ones to keep its waker, and again to leave the line: 100,000 reads took minutes). The
+    /// numbers the reads given up leave behind are cleared out as they pile up, and the read left still gets the
+    /// next chunk. The bound is generous, for a debug build under load.
+    #[test]
+    fn many_reads_in_line_are_made_and_given_up_without_a_walk_over_the_line() {
+        let (input, asked) = fed();
+        let (_, waker) = counting();
+        let started = std::time::Instant::now();
+        let mut reads: Vec<_> = (0..100_000).map(|_| Box::pin(input.read().unwrap())).collect();
+        for read in &mut reads {
+            assert!(read.as_mut().poll(&mut Context::from_waker(&waker)).is_pending());
+        }
+        let mut first = reads.swap_remove(0);
+        // the newest first: none of them is at the front of the line
+        while let Some(read) = reads.pop() {
+            drop(read);
+        }
+        let took = started.elapsed();
+        assert!(took < std::time::Duration::from_secs(5), "100,000 reads took {took:?}");
+        let left = input.lock().line.len();
+        assert!(left <= super::MIN_COMPACT, "{left} numbers of reads given up are still in line");
+        input.arrive(Ok(Some(chunk("one"))));
+        assert_eq!(
+            taken(first.as_mut().poll(&mut Context::from_waker(&waker))).as_deref(),
+            Some(&b"one"[..])
+        );
+        assert_eq!(asked.try_iter().count(), 100_000);
+    }
+
+    /// A `std:task` task cancelled while it reads is closed in the call, as Lute's `task.cancel` closes its thread:
+    /// the script cannot resume it (`coroutine.resume`) and have it take the chunk read for the next reader (it once
+    /// did, while its cancel waited for the scheduler's next step).
+    #[test]
+    fn a_cancelled_reader_resumed_by_the_script_takes_no_chunk() {
+        let (input, _asked) = fed();
+        let input: &'static Input = Box::leak(Box::new(input));
+        let lua = neoc_vm_core::make_engine().unwrap();
+        let read =
+            neoc_vm_core::lute::async_function(&lua, move |lua, _: mlua::MultiValue| read_from(lua, input))
+                .unwrap();
+        let arrive = lua
+            .create_function(move |_, text: String| {
+                input.arrive(Ok(Some(chunk(&text))));
+                Ok(())
+            })
+            .unwrap();
+        let spawn_task = lua
+            .create_function(|lua, body: mlua::Function| {
+                let task = neoc_vm_core::scheduler::spawn(lua, body, mlua::MultiValue::new())?;
+                lua.create_function(move |_, ()| Ok(task.cancel()))
+            })
+            .unwrap();
+        let spawn = lua
+            .create_function(|lua, body: mlua::Function| {
+                let thread = lua.create_thread(body)?;
+                neoc_vm_core::scheduler::resume_now(lua, thread, mlua::MultiValue::new())
+            })
+            .unwrap();
+        let globals = lua.globals();
+        globals.set("read", read).unwrap();
+        globals.set("arrive", arrive).unwrap();
+        globals.set("spawn_task", spawn_task).unwrap();
+        globals.set("spawn", spawn).unwrap();
+        let main = lua
+            .load(
+                r#"
+                log = {}
+                local reader
+                local cancel = spawn_task(function()
+                    reader = coroutine.running()
+                    table.insert(log, "cancelled " .. read())
+                end)
+                spawn(function() table.insert(log, "next " .. read()) end)
+                assert(cancel())
+                arrive("one")
+                local ok, err = coroutine.resume(reader)
+                table.insert(log, tostring(ok) .. " " .. tostring(err))
+                "#,
+            )
+            .set_name("@main.luau")
+            .into_function()
+            .unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime
+            .block_on(async {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(10),
+                    neoc_vm_core::scheduler::Scheduler::run(&lua, main),
+                )
+                .await
+            })
+            .expect("the run ended")
+            .unwrap();
+        let log: Vec<String> = lua.load("return log").eval().unwrap();
+        assert_eq!(log, ["false cannot resume dead coroutine", "next one"]);
     }
 }
