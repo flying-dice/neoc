@@ -763,7 +763,8 @@ mod tests {
     /// `stalled`, the first read, then a wait that never ends, as a read whose wake was missed waits.
     const CHILD: &str = "NEOC_LUTE_IO_TEST_CHILD";
 
-    /// How long a child process has to make its reads and end.
+    /// How long a child process has to start (the process, its engine and its first read), and how long the test
+    /// waits for the child once it has made that read (see [`run_child`]).
     const DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
 
     /// What a child writes for its first read, and for its second (the end of its input).
@@ -771,11 +772,14 @@ mod tests {
     const SECOND: &str = "then [end of file]\n";
 
     /// Runs this test binary again as a child playing `part` ([`CHILD`]), writes a line to its standard input and
-    /// closes it, and reads what the child writes until it ends. A child that has not ended by `deadline` is killed
-    /// and reaped, and the error names the read it never made, with what it wrote: the test fails instead of waiting
-    /// for ever on a child that missed a wake.
-    fn run_child(part: &str, deadline: std::time::Duration) -> Result<String, String> {
+    /// closes it, and reads what the child writes until it ends. The child has [`DEADLINE`] to start and make its
+    /// first read (a busy machine may be slow to start a process, and that is not a missed wake); the `stall` that
+    /// follows starts when the parent sees what that read gave, and a child that has not ended by then is killed and
+    /// reaped. The error names the read it never made, with what it wrote: the test fails instead of waiting for
+    /// ever on a child that missed a wake.
+    fn run_child(part: &str, stall: std::time::Duration) -> Result<String, String> {
         use std::io::{Read as _, Write as _};
+        use std::sync::mpsc::RecvTimeoutError;
 
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "tests::the_real_standard_streams_are_read_and_written", "--nocapture"])
@@ -787,21 +791,42 @@ mod tests {
             .unwrap();
         child.stdin.take().unwrap().write_all(b"a line\n").unwrap();
         let mut stdout = child.stdout.take().unwrap();
-        let (wrote, written) = std::sync::mpsc::channel();
-        // read on a thread of its own, so the wait for it can end at the deadline; it ends when the child does
+        let (wrote, written) = std::sync::mpsc::channel::<Vec<u8>>();
+        // read on a thread of its own, so the wait for it can end at a deadline; it ends when the child does
         std::thread::spawn(move || {
-            let mut out = Vec::new();
-            let _ = stdout.read_to_end(&mut out);
-            let _ = wrote.send(String::from_utf8_lossy(&out).into_owned());
+            let mut chunk = [0; 256];
+            while let Ok(n @ 1..) = stdout.read(&mut chunk) {
+                let _ = wrote.send(chunk[..n].to_vec());
+            }
         });
-        if let Ok(out) = written.recv_timeout(deadline) {
-            assert!(child.wait().unwrap().success(), "{out}");
-            return Ok(out);
+        let mut out = String::new();
+        let mut bytes = Vec::new();
+        let mut limit = DEADLINE;
+        let mut until = std::time::Instant::now() + limit;
+        let mut started = false;
+        loop {
+            match written.recv_timeout(until.saturating_duration_since(std::time::Instant::now())) {
+                Ok(chunk) => {
+                    bytes.extend(chunk);
+                    out = String::from_utf8_lossy(&bytes).into_owned();
+                    if !started && out.contains(FIRST) {
+                        (started, limit) = (true, stall);
+                        until = std::time::Instant::now() + limit;
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    assert!(child.wait().unwrap().success(), "{out}");
+                    return Ok(out);
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+            }
         }
         let _ = child.kill();
         let _ = child.wait();
-        let out = written.recv_timeout(DEADLINE).unwrap_or_default();
-        Err(format!("the child had not ended after {deadline:?}; it never made {}: {out:?}", missing(&out)))
+        // what the child wrote before it was killed
+        bytes.extend(written.iter().flatten());
+        let out = String::from_utf8_lossy(&bytes).into_owned();
+        Err(format!("the child had not ended after {limit:?}; it never made {}: {out:?}", missing(&out)))
     }
 
     /// The read a child's output `out` misses.
@@ -829,17 +854,17 @@ mod tests {
         assert!(out.contains(SECOND), "{out}");
     }
 
-    /// A child that misses a read is killed and reaped at its deadline, and the failure names the read: the test of
-    /// the real streams once read the child's output with no deadline, and waited for ever on a child that missed a
-    /// wake.
+    /// A child that misses a read is killed and reaped when its stall deadline passes, and the failure names the read:
+    /// the test of the real streams once read the child's output with no deadline, and waited for ever on a child that
+    /// missed a wake. The stall is timed from the child's first read, not from the start of the process, so a slow
+    /// start does not fail the test for the wrong reason.
     #[test]
     fn a_child_that_misses_a_read_is_killed_at_its_deadline() {
-        let started = std::time::Instant::now();
-        let error =
-            run_child("stalled", std::time::Duration::from_secs(2)).expect_err("the stalled child ended");
+        let stall = std::time::Duration::from_secs(2);
+        let error = run_child("stalled", stall).expect_err("the stalled child ended");
+        assert!(error.contains(&format!("the child had not ended after {stall:?}")), "{error}");
         assert!(error.contains("it never made its second read (the end of its input)"), "{error}");
         assert!(error.contains(r"read [a line\n]"), "what it wrote is not in the failure: {error}");
-        assert!(started.elapsed() < DEADLINE, "the stalled child was waited for");
         assert_eq!(missing(""), "its first read (the line written to it)");
         assert_eq!(missing(&format!("{FIRST}{SECOND}")), "its end, after both reads");
     }
