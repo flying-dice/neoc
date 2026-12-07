@@ -10,7 +10,8 @@
 //!   default, see [`resolve`](crate::resolve)); a script may assign them, and the loaders use what they hold then.
 //! - `package.loadlib` and `package.seeall`.
 //!
-//! The runtime's own modules (`std:*`, `lib:*`) are entries of `package.preload`. Where `require` finds files
+//! The runtime's own modules are the `@neoc` mount of Luau's require-by-string (`@neoc/fs`, see
+//! [`luau_require`](crate::luau_require)), not entries of `package.preload`. Where `require` finds files
 //! is the [`ModuleSource`] of the [`PackageConfig`]; whether a built-in module or a native library may be loaded is the
 //! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Files the Lua
 //! loader finds run on the script's globals, shared as Lua 5.1 shares them between a script and its modules (a module
@@ -127,7 +128,7 @@ impl PackageConfig {
 
 /// The engine `config` describes: the curated standard library, the runtime's state, and `package` and `require`,
 /// with the built-ins then made read-only as Lute has them ([`make_read_only`]). A worker the script starts
-/// (`std:thread`) is built the same way.
+/// (`@neoc/thread`) is built the same way.
 ///
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
@@ -146,7 +147,7 @@ fn make_writable_engine(life: crate::Life, config: &PackageConfig) -> mlua::Resu
     Ok(lua)
 }
 
-/// Installs `package` and `require` as `config` says, and makes the engine of a `std:thread` worker the script starts
+/// Installs `package` and `require` as `config` says, and makes the engine of a `@neoc/thread` worker the script starts
 /// the same: offered the same, and with built-ins writable or read-only as this engine's are (a worker is made
 /// read-only when this engine is, by [`make_read_only`]).
 ///
@@ -167,7 +168,18 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
         }
     }
     package.raw_set("loaded", loaded.clone())?;
-    package.raw_set("preload", preload(lua, config)?)?;
+    let built_ins = built_ins(lua, config)?;
+    // a built-in module with a namespaced name (an embedder's `neocloud:http`) is still required by that name, through
+    // `package.preload`; neoc's own (`@neoc/fs`) are the resolver's `@neoc` mount
+    let preload = lua.create_table()?;
+    for pair in built_ins.pairs::<String, Function>() {
+        let (name, loader) = pair?;
+        if !crate::modules::is_scoped(&name) {
+            preload.raw_set(name, loader)?;
+        }
+    }
+    lua.set_named_registry_value(BUILT_INS, built_ins)?;
+    package.raw_set("preload", preload)?;
     package.raw_set("path", config.path())?;
     package.raw_set("cpath", config.cpath())?;
     let loaders = lua.create_table()?;
@@ -195,9 +207,23 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     Ok(())
 }
 
-/// `package.preload`: one entry for each built-in module offered. The policy is asked when the entry runs, which is
-/// when a `require` loads the module.
-fn preload(lua: &Lua, config: &PackageConfig) -> mlua::Result<Table> {
+/// The registry key of the loaders of the built-in modules offered, by name (`@neoc/fs`): out of the script's reach.
+const BUILT_INS: &str = "neoc.package.built_ins";
+
+/// The loader of the built-in module `name` (`@neoc/fs`) the engine offers, which the `@neoc` mount of the resolver
+/// calls: it asks the policy, then gives the module's one table. `None` when the engine does not offer it.
+pub(crate) fn built_in(lua: &Lua, name: &str) -> Option<Function> {
+    lua.named_registry_value::<Option<Table>>(BUILT_INS)
+        .ok()
+        .flatten()?
+        .raw_get::<Option<Function>>(name)
+        .ok()
+        .flatten()
+}
+
+/// One loader for each built-in module offered, by name. The policy is asked when the loader runs, which is when a
+/// `require` loads the module; the module's table is built here, once for the engine.
+fn built_ins(lua: &Lua, config: &PackageConfig) -> mlua::Result<Table> {
     let preload = lua.create_table()?;
     let offered = entries().filter(|entry| {
         config.allowed.as_ref().is_none_or(|allowed| allowed.iter().any(|name| name == entry.name))
@@ -238,10 +264,19 @@ fn preload_loader(lua: &Lua, package: &Table) -> mlua::Result<Function> {
         if !entry.is_nil() {
             return Ok(entry);
         }
-        let known: Vec<String> =
-            preload.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)).collect();
+        // what there is: the preload entries, and the built-in modules offered (`@neoc/base64` for `base64`)
+        let offered = lua.named_registry_value::<Option<Table>>(BUILT_INS)?;
+        let mut known: Vec<String> = Vec::new();
+        for table in [Some(preload), offered].into_iter().flatten() {
+            known.extend(table.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)));
+        }
+        known.sort_unstable();
+        known.dedup();
         let known: Vec<&str> = known.iter().map(String::as_str).collect();
-        message(lua, &format!("\n\tno field package.preload['{name}']{}", hint(&name, &known)))
+        // a former built-in name says what it is called now, in place of the closest names
+        let hint = crate::modules::renamed(&name)
+            .map_or_else(|| hint(&name, &known), |now| format!(" — {name} is now {now}"));
+        message(lua, &format!("\n\tno field package.preload['{name}']{hint}"))
     })
 }
 
@@ -270,7 +305,7 @@ fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua
     })
 }
 
-/// What a loader says of a name that cannot be a file: nothing for the runtime's `std:`/`lib:` names, and for a
+/// What a loader says of a name that cannot be a file: nothing for a scoped or a former built-in name (`@neoc/fs`), and for a
 /// path, that a module name is not one.
 fn not_a_file(lua: &Lua, name: &str) -> mlua::Result<Value> {
     if name.contains(['/', '\\']) {
