@@ -273,13 +273,24 @@ fn output_within(
     stdin: Option<&str>,
     deadline: Duration,
 ) -> Result<Output, String> {
+    output_within_to(command, stdin, deadline, Stdio::piped())
+}
+
+/// [`output_within`] with the program's standard output `stdout`: a piped one is collected, any other leaves
+/// `Output::stdout` empty.
+fn output_within_to(
+    command: &mut Command,
+    stdin: Option<&str>,
+    deadline: Duration,
+    stdout: Stdio,
+) -> Result<Output, String> {
     let mut child = command
         .stdin(if stdin.is_some() {
             Stdio::piped()
         } else {
             Stdio::null()
         })
-        .stdout(Stdio::piped())
+        .stdout(stdout)
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("could not start: {error}"))?;
@@ -288,7 +299,7 @@ fn output_within(
         let text = text.to_owned();
         std::thread::spawn(move || pipe.write_all(text.as_bytes()));
     }
-    let stdout = drain(child.stdout.take().unwrap());
+    let stdout = child.stdout.take().map(drain);
     let stderr = drain(child.stderr.take().unwrap());
     let started = Instant::now();
     let status = loop {
@@ -308,9 +319,17 @@ fn output_within(
     };
     Ok(Output {
         status,
-        stdout: stdout.join().unwrap_or_default(),
+        stdout: stdout.map_or_else(Vec::new, |reader| reader.join().unwrap_or_default()),
         stderr: stderr.join().unwrap_or_default(),
     })
+}
+
+/// A pipe whose read end is already closed, as the standard output of a program: a write to it fails, with no
+/// race against a reader that is still going away.
+fn pipe_nobody_reads() -> Stdio {
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    Stdio::from(writer)
 }
 
 /// The words of `line` as a shell would split them, `'single'` and `"double"` quotes keeping spaces together.
@@ -455,6 +474,19 @@ fn have_run(cli: &mut Cli, args: String) {
 #[when(regex = r"^I run (\S+)(?: (.*))?$")]
 fn run(cli: &mut Cli, program: String, args: String) {
     cli.run(&program, &words(&args));
+}
+
+/// Runs neoc with its standard output a pipe whose read end is closed before it starts, so the first write to it fails.
+#[when(regex = r"^neoc runs `([^`]*)` with its standard output a pipe nobody reads$")]
+fn run_with_an_unread_pipe(cli: &mut Cli, args: String) {
+    let mut command = cli.command("neoc", &words(&args));
+    let out = output_within_to(&mut command, None, cli.deadline, pipe_nobody_reads())
+        .unwrap_or_else(|why| panic!("scenario \"{}\": {why}: neoc {args}", cli.scenario));
+    cli.run = Some(Run {
+        status: out.status.code().unwrap_or(-1),
+        stdout: String::new(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    });
 }
 
 #[when(regex = r"^I start (\S+)(?: (.*))?$")]
@@ -1450,6 +1482,31 @@ fn check_the_guards() {
     );
 }
 
+/// A program given a pipe nobody reads fails its first write, and the step reports it: neoc's `@lute/io` says
+/// `broken pipe` on stderr, on every system.
+fn check_the_unread_pipe() {
+    let work = TempDir::new().unwrap();
+    fs::write(
+        work.path().join("main.luau"),
+        "require(\"@lute/io\").write(\"x\\n\")\n",
+    )
+    .unwrap();
+    let out = output_within_to(
+        Command::new(neoc_binary())
+            .args(["run", "--allow", "@lute/io", "main.luau"])
+            .current_dir(work.path()),
+        None,
+        DEADLINE,
+        pipe_nobody_reads(),
+    )
+    .expect("the program ended");
+    assert!(out.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("broken pipe"),
+        "{out:?}"
+    );
+}
+
 /// The probe of `the process whose id is in <file> has ended` takes only a gone process or a zombie for an end: a `ps`
 /// that failed (`BusyBox` rejects `-p`) or cannot read the process table fails the step instead.
 fn check_the_process_probe() {
@@ -1802,6 +1859,7 @@ fn main() {
     }
     check_the_lute_bug_lint();
     check_the_guards();
+    check_the_unread_pipe();
     check_the_process_probe();
     guards_ignore_the_environment();
     ambient_flags_do_not_suppress_the_run();

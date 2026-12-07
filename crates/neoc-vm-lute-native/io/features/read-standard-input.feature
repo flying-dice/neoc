@@ -95,7 +95,7 @@ Feature: Read standard input
     Lute has no counterpart: with several reads waiting on the same stream, Lute's script waits for ever (see the
     scenario above). neoc keeps one line of reads: a read whose coroutine is closed leaves it, however many there are,
     and the input read meanwhile waits for the next read to come. The script creates `ready` once it has closed the
-    readers; the producer then sends its line and creates `sent`, which the script waits for before it reads.
+    readers; the producer, which gives up after ten seconds, then sends its line and creates `sent`, which the script waits for before it reads.
 
     Given the environment variable `SHELL` is `/bin/sh`
     And a copy of neoc at `bin/neoc`
@@ -119,14 +119,18 @@ Feature: Read standard input
       end
       coroutine.close(first)
       fs.close(fs.open("ready", "w"))
-      while not fs.exists("sent") do
+      for _ = 1, 200 do
+      	if fs.exists("sent") then
+      		break
+      	end
       	task.wait(0.05)
       end
+      assert(fs.exists("sent"), "the producer never sent its line")
       print("late", (io.read():gsub("\n", "|")))
       """
     And a file `late.sh` containing:
       """
-      (while [ ! -f ready ]; do sleep 0.05; done; echo hi; : > sent) | ./bin/neoc run --allow @lute/io --allow @lute/fs --allow @lute/task main.luau
+      (for i in $(seq 1 200); do [ -f ready ] && break; sleep 0.05; done; [ -f ready ] || exit 1; echo hi; : > sent) | ./bin/neoc run --allow @lute/io --allow @lute/fs --allow @lute/task main.luau
       """
     When I run /bin/sh late.sh
     Then it exits with status 0
