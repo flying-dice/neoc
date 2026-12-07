@@ -528,3 +528,103 @@ fn a_compiled_executable_names_the_script_and_line_of_a_refusal_and_an_error() {
         "{failure}"
     );
 }
+
+/// What a script tries, one line each: `reached <value>` when a file outside the package was loaded, else the first
+/// line of the error. `FOLDER` stands for the folder that holds `outside.luau`, written with `/`.
+const ATTEMPTS: &str = r#"
+for _, attempt in {
+    function() return require("../outside") end,
+    function() return require("@outside/outside") end,
+    function() return require("FOLDER/outside") end,
+    function() package.path = "FOLDER/?.luau" return require("outside") end,
+} do
+    local ok, result = pcall(attempt)
+    print(if ok then "reached " .. tostring(result) else (string.split(tostring(result), "\n")[1]))
+end
+"#;
+
+/// A package, whether a folder or an archive, reads only its own files (decision 014): `outside.luau`, which is on
+/// disk beside it and which a loose script in the same folder reaches by `..` and by an alias, is not found from inside
+/// the package by `..` past its root, by an absolute alias (a package carries no hidden files, so no `.luaurc`), by an
+/// absolute name, or by an absolute `package.path`.
+#[test]
+fn a_package_reaches_no_file_outside_it_by_a_climb_an_absolute_alias_a_name_or_a_path() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("outside.luau"), "return 'outside'").unwrap();
+    let folder = dir.path().to_string_lossy().replace('\\', "/");
+    let main = ATTEMPTS.replace("FOLDER", &folder);
+    let config = format!(r#"{{"aliases": {{"outside": "{folder}"}}}}"#);
+    let files = [
+        ("neoc.json", "{}"),
+        ("main.luau", main.as_str()),
+        (".luaurc", config.as_str()),
+    ];
+    fs::create_dir(dir.path().join("app")).unwrap();
+    for (path, body) in files {
+        fs::write(dir.path().join("app").join(path), body).unwrap();
+    }
+    fs::write(dir.path().join("app.zip"), zip_of(&files)).unwrap();
+
+    // a loose script reaches the file by the climb and the alias: it is there
+    let loose = stdout(&neoc(dir.path(), &["run", "app/main.luau"]));
+    let lines: Vec<&str> = loose.lines().collect();
+    assert_eq!(
+        lines[..2],
+        ["reached outside", "reached outside"],
+        "{loose}"
+    );
+
+    for package in ["app", "app.zip"] {
+        let out = stdout(&neoc(dir.path(), &["run", package]));
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 4, "{package}: {out}");
+        assert!(
+            lines[0].contains("could not get parent"),
+            "{package}: {out}"
+        );
+        assert!(
+            lines[1].contains("@outside is not a valid alias"),
+            "{package}: {out}"
+        );
+        assert!(lines[2].contains("not found"), "{package}: {out}");
+        assert!(
+            lines[3].contains("module 'outside' not found"),
+            "{package}: {out}"
+        );
+    }
+}
+
+/// A compiled executable takes the Luau files it carries from itself, and looks for any other from the working
+/// directory, as a script does (design 005): a carried module is the bundled copy even beside a different file of its
+/// name, and a module it does not carry is the one on disk.
+#[test]
+fn a_compiled_executable_takes_carried_files_from_itself_and_others_from_the_working_directory() {
+    let dir = tempdir().unwrap();
+    let app = dir.path().join("app");
+    fs::create_dir(&app).unwrap();
+    // the second name is computed, so the bundle cannot follow it and the executable does not carry that file
+    fs::write(
+        app.join("main.luau"),
+        "local name = 'not' .. '_carried'\nprint(require('carried'), require(name))",
+    )
+    .unwrap();
+    fs::write(app.join("carried.luau"), "return 'bundled'").unwrap();
+    let built = neoc(dir.path(), &["compile", "app"]);
+    assert!(
+        built.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let elsewhere = tempdir().unwrap();
+    for (path, body) in [
+        ("carried.luau", "return 'from the disk'"),
+        ("not_carried.luau", "return 'from the working directory'"),
+    ] {
+        fs::write(elsewhere.path().join(path), body).unwrap();
+    }
+    let run = Command::new(app.join("app"))
+        .current_dir(elsewhere.path())
+        .output()
+        .unwrap();
+    assert_eq!(stdout(&run), "bundled\tfrom the working directory\n");
+}

@@ -916,4 +916,34 @@ mod tests {
         let error = run(&app, "package.cpath = './?.so' return require('x')").unwrap_err().to_string();
         assert!(error.contains("module 'x' not found") && error.contains("no file './x.so'"), "{error}");
     }
+
+    /// A Luau file that is there on the host, beside the node, is not one the app can load: not by an absolute alias the
+    /// app carries, by an alias to the root, by `..` past the bundle's root, by an absolute name or by an absolute
+    /// `package.path`. The app's `require` reads its bundle, in memory, and nothing else (zero trust).
+    #[test]
+    fn an_app_reaches_no_host_file_that_is_there() {
+        let outside = std::env::temp_dir().join(format!("neocloud-outside-{}", std::process::id()));
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("outside.luau"), "return 'the host'").unwrap();
+        assert!(outside.join("outside.luau").is_file());
+        let folder = outside.to_string_lossy().replace('\\', "/");
+        let config = format!(r#"{{"aliases": {{"outside": "{folder}", "root": "/"}}}}"#);
+        let app: Bundle = serde_json::from_value(serde_json::json!({
+            "files": { "main.luau": "return 'main'", ".luaurc": config }
+        }))
+        .unwrap();
+        let root = folder.trim_start_matches('/');
+        let attempts = [
+            ("return require('@outside/outside')".to_owned(), "could not jump to alias"),
+            (format!("return require('@root/{root}/outside')"), "could not jump to alias"),
+            ("return require('../outside')".to_owned(), "could not get parent"),
+            (format!("return require('{folder}/outside')"), "not found"),
+            (format!("package.path = '{folder}/?.luau' return require('outside')"), "not found"),
+        ];
+        for (script, refusal) in attempts {
+            let answer = run(&app, &script);
+            assert!(answer.as_ref().is_err_and(|e| e.to_string().contains(refusal)), "{script}: {answer:?}");
+        }
+        let _ = std::fs::remove_dir_all(&outside);
+    }
 }

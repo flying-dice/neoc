@@ -6,4 +6,4 @@ It holds for `neoc run` with files on disk. A path cannot climb above the folder
 
 The output is Lute's at the pinned release, spaces included: `json.serialize(json.deserialize('[1, null]'))` gives `[1, null]`. [Feature: Use Lute's JSON library unchanged](../../../crates/neoc/features/031-use-lutes-json-library-unchanged.feature) · [Story 031](../../../crates/neoc/requirements/stories/031-use-lutes-json-library-unchanged.md)
 
-Superseded in part on 2026-12-07: only a script run by a relative path stays below the folder neoc runs in. [An absolute path climbs to its root](2026-12-07-an-absolute-path-climbs-to-its-root.md)
+Superseded in part on 2026-12-07: this describes where relative `..` stops, not a limit on reading. A script run by an absolute path climbs to the file system's root, and an absolute alias reads anywhere. [An absolute path climbs to its root](2026-12-07-an-absolute-path-climbs-to-its-root.md)

@@ -4,11 +4,12 @@ Use a namespaced name for a built-in, such as `require("lib:base64")`. Use a dot
 
 A name that starts with `./`, `../` or `@` is a path, resolved the way Luau and Lute resolve it: `require("./format/slug")` is relative to the requiring file, not the working directory. `require("@std/json")` gives you Lute's own JSON library, embedded unchanged.
 
-How far up a path can climb depends on where it starts:
+Where `..` and the search for `.luaurc` and `.config.luau` stop depends on where the path starts. This is a rule for resolving paths, not a limit on which files a script can read:
 
-- **Relative paths.** A script run by a relative path (`neoc run main.luau`), and every file it reaches from there, stays below the folder neoc runs in. `..` cannot climb above that folder, and the search for `.luaurc` and `.config.luau` stops there.
-- **Absolute paths.** A script run by an absolute path (`neoc run /home/me/project/main.luau`), and an alias whose value is absolute (`"/opt/luau"`), sit below the file system's root, as in Lute. `..` and the configuration search climb as far as `/` (on Windows, the drive's root such as `C:\`, or a network share), read the configuration there, and stop.
-- **Packages.** A package, and so a compiled executable, reads only its own files, wherever it runs.
+- **Relative paths.** From a script run by a relative path (`neoc run main.luau`), `..` stops at the folder neoc runs in, and so does the configuration search. That folder is not a fence: an alias whose value is absolute (`"/opt/luau"`) and an absolute `package.path` template still read files anywhere on disk.
+- **Absolute paths.** From a script run by an absolute path (`neoc run /home/me/project/main.luau`), or below an absolute alias, `..` and the configuration search climb to the file system's root, as in Lute: `/`, or on Windows the drive's root (`C:\`) or a network share. They read the configuration there and stop.
+- **Compiled executables.** A compiled executable takes the Luau files it carries from itself, and looks for any other as a script run from the working directory does. So a `./` path, the working directory's `.luaurc` and its aliases all read the disk.
+- **Packages.** A folder, `.zip` or `.tar.gz` run with `neoc run` is read into memory, and its `require` sees only its own files. An absolute path, `..` past its root and an absolute `package.path` find nothing outside it. A package carries no hidden files, so it has no `.luaurc` of its own. A NeoCloud app is confined to its bundle in the same way.
 
 ```sh
 neoc run --no-prompt -e 'local json = require("@std/json"); print(json.serialize(json.deserialize("[1, null]")))'
