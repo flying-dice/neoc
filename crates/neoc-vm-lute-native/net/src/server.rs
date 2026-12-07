@@ -265,6 +265,8 @@ fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
     if tokio::runtime::Handle::try_current().is_err() {
         return fail("serve needs the engine's runtime: this engine runs no event loop");
     }
+    // refused before the bind: a server whose callbacks another runtime drives would leave its port bound for nothing
+    scheduler::driven_here(lua)?;
     let Some(listener) = listen(&config.hostname, config.port, config.reuseport) else {
         return fail(format!(
             "failed to listen on port {}, is it already in use? consider the reuseport option",

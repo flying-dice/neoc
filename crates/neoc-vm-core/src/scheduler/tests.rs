@@ -1857,6 +1857,13 @@ fn a_scheduler_call_from_a_second_runtime_is_refused_while_the_first_owns_the_vm
         assert!(error.to_string().contains(OTHER_RUNTIME), "{call}: {error}");
     }
     assert_eq!(lua.load("return 1 + 1").eval::<i32>().expect("no scheduler call"), 2);
+    // what a native module asks before work a refused call must not leave behind
+    let asked =
+        second.block_on(async { driven_here(&lua) }).expect_err("a second runtime was let drive the VM");
+    assert!(asked.to_string().contains(OTHER_RUNTIME), "{asked}");
+    first.block_on(async { driven_here(&lua) }).expect("the owner drives the VM");
+    let bare = crate::engine::make_bare_engine().expect("an engine with no scheduler");
+    second.block_on(async { driven_here(&bare) }).expect("nothing to refuse with no scheduler");
     drop(first);
 }
 
@@ -1879,6 +1886,114 @@ fn runtimes_used_one_after_another_each_drive_the_vm() {
         .expect("the second runtime's wait ended")
         .expect("the second runtime");
     assert_eq!(log(&lua), ["deferred", "waited"]);
+}
+
+/// After `wait_all` stops the loop of a runtime the embedder keeps alive but idle, a second runtime drives the VM and a
+/// watcher callback it fires runs: the stop lets the aborted loop's waiter go at once. That waiter stayed on the
+/// `Notify` until the idle runtime next ran, which may be never, and as the oldest waiter it took the callback's wake.
+#[test]
+fn a_stopped_loop_on_an_idle_runtime_does_not_take_the_next_drivers_wake() {
+    let lua = engine();
+    let given = with_hold(&lua);
+    let shared = shared_of(&lua);
+    let (idle, idled) = std::sync::mpsc::channel::<()>();
+    *shared.idle.lock() = Some(idle);
+    let until_idle = || async {
+        while idled.try_recv().is_err() {
+            tokio::task::yield_now().await;
+        }
+    };
+    let first = runtime();
+    first.block_on(async {
+        lua.load("log = {} defer(function() end)").exec_async().await.expect("exec");
+        tokio::time::timeout(Duration::from_secs(10), until_idle())
+            .await
+            .expect("the first runtime's loop waits");
+    });
+    lua.app_data_ref::<Scheduler>().expect("scheduler").wait_all();
+    runtime().block_on(async {
+        lua.load("watch(function(word) table.insert(log, word) end)").exec_async().await.expect("watch");
+        let callbacks = given.recv().expect("callbacks");
+        tokio::time::timeout(Duration::from_secs(10), until_idle())
+            .await
+            .expect("the second runtime's loop waits");
+        callbacks.call(word("event"));
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while log(&lua).is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the callback ran on the runtime that drives the VM");
+    });
+    assert_eq!(log(&lua), ["event"]);
+    drop(first);
+}
+
+/// Two runtimes entering an unowned VM at once: exactly one runs, and the other is refused with [`OTHER_RUNTIME`]
+/// before it touches the scheduler (its chunk never runs). Both once passed the check before either claimed the VM.
+/// A test hook holds both runs at the claim until both are there; the winner's chunk then waits until the test has
+/// seen the loser's answer.
+#[test]
+fn two_runtimes_entering_an_unowned_vm_at_once_one_runs_the_other_is_refused() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let both = Arc::new(std::sync::Barrier::new(2));
+    let meet = both.clone();
+    *shared.claiming.lock() = Some(Claiming(Arc::new(move || {
+        meet.wait();
+    })));
+    let release = Arc::new(tokio::sync::Notify::new());
+    let released = release.clone();
+    let hold_on = crate::lifecycle::async_function(&lua, Role::Wait, move |_, ()| {
+        let released = released.clone();
+        async move {
+            released.notified().await;
+            Ok(())
+        }
+    })
+    .expect("hold_on");
+    lua.globals().set("hold_on", hold_on).expect("global");
+    lua.load("log = {}").exec().expect("log");
+    let (answer, answers) = std::sync::mpsc::channel::<(&'static str, Result<(), String>)>();
+    let runs: Vec<_> = ["a", "b"]
+        .into_iter()
+        .map(|name| {
+            let (lua, answer) = (lua.clone(), answer.clone());
+            std::thread::spawn(move || {
+                let main =
+                    lua.load(format!("table.insert(log, '{name}') hold_on()")).into_function().expect("main");
+                let ran = runtime().block_on(Scheduler::run(&lua, main)).map_err(|error| error.to_string());
+                let _ = answer.send((name, ran));
+            })
+        })
+        .collect();
+    let first = answers.recv_timeout(Duration::from_secs(10));
+    release.notify_one();
+    release.notify_one();
+    let second = answers.recv_timeout(Duration::from_secs(10));
+    for run in runs {
+        run.join().expect("a run");
+    }
+    let (loser, refused) = first.expect("one run was refused at once");
+    let refused = refused.expect_err("both runtimes ran the VM");
+    assert!(refused.contains(OTHER_RUNTIME), "{refused}");
+    let (winner, ran) = second.expect("the other run ended");
+    ran.expect("the winner's run");
+    assert_ne!(loser, winner);
+    assert_eq!(log(&lua), [winner]);
+    drop(both);
+}
+
+/// A run polled outside any tokio runtime (`futures::executor::block_on`) of a chunk that never waits completes: with
+/// no runtime there is no owner to check or claim. It once panicked asking for the current runtime.
+#[test]
+fn a_run_outside_any_runtime_of_a_chunk_that_never_waits_completes() {
+    let lua = engine();
+    let main = lua.load("log = { 'ran' }").into_function().expect("main");
+    futures::executor::block_on(Scheduler::run(&lua, main)).expect("run");
+    assert_eq!(log(&lua), ["ran"]);
+    assert_eq!(shared_of(&lua).state.lock().owner, None);
 }
 
 /// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not

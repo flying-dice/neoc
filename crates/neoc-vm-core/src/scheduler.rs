@@ -733,6 +733,9 @@ struct Shared {
     /// Tests only: each driver that went on to a step of a loop ([`drive`]).
     #[cfg(test)]
     stepped: Mutex<Vec<Driver>>,
+    /// Tests only: run as a run is about to check and claim the VM.
+    #[cfg(test)]
+    claiming: Mutex<Option<Claiming>>,
 }
 
 impl Shared {
@@ -790,11 +793,16 @@ impl Shared {
         for handle in std::mem::take(&mut self.handles.lock().items) {
             handle.abort();
         }
-        let mut state = self.state.lock();
-        if matches!(state.driver, Some(Driver::Loop(_))) {
-            state.driver = None;
-            state.owner = None;
+        {
+            let mut state = self.state.lock();
+            if matches!(state.driver, Some(Driver::Loop(_))) {
+                state.driver = None;
+                state.owner = None;
+            }
         }
+        // an aborted loop's task is dropped only when its runtime next runs, which may be never (a runtime left
+        // idle): until then it waits on the `Notify`, the oldest waiter, and would take the next driver's wake
+        self.wake.notify_waiters();
     }
 
     /// The deadline of the next timer, if any.
@@ -1142,6 +1150,8 @@ impl Scheduler {
                 reserved: Mutex::new(None),
                 #[cfg(test)]
                 stepped: Mutex::new(Vec::new()),
+                #[cfg(test)]
+                claiming: Mutex::new(None),
             }),
         }
     }
@@ -1168,17 +1178,22 @@ impl Scheduler {
         let step = step_function(lua, &shared)?;
         // the main thread's record (and its key) is made before the state is locked: making it enters the engine
         let main = Ready::new(Managed::new(thread, Kind::Main), args);
-        on_its_runtime(&shared)?;
-        let runtime = tokio::runtime::Handle::current().id();
-        // the run drives the threads until it ends, unless the engine's loop already does
+        // a run polled outside any tokio runtime (`futures::executor::block_on` of a chunk that never waits) has no
+        // runtime to check or claim
+        let runtime = tokio::runtime::Handle::try_current().ok().map(|handle| handle.id());
+        #[cfg(test)]
+        claiming(&shared);
+        // the run drives the threads until it ends, unless the engine's loop already does; the owner is checked and
+        // claimed under one lock, so two runtimes entering an unowned VM cannot both pass the check
         let _driving = {
             let mut state = shared.state.lock();
+            foreign(&state, runtime)?;
             state.next_id += 1;
             let driver = Driver::Run(state.next_id);
             let owned = state.driver.is_none();
             if owned {
                 state.driver = Some(driver);
-                state.owner = Some(runtime);
+                state.owner = runtime;
             }
             state.main = Some(Main::Running);
             state.ready.push_back(main);
@@ -1416,10 +1431,38 @@ pub const OTHER_RUNTIME: &str = "this VM is driven by another tokio runtime; dri
 /// # Errors
 /// [`OTHER_RUNTIME`].
 fn on_its_runtime(shared: &Shared) -> mlua::Result<()> {
-    let Ok(here) = tokio::runtime::Handle::try_current().map(|handle| handle.id()) else { return Ok(()) };
-    match shared.state.lock().owner {
-        Some(owner) if owner != here => Err(mlua::Error::runtime(OTHER_RUNTIME)),
+    let here = tokio::runtime::Handle::try_current().ok().map(|handle| handle.id());
+    foreign(&shared.state.lock(), here)
+}
+
+/// [`OTHER_RUNTIME`] when `here`, the runtime calling, is not the one that owns the VM.
+fn foreign(state: &State, here: Option<tokio::runtime::Id>) -> mlua::Result<()> {
+    match (state.owner, here) {
+        (Some(owner), Some(here)) if owner != here => Err(mlua::Error::runtime(OTHER_RUNTIME)),
         _ => Ok(()),
+    }
+}
+
+/// Fails with [`OTHER_RUNTIME`] when another tokio runtime drives `lua`'s scheduler now: what a native module checks
+/// before it does work a refused call must not leave behind (a socket bound for a server whose callbacks would be
+/// refused). Nothing is refused in an engine with no scheduler, outside any runtime, or while nothing drives the VM.
+///
+/// # Errors
+/// [`OTHER_RUNTIME`].
+pub fn driven_here(lua: &Lua) -> mlua::Result<()> {
+    shared(lua).map_or(Ok(()), |shared| on_its_runtime(&shared))
+}
+
+/// Tests only: what runs as a run is about to check and claim the VM ([`Scheduler::run`]).
+#[cfg(test)]
+pub(crate) struct Claiming(pub(crate) Arc<dyn Fn() + Send + Sync>);
+
+/// Tests only: run the engine's [`Claiming`], if it has one.
+#[cfg(test)]
+fn claiming(shared: &Shared) {
+    let hook = shared.claiming.lock().as_ref().map(|hook| hook.0.clone());
+    if let Some(hook) = hook {
+        hook();
     }
 }
 

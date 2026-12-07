@@ -961,4 +961,28 @@ mod tests {
         assert_eq!(closed, 1000);
         assert!(took >= super::client::CLOSE_TIMEOUT / 2, "the queued message was not given time: {took:?}");
     }
+
+    /// One tokio runtime per VM: `serve` from a runtime other than the one that drives the VM is refused before it
+    /// binds, so the port is free at once, and the owner can serve on it. It once bound the socket first and was
+    /// refused after, leaving the port bound until the collector freed the server.
+    #[test]
+    fn a_serve_refused_on_a_second_runtime_leaves_its_port_free() {
+        let current = || tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let lua = lua();
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        lua.globals().set("port", port).unwrap();
+        let owner = current();
+        owner.block_on(async {
+            // a deferred thread starts the engine's loop on this runtime: it owns the VM from now on
+            let thread = lua.create_thread(lua.load("return").into_function().unwrap()).unwrap();
+            neoc_vm_core::scheduler::defer_thread(&lua, thread, mlua::MultiValue::new()).unwrap();
+        });
+        let serve = r#"local s = server.serve({ hostname = "127.0.0.1", port = port, handler = function() end }) s.close()"#;
+        let error = current().block_on(lua.load(serve).exec_async()).expect_err("a second runtime served");
+        assert!(error.to_string().contains(neoc_vm_core::scheduler::OTHER_RUNTIME), "{error}");
+        drop(
+            std::net::TcpListener::bind(("127.0.0.1", port)).expect("the refused serve left its port bound"),
+        );
+        owner.block_on(lua.load(serve).exec_async()).expect("the owner serves on the port");
+    }
 }
