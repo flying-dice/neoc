@@ -79,8 +79,7 @@ struct TaskInner {
     sink: Option<LogFn>,
     /// The failure was said already: [`Scheduler::wait_all`] does not say it again.
     reported: AtomicBool,
-    /// The scheduler the task runs on and its thread's key there: a cancellation tells it to let the thread go, and a
-    /// failure nothing waits for is said at the end of the step.
+    /// The scheduler the task runs on and its thread's key there: a cancellation tells it to let the thread go.
     entry: Mutex<Option<(Weak<Shared>, Key)>>,
 }
 
@@ -98,47 +97,39 @@ impl TaskInner {
 
     /// Record how the task ended, unless it already has an outcome (it was cancelled first). A failure nothing awaits
     /// is said: at once where the embedder takes the engine's log lines, else on stderr once the step is over, if
-    /// nothing has awaited it by then (a script that spawns a task and awaits it at once handles its failure).
-    fn complete(self: &Arc<Self>, outcome: Outcome) {
+    /// nothing has awaited it by then (a script that spawns a task and awaits it at once handles its failure). A
+    /// failure said counts for the run's exit status ([`Scheduler::had_task_errors`]), even if the script awaits the
+    /// task later.
+    fn complete(self: &Arc<Self>, shared: &Shared, outcome: Outcome) {
         let mut guard = self.outcome.lock();
         if guard.is_some() {
             return;
         }
-        let failed = matches!(outcome, Outcome::Failed(_)) && !self.awaited.load(Ordering::Relaxed);
-        if let (Outcome::Failed(error), Some(sink), true) = (&outcome, &self.sink, failed) {
+        let failed = match &outcome {
+            Outcome::Failed(error) if !self.awaited.load(Ordering::Relaxed) => Some(error.clone()),
+            _ => None,
+        };
+        if let (Some(error), Some(sink)) = (&failed, &self.sink) {
             self.reported.store(true, Ordering::Relaxed);
-            self.counted();
+            shared.had_errors.store(true, Ordering::Relaxed);
             sink("error", &failed_task_line(error));
         }
         *guard = Some(outcome);
         drop(guard);
         self.notify.notify_waiters();
-        if failed && self.sink.is_none() {
-            let shared = self.entry.lock().as_ref().and_then(|(shared, _)| shared.upgrade());
-            if let Some(shared) = shared {
-                shared.push(Continuation::Report(self.clone()));
-            }
+        if let (Some(error), None) = (failed, &self.sink) {
+            shared.push(Continuation::Report(self.clone(), error));
         }
     }
 
-    /// Say the failure on stderr, unless something awaited the task or it was said already. A failure said counts for
-    /// the run's exit status, even if the script awaits the task later.
-    fn report_unawaited(&self) {
+    /// Say the failure `error` on stderr, unless something awaited the task or it was said already; it counts for the
+    /// run's exit status.
+    fn report_unawaited(&self, shared: &Shared, error: &str) {
         if self.awaited.load(Ordering::Relaxed) || self.reported.swap(true, Ordering::Relaxed) {
             return;
         }
-        if let Some(Outcome::Failed(error)) = &*self.outcome.lock() {
-            self.counted();
-            eprintln!("error in un-awaited task: {error}");
-        }
-    }
-
-    /// The failure was said: the run's exit status says so ([`Scheduler::had_task_errors`]).
-    fn counted(&self) {
-        let shared = self.entry.lock().as_ref().and_then(|(shared, _)| shared.upgrade());
-        if let Some(shared) = shared {
-            shared.had_errors.store(true, Ordering::Relaxed);
-        }
+        shared.had_errors.store(true, Ordering::Relaxed);
+        eprintln!("error in un-awaited task: {error}");
     }
 
     /// Whether this call was the one that cancelled the task. Its thread is let go of as [`Shared::cancel`] says.
@@ -161,18 +152,6 @@ impl TaskInner {
 
     fn is_finished(&self) -> bool {
         self.outcome.lock().is_some()
-    }
-
-    /// Wait until the task has an outcome.
-    async fn finished(&self) {
-        // the listener is enabled before the outcome is checked, so a notification between the check and the
-        // await is not missed
-        let notified = self.notify.notified();
-        tokio::pin!(notified);
-        notified.as_mut().enable();
-        if !self.is_finished() {
-            notified.await;
-        }
     }
 
     /// The error of a task that failed and that nobody has awaited, and whether it was said already.
@@ -224,10 +203,14 @@ impl TaskHandle {
     pub async fn outcome(&self) -> Outcome {
         self.inner.awaited.store(true, Ordering::Relaxed);
         loop {
-            self.inner.finished().await;
+            // the listener is enabled before the outcome is read, so an outcome set between the two is not missed
+            let notified = self.inner.notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
             if let Some(outcome) = self.inner.outcome.lock().clone() {
                 return outcome;
             }
+            notified.await;
         }
     }
 }
@@ -330,23 +313,30 @@ enum Timer {
     Waker(Waker),
 }
 
+impl Timer {
+    /// The resume of a `@lute/task` delay.
+    fn into_resume(self) -> Option<Ready> {
+        let Self::Resume(ready) = self else { return None };
+        Some(ready)
+    }
+}
+
 /// What builds a callback's arguments once its turn comes (the VM is needed to make Lua values).
 type ArgsFn = Box<dyn FnOnce(&Lua) -> mlua::Result<MultiValue> + Send>;
 
 /// Something that happened outside the VM and that the next step takes in (Lute's continuations).
 enum Continuation {
-    /// A parked thread's future can go on.
-    Woken { key: Key, generation: u64 },
-    /// A delayed thread's time came.
-    Timer { key: Key, generation: u64 },
+    /// A parked thread can go on: the future it waits on was woken, or its timer fired. The generation names the
+    /// entry the wake or the timer was for (a thread parked again has another).
+    Due { key: Key, generation: u64 },
     /// A delayed resume's time came (`@lute/task`'s `delay`).
     Resume(Ready),
     /// A task was cancelled: its thread is let go.
     Cancelled { key: Key },
     /// A native module calls the callback of a [`Hold`] on a thread of its own (Lute's `scheduleLuauCallback`).
     Callback { hold: u64, args: ArgsFn },
-    /// A task failed while nothing awaited it: said now, unless something awaited it meanwhile.
-    Report(Arc<TaskInner>),
+    /// A task failed while nothing awaited it, with this error: said now, unless something awaited it meanwhile.
+    Report(Arc<TaskInner>, String),
 }
 
 /// How the main chunk of a [`Scheduler::run`] stands.
@@ -390,13 +380,12 @@ impl ReadyQueue {
                 self.gaps -= 1;
                 continue;
             };
-            // the oldest entry queued is its thread's oldest
+            // the oldest entry queued is its thread's oldest, the first of its places
             let key = ready.managed.key();
-            if let Some(places) = self.places.get_mut(&key) {
-                places.pop_front();
-                if places.is_empty() {
-                    self.places.remove(&key);
-                }
+            let places = self.places.entry(key).or_default();
+            places.pop_front();
+            if places.is_empty() {
+                self.places.remove(&key);
             }
             return Some(ready);
         }
@@ -480,13 +469,8 @@ impl Timers {
         let Some(delays) = self.resumes.remove(&key) else {
             return Vec::new();
         };
-        delays
-            .into_iter()
-            .filter_map(|at| match self.queue.remove(&at) {
-                Some(Timer::Resume(ready)) => Some(ready),
-                _ => None,
-            })
-            .collect()
+        // each is a resume's timer still in the queue
+        delays.into_iter().filter_map(|at| self.queue.remove(&at)?.into_resume()).collect()
     }
 
     fn next_deadline(&self) -> Option<Instant> {
@@ -499,12 +483,12 @@ impl Timers {
 
     fn unindex(&mut self, timer: &Timer, at: &TimerKey) {
         let Timer::Resume(ready) = timer else { return };
+        // a resume's timer is in its thread's set
         let key = ready.managed.key();
-        if let Some(delays) = self.resumes.get_mut(&key) {
-            delays.remove(at);
-            if delays.is_empty() {
-                self.resumes.remove(&key);
-            }
+        let delays = self.resumes.entry(key).or_default();
+        delays.remove(at);
+        if delays.is_empty() {
+            self.resumes.remove(&key);
         }
     }
 }
@@ -559,6 +543,13 @@ impl State {
         let old = self.unpark(parked.managed.key());
         self.parked.insert(parked.managed.key(), parked);
         old
+    }
+
+    /// Take a thread's entry out if it is still the one of `generation` (a wake or a timer for an entry the thread
+    /// has left or replaced is passed over).
+    fn take_parked(&mut self, key: Key, generation: u64) -> Option<Parked> {
+        let current = self.parked.get(&key).is_some_and(|parked| parked.generation == generation);
+        current.then(|| self.parked.remove(&key)).flatten()
     }
 
     /// Take a thread's entry out (it is resumed, closed or cancelled), with its timer.
@@ -692,7 +683,7 @@ impl Shared {
         };
         for timer in due {
             match timer {
-                Timer::Thread { key, generation } => self.push(Continuation::Timer { key, generation }),
+                Timer::Thread { key, generation } => self.push(Continuation::Due { key, generation }),
                 Timer::Resume(ready) => self.push(Continuation::Resume(ready)),
                 Timer::Waker(waker) => waker.wake(),
             }
@@ -715,7 +706,7 @@ impl Wake for ThreadWaker {
 
     fn wake_by_ref(self: &Arc<Self>) {
         if let Some(shared) = self.shared.upgrade() {
-            shared.push(Continuation::Woken { key: self.key, generation: self.generation });
+            shared.push(Continuation::Due { key: self.key, generation: self.generation });
         }
     }
 }
@@ -992,7 +983,7 @@ fn forget(lua: &Lua, shared: &Shared, thread: &Thread) {
 /// levels it was running are given up.
 fn ended_unrun(lua: &Lua, shared: &Shared, managed: &Managed) {
     if let Kind::Task(task) = &managed.kind {
-        task.complete(Outcome::Cancelled);
+        task.complete(shared, Outcome::Cancelled);
         shared.task_gone(managed.key());
     }
     crate::package::abandon(lua, &managed.thread);
@@ -1077,12 +1068,20 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function) {
 }
 
 /// One turn of Lute's loop, with the VM locked: fire the timers that are due, take in every continuation, then resume
-/// the thread at the front of the FIFO. `false` when no thread was ready.
+/// the thread at the front of the FIFO. `false` when no thread was ready. A continuation that cannot be taken in (a
+/// callback whose arguments fail) fails the step once the others are taken in, so none is lost with it; the thread at
+/// the front waits for the next step.
 fn step(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<bool> {
     shared.fire_timers();
     let continuations = std::mem::take(&mut shared.state.lock().continuations);
+    let mut failed = None;
     for continuation in continuations {
-        take_in(lua, shared, continuation)?;
+        if let Err(error) = take_in(lua, shared, continuation) {
+            failed.get_or_insert(error);
+        }
+    }
+    if let Some(error) = failed {
+        return Err(error);
     }
     let next = shared.state.lock().ready.pop_front();
     let Some(ready) = next else {
@@ -1102,22 +1101,16 @@ fn step(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<bool> {
 
 fn take_in(lua: &Lua, shared: &Arc<Shared>, continuation: Continuation) -> mlua::Result<()> {
     match continuation {
-        Continuation::Woken { key, generation } => {
+        Continuation::Due { key, generation } => {
             let mut state = shared.state.lock();
-            if matches!(state.parked.get(&key), Some(Parked { generation: parked, wait: Waiting::Native(_), .. }) if *parked == generation)
-                && let Some(Parked { managed, wait: Waiting::Native(release), .. }) =
-                    state.parked.remove(&key)
-            {
-                state.ready.push_back(Ready { managed, args: MultiValue::new(), release });
-            }
-        }
-        Continuation::Timer { key, generation } => {
-            let mut state = shared.state.lock();
-            if matches!(state.parked.get(&key), Some(Parked { generation: parked, wait: Waiting::Timer { .. }, .. }) if *parked == generation)
-                && let Some(Parked { managed, wait: Waiting::Timer { args, .. }, .. }) =
-                    state.parked.remove(&key)
-            {
-                state.ready.push_back(Ready::new(managed, args));
+            if let Some(Parked { managed, wait, .. }) = state.take_parked(key, generation) {
+                let ready = match wait {
+                    // a wake means its call can be polled again, not that it has ended: it is let go of if the thread
+                    // leaves before its turn
+                    Waiting::Native(release) => Ready { managed, args: MultiValue::new(), release },
+                    Waiting::Timer { args, .. } => Ready::new(managed, args),
+                };
+                state.ready.push_back(ready);
             }
         }
         Continuation::Resume(ready) => shared.state.lock().ready.push_back(ready),
@@ -1135,10 +1128,12 @@ fn take_in(lua: &Lua, shared: &Arc<Shared>, continuation: Continuation) -> mlua:
                 return Ok(());
             };
             let thread = lua.create_thread(callback)?;
-            let args = args(lua)?;
+            // the native module's code: a panic in it fails this continuation, as an error does, not the others
+            let args =
+                panics::caught_sync(|| args(lua)).unwrap_or_else(|message| Err(panics::error(&message)))?;
             shared.queue(Ready::new(Managed::new(thread, Kind::Lute), args));
         }
-        Continuation::Report(task) => task.report_unawaited(),
+        Continuation::Report(task, error) => task.report_unawaited(shared, &error),
     }
     Ok(())
 }
@@ -1188,15 +1183,13 @@ fn poll_once(thread: &Thread, args: MultiValue, waker: &Waker) -> Resumed {
     match panics::caught_sync(|| Pin::new(&mut stream).poll_next(&mut cx)) {
         Err(message) => Resumed::Failed(panics::error(&message)),
         Ok(Poll::Pending) => Resumed::Waiting,
-        Ok(Poll::Ready(None)) => Resumed::Dead,
-        Ok(Poll::Ready(Some(Err(error)))) => Resumed::Failed(error),
-        Ok(Poll::Ready(Some(Ok(values)))) => {
-            if thread.status() == ThreadStatus::Resumable {
-                Resumed::Yielded
-            } else {
-                Resumed::Returned(values.into_vec())
-            }
-        }
+        // the stream of a thread `into_async` took has a first item: it ends at once only for a thread that cannot be
+        // resumed, which `into_async` refuses
+        Ok(Poll::Ready(next)) => next.map_or(Resumed::Dead, |next| match next {
+            Err(error) => Resumed::Failed(error),
+            Ok(_) if thread.status() == ThreadStatus::Resumable => Resumed::Yielded,
+            Ok(values) => Resumed::Returned(values.into_vec()),
+        }),
     }
 }
 
@@ -1259,7 +1252,7 @@ fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
         Resumed::Returned(values) => match &managed.kind {
             Kind::Task(task) => {
                 shared.task_gone(key);
-                task.complete(Outcome::Returned(values));
+                task.complete(shared, Outcome::Returned(values));
             }
             Kind::Main => shared.state.lock().main = Some(Main::Returned),
             Kind::Lute => {}
@@ -1267,7 +1260,7 @@ fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
         Resumed::Failed(error) => match &managed.kind {
             Kind::Task(task) => {
                 shared.task_gone(key);
-                task.complete(Outcome::Failed(error.to_string()));
+                task.complete(shared, Outcome::Failed(error.to_string()));
             }
             Kind::Main => shared.state.lock().main = Some(Main::Failed(error)),
             Kind::Lute => report(lua, shared, &error),
@@ -1457,13 +1450,7 @@ pub(crate) async fn wait_yielding<F: Future>(
         ensure_driven(&lua, &shared)?;
         let waker = Waker::from(Arc::new(ThreadWaker { shared: Arc::downgrade(&shared), key, generation }));
         if let Poll::Ready(done) = work.as_mut().poll(&mut Context::from_waker(&waker)) {
-            let gone = {
-                let mut state = shared.state.lock();
-                match state.parked.get(&key) {
-                    Some(parked) if parked.generation == generation => state.parked.remove(&key),
-                    _ => None,
-                }
-            };
+            let gone = shared.state.lock().take_parked(key, generation);
             drop(gone);
             return Ok(done);
         }
@@ -1537,7 +1524,7 @@ fn admit(lua: &Lua, body: Function) -> mlua::Result<Result<Admitted, TaskHandle>
     let shared = shared(lua)?;
     let inner = Arc::new(TaskInner::new(log_sink(lua)));
     if shared.life.is_closed() {
-        inner.complete(Outcome::Cancelled);
+        inner.complete(&shared, Outcome::Cancelled);
         return Ok(Err(TaskHandle { inner }));
     }
     // the task runs in a thread of the host's, which the script holds no handle to

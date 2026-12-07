@@ -350,3 +350,916 @@ fn a_task_that_cancelled_itself_where_the_script_resumed_it_is_closed_when_resum
     assert_eq!(log(&lua), ["suspended", "dead"]);
     assert!(shared_of(&lua).state.lock().task_threads.is_empty());
 }
+
+// ---- a task's outcome ----
+
+/// The first line of what `await` gave, as the scripts below log it.
+const SAY: &str = r#"
+log = {}
+function say(kind, value)
+    table.insert(log, kind .. " " .. string.match(tostring(value), "^[^\n]*"))
+end
+"#;
+
+/// A task's outcome is what its function returned, what it raised, or that it was cancelled, and asking again answers
+/// at once; a failure the script awaits in the slice it happened in is not said, and does not count.
+#[test]
+fn a_tasks_outcome_is_what_it_returned_raised_or_that_it_was_cancelled() {
+    let lua = engine();
+    let source = format!(
+        r#"{SAY}
+        local returned = spawn(function(a, b) wait() return a + b end, 1, 2)
+        local failed = spawn(function() error("broke", 0) end)
+        say(await(failed))
+        local cancelled = delay(5, function() end)
+        assert(cancelled:cancel())
+        assert(not cancelled:cancel())
+        table.insert(log, tostring(returned:done()))
+        say(await(returned))
+        say(await(returned))
+        say(await(cancelled))
+        table.insert(log, tostring(returned:done()))
+        "#
+    );
+    run(&lua, &source).expect("run");
+    assert_eq!(
+        log(&lua),
+        ["failed runtime error: broke", "false", "returned 3", "returned 3", "cancelled nil", "true"]
+    );
+    let scheduler = lua.app_data_ref::<Scheduler>().expect("scheduler");
+    scheduler.wait_all();
+    assert!(!scheduler.had_task_errors(), "an awaited failure counted");
+}
+
+/// A failure nothing awaits is said on stderr at the end of the step it happened in, and counts for the exit status;
+/// [`Scheduler::wait_all`] does not say it again.
+#[test]
+fn a_failure_nothing_awaits_is_said_and_counts() {
+    let lua = engine();
+    run(&lua, r#"defer(function() error("nobody waits for this") end) wait(0.01)"#).expect("run");
+    let scheduler = lua.app_data_ref::<Scheduler>().expect("scheduler");
+    assert!(scheduler.had_task_errors());
+    let failed = shared_of(&lua)
+        .tasks
+        .lock()
+        .items
+        .iter()
+        .any(|task| task.unobserved_error().is_some_and(|(_, said)| said));
+    assert!(failed, "the failure was not marked as said");
+    scheduler.wait_all();
+    assert!(scheduler.had_task_errors());
+}
+
+/// Where the embedder takes the engine's log lines, a failure nothing awaits is said there at once, as one line of
+/// JSON without the stack, and counts.
+#[test]
+fn a_failure_nothing_awaits_goes_to_the_embedders_log() {
+    let lua = engine();
+    let lines = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let sink = lines.clone();
+    crate::log_sink::set_log_sink(
+        &lua,
+        Arc::new(move |level: &str, line: &str| sink.lock().push(format!("{level} {line}"))),
+    );
+    run(&lua, r#"spawn(function() error("the feed went away") end)"#).expect("run");
+    let lines = lines.lock().clone();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let (level, line) = lines[0].split_once(' ').expect("level");
+    assert_eq!(level, "error");
+    let line: serde_json::Value = serde_json::from_str(line).expect("json");
+    assert_eq!(line["msg"], "a background task failed");
+    assert!(line["error"].as_str().is_some_and(|error| error.ends_with("the feed went away")), "{line}");
+    assert!(!line["error"].as_str().unwrap_or_default().contains("stack traceback"), "{line}");
+    assert!(lua.app_data_ref::<Scheduler>().expect("scheduler").had_task_errors());
+}
+
+/// The stack is cut from a failure's log line.
+#[test]
+fn a_failed_tasks_log_line_leaves_the_stack_out() {
+    let line: serde_json::Value =
+        serde_json::from_str(&failed_task_line("main.luau:1: broke\nstack traceback:\n  [C]: in ?"))
+            .expect("json");
+    assert_eq!(
+        line,
+        serde_json::json!({ "level": "error", "msg": "a background task failed", "error": "main.luau:1: broke" })
+    );
+}
+
+/// A failure not yet said when the embedder is done with the script (no loop ever took it in: the script ran outside a
+/// runtime) is said by [`Scheduler::wait_all`] and counts; a task still running, or one that returned, is not a
+/// failure.
+#[test]
+fn wait_all_says_the_failures_not_said_yet() {
+    let lua = engine();
+    lua.load(
+        r#"
+        spawn(function() error("said at the end") end)
+        spawn(function() return 1 end)
+        spawn(function() coroutine.yield() end)
+        "#,
+    )
+    .set_name("@main.luau")
+    .exec()
+    .expect("exec");
+    let scheduler = lua.app_data_ref::<Scheduler>().expect("scheduler");
+    assert!(!scheduler.had_task_errors(), "the failure counted before it was said");
+    scheduler.wait_all();
+    assert!(scheduler.had_task_errors());
+}
+
+/// A shut-down script starts no task: one asked for is cancelled on the spot, whichever way it was asked for.
+#[test]
+fn a_shut_down_script_starts_no_task() {
+    let life = Life::new();
+    let lua = crate::make_engine_in(life.clone()).expect("engine");
+    install(&lua);
+    life.shutdown();
+    let outcomes: Vec<bool> = lua
+        .load(
+            r"
+            log = {}
+            local tasks = { spawn(function() log[1] = 1 end), defer(function() end), delay(0, function() end) }
+            local done = {}
+            for i, t in tasks do done[i] = t:done() end
+            return done
+            ",
+        )
+        .eval()
+        .expect("eval");
+    assert_eq!(outcomes, [true, true, true]);
+    assert_eq!(lua.load("return #log").eval::<i64>().expect("log"), 0);
+}
+
+// ---- timers ----
+
+/// A delayed task runs once its time has come, with its arguments; one cancelled before then never runs, and the run
+/// does not wait for it.
+#[test]
+fn a_delayed_task_runs_once_its_time_has_come_unless_cancelled() {
+    let lua = engine();
+    let started = std::time::Instant::now();
+    run(
+        &lua,
+        r#"
+        log = {}
+        delay(0.02, function(word) table.insert(log, "late " .. word) end, "but here")
+        local never = delay(5, function() table.insert(log, "never") end)
+        assert(never:cancel())
+        table.insert(log, "main")
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["main", "late but here"]);
+    assert!(started.elapsed() < Duration::from_secs(4), "the run waited for a cancelled delay");
+}
+
+/// Each `@lute/task` delay of a thread is a resume of its own, in the order of their deadlines, whatever the thread
+/// waits on meanwhile; closing the thread drops its delays.
+#[test]
+fn two_delays_of_one_thread_resume_it_twice_and_closing_it_drops_them() {
+    let lua = engine();
+    let started = std::time::Instant::now();
+    run(
+        &lua,
+        r#"
+        log = {}
+        local co = coroutine.create(function(...)
+            table.insert(log, "first " .. table.concat({ ... }, ","))
+            while true do
+                table.insert(log, "again " .. table.concat({ coroutine.yield() }, ","))
+            end
+        end)
+        lute_delay(0.04, co, "b")
+        lute_delay(0.02, co, "a")
+        local closed = coroutine.create(function() table.insert(log, "never") end)
+        lute_delay(5, closed)
+        lute_delay(6, closed)
+        coroutine.close(closed)
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["first a", "again b"]);
+    assert!(started.elapsed() < Duration::from_secs(4), "the run waited for a closed thread's delays");
+}
+
+/// A thread closed while it waits on a timer takes the timer out: the run does not wait for it.
+#[test]
+fn a_thread_closed_while_it_waits_takes_its_timer_out() {
+    let lua = engine();
+    let started = std::time::Instant::now();
+    run(
+        &lua,
+        r#"
+        log = {}
+        local th = lute_spawn(function() wait(5) table.insert(log, "never") end)
+        coroutine.close(th)
+        "#,
+    )
+    .expect("run");
+    assert!(log(&lua).is_empty());
+    assert!(shared_of(&lua).state.lock().timers.is_empty());
+    assert!(started.elapsed() < Duration::from_secs(4), "the run waited for a closed thread's timer");
+}
+
+/// In an engine with no scheduler, a wait is tokio's sleep.
+#[test]
+fn a_wait_without_a_scheduler_is_tokios_sleep() {
+    let lua = crate::engine::make_bare_engine().expect("engine");
+    assert!(!installed(&lua));
+    let started = std::time::Instant::now();
+    runtime().block_on(async { sleep(&lua, Duration::from_millis(20)).await });
+    assert!(started.elapsed() >= Duration::from_millis(20));
+}
+
+/// Timers due at the same instant fire in the order they were made, those taken out meanwhile left out.
+#[test]
+fn timers_due_at_the_same_instant_fire_in_the_order_they_were_made() {
+    let lua = engine();
+    let threads: Vec<Thread> = (0..6)
+        .map(|_| lua.create_thread(lua.create_function(|_, ()| Ok(())).expect("f")).expect("thread"))
+        .collect();
+    let mut timers = Timers::default();
+    let at = Instant::now();
+    for (id, thread) in (1..).zip(&threads) {
+        let ready = Ready::new(Managed::new(thread.clone(), Kind::Lute), MultiValue::new());
+        timers.insert((at, id), Timer::Resume(ready));
+    }
+    // a waker's timer and a thread's timer at the same instant, made last, and the even resumes taken out
+    timers.insert((at, 7), Timer::Waker(futures::task::noop_waker()));
+    timers.insert((at, 8), Timer::Thread { key: key(&threads[0]), generation: 1 });
+    for id in [2, 4, 6] {
+        assert!(matches!(timers.remove(&(at, id)), Some(Timer::Resume(_))));
+    }
+    assert!(timers.remove(&(at, 2)).is_none());
+    assert!(timers.get_mut(&(at, 7)).is_some());
+    assert_eq!(timers.next_deadline(), Some(at));
+    assert!(timers.pop_due(at - Duration::from_millis(1)).is_none(), "a timer fired before its time");
+    let mut fired = Vec::new();
+    while let Some(timer) = timers.pop_due(at) {
+        fired.push(match timer {
+            Timer::Resume(ready) => {
+                threads.iter().position(|thread| *thread == ready.managed.thread).expect("thread")
+            }
+            Timer::Waker(_) => 70,
+            Timer::Thread { .. } => 80,
+        });
+    }
+    assert_eq!(fired, [0, 2, 4, 70, 80]);
+    assert!(timers.is_empty());
+    assert!(timers.resumes.is_empty(), "the index of the resumes kept what fired");
+}
+
+// ---- live handles and their callbacks ----
+
+/// `watch(f)` holds a handle whose callback is `f` and hands its [`Callbacks`] to the test; `unhold()` lets the handle
+/// go (on the VM's thread, as a native module's close does).
+fn with_hold(lua: &Lua) -> std::sync::mpsc::Receiver<Callbacks> {
+    let (give, given) = std::sync::mpsc::channel();
+    let held: Arc<parking_lot::Mutex<Option<Hold>>> = Arc::default();
+    let keep = held.clone();
+    let watch = lua
+        .create_function(move |lua, callback: Function| {
+            let (handle, callbacks) = hold(lua, callback)?;
+            *keep.lock() = Some(handle);
+            give.send(callbacks).map_err(mlua::Error::external)
+        })
+        .expect("watch");
+    let unhold = lua
+        .create_function(move |_, ()| {
+            drop(held.lock().take());
+            Ok(())
+        })
+        .expect("unhold");
+    lua.globals().set("watch", watch).expect("global");
+    lua.globals().set("unhold", unhold).expect("global");
+    given
+}
+
+/// The arguments of a callback: one word.
+fn word(text: &'static str) -> impl FnOnce(&Lua) -> mlua::Result<MultiValue> + Send + 'static {
+    move |lua| Ok(MultiValue::from_vec(vec![Value::String(lua.create_string(text)?)]))
+}
+
+/// A held handle keeps the run going; each call of its callbacks, made from another thread, runs the callback on a
+/// thread of its own with the arguments built in its turn. Once the handle is let go of, the run ends, and a call that
+/// comes later is dropped; a call once the engine is gone does nothing.
+#[test]
+fn a_held_handle_keeps_the_run_going_and_calls_back_in_turn() {
+    let lua = engine();
+    let given = with_hold(&lua);
+    let caller = std::thread::spawn(move || {
+        let callbacks = given.recv().expect("callbacks");
+        callbacks.call(word("one"));
+        callbacks.call(word("two"));
+        callbacks
+    });
+    let late = lua.create_function(|_, ()| Ok(())).expect("late");
+    lua.globals().set("late", late).expect("global");
+    run(
+        &lua,
+        r"
+        log = {}
+        watch(function(word) table.insert(log, word) end)
+        while #log < 2 do
+            wait(0.005)
+        end
+        unhold()
+        ",
+    )
+    .expect("run");
+    let callbacks = caller.join().expect("caller");
+    // a call after the handle was let go of is taken in by the next step, and dropped there
+    callbacks.call(word("late"));
+    run(&lua, "wait()").expect("run");
+    assert_eq!(log(&lua), ["one", "two"]);
+    drop(lua);
+    let built = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = built.clone();
+    callbacks.call(move |_| {
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(MultiValue::new())
+    });
+    assert!(!built.load(std::sync::atomic::Ordering::SeqCst), "a call built its arguments with no engine");
+}
+
+/// A callback whose arguments cannot be built, or whose building panics, fails the step: a run ends with the error.
+#[test]
+fn a_callback_whose_arguments_fail_ends_the_run_with_the_error() {
+    for (how, fails) in [("raised", false), ("panicked", true)] {
+        let lua = engine();
+        let given = with_hold(&lua);
+        let caller = std::thread::spawn(move || {
+            let callbacks = given.recv().expect("callbacks");
+            callbacks.call(move |_| {
+                assert!(!fails, "building panicked");
+                Err(mlua::Error::runtime("no arguments here"))
+            });
+            callbacks
+        });
+        let error = run(&lua, "watch(function() end) wait(5)").expect_err(how).to_string();
+        drop(caller.join().expect("caller"));
+        let want = if fails { "a host function panicked: building panicked" } else { "no arguments here" };
+        assert!(error.contains(want), "{how}: {error}");
+    }
+}
+
+/// A call whose future panics when it is let go of.
+struct PanicsWhenDropped;
+
+impl Drop for PanicsWhenDropped {
+    fn drop(&mut self) {
+        panic!("letting go of the call broke");
+    }
+}
+
+/// `stuck()`: a host call that never ends and panics when it is let go of.
+fn with_stuck(lua: &Lua) {
+    let stuck = crate::lifecycle::async_function(lua, Role::Wait, |_, ()| {
+        let guard = PanicsWhenDropped;
+        async move {
+            let _guard = guard;
+            std::future::pending::<()>().await;
+            Ok(())
+        }
+    })
+    .expect("stuck");
+    lua.globals().set("stuck", stuck).expect("global");
+}
+
+/// A task that cancels itself, then waits in a call, has the call let go of in the step it stopped in.
+const CANCELLED_IN_A_CALL: &str = r#"
+log = {}
+local t
+t = spawn(function() wait() assert(t:cancel()) stuck() end)
+defer(function() wait(0.02) table.insert(log, "after") end)
+"#;
+
+/// A panic in a step (here a native call that panics as it is let go of) ends a run with the panic's message.
+#[test]
+fn a_panic_in_a_step_ends_a_run_with_its_message() {
+    let lua = engine();
+    with_stuck(&lua);
+    let error = run(&lua, CANCELLED_IN_A_CALL).expect_err("panicked").to_string();
+    assert!(error.contains("a host function panicked: letting go of the call broke"), "{error}");
+}
+
+// ---- an engine the embedder drives ----
+
+/// A panic in a step of an engine the embedder drives is said, and the loop goes on.
+#[test]
+fn a_panic_in_a_step_of_a_driven_engine_is_said_and_the_loop_goes_on() {
+    let lua = engine();
+    with_stuck(&lua);
+    drive_until(&lua, CANCELLED_IN_A_CALL, "return #log == 1");
+    assert_eq!(log(&lua), ["after"]);
+}
+
+/// Run `source` as an embedder does (`exec_async`): the scheduler's threads run on a loop of the engine's own; then
+/// wait until `done` says so.
+fn drive_until(lua: &Lua, source: &str, done: &str) {
+    runtime().block_on(async {
+        lua.load(source).set_name("@main.luau").exec_async().await.expect("exec");
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !lua.load(done).eval::<bool>().expect("done") {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the engine's loop finished the work");
+    });
+}
+
+/// In an engine the embedder drives, the scheduler's own loop runs the threads the script left; `defer_self` in the
+/// main chunk, which the scheduler does not resume, waits for the next turn instead of queueing it.
+#[test]
+fn an_engine_the_embedder_drives_runs_its_threads_on_a_loop_of_its_own() {
+    let lua = engine();
+    drive_until(
+        &lua,
+        r#"
+        log = {}
+        defer(function() table.insert(log, "other") end)
+        table.insert(log, "before")
+        defer_self()
+        table.insert(log, "after")
+        defer(function() wait(0.01) table.insert(log, "deferred") end)
+        "#,
+        "return #log == 4",
+    );
+    assert_eq!(log(&lua), ["before", "other", "after", "deferred"]);
+}
+
+/// A step that fails in an engine the embedder drives is said, and the loop goes on with the work after it.
+#[test]
+fn a_step_that_fails_in_a_driven_engine_is_said_and_the_loop_goes_on() {
+    for fails in [false, true] {
+        let lua = engine();
+        let given = with_hold(&lua);
+        let source = "log = {} watch(function(word) table.insert(log, word) end)";
+        runtime().block_on(async {
+            lua.load(source).exec_async().await.expect("exec");
+            let callbacks = given.recv().expect("callbacks");
+            callbacks.call(move |_| {
+                assert!(!fails, "building panicked");
+                Err(mlua::Error::runtime("no arguments here"))
+            });
+            callbacks.call(word("after"));
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while log(&lua).is_empty() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("the loop went on after the failed step");
+        });
+        assert_eq!(log(&lua), ["after"]);
+    }
+}
+
+/// The loop of a driven engine ends once the engine or its scheduler is gone, and a step of a scheduler that is gone
+/// does nothing.
+#[test]
+fn the_loop_ends_once_the_engine_or_its_scheduler_is_gone() {
+    let lua = engine();
+    let scheduler = Scheduler::default();
+    let step = step_function(&lua, &scheduler.shared).expect("step");
+    assert!(Arc::ptr_eq(&scheduler.shared, &scheduler.shared));
+    assert_eq!(
+        step_function(&lua, &scheduler.shared).expect("again"),
+        step,
+        "the step function was made twice"
+    );
+    let weak = Arc::downgrade(&scheduler.shared);
+    drop(scheduler);
+    assert!(!step.call::<bool>(()).expect("step"), "a step of a scheduler that is gone ran");
+    runtime().block_on(async {
+        tokio::time::timeout(Duration::from_secs(5), drive(lua.weak(), weak, step.clone()))
+            .await
+            .expect("the loop of a scheduler that is gone ended");
+        let gone = Lua::new();
+        let weak_lua = gone.weak();
+        drop(gone);
+        let live = Scheduler::new();
+        tokio::time::timeout(Duration::from_secs(5), drive(weak_lua, Arc::downgrade(&live.shared), step))
+            .await
+            .expect("the loop of an engine that is gone ended");
+    });
+}
+
+// ---- a run ----
+
+/// A run ends with what the main chunk raised, at once.
+#[test]
+fn a_run_ends_with_what_the_main_chunk_raised() {
+    let lua = engine();
+    let started = std::time::Instant::now();
+    let error =
+        run(&lua, r#"spawn(function() wait(5) end) error("the main chunk broke")"#).expect_err("raised");
+    assert!(error.to_string().contains("the main chunk broke"), "{error}");
+    assert!(started.elapsed() < Duration::from_secs(4), "the run waited for the threads left");
+}
+
+/// A run ends when its script is shut down, whatever still waits.
+#[test]
+fn a_run_ends_when_its_script_is_shut_down() {
+    let life = Life::new();
+    let lua = crate::make_engine_in(life.clone()).expect("engine");
+    install(&lua);
+    let stopper = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        life.shutdown();
+    });
+    let started = std::time::Instant::now();
+    run(&lua, "log = {} wait(5) table.insert(log, 'never')").expect("run");
+    stopper.join().expect("stopper");
+    assert!(log(&lua).is_empty());
+    assert!(started.elapsed() < Duration::from_secs(4), "the run outlived its script");
+}
+
+/// Each run of an engine uses the one step function the engine has.
+#[test]
+fn a_second_run_of_an_engine_reuses_its_step() {
+    let lua = engine();
+    run(&lua, "log = { 'first' }").expect("first");
+    run(&lua, "table.insert(log, 'second')").expect("second");
+    assert_eq!(log(&lua), ["first", "second"]);
+}
+
+// ---- threads of @lute/task ----
+
+/// A thread of `@lute/task` that fails is said at once, its message then its stack, where the engine's log lines go
+/// or on stderr, and counts; so is one whose host function raised an error that is not a message, and one whose host
+/// function panicked. A thread that returns is over.
+#[test]
+fn a_failing_lute_thread_is_said_and_counts() {
+    let lua = engine();
+    let lines = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let sink = lines.clone();
+    crate::log_sink::set_log_sink(
+        &lua,
+        Arc::new(move |_: &str, line: &str| sink.lock().push(line.to_owned())),
+    );
+    let external = lua
+        .create_function(|_, ()| -> mlua::Result<()> {
+            Err(mlua::Error::external(std::io::Error::other("not a message")))
+        })
+        .expect("external");
+    let panics = lua
+        .create_function(|_, ()| -> mlua::Result<()> { panic!("the host function broke") })
+        .expect("panics");
+    lua.globals().set("external", external).expect("global");
+    lua.globals().set("panics", panics).expect("global");
+    run(
+        &lua,
+        r#"
+        lute_spawn(function() error("plain") end)
+        lute_defer(function() external() end)
+        lute_defer(function() panics() end)
+        lute_spawn(function() return 1 end)
+        "#,
+    )
+    .expect("run");
+    let errors: Vec<String> = lines
+        .lock()
+        .iter()
+        .map(|line| {
+            serde_json::from_str::<serde_json::Value>(line).expect("json")["error"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    assert!(errors[0].ends_with("plain"), "{errors:?}");
+    assert!(errors[1].contains("not a message"), "{errors:?}");
+    assert!(errors[2].contains("the host function broke"), "{errors:?}");
+    assert!(lua.app_data_ref::<Scheduler>().expect("scheduler").had_task_errors());
+
+    // with no log sink, on stderr; it still counts
+    let lua = engine();
+    run(&lua, r#"lute_spawn(function() error("on stderr") end)"#).expect("run");
+    assert!(lua.app_data_ref::<Scheduler>().expect("scheduler").had_task_errors());
+}
+
+/// A thread that cannot be resumed (it has ended) is passed over when the scheduler is asked to resume it.
+#[test]
+fn a_dead_thread_asked_to_resume_is_passed_over() {
+    let lua = engine();
+    run(
+        &lua,
+        r#"
+        log = {}
+        local dead = coroutine.create(function() table.insert(log, "ran") end)
+        coroutine.resume(dead)
+        lute_spawn(dead)
+        lute_defer(dead)
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["ran"]);
+    assert!(!lua.app_data_ref::<Scheduler>().expect("scheduler").had_task_errors());
+}
+
+/// A thread the script closes leaves the scheduler wherever it is: waiting in a call, queued, or not known to it.
+#[test]
+fn a_thread_the_script_closes_leaves_the_scheduler_wherever_it_is() {
+    let lua = engine();
+    run(
+        &lua,
+        r#"
+        log = {}
+        local waiting = lute_spawn(function() wait(5) table.insert(log, "never") end)
+        local deferred = lute_defer(function() table.insert(log, "never") end)
+        local unknown = coroutine.create(function() end)
+        for _, th in { waiting, deferred, unknown } do
+            coroutine.close(th)
+        end
+        table.insert(log, parked() .. " " .. queued())
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["0 0"]);
+}
+
+/// A wake by value (a future that hands its waker on, then wakes it) queues the thread as a wake by reference does.
+#[test]
+fn a_wake_by_value_queues_the_thread() {
+    let lua = engine();
+    let once = crate::lifecycle::async_function(&lua, Role::Wait, |_, ()| {
+        let mut woken = false;
+        std::future::poll_fn(move |cx| {
+            if woken {
+                return std::task::Poll::Ready(Ok("woken"));
+            }
+            woken = true;
+            let waker = cx.waker().clone();
+            std::thread::spawn(move || waker.wake());
+            std::task::Poll::Pending
+        })
+    })
+    .expect("once");
+    lua.globals().set("once", once).expect("global");
+    run(&lua, "log = {} lute_spawn(function() table.insert(log, once()) end)").expect("run");
+    assert_eq!(log(&lua), ["woken"]);
+}
+
+// ---- the close wrapper ----
+
+/// `coroutine.close` is wrapped once, in the globals and in the engine's frozen copy of them; an engine whose
+/// `coroutine` is missing or has no `close` is left as it is; an engine with no scheduler is refused.
+#[test]
+fn coroutine_close_is_wrapped_once_where_it_can_be() {
+    let lua = engine();
+    let wrapped: Function = lua.load("return coroutine.close").eval().expect("close");
+    install_close(&lua).expect("again");
+    assert_eq!(
+        lua.load("return coroutine.close").eval::<Function>().expect("close"),
+        wrapped,
+        "wrapped twice"
+    );
+    let copy: mlua::Table =
+        crate::engine::built_ins(&lua).expect("built-ins").get("coroutine").expect("copy");
+    assert_eq!(copy.get::<Function>("close").expect("close"), wrapped, "the frozen copy kept Luau's own");
+
+    for setup in ["coroutine = nil", "coroutine = {}"] {
+        let lua = Lua::new();
+        lua.set_app_data(Scheduler::new());
+        lua.load(setup).exec().expect("setup");
+        install_close(&lua).expect("left as it is");
+        assert!(shared_of(&lua).close.get().is_none(), "{setup}: a close was kept");
+    }
+
+    let error = install_close(&Lua::new()).expect_err("no scheduler").to_string();
+    assert!(error.contains("no task scheduler"), "{error}");
+}
+
+/// In an engine with no frozen copy of its built-ins (one the engine factory did not make), only the globals'
+/// `coroutine.close` is wrapped; once its scheduler is gone, the wrapper still closes threads.
+#[test]
+fn the_close_wrapper_works_without_a_frozen_copy_and_after_its_scheduler() {
+    let lua = Lua::new();
+    lua.set_app_data(Scheduler::new());
+    let luau: Function = lua.load("return coroutine.close").eval().expect("close");
+    install_close(&lua).expect("wrapped");
+    let wrapped: Function = lua.load("return coroutine.close").eval().expect("close");
+    assert_ne!(wrapped, luau, "the globals' close was not wrapped");
+    let weak = Arc::downgrade(&shared_of(&lua));
+    lua.set_app_data(Scheduler::new());
+    assert!(weak.upgrade().is_none(), "the first scheduler outlived its engine's app data");
+    let status: String = lua
+        .load("local co = coroutine.create(function() coroutine.yield() end) coroutine.resume(co) coroutine.close(co) return coroutine.status(co)")
+        .eval()
+        .expect("closed");
+    assert_eq!(status, "dead");
+}
+
+// ---- after the engine ----
+
+/// What outlives the engine does nothing once it is gone: a task's cancel (which still says it cancelled it), a wake of
+/// a call, a held handle let go of.
+#[test]
+fn what_outlives_the_engine_does_nothing_once_it_is_gone() {
+    let lua = engine();
+    let holds: Arc<parking_lot::Mutex<Vec<Hold>>> = Arc::default();
+    let held = holds.clone();
+    let watch = lua
+        .create_function(move |lua, callback: Function| {
+            held.lock().push(hold(lua, callback)?.0);
+            Ok(())
+        })
+        .expect("watch");
+    lua.globals().set("watch", watch).expect("global");
+    let wakers: Arc<parking_lot::Mutex<Option<std::task::Waker>>> = Arc::default();
+    let stash = wakers.clone();
+    let pending = crate::lifecycle::async_function(&lua, Role::Wait, move |_, ()| {
+        let stash = stash.clone();
+        std::future::poll_fn(move |cx| {
+            *stash.lock() = Some(cx.waker().clone());
+            std::task::Poll::<mlua::Result<()>>::Pending
+        })
+    })
+    .expect("pending");
+    lua.globals().set("pending", pending).expect("global");
+    let tasks: Arc<parking_lot::Mutex<Vec<TaskHandle>>> = Arc::default();
+    let keep = tasks.clone();
+    let task_of = lua
+        .create_function(move |_, task: AnyUserData| {
+            keep.lock().push(task.borrow::<Task>()?.0.clone());
+            Ok(())
+        })
+        .expect("task_of");
+    lua.globals().set("keep", task_of).expect("global");
+    lua.load(
+        r"
+        keep(defer(function() end))
+        lute_spawn(function() pending() end)
+        watch(function() end)
+        ",
+    )
+    .exec()
+    .expect("exec");
+    let weak = Arc::downgrade(&shared_of(&lua));
+    drop(lua);
+    assert!(weak.upgrade().is_none(), "the scheduler outlived its engine");
+    let task = tasks.lock().pop().expect("task");
+    assert!(task.cancel(), "a task that never ran was not cancelled");
+    assert!(task.is_finished());
+    wakers.lock().take().expect("a waker").wake();
+    assert_eq!(holds.lock().len(), 1);
+    holds.lock().clear();
+}
+
+/// A thread a wake put in the queue still waits in its call (a wake says the call can be polled again, not that it has
+/// ended): closing it before its turn lets go of the call at once.
+#[test]
+fn a_thread_a_wake_queued_lets_go_of_its_call_when_closed_before_its_turn() {
+    let lua = engine();
+    let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = dropped.clone();
+    // `spin()`: a call that wakes itself at every poll and never ends
+    let spin = crate::lifecycle::async_function(&lua, Role::Wait, move |_, ()| {
+        let guard = SetWhenDropped(flag.clone());
+        async move {
+            let _guard = guard;
+            std::future::poll_fn(|cx| {
+                cx.waker().wake_by_ref();
+                std::task::Poll::<()>::Pending
+            })
+            .await;
+            Ok(())
+        }
+    })
+    .expect("spin");
+    lua.globals().set("spin", spin).expect("global");
+    let probe = dropped.clone();
+    let is_dropped = lua
+        .create_function(move |_, ()| Ok(probe.load(std::sync::atomic::Ordering::SeqCst)))
+        .expect("dropped");
+    lua.globals().set("dropped", is_dropped).expect("global");
+    run(
+        &lua,
+        r#"
+        log = {}
+        local th = lute_spawn(function() spin() end)
+        -- runs after the wake has queued `th`, before `th`'s turn
+        lute_defer(function()
+            table.insert(log, queued() .. " " .. tostring(dropped()))
+            coroutine.close(th)
+            table.insert(log, queued() .. " " .. tostring(dropped()))
+        end)
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["1 false", "0 true"]);
+}
+
+/// Sets its flag when it is dropped.
+struct SetWhenDropped(Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for SetWhenDropped {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// A thread the script resumed itself while it was parked in a call, and that ended there (the call failed), leaves
+/// the scheduler when the run next looks for work: the run does not wait for it.
+#[test]
+fn a_parked_thread_that_ended_where_the_script_resumed_it_leaves_the_run() {
+    let lua = engine();
+    // `flaky()`: pending at its first poll, without a wake; failed at its second
+    let flaky = crate::lifecycle::async_function(&lua, Role::Wait, |_, ()| {
+        let mut polled = false;
+        std::future::poll_fn(move |_| {
+            if polled {
+                return std::task::Poll::Ready(Err::<(), _>(mlua::Error::runtime(
+                    "failed at its second poll",
+                )));
+            }
+            polled = true;
+            std::task::Poll::Pending
+        })
+    })
+    .expect("flaky");
+    lua.globals().set("flaky", flaky).expect("global");
+    run(
+        &lua,
+        r#"
+        log = {}
+        local th = lute_spawn(function() flaky() end)
+        table.insert(log, parked() .. " " .. coroutine.status(th))
+        local ok, err = coroutine.resume(th)
+        table.insert(log, tostring(ok) .. " " .. tostring(string.find(tostring(err), "failed at its second poll") ~= nil))
+        table.insert(log, parked() .. " " .. coroutine.status(th))
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["1 suspended", "false true", "0 dead"]);
+    assert!(shared_of(&lua).state.lock().parked.is_empty(), "the ended thread was kept");
+}
+
+/// Closing a thread that waits in a yielding `require` whose module waits at its top level lets go of the module's
+/// wait: the run does not wait for it, and the module never goes on.
+#[test]
+fn closing_a_thread_in_a_require_lets_go_of_the_modules_wait() {
+    let lua = engine();
+    crate::package::install_yielding_require(&lua).expect("require");
+    let started = std::time::Instant::now();
+    run(
+        &lua,
+        r#"
+        log = {}
+        table.insert(package.loaders, 1, function(name)
+            if name == "slow" then
+                return function()
+                    wait(5)
+                    table.insert(log, "never")
+                    return {}
+                end
+            end
+            return nil
+        end)
+        local th = lute_spawn(function() require("slow") end)
+        table.insert(log, tostring(parked() >= 1))
+        coroutine.close(th)
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["true"]);
+    assert!(shared_of(&lua).state.lock().parked.is_empty(), "the ended thread was kept");
+    assert!(shared_of(&lua).state.lock().timers.is_empty(), "its wait was kept");
+    assert!(started.elapsed() < Duration::from_secs(4), "the run waited for the module");
+}
+
+/// What a call holds, let go of: says so.
+struct Released(Arc<std::sync::atomic::AtomicBool>);
+
+impl Release for Released {
+    fn release(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// A parked thread that ended where the scheduler did not see it (mlua ends a thread of its own whose call is dropped,
+/// as a yielding `require`'s is) is dropped when a run next looks for work: a task's ends as cancelled, what it waited
+/// on is let go of, and the run is not kept going by it.
+#[test]
+fn a_run_drops_a_parked_thread_that_ended_unseen() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let ended = lua.create_thread(lua.load("return 1").into_function().expect("chunk")).expect("thread");
+    ended.resume::<()>(()).expect("ended");
+    let task = Arc::new(TaskInner::new(None));
+    let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let call: Arc<dyn Release> = Arc::new(Released(released.clone()));
+    let parked = Parked {
+        managed: Managed::new(ended, Kind::Task(task.clone())),
+        generation: 1,
+        wait: Waiting::Native(Some(call)),
+    };
+    drop(shared.state.lock().park(parked));
+    assert!(!work_left(&lua, &shared), "the ended thread kept the run going");
+    assert!(shared.state.lock().parked.is_empty());
+    assert!(released.load(std::sync::atomic::Ordering::SeqCst), "its call was kept");
+    assert!(matches!(*task.outcome.lock(), Some(Outcome::Cancelled)));
+}
