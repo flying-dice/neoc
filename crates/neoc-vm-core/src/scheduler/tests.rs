@@ -2056,6 +2056,95 @@ fn a_run_outside_any_runtime_of_a_chunk_that_never_waits_completes() {
     assert_eq!(shared_of(&lua).state.lock().owner, None);
 }
 
+/// A wait's check of the VM's owner and its claim of the VM are one: a runtime that tries to start its driver between
+/// the wait's check and its timer is refused at once, and the wait ends on its own runtime. The check once stood
+/// alone: another runtime could start its driver in between and go idle, and the wait, finding a driver, waited on it
+/// for ever. A test hook makes the other runtime's claim in that gap, from inside that runtime's context.
+#[test]
+fn a_runtime_claiming_the_vm_between_a_waits_check_and_its_timer_is_refused() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let other = runtime();
+    let claimed: Arc<parking_lot::Mutex<Option<Result<(), String>>>> = Arc::default();
+    let kept: Arc<parking_lot::Mutex<Vec<Claim>>> = Arc::default();
+    let (answer, held) = (claimed.clone(), kept.clone());
+    let (handle, arc) = (other.handle().clone(), shared.clone());
+    *shared.admitting.lock() = Some(Box::new(move |_: &Shared| {
+        let _entered = handle.enter();
+        // the other runtime starts its driver and goes idle: its reservation is kept, no loop runs it
+        *answer.lock() = Some(match claim(&arc) {
+            Ok(claimed) => {
+                held.lock().push(claimed);
+                Ok(())
+            }
+            Err(error) => Err(error.to_string()),
+        });
+    }));
+    let waits = lua.load("wait(0.01) return 'waited'").into_function().expect("waits");
+    let waited: String = runtime()
+        .block_on(async { tokio::time::timeout(Duration::from_secs(10), waits.call_async(())).await })
+        .expect("the wait ended, not left on the other runtime's idle driver")
+        .expect("waits");
+    assert_eq!(waited, "waited");
+    let refused =
+        claimed.lock().take().expect("the other runtime tried").expect_err("both runtimes claimed the VM");
+    assert!(refused.contains(OTHER_RUNTIME), "{refused}");
+    drop(kept);
+    drop(other);
+}
+
+/// A claim nothing needed lets the VM go: a task that ends in its first slice leaves no driver and no owner, so
+/// another runtime may use the VM next.
+#[test]
+fn a_claim_with_no_work_left_lets_the_vm_go() {
+    let lua = engine();
+    runtime().block_on(async {
+        lua.load("spawn(function() end)").exec_async().await.expect("spawn");
+    });
+    let state = shared_of(&lua);
+    let state = state.state.lock();
+    assert_eq!((state.driver, state.owner), (None, None));
+}
+
+/// An embedder that replaces `coroutine.yield` between two registrations gets the second binding yielding through
+/// the new one, as each registration reads the current one (on Lute too). The wrapper made for the first registration
+/// was once kept for the engine's life, over the old function.
+#[test]
+fn a_registration_after_coroutine_yield_is_replaced_yields_through_the_new_one() {
+    let lua = Lua::new();
+    let pause = |lua: &Lua| {
+        crate::lifecycle::async_function(lua, Role::Timer, |_, ()| async {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            Ok(())
+        })
+    };
+    let first = pause(&lua).expect("the first registration");
+    lua.load(
+        r"
+        yields = 0
+        local yield = coroutine.yield
+        coroutine.yield = function(...)
+            yields += 1
+            return yield(...)
+        end
+        ",
+    )
+    .exec()
+    .expect("the embedder's yield");
+    let second = pause(&lua).expect("the second registration");
+    runtime().block_on(async {
+        first.call_async::<()>(()).await.expect("first");
+        assert_eq!(
+            lua.globals().get::<i64>("yields").expect("yields"),
+            0,
+            "the first binding took the new yield"
+        );
+        second.call_async::<()>(()).await.expect("second");
+    });
+    let yields: i64 = lua.globals().get("yields").expect("yields");
+    assert!(yields > 0, "the second binding yielded through the old coroutine.yield");
+}
+
 /// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not
 /// swallow a wake meant for the loop that replaced it: both waited on the one `Notify`, a callback's wake went to the
 /// stopped loop, which ended at its check, and the callback sat queued until unrelated work woke the new loop.
@@ -2082,7 +2171,7 @@ fn a_stopped_loop_passes_on_a_wake_meant_for_its_replacement() {
         drop(std::mem::take(&mut shared.handles.lock().items));
         shared.abort_own();
         assert_eq!(shared.state.lock().driver, None);
-        ensure_driven(&lua, &shared).expect("a new loop");
+        claim(&shared).expect("a claim").drive(&lua, &shared).expect("a new loop");
         tokio::time::timeout(Duration::from_secs(10), until_idle()).await.expect("the new loop waits");
         callbacks.call(word("after"));
         tokio::time::timeout(Duration::from_secs(10), async {
