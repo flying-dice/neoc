@@ -12,7 +12,20 @@
 //! error a thread raised ([`lute_report`]), or from the stack itself while an error is being raised
 //! ([`module_trace`]: what Lute's `require` adds to the message of a module that raised).
 
-use mlua::{Lua, Value};
+use mlua::{Function, Lua, Table, Thread, Value};
+
+/// Where the engine's `require` keeps, for each thread, what the last module load it raised to that thread failed
+/// with: out of a script's reach, a weak-keyed table in the registry, the thread to a record of the table that load
+/// raised (`value`, held weakly) and the frames of the modules that raised it (`trace`, [`module_error`]) ([`kept`]).
+const KEPT: &str = "__neoc_module_traces";
+
+/// Where the engine keeps the one function its `require` raises every error through (`FAIL` in the `package` module,
+/// [`raiser`]), out of a script's reach.
+const RAISER: &str = "__neoc_require_raiser";
+
+/// Where the engine keeps Luau's own `debug.info`, as it was when its `require` was first made ([`raiser`]), out of a
+/// script's reach: what reads a dead thread's frames ([`thread_failed`]).
+const FRAME_INFO: &str = "__neoc_frame_info";
 
 /// What Lute has where the engine runs Luau of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,8 +119,20 @@ fn parse_line(line: &str) -> Option<Parsed> {
 }
 
 /// The message and the frames of an mlua error: the traceback mlua appended to a string error, or a callback error's.
+/// A run's error that carries a module's frames ([`ModuleFailure`]) is read as the error it carries. Context a caller
+/// wrapped around any error (`mlua::ErrorContext`) comes first, a line each, as mlua writes it, and the error inside
+/// is read as it would be on its own, so its frames are still listed.
 fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
-    let (message, traceback) = match error {
+    if let mlua::Error::WithContext { context, cause } = error {
+        // a native function's failure keeps only its outermost traceback in Lute's format, so with context it is
+        // written whole, as mlua writes it (every callback's traceback), as the base wrote any error with context
+        if holds_callback(cause) {
+            return (error.to_string(), Vec::new());
+        }
+        let (message, frames) = split(cause);
+        return (format!("{context}\n{message}"), frames);
+    }
+    let (message, traceback) = match carried(error) {
         mlua::Error::RuntimeError(text) => match text.rfind("\nstack traceback:\n") {
             Some(at) => (text[..at].to_owned(), text[at + 1..].to_owned()),
             None => match text.strip_prefix("stack traceback:\n") {
@@ -120,7 +145,7 @@ fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
             while let mlua::Error::CallbackError { cause, .. } = &**root {
                 root = cause;
             }
-            let message = match &**root {
+            let message = match carried(root) {
                 mlua::Error::RuntimeError(text) => text.clone(),
                 other => other.to_string(),
             };
@@ -130,6 +155,26 @@ fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
     };
     let frames = traceback.lines().skip(1).filter_map(parse_line).collect();
     (message, frames)
+}
+
+/// Whether `error` is, or wraps (in context or a [`ModuleFailure`]), a native function's failure (mlua's
+/// `CallbackError`).
+fn holds_callback(error: &mlua::Error) -> bool {
+    match carried(error) {
+        mlua::Error::CallbackError { .. } => true,
+        mlua::Error::WithContext { cause, .. } => holds_callback(cause),
+        _ => false,
+    }
+}
+
+/// The error a [`ModuleFailure`] carries, when `error` is one; otherwise `error`.
+fn carried(error: &mlua::Error) -> &mlua::Error {
+    match error {
+        mlua::Error::ExternalError(external) => {
+            external.downcast_ref::<ModuleFailure>().map_or(error, |failure| &failure.error)
+        }
+        other => other,
+    }
 }
 
 /// The frames as Lute lists them: each run of the engine's own frames (and the native functions they call) written as
@@ -191,8 +236,55 @@ fn lute_lines(frames: &[Frame], skipped: usize) -> Vec<String> {
 /// An error the script did not catch, as Lute's `Runtime::reportError` writes it to stderr: the message (empty when
 /// the error is not a string), `stacktrace:`, and one line per frame, each ending its line. A caller that prints it
 /// with `eprintln!` ends it with the empty line Lute's reporter leaves.
+///
+/// When a run's main thread did not catch a table that a module's top level raised and `require` passed through
+/// ([`module_error`]), the run's error carries the frames of the modules that raised it ([`ModuleFailure`]): they
+/// follow the message (the table's `tostring`), innermost first, as a string error's do, also when a caller wrapped
+/// context around it: the message is then the whole error, context and all, as for any other error.
 #[must_use]
 pub fn lute_report(error: &mlua::Error) -> String {
+    let frames = error.downcast_ref::<ModuleFailure>().map(|failure| format!("\n{}", failure.frames));
+    write_report(error, frames.as_deref().unwrap_or(""))
+}
+
+/// The error a run's main thread raised and did not catch, when it was a table a module raised and the engine's
+/// `require` passed through: that error, as mlua made it, and the frames of the modules that raised it, set aside where
+/// the thread died ([`thread_failed`]). It reads (`Display`) exactly as the error does, so a caller that writes or
+/// matches the text sees what it would have seen; [`lute_report`] adds the frames.
+#[derive(Debug, Clone)]
+pub struct ModuleFailure {
+    error: mlua::Error,
+    frames: String,
+}
+
+impl ModuleFailure {
+    /// The error the thread raised, as mlua made it.
+    #[must_use]
+    pub fn error(&self) -> &mlua::Error {
+        &self.error
+    }
+
+    /// The frames of the modules that raised it, innermost first, each ending its line.
+    #[must_use]
+    pub fn frames(&self) -> &str {
+        &self.frames
+    }
+}
+
+impl std::fmt::Display for ModuleFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(formatter)
+    }
+}
+
+impl std::error::Error for ModuleFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+/// The report of `error`, with `module_frames` (already ending their lines) between its message and `stacktrace:`.
+fn write_report(error: &mlua::Error, module_frames: &str) -> String {
     let (message, parsed) = split(error);
     let mut frames = Vec::new();
     let mut skipped = 0;
@@ -202,7 +294,7 @@ pub fn lute_report(error: &mlua::Error) -> String {
             Parsed::Skipped(count) => skipped += count,
         }
     }
-    let mut report = format!("{message}\nstacktrace:\n");
+    let mut report = format!("{message}{module_frames}\nstacktrace:\n");
     for line in lute_lines(&frames, skipped) {
         report.push_str(&line);
         report.push('\n');
@@ -246,19 +338,156 @@ pub fn module_trace(lua: &Lua, level: usize) -> String {
     trace
 }
 
-/// The `xpcall` handler of a module's top level: a message that is a string (or a number) gets the module's frames
-/// after it ([`module_trace`]), as Lute's `require` adds them; an error the host raised (a refused module, which the
-/// command line renders with its call site and fix) is left as it is; anything else is Lute's `unknown error while
-/// running module` and the frames.
+/// What the first line of a trace is when the error was raised by a nested `require` passing it on.
+const FROM_REQUIRE: &str = "[C] function require\n";
+
+/// The table the engine's `require` keeps its records in ([`KEPT`]), made the first time it is asked for.
 ///
 /// # Errors
-/// Fails when the engine cannot allocate the string.
-pub fn module_error(lua: &Lua, error: Value) -> mlua::Result<Value> {
-    if let Value::Error(_) = error {
-        return Ok(error);
+/// Fails when the engine cannot allocate the table or reach its registry.
+pub(crate) fn kept(lua: &Lua) -> mlua::Result<Table> {
+    if let Some(kept) = lua.named_registry_value::<Option<Table>>(KEPT)? {
+        return Ok(kept);
     }
-    // level 0 is this handler; 1 is what raised
-    let trace = module_trace(lua, 1);
+    let kept = lua.create_table()?;
+    let weak = lua.create_table()?;
+    weak.raw_set("__mode", "k")?;
+    kept.set_metatable(Some(weak))?;
+    lua.set_named_registry_value(KEPT, kept.clone())?;
+    Ok(kept)
+}
+
+/// The one function the engine's `require` raises every error through (`FAIL` in the `package` module), which records
+/// what it raises for the thread first ([`kept`]): made by `make` the first time `require` is installed in `lua`, and
+/// the same function on every later install, so a `require` made before a reinstall still raises through the function
+/// [`thread_failed`] knows. The first install also keeps Luau's own `debug.info`, as it is then, before any script
+/// runs, to read a dead thread's frames with: only the native function of that name, never one a script could have
+/// put there; with none (an embedder that left `debug` out), no frames are ever set aside.
+///
+/// # Errors
+/// What `make` fails with, or the engine cannot reach its registry.
+pub(crate) fn raiser(lua: &Lua, make: impl FnOnce() -> mlua::Result<Function>) -> mlua::Result<Function> {
+    if let Some(raiser) = lua.named_registry_value::<Option<Function>>(RAISER)? {
+        return Ok(raiser);
+    }
+    let raiser = make()?;
+    lua.set_named_registry_value(FRAME_INFO, frame_info(lua)?)?;
+    lua.set_named_registry_value(RAISER, &raiser)?;
+    Ok(raiser)
+}
+
+/// Luau's own `debug.info` in `lua`'s built-ins, if it is there: the native function of that name, read as plain values
+/// so that a `debug` of any other shape (missing, `false`, a table whose `info` is not a function) is simply no frame
+/// reader.
+fn frame_info(lua: &Lua) -> mlua::Result<Option<Function>> {
+    let Value::Table(debug) = crate::engine::built_ins(lua)?.raw_get::<Value>("debug")? else {
+        return Ok(None);
+    };
+    let Value::Function(info) = debug.raw_get::<Value>("info")? else {
+        return Ok(None);
+    };
+    let about = info.info();
+    Ok((about.what == "C" && about.name.as_deref() == Some("info")).then_some(info))
+}
+
+/// `thread`, the main thread of a run, raised `error` and did not catch it: when it raised it from the engine's
+/// `require` ([`raiser`]) a table the load that failed kept frames for ([`kept`]), the run's error is `error` carrying
+/// those frames ([`ModuleFailure`], which reads exactly as `error` does); otherwise it is `error` as it is.
+///
+/// mlua hands the host only the text of the error a thread raised (its `tostring` and a traceback), never the value,
+/// but the dead thread still holds its frames: when the function at its level 1 (level 0 is `error`) is the engine's
+/// own raising function, by identity, the thread died of the very raise that wrote its record just before. That is
+/// proof a script cannot forge, as it could a chunk's or a function's name, and it needs no debug information: a
+/// thread that caught the failure and raised anything else gets no module frames. When the engine cannot read the
+/// thread or reach its registry, the error goes as it is.
+pub(crate) fn thread_failed(lua: &Lua, thread: &Thread, error: mlua::Error) -> mlua::Error {
+    let frames = raised_by_require(lua, thread)
+        .and_then(|raised| {
+            if !raised {
+                return Ok(None);
+            }
+            match kept(lua)?.raw_get::<Option<Table>>(thread)? {
+                Some(record) => record.raw_get::<Option<String>>("trace"),
+                None => Ok(None),
+            }
+        })
+        .unwrap_or(None);
+    match frames {
+        Some(frames) => mlua::Error::external(ModuleFailure { error, frames }),
+        None => error,
+    }
+}
+
+/// Whether the dead `thread` raised its error from the engine's `require`: the function at its level 1 is the one
+/// [`raiser`] made, read with the `debug.info` it kept.
+fn raised_by_require(lua: &Lua, thread: &Thread) -> mlua::Result<bool> {
+    let (Some(raiser), Some(info)) = (
+        lua.named_registry_value::<Option<Function>>(RAISER)?,
+        lua.named_registry_value::<Option<Function>>(FRAME_INFO)?,
+    ) else {
+        return Ok(false);
+    };
+    let level_one: Value = info.call((thread, 1, "f"))?;
+    Ok(level_one == Value::Function(raiser))
+}
+
+/// The frames kept with a table the engine's `require` raised to this thread, when `error` is that very table
+/// (`passed_on`'s `value`) and it reached here by not being caught where `require` raised it (`trace`, the frames from
+/// where it was raised, starts with the engine's `require`).
+fn passed_on_frames(trace: &str, error: &Value, passed_on: Option<Table>) -> mlua::Result<Option<String>> {
+    match passed_on {
+        Some(inner) if trace.starts_with(FROM_REQUIRE) && inner.raw_get::<Value>("value")? == *error => {
+            inner.raw_get("trace")
+        }
+        _ => Ok(None),
+    }
+}
+
+/// The handler of a module found by name, called by the one the engine's `require` gives `xpcall` (so level 2 is what
+/// raised): its error is left as it is, and when it is a table a `require` of the module raised and nothing caught
+/// ([`module_error`]'s `passed_on`), the frames kept with that table come back, for the `require` to keep with this
+/// load. A module found by name adds no frames of its own, as for a string error.
+///
+/// # Errors
+/// Fails when `passed_on` is not a record.
+pub fn passed_on(lua: &Lua, (error, passed_on): (Value, Option<Table>)) -> mlua::Result<Option<String>> {
+    if !error.is_table() {
+        return Ok(None);
+    }
+    // level 0 is this function, 1 the handler of the engine's `require`, 2 what raised
+    passed_on_frames(&module_trace(lua, 2), &error, passed_on)
+}
+
+/// The handler of a module's top level, called by the one the engine's `require` gives `xpcall` (so level 2 is what
+/// raised): a message that is a string (or a number) gets the module's frames after it ([`module_trace`]), as Lute's
+/// `require` adds them; an error the host raised (a refused module, which the command line renders with its call site
+/// and fix) is left as it is, and so is a table, so a typed error (`{ kind = "not_found", ... }`,
+/// [decision 034](../../neoc/requirements/decisions/034-neoc-modules-keep-fd-builds-error-model.md)) reaches the
+/// `pcall` around `require` as the very table the module raised. That is a known difference from Lute v1.0.0, which
+/// turns every non-string error into `unknown error while running module` and loses the value; any other value (a
+/// boolean, nil, a function, a thread, userdata) carries nothing a script can read back, so it keeps Lute's wording and
+/// the frames.
+///
+/// For a table, the module's frames come back second, for the `require` to keep with this load ([`kept`]), never in
+/// the table. `passed_on` is the record of what the engine's `require` last raised to this thread: when the module
+/// raised that same table by not catching a `require` of its own, the inner modules' frames come first, as Lute orders
+/// them.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the string, or `passed_on` is not a record.
+pub fn module_error(
+    lua: &Lua,
+    (error, passed_on): (Value, Option<Table>),
+) -> mlua::Result<(Value, Option<String>)> {
+    if let Value::Error(_) = error {
+        return Ok((error, None));
+    }
+    // level 0 is this function, 1 the handler of the engine's `require`, 2 what raised
+    let trace = module_trace(lua, 2);
+    if error.is_table() {
+        let inner = passed_on_frames(&trace, &error, passed_on)?.unwrap_or_default();
+        return Ok((error, Some(inner + &trace)));
+    }
     let message = match &error {
         Value::String(text) => text.to_string_lossy(),
         Value::Integer(_) | Value::Number(_) => {
@@ -266,12 +495,12 @@ pub fn module_error(lua: &Lua, error: Value) -> mlua::Result<Value> {
         }
         _ => "unknown error while running module\n".to_owned(),
     };
-    Ok(Value::String(lua.create_string(message + &trace)?))
+    Ok((Value::String(lua.create_string(message + &trace)?), None))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{lute_report, module_error};
+    use super::{ModuleFailure, lute_report, module_error};
 
     fn report(text: &str) -> String {
         lute_report(&mlua::Error::RuntimeError(text.to_owned()))
@@ -346,6 +575,63 @@ mod tests {
         let few = "x\nstack traceback:\n\t./a.luau:1: in ?\n\t...\t(skipping 30 levels)\n\t./a.luau:9: in ?\n\t\
                    ...\t(skipping many levels)";
         assert_eq!(report(few), "x\nstacktrace:\n./a.luau:1\n./a.luau:9\n");
+        // context an embedder adds comes first, a line each, and the frames inside are still listed
+        let raw = "./main.luau:2: boom\nstack traceback:\n\t[C]: in function 'error'\n\t./main.luau:2: in ?";
+        let plain = mlua::Error::RuntimeError(raw.to_owned());
+        let wrapped = mlua::ErrorContext::context(plain.clone(), "job 7");
+        assert_eq!(lute_report(&wrapped), format!("job 7\n{}", lute_report(&plain)));
+        let nested = mlua::Error::WithContext {
+            context: "job 7".to_owned(),
+            cause: std::sync::Arc::new(mlua::ErrorContext::context(plain.clone(), "step 2")),
+        };
+        assert_eq!(lute_report(&nested), format!("job 7\nstep 2\n{}", lute_report(&plain)));
+        assert_eq!(
+            lute_report(&plain),
+            "./main.luau:2: boom\nstacktrace:\n[C] function error\n./main.luau:2\n"
+        );
+    }
+
+    /// A known limit, as before PR 20: a native function that fails inside Luau another native function called is
+    /// reported with the outermost callback's traceback, so the Luau line it failed at is not listed; with context it is
+    /// written whole, as the base wrote it, so that line is there. Called on a coroutine of its own, the caller's line
+    /// is listed.
+    #[test]
+    fn a_nested_native_failure_is_reported_with_the_outermost_traceback() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let globals = lua.globals();
+        let inner =
+            lua.create_function(|_, ()| -> mlua::Result<()> { Err(mlua::Error::runtime("inner failed")) })?;
+        globals.set("inner", inner)?;
+        globals.set("middle", lua.load("\n\ninner()").set_name("@./middle.luau").into_function()?)?;
+        let outer =
+            lua.create_function(|lua, ()| lua.globals().get::<mlua::Function>("middle")?.call::<()>(()))?;
+        globals.set("outer", outer)?;
+        let main = lua.load("outer()").set_name("@./main.luau").into_function()?;
+        let error = main.call::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
+        let report = lute_report(&error);
+        assert_eq!(report, "inner failed\nstacktrace:\n[C] function outer\n./main.luau:1\n");
+        // with context it is written whole, as mlua writes it and as the base wrote it, every traceback included
+        let with_context = mlua::ErrorContext::context(error.clone(), "job 7");
+        let report = lute_report(&with_context);
+        assert_eq!(report, format!("{with_context}\nstacktrace:\n"));
+        assert!(report.starts_with("job 7\n") && report.contains("./middle.luau:3"), "{report}");
+        let nested = mlua::Error::WithContext {
+            context: "job 7".to_owned(),
+            cause: std::sync::Arc::new(mlua::ErrorContext::context(error, "step 2")),
+        };
+        assert_eq!(lute_report(&nested), format!("{nested}\nstacktrace:\n"));
+        // on a coroutine of its own (as `in_scope` runs its body): the caller's line is listed
+        let on_its_own = lua.create_function(|lua, ()| {
+            lua.create_thread(lua.globals().get::<mlua::Function>("middle")?)?.resume::<()>(())
+        })?;
+        globals.set("on_its_own", on_its_own)?;
+        let main = lua.load("\non_its_own()").set_name("@./main.luau").into_function()?;
+        let error = main.call::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
+        assert_eq!(
+            lute_report(&error),
+            "inner failed\nstacktrace:\n[C] function on_its_own\n./main.luau:2\n"
+        );
+        Ok(())
     }
 
     /// The other runs of the engine's frames: `assert`, a coroutine's `close`, and ones Lute has nothing for.
@@ -368,15 +654,27 @@ mod tests {
         );
     }
 
+    /// The handler the engine's `require` gives `xpcall` for a module's top level, as `ONCE` makes it, over
+    /// [`module_error`]: the global `passed_on` stands for what `require` last raised to the thread, and the frames
+    /// kept for a table go in the global `trace`.
+    fn require_handler(lua: &mlua::Lua) -> mlua::Result<mlua::Function> {
+        lua.load(
+            "local module_error = ...\nreturn function(e)\n    local value\n    value, trace = module_error(e, \
+             passed_on)\n    return value\nend",
+        )
+        .set_name("=__neoc_require")
+        .call(lua.create_function(module_error)?)
+    }
+
     #[test]
     fn a_module_that_raises_gets_its_own_frames_after_the_message() -> mlua::Result<()> {
         let lua = mlua::Lua::new();
-        let handler = lua.create_function(module_error)?;
+        let handler = require_handler(&lua)?;
         let module = lua
             .load("local function fail() error('top') end\nfail()")
             .set_name("@./mod.luau")
             .into_function()?;
-        let table = lua.load("error({})").set_name("@./t.luau").into_function()?;
+        let boolean = lua.load("error(true)").set_name("@./t.luau").into_function()?;
         let number = lua.load("error(42, 0)").set_name("@./n.luau").into_function()?;
         let (_, message): (bool, String) =
             lua.globals().get::<mlua::Function>("xpcall")?.call((number, handler.clone()))?;
@@ -387,11 +685,222 @@ mod tests {
             message,
             "./mod.luau:1: top[C] function error\n./mod.luau:1 function fail\n./mod.luau:2\n[C] function xpcall\n"
         );
-        let (_, message): (bool, String) = xpcall.call((table, handler))?;
+        let (_, message): (bool, String) = xpcall.call((boolean, handler))?;
         assert_eq!(
             message,
             "unknown error while running module\n[C] function error\n./t.luau:1\n[C] function xpcall\n"
         );
+        Ok(())
+    }
+
+    /// A table a module raises (a typed error) reaches the requiring code as the same table, by identity, with nothing
+    /// added; every other kind of value that is not a string or a number is Lute's `unknown error while running module`.
+    #[test]
+    fn a_table_is_left_as_it_was_raised() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let typed = lua.create_table()?;
+        typed.set("kind", "not_found")?;
+        let xpcall: mlua::Function = lua.globals().get("xpcall")?;
+        let handler = require_handler(&lua)?;
+        lua.globals().set("typed", typed.clone())?;
+        let raise = lua.load("error(typed)").set_name("@./t.luau").into_function()?;
+        let (ok, raised): (bool, mlua::Value) = xpcall.call((raise, handler.clone()))?;
+        assert!(!ok);
+        let mlua::Value::Table(raised) = raised else { panic!("not a table: {raised:?}") };
+        assert!(raised == typed, "not the same table");
+        assert_eq!(raised.get::<String>("kind")?, "not_found");
+        for (value, wording) in [
+            ("nil", "nil"),
+            ("false", "false"),
+            ("print", "a function"),
+            ("coroutine.create(print)", "a thread"),
+        ] {
+            let raise = lua.load(format!("error({value})")).set_name("@./t.luau").into_function()?;
+            let (_, message): (bool, String) = xpcall.call((raise, handler.clone()))?;
+            assert!(
+                message.starts_with("unknown error while running module\n[C] function error\n"),
+                "{wording}: {message}"
+            );
+        }
+        Ok(())
+    }
+
+    /// The frames of the module that raised a table come back beside it, for the `require` to keep with the load, never
+    /// in it: it is the same table with no new key, and the frames name the module's own line. When the module raised it
+    /// by not catching a `require` that raised that same table (`passed_on`), the inner module's frames come first; a
+    /// fresh raise of the table, or a `require` that raised another table, starts afresh.
+    #[test]
+    fn a_tables_module_frames_come_back_beside_it() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let globals = lua.globals();
+        let typed = lua.create_table()?;
+        typed.set("kind", "not_found")?;
+        globals.set("typed", typed.clone())?;
+        let xpcall: mlua::Function = globals.get("xpcall")?;
+        let handler = require_handler(&lua)?;
+        let inner = lua.load("\nerror(typed)").set_name("@./inner.luau").into_function()?;
+        let (_, raised): (bool, mlua::Table) = xpcall.call((inner, handler.clone()))?;
+        assert!(raised == typed, "not the same table");
+        assert_eq!(raised.pairs::<String, String>().count(), 1, "a key was added");
+        let inner_trace: String = globals.get("trace")?;
+        assert_eq!(inner_trace, "[C] function error\n./inner.luau:2\n[C] function xpcall\n");
+        // the outer module's top level calls `require`, which raises what the inner module raised
+        let passed_on = lua.create_table()?;
+        passed_on.set("value", typed)?;
+        passed_on.set("trace", inner_trace.as_str())?;
+        globals.set("passed_on", passed_on)?;
+        let rethrow = lua.load("error(typed, 0)").set_name("=__neoc_require").into_function()?;
+        globals.set("rethrow", rethrow)?;
+        let outer = lua.load("rethrow()").set_name("@./outer.luau").into_function()?;
+        let _: (bool, mlua::Table) = xpcall.call((outer.clone(), handler.clone()))?;
+        assert_eq!(
+            globals.get::<String>("trace")?,
+            format!("{inner_trace}[C] function require\n./outer.luau:1\n[C] function xpcall\n")
+        );
+        // a fresh raise of the table is its own
+        let fresh = lua.load("error(typed)").set_name("@./fresh.luau").into_function()?;
+        let _: (bool, mlua::Table) = xpcall.call((fresh, handler.clone()))?;
+        assert_eq!(
+            globals.get::<String>("trace")?,
+            "[C] function error\n./fresh.luau:1\n[C] function xpcall\n"
+        );
+        // and a `require` that raised another table takes nothing from the record
+        globals.set("typed", lua.create_table()?)?;
+        let _: (bool, mlua::Table) = xpcall.call((outer, handler))?;
+        assert_eq!(
+            globals.get::<String>("trace")?,
+            "[C] function require\n./outer.luau:1\n[C] function xpcall\n"
+        );
+        Ok(())
+    }
+
+    /// A thread that runs `body` and fails, with the engine's `require` raising through its own `fail`
+    /// (`crate::package::FAIL`, the global `fail`), set aside as the scheduler sets aside a main thread that failed:
+    /// the error.
+    fn failed_thread(lua: &mlua::Lua, body: &str) -> mlua::Result<mlua::Error> {
+        let fail = super::raiser(lua, || {
+            lua.load(crate::package::FAIL)
+                .set_name(crate::luau_require::REQUIRE_CHUNK)
+                .call(super::kept(lua)?)
+        })?;
+        lua.globals().set("fail", fail)?;
+        let thread: mlua::Thread = lua.load(format!("coroutine.create(function() {body} end)")).eval()?;
+        let failed = thread.resume::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
+        let failed = super::thread_failed(lua, &thread, failed);
+        Ok(failed)
+    }
+
+    /// The report of an error a run's main thread did not catch adds the frames kept with the load whose failure it
+    /// raised, after its message (the table's address, or what its `__tostring` gives, which runs once, when mlua
+    /// writes the error). Any other error gets none: one with the same text that the thread raised after it caught the
+    /// failure, the failure itself raised again by the thread, a string `require` raised, and an error of an engine that
+    /// never ran a main thread.
+    #[test]
+    fn an_uncaught_table_from_a_module_names_the_module() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let globals = lua.globals();
+        globals.set("frames", "[C] function error\n./config.luau:3\n")?;
+        let plain = lua.create_table()?;
+        globals.set("plain", &plain)?;
+        lua.load("formatted = 0\nnamed = setmetatable({}, { __tostring = function() formatted += 1 return 'config not found' end })")
+            .exec()?;
+        for (raised, message) in
+            [("plain", format!("table: {:p}", plain.to_pointer())), ("named", "config not found".to_owned())]
+        {
+            let error = failed_thread(&lua, &format!("fail(coroutine.running(), {raised}, frames)"))?;
+            let report = lute_report(&error);
+            assert!(
+                report
+                    .starts_with(&format!("{message}\n[C] function error\n./config.luau:3\n\nstacktrace:\n")),
+                "{report}"
+            );
+        }
+        assert_eq!(globals.get::<i64>("formatted")?, 1, "the __tostring ran again");
+        for body in [
+            "pcall(fail, coroutine.running(), named, frames) error('config not found', 0)",
+            "local _, e = pcall(fail, coroutine.running(), plain, frames) error(e)",
+            "fail(coroutine.running(), 'loop or previous error loading module')",
+        ] {
+            let error = failed_thread(&lua, body)?;
+            assert!(error.downcast_ref::<ModuleFailure>().is_none(), "{body}");
+        }
+        // an engine with no `require` of its own has no raise to know, whatever its main thread died of
+        let bare = mlua::Lua::new();
+        let thread: mlua::Thread = bare.load("coroutine.create(function() error({}) end)").eval()?;
+        let error = thread.resume::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
+        let error = super::thread_failed(&bare, &thread, error);
+        assert!(error.downcast_ref::<ModuleFailure>().is_none());
+        Ok(())
+    }
+
+    /// Two runs on one engine that failed with module tables, reported later in the order they ran, each carry their
+    /// own module's frames, even when both errors read the same; a run's error reads exactly as the thread's did.
+    #[test]
+    fn each_failed_run_carries_its_own_modules_frames() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        lua.load(
+            "named = function() return setmetatable({}, { __tostring = function() return 'config not found' end }) end",
+        )
+        .exec()?;
+        let runs = ["./a.luau", "./b.luau"].map(|module| {
+            failed_thread(
+                &lua,
+                &format!("fail(coroutine.running(), named(), '[C] function error\\n{module}:1\\n')"),
+            )
+        });
+        let [first, second] = runs;
+        let (first, second) = (first?, second?);
+        assert_eq!(first.to_string(), second.to_string(), "the two errors should read the same");
+        for (error, own, other) in [(&first, "./a.luau", "./b.luau"), (&second, "./b.luau", "./a.luau")] {
+            let failure =
+                error.downcast_ref::<ModuleFailure>().ok_or_else(|| mlua::Error::runtime("no frames"))?;
+            assert_eq!(error.to_string(), failure.error().to_string());
+            let source = std::error::Error::source(failure).map(ToString::to_string);
+            assert_eq!(source, Some(failure.error().to_string()));
+            assert_eq!(failure.frames(), format!("[C] function error\n{own}:1\n"));
+            let report = lute_report(error);
+            assert!(
+                report
+                    .starts_with(&format!("config not found\n[C] function error\n{own}:1\n\nstacktrace:\n")),
+                "{report}"
+            );
+            assert!(!report.contains(other), "{report}");
+        }
+        // context a caller adds to the run's error comes first, then the report the error has on its own
+        let with_context = mlua::ErrorContext::context(first.clone(), "job 7");
+        assert_eq!(lute_report(&with_context), format!("job 7\n{}", lute_report(&first)));
+        Ok(())
+    }
+
+    /// A module found by name passes on the frames kept with a table a `require` of it raised and nothing caught; a
+    /// table it raised itself, another table, or a string comes back with none.
+    #[test]
+    fn a_module_found_by_name_passes_on_only_what_require_raised() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let globals = lua.globals();
+        let typed = lua.create_table()?;
+        globals.set("typed", &typed)?;
+        let record = lua.create_table()?;
+        record.set("value", &typed)?;
+        record.set("trace", "[C] function error\n./config.luau:3\n")?;
+        globals.set("record", record)?;
+        let handler: mlua::Function = lua
+            .load("local passed_on = ...\nreturn function(e) kept = passed_on(e, record) return e end")
+            .set_name("=__neoc_require")
+            .call(lua.create_function(super::passed_on)?)?;
+        let xpcall: mlua::Function = globals.get("xpcall")?;
+        let rethrow = lua.load("error(typed, 0)").set_name("=__neoc_require").into_function()?;
+        globals.set("rethrow", rethrow)?;
+        for (body, kept) in [
+            ("rethrow()", Some("[C] function error\n./config.luau:3\n")),
+            ("error(typed)", None),
+            ("error({})", None),
+            ("error('boom')", None),
+        ] {
+            let module = lua.load(body).set_name("@./outer.luau").into_function()?;
+            let _: (bool, mlua::Value) = xpcall.call((module, handler.clone()))?;
+            assert_eq!(globals.get::<Option<String>>("kept")?.as_deref(), kept, "{body}");
+        }
         Ok(())
     }
 
@@ -404,7 +913,7 @@ mod tests {
             Err(mlua::Error::runtime("permission denied for module \"@lute/system\""))
         })?;
         let xpcall: mlua::Function = lua.globals().get("xpcall")?;
-        let (ok, raised): (bool, mlua::Value) = xpcall.call((refuse, lua.create_function(module_error)?))?;
+        let (ok, raised): (bool, mlua::Value) = xpcall.call((refuse, require_handler(&lua)?))?;
         assert!(!ok);
         let mlua::Value::Error(error) = raised else { panic!("not the host's error: {raised:?}") };
         assert!(error.to_string().contains("permission denied for module \"@lute/system\""), "{error}");

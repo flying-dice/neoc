@@ -873,6 +873,7 @@ impl Scheduler {
     pub async fn run_with(lua: &Lua, main: Function, args: MultiValue) -> mlua::Result<()> {
         let shared = shared(lua)?;
         let thread = lua.create_thread(main)?;
+        let main_thread = thread.clone();
         let step = step_function(lua, &shared)?;
         // the main thread's record (and its key) is made before the state is locked: making it enters the engine
         let main = Ready::new(Managed::new(thread, Kind::Main), args);
@@ -889,7 +890,10 @@ impl Scheduler {
                 .unwrap_or_else(|message| Err(panics::error(&message)))?;
             let main = shared.state.lock().main.take();
             match main {
-                Some(Main::Failed(error)) => return Err(error),
+                Some(Main::Failed(error)) => {
+                    // with the frames of a module whose table the engine's `require` raised to it, for the report
+                    return Err(crate::report::thread_failed(lua, &main_thread, error));
+                }
                 other => shared.state.lock().main = other,
             }
             if stepped {

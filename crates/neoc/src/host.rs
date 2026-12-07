@@ -603,6 +603,28 @@ mod tests {
         );
     }
 
+    /// The frames of a module whose table a run did not catch belong to that run's report alone: a script that then
+    /// fails to compile on the same engine is reported with none.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_modules_frames_reach_only_the_report_of_the_run_that_raised_them() {
+        let files = [(
+            "config.luau".to_owned(),
+            b"local settings = {}\nerror({})".to_vec(),
+        )];
+        let source = std::sync::Arc::new(neoc_vm::resolve::MemorySource::new(files));
+        let engine =
+            super::engine_with_args("main.luau", &[], &super::package_config(source, None));
+        let failed =
+            super::try_run_script(&engine, b"require('./config')", "./main.luau", &|_| None)
+                .await
+                .unwrap_err();
+        assert!(failed.contains("./config.luau:2"), "{failed}");
+        let broken = super::try_run_script(&engine, b"local x =", "./main.luau", &|_| None)
+            .await
+            .unwrap_err();
+        assert!(!broken.contains("config"), "{broken}");
+    }
+
     /// What stderr gets for a failed script: Lute's report, or neoc's diagnostic of a refused module, with its call
     /// site and fix.
     #[tokio::test(flavor = "multi_thread")]

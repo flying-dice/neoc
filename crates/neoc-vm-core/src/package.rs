@@ -546,9 +546,12 @@ end
 /// thread that is closed or cancelled before its module's top level ends ([`abandon`]) wakes the threads waiting for
 /// it with an error, and the next `require` loads the module again. `wrap(key, label, run)` is `run` behind `once`,
 /// for the loaders of modules found by path. A module found by path that raises has its own frames written after its
-/// message ([`report::module_error`](crate::report::module_error)), as Lute's `require` writes them.
+/// message ([`report::module_error`](crate::report::module_error)), as Lute's `require` writes them; a table it raises
+/// is passed on as it is, and its frames are kept with that load (`entry.trace`), after those of the modules it passed
+/// on, as are those a module found by name passes on ([`report::passed_on`](crate::report::passed_on)). Every error is
+/// raised to the thread that asked through [`FAIL`], with the frames of the load that failed, if any.
 const ONCE: &str = r"
-local running, status, pcall, xpcall, error, setmetatable, signal, fire, wait, abandoned, module_error =
+local running, status, pcall, xpcall, error, setmetatable, signal, fire, wait, abandoned, module_error, passed_on, raised, fail =
     coroutine.running, coroutine.status, pcall, xpcall, error, setmetatable, ...
 -- what stands for the main thread, which `coroutine.running` gives as nil
 local MAIN = {}
@@ -570,7 +573,7 @@ local function settle(key, entry, ok, ...)
     if ok then
         return ...
     end
-    error((...), 0)
+    fail(entry.thread, entry.result, entry.trace)
 end
 -- whether the thread loading `entry` waits, through the threads it waits for, for `me`
 local function loops(entry, me)
@@ -594,39 +597,49 @@ local function once(key, name, label, run, ...)
     end
     if entry ~= nil and entry.thread == me then
         if name ~= nil then
-            error(`loop or previous error loading module '{label}'`, 0)
+            fail(me, `loop or previous error loading module '{label}'`)
         end
         return run(...)
     end
     if entry ~= nil then
         if loops(entry, me) then
-            error(`loop or previous error loading module '{label}'`, 0)
+            fail(me, `loop or previous error loading module '{label}'`)
         end
         waiting[me] = entry
         -- whatever the wait ends with, this thread waits for the module no longer
         local waited, why = pcall(wait, entry.signal)
         waiting[me] = nil
         if not waited then
-            error(why, 0)
+            fail(me, why)
         end
         if entry.ok == nil then
             if loading[key] == entry then
                 loading[key] = nil
             end
-            error(`module '{label}' was not loaded: the thread loading it was closed or cancelled`, 0)
+            fail(me, `module '{label}' was not loaded: the thread loading it was closed or cancelled`)
         end
         if entry.ok then
             return entry.result
         end
-        error(entry.result, 0)
+        -- the failure of the load this thread waited for, with that load's frames
+        fail(me, entry.result, entry.trace)
     end
     entry = { thread = me, signal = signal() }
     loading[key] = entry
     if name == nil then
-        -- a module found by path: its error gets its own frames after the message, as Lute's `require` adds them
-        return settle(key, entry, xpcall(run, module_error, ...))
+        -- a module found by path: its error gets its own frames after the message, as Lute's `require` adds them; a
+        -- table keeps them with this load (after those of a module whose failure it passes on)
+        return settle(key, entry, xpcall(run, function(e)
+            local value, trace = module_error(e, raised[me])
+            entry.trace = trace
+            return value
+        end, ...))
     end
-    return settle(key, entry, pcall(run, ...))
+    -- a module found by name: its error is left as it is, and a table it passes on keeps the frames it came with
+    return settle(key, entry, xpcall(run, function(e)
+        entry.trace = passed_on(e, raised[me])
+        return e
+    end, ...))
 end
 local function wrap(key, label, run)
     return function(...)
@@ -634,6 +647,25 @@ local function wrap(key, label, run)
     end
 end
 return once, wrap
+";
+
+/// How [`ONCE`] raises an error to the thread that asked for a module, `fail(me, value, trace)` (Luau code): `me` is
+/// that thread ([`ONCE`]'s stand-in for the main thread when it is nil), `trace` the frames kept with the load that
+/// failed with a table (nil for anything else). It records them for the thread in `raised`
+/// ([`report::kept`](crate::report::kept)), or clears the thread's record, then raises `value` as it is. The record
+/// holds the value weakly, so a value that refers to its thread (`{ co = coroutine.running() }`) does not keep the
+/// thread, or the record, alive. A chunk of its own, never inlined into [`ONCE`], so this very function is always next
+/// to `error` on the stack of what it raises: the engine keeps it ([`report::raiser`](crate::report::raiser))
+/// and knows by its identity that an error nothing caught came from here
+/// ([`report::thread_failed`](crate::report::thread_failed)).
+pub(crate) const FAIL: &str = r"
+local error, setmetatable, raised = error, setmetatable, ...
+local weak = { __mode = 'v' }
+local function fail(me, value, trace)
+    raised[me] = if trace ~= nil then setmetatable({ value = value, trace = trace }, weak) else nil
+    error(value, 0)
+end
+return fail
 ";
 
 /// The `wrap` of [`ONCE`], which the requirer puts the loader of a module found by path behind.
@@ -740,11 +772,36 @@ fn once(lua: &Lua) -> mlua::Result<(Function, Function)> {
             }
         },
     )?;
-    lua.load(ONCE)
-        // named as the engine's `require`: its frames are neither a `require`'s call site nor where an error came from
-        .set_name(crate::luau_require::REQUIRE_CHUNK)
-        .set_environment(crate::engine::built_ins(lua)?)
-        .call((signal, fire, wait, abandoned, lua.create_function(crate::report::module_error)?))
+    once_with(lua, (signal, fire, wait, abandoned))
+}
+
+/// [`ONCE`] over `waits` (its `signal`, `fire`, `wait` and `abandoned`), with the engine's own handling of a module's
+/// error ([`report::module_error`](crate::report::module_error), [`report::passed_on`](crate::report::passed_on),
+/// [`FAIL`]).
+fn once_with(
+    lua: &Lua,
+    waits: (Function, Function, Function, Function),
+) -> mlua::Result<(Function, Function)> {
+    let (signal, fire, wait, abandoned) = waits;
+    let built_ins = crate::engine::built_ins(lua)?;
+    let raised = crate::report::kept(lua)?;
+    // named as the engine's `require`: their frames are neither a `require`'s call site nor where an error came from
+    let fail = crate::report::raiser(lua, || {
+        lua.load(FAIL)
+            .set_name(crate::luau_require::REQUIRE_CHUNK)
+            .set_environment(built_ins.clone())
+            .call(raised.clone())
+    })?;
+    lua.load(ONCE).set_name(crate::luau_require::REQUIRE_CHUNK).set_environment(built_ins).call((
+        signal,
+        fire,
+        wait,
+        abandoned,
+        lua.create_function(crate::report::module_error)?,
+        lua.create_function(crate::report::passed_on)?,
+        raised,
+        fail,
+    ))
 }
 
 fn require(
@@ -930,10 +987,9 @@ fn finish(value: Value, loaded: &Table, name: &str) -> mlua::Result<Value> {
 mod tests {
     use super::*;
 
-    /// [`ONCE`] on stand-ins the script drives itself: a signal is a table, `wait` yields its coroutine until the
-    /// script resumes it (and raises instead when `raise_next` is set), and a module's error is left as it is.
-    fn once_driven_by_hand(script: &str) -> String {
-        let lua = Lua::new();
+    /// [`ONCE`], as the engine makes it, as the global `once`, on waits the script drives itself: a signal is a table,
+    /// `wait` yields its coroutine until the script resumes it (and raises instead when `raise_next` is set).
+    fn once_by_hand(lua: &Lua) -> mlua::Result<()> {
         let stand_ins = r"
             raise_next = false
             local function signal() return {} end
@@ -946,12 +1002,16 @@ mod tests {
                 coroutine.yield('waiting')
             end
             local function abandoned() return false end
-            local function module_error(e) return e end
-            return signal, fire, wait, abandoned, module_error
+            return signal, fire, wait, abandoned
         ";
-        let args: MultiValue = lua.load(stand_ins).eval().expect("stand-ins");
-        let (once, _wrap): (Function, Function) = lua.load(ONCE).call(args).expect("once");
-        lua.globals().set("once", once).expect("global");
+        let (once, _wrap) = once_with(lua, lua.load(stand_ins).eval()?)?;
+        lua.globals().set("once", once)
+    }
+
+    /// The result of `script` run with [`once_by_hand`].
+    fn once_driven_by_hand(script: &str) -> String {
+        let lua = Lua::new();
+        once_by_hand(&lua).expect("once");
         lua.load(script).eval().expect("script")
     }
 
@@ -1016,6 +1076,178 @@ mod tests {
             ",
         );
         assert_eq!(said, "the wait failed | b | a");
+    }
+
+    /// A thread that waited for a module that raised a table is told that module's frames, even when the thread that
+    /// loaded it caught the failure and loaded another module that raised the same table before the waiter ran again.
+    #[test]
+    fn a_waiter_gets_the_frames_of_the_load_it_waited_for() -> mlua::Result<()> {
+        let lua = Lua::new();
+        once_by_hand(&lua)?;
+        let globals = lua.globals();
+        globals.set("shared", lua.create_table()?)?;
+        let a =
+            lua.load("coroutine.yield('a pauses')\nerror(shared)").set_name("@./a.luau").into_function()?;
+        let b = lua.load("\n\nerror(shared)").set_name("@./b.luau").into_function()?;
+        globals.set("a", a)?;
+        globals.set("b", b)?;
+        let loader: mlua::Thread = lua
+            .load("coroutine.create(function() pcall(once, 'A', nil, 'A', a) pcall(once, 'B', nil, 'B', b) end)")
+            .eval()?;
+        let waiter: mlua::Thread =
+            lua.load("coroutine.create(function() once('A', nil, 'A', a) end)").eval()?;
+        assert_eq!(loader.resume::<String>(())?, "a pauses");
+        assert_eq!(waiter.resume::<String>(())?, "waiting");
+        // A raises; the loader catches it and loads B, which raises the same table, before the waiter runs again
+        loader.resume::<()>(())?;
+        let Err(error) = waiter.resume::<()>(()) else { panic!("the waiter did not fail") };
+        let error = crate::report::thread_failed(&lua, &waiter, error);
+        let report = crate::report::lute_report(&error);
+        assert!(report.contains("./a.luau:2") && !report.contains("./b.luau"), "{report}");
+        Ok(())
+    }
+
+    /// A module found by name that passes on a table a module it required by path raised keeps that module's frames,
+    /// for the thread that loaded it and for one that waited for it.
+    #[test]
+    fn a_module_found_by_name_passes_on_the_frames_it_came_with() -> mlua::Result<()> {
+        let lua = Lua::new();
+        once_by_hand(&lua)?;
+        let globals = lua.globals();
+        let config = lua.load("local settings = {}\nerror({})").set_name("@./config.luau").into_function()?;
+        globals.set("config", config)?;
+        let outer = lua
+            .load("coroutine.yield('outer pauses')\nreturn once('path:config', nil, 'config', config)")
+            .set_name("@./outer.luau")
+            .into_function()?;
+        globals.set("outer", outer)?;
+        let (loader, waiter): (mlua::Thread, mlua::Thread) = lua
+            .load(
+                "local function ask() once('name:outer', 'outer', 'outer', outer) end\n\
+                 return coroutine.create(ask), coroutine.create(ask)",
+            )
+            .eval()?;
+        assert_eq!(loader.resume::<String>(())?, "outer pauses");
+        assert_eq!(waiter.resume::<String>(())?, "waiting");
+        for thread in [&loader, &waiter] {
+            let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
+            let error = crate::report::thread_failed(&lua, thread, error);
+            let report = crate::report::lute_report(&error);
+            assert!(report.contains("\n[C] function error\n./config.luau:2\n\nstacktrace:"), "{report}");
+        }
+        Ok(())
+    }
+
+    /// Only the engine's own raise counts: a thread that caught a module's table and then raised from a chunk it named
+    /// as the engine's `require`, with a function named `fail`, gets no module frames.
+    #[test]
+    fn a_raise_that_only_looks_like_the_engines_names_no_module() -> mlua::Result<()> {
+        let lua = Lua::new();
+        once_by_hand(&lua)?;
+        let globals = lua.globals();
+        let config = lua.load("error({})").set_name("@./config.luau").into_function()?;
+        globals.set("config", config)?;
+        let forged: Function = lua
+            .load("local function fail() error('unrelated', 0) end\nreturn fail")
+            .set_name(crate::luau_require::REQUIRE_CHUNK)
+            .call(())?;
+        globals.set("forged", forged)?;
+        let thread: mlua::Thread = lua
+            .load(
+                "coroutine.create(function() pcall(once, 'path:config', nil, 'config', config) forged() end)",
+            )
+            .eval()?;
+        let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
+        let reported = crate::report::thread_failed(&lua, &thread, error.clone());
+        assert_eq!(crate::report::lute_report(&reported), crate::report::lute_report(&error));
+        Ok(())
+    }
+
+    /// A thread made to fail through `once` (the global) loading `./config.luau`, which raises a table: its report.
+    fn config_failure(lua: &Lua) -> mlua::Result<String> {
+        let config = lua.load("local settings = {}\nerror({})").set_name("@./config.luau").into_function()?;
+        lua.globals().set("config", config)?;
+        let thread: mlua::Thread =
+            lua.load("coroutine.create(function() once('path:config', nil, 'config', config) end)").eval()?;
+        let error = thread.resume::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
+        let error = crate::report::thread_failed(lua, &thread, error);
+        Ok(crate::report::lute_report(&error))
+    }
+
+    /// The report reads a thread's frames with the `debug.info` there was when `require` was made, never one a script
+    /// put in its place; with none there then (an embedder that left `debug` out), it adds no frames.
+    #[test]
+    fn the_report_never_calls_a_scripts_debug_info() -> mlua::Result<()> {
+        let lua = Lua::new();
+        once_by_hand(&lua)?;
+        lua.load("debug.info = function() called = true error('the script was called') end").exec()?;
+        let report = config_failure(&lua)?;
+        assert!(report.contains("[C] function error\n./config.luau:2\n"), "{report}");
+        assert_eq!(lua.globals().get::<Option<bool>>("called")?, None, "the script's debug.info was called");
+        // a `debug` of any other shape: `require` still installs, and its failures name no module
+        for debug in ["nil", "false", "{ info = 1 }", "{ info = print }"] {
+            let bare = Lua::new();
+            bare.load(format!("debug = {debug}")).exec()?;
+            once_by_hand(&bare)?;
+            let report = config_failure(&bare)?;
+            assert!(!report.contains("config.luau"), "{debug}: {report}");
+        }
+        Ok(())
+    }
+
+    /// A `require` made before `require` was installed again still raises through the engine's one raising function, so
+    /// its failure still names the module.
+    #[test]
+    fn a_require_made_before_a_reinstall_still_names_its_module() -> mlua::Result<()> {
+        let lua = Lua::new();
+        once_by_hand(&lua)?;
+        let first: Function = lua.globals().get("once")?;
+        once_by_hand(&lua)?;
+        lua.globals().set("once", first)?;
+        let report = config_failure(&lua)?;
+        assert!(report.contains("[C] function error\n./config.luau:2\n"), "{report}");
+        Ok(())
+    }
+
+    /// An engine whose scripts are compiled with no debug information still names the module whose table its main
+    /// thread did not catch.
+    #[test]
+    fn the_engines_raise_is_known_without_debug_names() -> mlua::Result<()> {
+        let lua = Lua::new();
+        lua.set_compiler(mlua::chunk::Compiler::new().set_debug_level(0));
+        once_by_hand(&lua)?;
+        let globals = lua.globals();
+        let config = lua.load("error({})").set_name("@./config.luau").into_function()?;
+        globals.set("config", config)?;
+        let thread: mlua::Thread =
+            lua.load("coroutine.create(function() once('path:config', nil, 'config', config) end)").eval()?;
+        let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
+        let error = crate::report::thread_failed(&lua, &thread, error);
+        let report = crate::report::lute_report(&error);
+        assert!(report.contains("./config.luau"), "{report}");
+        Ok(())
+    }
+
+    /// A failed load whose table refers to the thread that loaded it does not keep that thread, or its record, alive:
+    /// threads that fail loads and are dropped leave nothing behind once collected.
+    #[test]
+    fn a_failed_load_does_not_keep_its_thread_alive() -> mlua::Result<()> {
+        let lua = Lua::new();
+        once_by_hand(&lua)?;
+        lua.load(
+            r"
+            for i = 1, 20 do
+                coroutine.resume(coroutine.create(function()
+                    pcall(once, 'K' .. i, nil, 'K', function() error({ co = coroutine.running() }) end)
+                end))
+            end
+            ",
+        )
+        .exec()?;
+        lua.gc_collect()?;
+        lua.gc_collect()?;
+        assert_eq!(crate::report::kept(&lua)?.pairs::<Value, Value>().count(), 0);
+        Ok(())
     }
 
     fn files(files: &[(&str, &str)]) -> Arc<dyn ModuleSource> {
