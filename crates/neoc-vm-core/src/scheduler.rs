@@ -29,7 +29,9 @@
 //! what it waited on at once, whether it was parked or a wake had queued it: the in-flight host call's future is
 //! dropped ([`Release`]: a child process is killed, a request closed, a timer removed), its places in the FIFO and its
 //! delayed resumes are dropped, and the module top levels it was running are given up (`package`'s `abandon`). A
-//! thread resumes in the tracing span it was started in.
+//! `std:task` task stays that task wherever its thread is (queued, parked, or resumed by the script itself), so closing
+//! its thread ends it as cancelled and cancelling it closes its thread, whatever entry came first. A thread resumes in
+//! the tracing span it was started in.
 //!
 //! A host function that panics inside a thread fails that thread like an error does (see [`crate::panics`]). A task
 //! that fails while nothing is waiting for it is said when it fails: where the engine's log lines go, when the
@@ -362,6 +364,9 @@ struct State {
     continuations: Vec<Continuation>,
     /// The threads that wait, one entry per thread.
     parked: HashMap<Key, Parked>,
+    /// The `std:task` tasks whose threads have not ended or been let go, by thread: a task keeps what it is wherever
+    /// its thread is (queued, or resumed by the script itself), not only while it is parked or running.
+    task_threads: HashMap<Key, Managed>,
     /// The timers, in the order they fire.
     timers: BTreeMap<TimerKey, Timer>,
     /// The threads being resumed by the scheduler now, innermost last (`spawn` resumes inside a resume).
@@ -382,14 +387,15 @@ impl State {
         self.next_generation
     }
 
-    /// The scheduler's record of `thread`: the one it is resuming now, or the one parked; `None` for a thread it does
-    /// not know.
+    /// The scheduler's record of `thread`: the one it is resuming now, the one parked, or its task's; `None` for a
+    /// thread it does not know.
     fn managed(&self, thread: &Thread) -> Option<Managed> {
         let key = key(thread);
         self.stepping
             .last()
             .filter(|stepped| stepped.key() == key)
             .or_else(|| self.parked.get(&key).map(|parked| &parked.managed))
+            .or_else(|| self.task_threads.get(&key))
             .cloned()
     }
 
@@ -484,6 +490,12 @@ impl Shared {
     fn push(&self, continuation: Continuation) {
         self.state.lock().continuations.push(continuation);
         self.wake.notify_one();
+    }
+
+    /// A task's thread has ended or been let go: its record goes (dropped without the state locked).
+    fn task_gone(&self, key: Key) {
+        let record = self.state.lock().task_threads.remove(&key);
+        drop(record);
     }
 
     fn new_id(&self) -> u64 {
@@ -804,13 +816,18 @@ fn forget(lua: &Lua, shared: &Shared, thread: &Thread) {
         return;
     }
     let key = key(thread);
-    let (gone, resumes) = {
+    let (gone, resumes, task) = {
         let mut state = shared.state.lock();
-        (state.unpark(key), state.take_resumes(key))
+        (state.unpark(key), state.take_resumes(key), state.task_threads.get(&key).cloned())
     };
-    match gone.as_ref().map(|parked| &parked.managed).or_else(|| resumes.first().map(|ready| &ready.managed))
-    {
-        Some(managed) => ended_unrun(lua, managed),
+    // a task ends as cancelled whatever entry of its thread's came first (a resume queued before the script resumed
+    // it itself into a wait, say)
+    let managed = task
+        .as_ref()
+        .or_else(|| gone.as_ref().map(|parked| &parked.managed))
+        .or_else(|| resumes.first().map(|ready| &ready.managed));
+    match managed {
+        Some(managed) => ended_unrun(lua, shared, managed),
         None => crate::package::abandon(lua, thread),
     }
     release(gone);
@@ -821,9 +838,10 @@ fn forget(lua: &Lua, shared: &Shared, thread: &Thread) {
 
 /// A thread that leaves the scheduler without ending: a task's outcome is that it was cancelled, and the module top
 /// levels it was running are given up.
-fn ended_unrun(lua: &Lua, managed: &Managed) {
+fn ended_unrun(lua: &Lua, shared: &Shared, managed: &Managed) {
     if let Kind::Task(task) = &managed.kind {
         task.complete(Outcome::Cancelled);
+        shared.task_gone(managed.key());
     }
     crate::package::abandon(lua, &managed.thread);
 }
@@ -837,6 +855,7 @@ fn close(lua: &Lua, shared: &Shared, thread: &Thread) {
     if let Some(close) = shared.close.get() {
         let _ = close.call::<MultiValue>(thread.clone());
     }
+    shared.task_gone(key(thread));
     crate::package::abandon(lua, thread);
 }
 
@@ -924,7 +943,7 @@ fn step(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<bool> {
     }
     if ready.managed.thread.status() != ThreadStatus::Resumable {
         // closed (or ended) before its turn came: passed over, as Lute passes over a closed thread
-        ended_unrun(lua, &ready.managed);
+        ended_unrun(lua, shared, &ready.managed);
         ready.release();
         return Ok(true);
     }
@@ -956,14 +975,17 @@ fn take_in(lua: &Lua, shared: &Arc<Shared>, continuation: Continuation) -> mlua:
         }
         Continuation::Resume(ready) => shared.state.lock().ready.push_back(ready),
         Continuation::Cancelled { key } => {
-            // let go of the thread wherever it is: parked, queued, or delayed
-            let (parked, resumes) = {
+            // let go of the thread wherever it is: parked, queued, delayed, or suspended where the script resumed it
+            let (parked, resumes, task) = {
                 let mut state = shared.state.lock();
-                (state.unpark(key), state.take_resumes(key))
+                (
+                    state.unpark(key),
+                    state.take_resumes(key),
+                    state.task_threads.get(&key).map(|task| task.thread.clone()),
+                )
             };
-            let thread = parked
-                .as_ref()
-                .map(|parked| parked.managed.thread.clone())
+            let thread = task
+                .or_else(|| parked.as_ref().map(|parked| parked.managed.thread.clone()))
                 .or_else(|| resumes.first().map(|ready| ready.managed.thread.clone()));
             release(parked);
             for ready in resumes {
@@ -1001,7 +1023,7 @@ fn work_left(lua: &Lua, shared: &Shared) -> bool {
         if thread.status() != ThreadStatus::Resumable {
             let gone = shared.state.lock().unpark(key);
             if let Some(parked) = &gone {
-                ended_unrun(lua, &parked.managed);
+                ended_unrun(lua, shared, &parked.managed);
             }
             release(gone);
         }
@@ -1097,16 +1119,22 @@ fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
             }
         }
         Resumed::Returned(values) => match &managed.kind {
-            Kind::Task(task) => task.complete(Outcome::Returned(values)),
+            Kind::Task(task) => {
+                shared.task_gone(key);
+                task.complete(Outcome::Returned(values));
+            }
             Kind::Main => shared.state.lock().main = Some(Main::Returned),
             Kind::Lute => {}
         },
         Resumed::Failed(error) => match &managed.kind {
-            Kind::Task(task) => task.complete(Outcome::Failed(error.to_string())),
+            Kind::Task(task) => {
+                shared.task_gone(key);
+                task.complete(Outcome::Failed(error.to_string()));
+            }
             Kind::Main => shared.state.lock().main = Some(Main::Failed(error)),
             Kind::Lute => report(lua, shared, &error),
         },
-        Resumed::Dead => ended_unrun(lua, &managed),
+        Resumed::Dead => ended_unrun(lua, shared, &managed),
     }
 }
 
@@ -1379,7 +1407,9 @@ fn admit(lua: &Lua, body: Function) -> mlua::Result<Result<Admitted, TaskHandle>
     *inner.entry.lock() = Some((Arc::downgrade(&shared), key(&thread)));
     shared.tasks.lock().push(inner.clone(), |task| !task.is_finished() || task.unobserved_error().is_some());
     let handle = TaskHandle { inner: inner.clone() };
-    Ok(Ok(Admitted { shared, managed: Managed::new(thread, Kind::Task(inner)), handle }))
+    let managed = Managed::new(thread, Kind::Task(inner));
+    shared.state.lock().task_threads.insert(managed.key(), managed.clone());
+    Ok(Ok(Admitted { shared, managed, handle }))
 }
 
 /// Start `body` as a task, called with `args`. Its first slice runs inside this call; when it stops at a wait or a
