@@ -39,7 +39,7 @@
 //! awaited it by then.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -355,12 +355,140 @@ enum Main {
     Failed(mlua::Error),
 }
 
+/// The FIFO of threads ready to run. A thread the scheduler lets go of before its turn has its entries taken out by
+/// the thread, without a walk over the queue: each leaves a gap in its place, passed over when its turn comes.
+#[derive(Default)]
+struct ReadyQueue {
+    /// The entries in their order; `None` where one was taken out.
+    slots: VecDeque<Option<Ready>>,
+    /// The place of `slots[0]` in the order of every entry ever queued.
+    first: usize,
+    /// The places of each thread's entries still queued, oldest first.
+    places: HashMap<Key, VecDeque<usize>>,
+}
+
+impl ReadyQueue {
+    fn push_back(&mut self, ready: Ready) {
+        let place = self.first + self.slots.len();
+        self.places.entry(ready.managed.key()).or_default().push_back(place);
+        self.slots.push_back(Some(ready));
+    }
+
+    fn pop_front(&mut self) -> Option<Ready> {
+        while let Some(slot) = self.slots.pop_front() {
+            self.first += 1;
+            let Some(ready) = slot else { continue };
+            // the oldest entry queued is its thread's oldest
+            let key = ready.managed.key();
+            if let Some(places) = self.places.get_mut(&key) {
+                places.pop_front();
+                if places.is_empty() {
+                    self.places.remove(&key);
+                }
+            }
+            return Some(ready);
+        }
+        None
+    }
+
+    /// Take out every entry of a thread's, in their order.
+    fn take(&mut self, key: Key) -> Vec<Ready> {
+        let Some(places) = self.places.remove(&key) else {
+            return Vec::new();
+        };
+        places
+            .into_iter()
+            .filter_map(|place| place.checked_sub(self.first).and_then(|at| self.slots.get_mut(at)?.take()))
+            .collect()
+    }
+
+    /// Whether the thread has an entry queued.
+    fn contains(&self, key: Key) -> bool {
+        self.places.contains_key(&key)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.places.is_empty()
+    }
+}
+
+/// The timers, in the order they fire (their deadlines, then the order they were made in, as libuv's), and the
+/// `@lute/task` delays of each thread, so a thread let go of drops its own without a walk over every timer.
+#[derive(Default)]
+struct Timers {
+    queue: BTreeMap<TimerKey, Timer>,
+    resumes: HashMap<Key, BTreeSet<TimerKey>>,
+}
+
+impl Timers {
+    fn insert(&mut self, at: TimerKey, timer: Timer) {
+        if let Timer::Resume(ready) = &timer {
+            self.resumes.entry(ready.managed.key()).or_default().insert(at);
+        }
+        self.queue.insert(at, timer);
+    }
+
+    fn remove(&mut self, at: &TimerKey) -> Option<Timer> {
+        let timer = self.queue.remove(at)?;
+        self.unindex(&timer, at);
+        Some(timer)
+    }
+
+    fn get_mut(&mut self, at: &TimerKey) -> Option<&mut Timer> {
+        self.queue.get_mut(at)
+    }
+
+    /// The first timer, if it is due by `now`.
+    fn pop_due(&mut self, now: Instant) -> Option<Timer> {
+        let entry = self.queue.first_entry()?;
+        if entry.key().0 > now {
+            return None;
+        }
+        let (at, timer) = entry.remove_entry();
+        self.unindex(&timer, &at);
+        Some(timer)
+    }
+
+    /// Take out a thread's delayed resumes, in the order of their deadlines.
+    fn take_resumes(&mut self, key: Key) -> Vec<Ready> {
+        let Some(delays) = self.resumes.remove(&key) else {
+            return Vec::new();
+        };
+        delays
+            .into_iter()
+            .filter_map(|at| match self.queue.remove(&at) {
+                Some(Timer::Resume(ready)) => Some(ready),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn next_deadline(&self) -> Option<Instant> {
+        self.queue.keys().next().map(|(at, _)| *at)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
+    fn unindex(&mut self, timer: &Timer, at: &TimerKey) {
+        let Timer::Resume(ready) = timer else { return };
+        let key = ready.managed.key();
+        if let Some(delays) = self.resumes.get_mut(&key) {
+            delays.remove(at);
+            if delays.is_empty() {
+                self.resumes.remove(&key);
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct State {
     next_id: u64,
     next_generation: u64,
     /// Lute's `runningThreads`.
-    ready: VecDeque<Ready>,
+    ready: ReadyQueue,
     continuations: Vec<Continuation>,
     /// The threads that wait, one entry per thread.
     parked: HashMap<Key, Parked>,
@@ -368,7 +496,7 @@ struct State {
     /// its thread is (queued, or resumed by the script itself), not only while it is parked or running.
     task_threads: HashMap<Key, Managed>,
     /// The timers, in the order they fire.
-    timers: BTreeMap<TimerKey, Timer>,
+    timers: Timers,
     /// The threads being resumed by the scheduler now, innermost last (`spawn` resumes inside a resume).
     stepping: Vec<Managed>,
     /// Live handles: work that may schedule a thread later (a watcher).
@@ -418,29 +546,11 @@ impl State {
         old
     }
 
-    /// Take out what would resume a thread the scheduler lets go of: its places in the FIFO and its delayed resumes.
+    /// Take out what would resume a thread the scheduler lets go of: its places in the FIFO and its delayed resumes,
+    /// found by the thread, without a walk over the others'.
     fn take_resumes(&mut self, key: Key) -> Vec<Ready> {
-        let mut taken = Vec::new();
-        let mut kept = VecDeque::with_capacity(self.ready.len());
-        for ready in self.ready.drain(..) {
-            if ready.managed.key() == key {
-                taken.push(ready);
-            } else {
-                kept.push_back(ready);
-            }
-        }
-        self.ready = kept;
-        let delayed: Vec<TimerKey> = self
-            .timers
-            .iter()
-            .filter(|(_, timer)| matches!(timer, Timer::Resume(ready) if ready.managed.key() == key))
-            .map(|(at, _)| *at)
-            .collect();
-        for at in delayed {
-            if let Some(Timer::Resume(ready)) = self.timers.remove(&at) {
-                taken.push(ready);
-            }
-        }
+        let mut taken = self.ready.take(key);
+        taken.extend(self.timers.take_resumes(key));
         taken
     }
 
@@ -521,7 +631,7 @@ impl Shared {
 
     /// The deadline of the next timer, if any.
     fn next_deadline(&self) -> Option<Instant> {
-        self.state.lock().timers.keys().next().map(|(at, _)| *at)
+        self.state.lock().timers.next_deadline()
     }
 
     /// Fire the timers that are due, in their order: each puts its continuation behind those that came before it.
@@ -530,11 +640,8 @@ impl Shared {
         let due: Vec<Timer> = {
             let mut state = self.state.lock();
             let mut due = Vec::new();
-            while let Some(entry) = state.timers.first_entry() {
-                if entry.key().0 > now {
-                    break;
-                }
-                due.push(entry.remove());
+            while let Some(timer) = state.timers.pop_due(now) {
+                due.push(timer);
             }
             due
         };
@@ -1118,9 +1225,7 @@ fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
             // whoever made it yield (`deferSelf` queued it already)
             if matches!(managed.kind, Kind::Task(_)) {
                 let mut state = shared.state.lock();
-                if !state.parked.contains_key(&key)
-                    && !state.ready.iter().any(|ready| ready.managed.key() == key)
-                {
+                if !state.parked.contains_key(&key) && !state.ready.contains(key) {
                     state.ready.push_back(Ready::new(managed, MultiValue::new()));
                     drop(state);
                     shared.wake.notify_one();

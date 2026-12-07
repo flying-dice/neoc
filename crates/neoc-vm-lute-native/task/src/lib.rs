@@ -478,6 +478,81 @@ mod tests {
         assert_eq!(log(&lua), ["dead"]);
     }
 
+    /// Closing or cancelling many delayed threads takes each one's timers out without a walk over all the others (it
+    /// once scanned every timer for each close: 20,000 took many seconds), and the run then waits for none of them.
+    /// The bound is generous, for a debug build under load; the quadratic walk took far longer.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn closing_or_cancelling_many_delayed_threads_is_fast() {
+        let lua = lua();
+        let delay_task = lua
+            .create_function(|lua, (secs, body): (f64, mlua::Function)| {
+                let after = std::time::Duration::from_secs_f64(secs);
+                let task = neoc_vm_core::scheduler::delay(lua, after, body, mlua::MultiValue::new())?;
+                lua.create_function(move |_, ()| Ok(task.cancel()))
+            })
+            .expect("delay_task");
+        lua.globals().set("delay_task", delay_task).expect("global");
+        let started = std::sync::Arc::new(std::sync::Mutex::new(None::<std::time::Instant>));
+        let mark = started.clone();
+        let start = lua
+            .create_function(move |_, ()| {
+                *mark.lock().unwrap() = Some(std::time::Instant::now());
+                Ok(())
+            })
+            .expect("start");
+        lua.globals().set("start", start).expect("global");
+        run(
+            &lua,
+            r#"
+            local n = 20000
+            local threads, cancels, deferred = table.create(n), table.create(n), table.create(n)
+            for i = 1, n do
+                threads[i] = task.delay(60, function() end)
+                cancels[i] = delay_task(60, function() end)
+                deferred[i] = task.defer(function() error("a closed thread ran") end)
+            end
+            start()
+            for i = 1, n do
+                coroutine.close(threads[i])
+                assert(cancels[i]())
+                coroutine.close(deferred[i])
+            end
+            "#,
+        )
+        .await
+        .expect("run");
+        let took = started.lock().unwrap().expect("started").elapsed();
+        assert!(
+            took < std::time::Duration::from_secs(10),
+            "closing 20,000 delayed threads and tasks took {took:?}"
+        );
+        assert!(
+            !lua.app_data_ref::<neoc_vm_core::scheduler::Scheduler>().expect("scheduler").had_task_errors()
+        );
+    }
+
+    /// Delays of the same deadline fire in the order they were made, those closed meanwhile left out.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn equal_deadlines_fire_in_the_order_they_were_made_after_closes() {
+        let lua = lua();
+        run(
+            &lua,
+            r"
+            log = {}
+            local threads = {}
+            for i = 1, 10 do
+                threads[i] = task.delay(0.01, function() table.insert(log, tostring(i)) end)
+            end
+            for i = 2, 10, 2 do
+                coroutine.close(threads[i])
+            end
+            ",
+        )
+        .await
+        .expect("run");
+        assert_eq!(log(&lua), ["1", "3", "5", "7", "9"]);
+    }
+
     /// Wrong arguments are refused as Lute refuses them, as plain strings after the calling line; a thread that is
     /// not suspended cannot be resumed.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
