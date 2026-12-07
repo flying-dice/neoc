@@ -80,7 +80,7 @@ fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
         )));
     }
     // queued now, in the call, so writes reach the output in the order of the calls
-    let written = if text.is_empty() { None } else { Some(queue_write(text)?) };
+    let written = if text.is_empty() { None } else { Some(queue_write(output()?, text)?) };
     Ok(async move {
         match written {
             None => Ok(()),
@@ -237,59 +237,56 @@ impl Drop for Read<'_> {
 /// The output's thread: it writes what it is given, in order, and answers each write once it is out.
 fn output() -> LuteResult<&'static mpsc::Sender<Write>> {
     static OUTPUT: OnceLock<mpsc::Sender<Write>> = OnceLock::new();
-    stream_thread(&OUTPUT, "neoc-lute-stdout", |writes| {
-        for (text, done) in writes {
-            let _ = done.send(write_all(&mut io::stdout().lock(), &text));
-        }
-    })
+    let mut made = None;
+    let output = OUTPUT.get_or_init(|| {
+        let (output, writes) = mpsc::channel();
+        made = Some(writes);
+        output
+    });
+    // only the call that made the channel starts the thread
+    if let Some(writes) = made {
+        stream_thread("neoc-lute-stdout", move || {
+            for (text, done) in writes {
+                let _ = done.send(write_all(&mut io::stdout().lock(), &text));
+            }
+        })?;
+    }
+    Ok(output)
 }
 
-/// Queues `text` on the output's thread.
-fn queue_write(text: Vec<u8>) -> LuteResult<Answer<()>> {
+/// Queues `text` on the output's thread, reached through `output`.
+fn queue_write(output: &mpsc::Sender<Write>, text: Vec<u8>) -> LuteResult<Answer<()>> {
     let (done, written) = oneshot::channel();
-    output()?
-        .send((text, done))
-        .map_err(|_| LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into())))?;
+    output.send((text, done)).map_err(|_| LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into())))?;
     Ok(written)
 }
 
 /// The input, and its thread: it reads one chunk for each request, only when asked, and queues it ([`Input`]).
 fn input() -> LuteResult<&'static Input> {
     static INPUT: OnceLock<Input> = OnceLock::new();
-    static REQUESTS: OnceLock<mpsc::Sender<()>> = OnceLock::new();
-    if let Some(input) = INPUT.get() {
-        return Ok(input);
-    }
-    let requests = stream_thread(&REQUESTS, "neoc-lute-stdin", |requests| {
-        for () in requests {
-            let chunk = read_once(&mut io::stdin().lock());
-            if let Some(input) = INPUT.get() {
-                input.arrive(chunk);
+    let mut made = None;
+    let input = INPUT.get_or_init(|| {
+        let (asks, requests) = mpsc::channel();
+        made = Some(requests);
+        Input::new(asks)
+    });
+    // only the call that made the input starts the thread
+    if let Some(requests) = made {
+        stream_thread("neoc-lute-stdin", move || {
+            for () in requests {
+                input.arrive(read_once(&mut io::stdin().lock()));
             }
-        }
-    })?;
-    Ok(INPUT.get_or_init(|| Input::new(requests.clone())))
+        })?;
+    }
+    Ok(input)
 }
 
-/// The sender of the stream thread kept in `slot`, started on first use with `work` over what it receives. The thread
-/// is not tokio's: a run does not wait for it to end, and the program's exit ends it.
-fn stream_thread<T: Send + 'static>(
-    slot: &'static OnceLock<mpsc::Sender<T>>,
-    name: &str,
-    work: fn(mpsc::Receiver<T>),
-) -> LuteResult<&'static mpsc::Sender<T>> {
-    if let Some(sender) = slot.get() {
-        return Ok(sender);
-    }
-    let (sender, receiver) = mpsc::channel();
-    // only the call that sets the slot starts the thread; a sender that lost the race is dropped with its receiver
-    if slot.set(sender).is_ok() {
-        std::thread::Builder::new()
-            .name(name.to_owned())
-            .spawn(move || work(receiver))
-            .map_err(|error| LuteError::Plain(strerror(&error)))?;
-    }
-    slot.get().ok_or_else(|| LuteError::Plain("unknown error".to_owned()))
+/// Start a stream's thread, named `name`, doing `work`. The thread is not tokio's: a run does not wait for it to end,
+/// and the program's exit ends it.
+fn stream_thread(name: &str, work: impl FnOnce() + Send + 'static) -> LuteResult<()> {
+    let spawned = std::thread::Builder::new().name(name.to_owned()).spawn(work);
+    // its error is the system refusing a thread, which no test can make it do
+    spawned.map(drop).map_err(|error| LuteError::Plain(strerror(&error)))
 }
 
 /// What a stream's thread answered; what the system refused as libuv's text.
@@ -375,7 +372,9 @@ fn strerror(error: &io::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Input, mlua, open, read_from, read_once, strerror, write_all};
+    use super::{
+        Input, LuteError, answer, mlua, open, queue_write, read_from, read_once, strerror, write_all,
+    };
     use std::future::Future;
     use std::pin::pin;
     use std::sync::Arc;
@@ -736,5 +735,82 @@ mod tests {
             .unwrap();
         let log: Vec<String> = lua.load("return log").eval().unwrap();
         assert_eq!(log, ["false cannot resume dead coroutine", "next one"]);
+    }
+
+    /// A stream whose thread is gone refuses as libuv refuses a closed pipe: a read that cannot ask for a chunk, a
+    /// write that cannot be queued, and a write the thread never answered.
+    #[test]
+    fn a_stream_whose_thread_is_gone_is_a_broken_pipe() {
+        let (input, asked) = fed();
+        drop(asked);
+        assert!(matches!(input.read(), Err(LuteError::Plain(text)) if text == "broken pipe"));
+
+        let (output, writes) = std::sync::mpsc::channel();
+        drop(writes);
+        assert!(
+            matches!(queue_write(&output, b"lost".to_vec()), Err(LuteError::Plain(text)) if text == "broken pipe")
+        );
+
+        let (done, unanswered) = tokio::sync::oneshot::channel::<std::io::Result<()>>();
+        drop(done);
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        assert!(
+            matches!(runtime.block_on(answer(unanswered)), Err(LuteError::Plain(text)) if text == "broken pipe")
+        );
+    }
+
+    /// Which part a child process of [`the_real_standard_streams_are_read_and_written`] plays.
+    const CHILD: &str = "NEOC_LUTE_IO_TEST_CHILD";
+
+    /// The real standard streams, in a child process (the test reads its own standard input nowhere else): the test
+    /// runs itself again with only [`child_reads_and_writes_the_standard_streams`], writes a line to its standard
+    /// input and closes it, and reads what the child wrote: the line one read gave, then `end of file`.
+    #[test]
+    fn the_real_standard_streams_are_read_and_written() {
+        use std::io::{Read as _, Write as _};
+
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::child_reads_and_writes_the_standard_streams",
+                "--ignored",
+                "--nocapture",
+            ])
+            .args(["--test-threads", "1"])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(b"a line\n").unwrap();
+        let mut out = String::new();
+        child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+        assert!(child.wait().unwrap().success(), "{out}");
+        assert!(out.contains("read [a line\n]\n"), "{out}");
+        assert!(out.contains("then [end of file]\n"), "{out}");
+    }
+
+    /// The child process of [`the_real_standard_streams_are_read_and_written`]: reads its standard input twice through
+    /// `@lute/io`, and writes what each read gave.
+    #[test]
+    #[ignore = "run in a child process by the_real_standard_streams_are_read_and_written"]
+    fn child_reads_and_writes_the_standard_streams() {
+        assert!(std::env::var_os(CHILD).is_some(), "run by the_real_standard_streams_are_read_and_written");
+        let lua = neoc_vm_core::make_engine().unwrap();
+        lua.globals().set("io", open(&lua).unwrap()).unwrap();
+        let main = lua
+            .load(
+                r#"
+                local first = io.read()
+                io.write("read [", first, "]\n")
+                local ok, err = pcall(io.read)
+                io.write("then [", tostring(err), "]\n")
+                "#,
+            )
+            .set_name("@main.luau")
+            .into_function()
+            .unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(neoc_vm_core::scheduler::Scheduler::run(&lua, main)).unwrap();
     }
 }

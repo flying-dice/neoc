@@ -664,4 +664,60 @@ mod tests {
             ]
         );
     }
+
+    /// A delay of nothing is refused naming what Luau calls a missing argument, `no value`; Luau names a light
+    /// userdata (which only the host makes) `userdata`, as it names a full one.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_missing_or_host_made_delay_is_named_as_luau_names_it() {
+        let lua = lua();
+        run(&lua, "local ok, e = pcall(task.delay) log = { e }").await.expect("run");
+        assert_eq!(log(&lua), ["invalid type no value passed into task.delay"]);
+        let light = mlua::Value::LightUserData(mlua::LightUserData(std::ptr::null_mut()));
+        assert_eq!(super::type_name(Some(&light)), "userdata");
+        assert_eq!(super::type_name(None), "no value");
+    }
+
+    /// A thread's status is named as `coroutine.status` names it.
+    #[test]
+    fn a_threads_status_is_named_as_coroutine_status_names_it() {
+        let lua = Lua::new();
+        let suspended = lua.create_thread(lua.load("coroutine.yield()").into_function().expect("f")).expect("t");
+        suspended.resume::<()>(()).expect("yielded");
+        assert_eq!(super::status_name(&suspended), "suspended");
+        let dead = lua.create_thread(lua.load("return 1").into_function().expect("f")).expect("t");
+        dead.resume::<()>(()).expect("ended");
+        assert_eq!(super::status_name(&dead), "dead");
+    }
+
+    /// `deferSelf` in the main chunk of an engine its embedder drives (which the scheduler does not resume, so cannot
+    /// queue) gives way once instead of yielding to a scheduler that would never resume it: the chunk goes on, and the
+    /// engine's own loop runs what was queued.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn defer_self_in_the_main_chunk_of_an_embedded_engine_gives_way_and_goes_on() {
+        let lua = lua();
+        lua.load(
+            r#"
+            log = {}
+            task.defer(function() table.insert(log, "other") end)
+            table.insert(log, "before")
+            task.deferSelf()
+            table.insert(log, "after")
+            "#,
+        )
+        .set_name("@main.luau")
+        .exec_async()
+        .await
+        .expect("run");
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while log(&lua).len() < 3 {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the engine's loop ran the deferred thread");
+        let mut log = log(&lua);
+        assert_eq!(log.remove(0), "before");
+        log.sort();
+        assert_eq!(log, ["after", "other"]);
+    }
 }
