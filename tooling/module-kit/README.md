@@ -297,8 +297,9 @@ gate = ["encode_ints"]          # the operations this reference gates (default a
   (`FAIL: raised ...`), an ungated one is reported `not gated: raised ...`.
 - **A side must finish.** `harness.run` prints a line that is exactly `done` when it has run every requested
   operation (a script with nothing to run, such as a reference that omits every unsupported operation, passes it `{}`
-  and still prints it), and every side (neoc, LuaJIT, Lute) must print it, or the bench fails naming the side. Output
-  after it, such as a cleanup message, is incidental. A Lute side must also write nothing to stderr; a neoc or LuaJIT
+  and still prints it; the neoc side may not, because the operations measured come from it: a neoc `bench.lua` that
+  times no operation fails the bench), and every side (neoc, LuaJIT, Lute) must print it, or the bench fails naming the side. Output
+  after it, such as a cleanup message, is incidental and not parsed. A Lute side must also write nothing to stderr; a neoc or LuaJIT
   side may warn there. An exit status cannot say so: Lute v1.0.0 exits 0 after an uncaught error that follows a wait
   ([`.issues/lute/an-uncaught-error-after-a-wait-exits-0.md`](../../.issues/lute/an-uncaught-error-after-a-wait-exits-0.md)),
   printing its trace to stderr, which would otherwise leave no rows and read as `n/a: not provided`. "Not provided" is

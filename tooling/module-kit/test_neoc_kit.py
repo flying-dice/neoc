@@ -731,6 +731,18 @@ class OperationOutcomes(unittest.TestCase):
         self.assertEqual(state, "raised")
         self.assertIn("some trials and not in others", message)
 
+    def test_parsing_stops_at_the_first_done_line(self):
+        # a cleanup line after `done` that looks like a measurement is not one, and neither is a later `check`
+        out = "time op 0.1\ncheck op same\ndone\ntime spent cleaning up\ncheck op other\nerror op late\n"
+        self.assertEqual(kit.parse(out), {"time": {"op": 0.1}, "check": {"op": "same"}, "unsupported": set(),
+                                          "error": {}})
+        # a trailing `check` line does not overwrite the recorded result
+        self.assertEqual(kit.parse("check op same\ndone\ncheck op other\n")["check"], {"op": "same"})
+        # all four kinds before it are read, and a line that merely ends in the word is not the record
+        before = "time a 0.5\ncheck a x done\nunsupported b\nerror c boom\ndone\nunsupported d\n"
+        self.assertEqual(kit.parse(before), {"time": {"a": 0.5}, "check": {"a": "x done"}, "unsupported": {"b"},
+                                             "error": {"c": "boom"}})
+
     def judge(self, ours, theirs, gated=True, warn=None, check=("a", "a")):
         neoc = [self.trial(time={"op": ours}, check={"op": check[0]})] * 2
         ref = [theirs if isinstance(theirs, dict) else self.trial(time={"op": theirs}, check={"op": check[1]})] * 2
@@ -833,7 +845,7 @@ class LuteBench(FakeRuntimes):
     """`bench` against a Lute reference, with stand-ins for neoc and Lute that print the harness's lines."""
 
     def run_bench(self, neoc_out, lute_out, kit_toml_extra="", lute_version="1.0.0", constrained=False, bench="",
-                  files=None, github=False, reference=LUTE_REFERENCE, lute_script=None):
+                  files=None, github=False, reference=LUTE_REFERENCE, lute_script=None, neoc_script=None):
         module = Module(self, MODULE.format(name="m", extra="") + "[bench]\nmax_ratio = 1.5\nwarn_ratio = 1.1\ntrials = 2\n"
                         + bench + reference.format(extra=kit_toml_extra),
                         {"bench/bench.lua": "-- neoc side\n", "bench/bench.lute.luau": "-- lute side\n", **(files or {})})
@@ -842,6 +854,8 @@ class LuteBench(FakeRuntimes):
         self.neoc_calls, self.lute_calls = module.root / "neoc.calls", module.root / "lute.calls"
         neoc = runtime(module.root / "neoc", neoc_out, version="neoc 0.0.0", record=self.neoc_calls)
         lute = runtime(module.root / "lute", lute_out, version=lute_version, record=self.lute_calls)
+        if neoc_script:
+            neoc.write_text(neoc_script)   # a different program in the same executable file
         if lute_script:
             lute.write_text(lute_script)   # a different program in the same executable file
         os.environ["LUTE"] = str(lute)
@@ -1045,6 +1059,31 @@ exec "{real_neoc()}" run --no-prompt --allow @lute/process,std:time "$@"
         entry = self.entry(report)
         self.assertEqual((entry["result"], entry["gated"], entry["provided"]), ("n/a: not provided", False, False))
         self.assertIn("| op | lute-json |", table)
+
+    def test_a_neoc_side_with_an_empty_operation_list_fails_the_bench(self):
+        # the operations measured come from the neoc side: an empty list there would skip every comparison and pass
+        neoc = f'''#!/bin/sh
+case "$1" in --version|-v) echo "neoc 0.0.0"; exit 0;; esac
+exec "{real_neoc()}" "$@"
+'''
+        script = 'require("harness").run({})\n'
+        with self.assertRaises(SystemExit) as raised:
+            self.run_bench("", lines(op=(0.002, "same")), neoc_script=neoc, files={"bench/bench.lua": script})
+        self.assertIn("the neoc side of the bench script timed no operation", str(raised.exception))
+        self.assertFalse((self.module.config().out / "bench.json").exists())
+
+    def test_a_neoc_side_whose_operations_are_all_unsupported_or_raise_fails_the_bench(self):
+        for output in (finished("unsupported op"), finished("error op boom")):
+            with self.assertRaises(SystemExit) as raised:
+                self.run_bench(output, lines(op=(0.002, "same")))
+            self.assertIn("timed no operation", str(raised.exception))
+
+    def test_cleanup_output_after_done_does_not_change_a_sides_measurements(self):
+        trailing = "\ntime spent cleaning up\ncheck op other\n"
+        code, report, _, _ = self.run_bench(lines(op=(0.002, "same")) + trailing,
+                                            lines(op=(0.002, "same")))   # only neoc's trailing check would differ
+        self.assertEqual(code, 0)
+        self.assertEqual(self.entry(report)["result"], "pass")
 
     def test_a_luajit_reference_that_warns_on_stderr_and_prints_the_completion_record_passes_the_bench(self):
         warns = '#!/bin/sh\necho "warning: deprecated" >&2\necho "time op 0.002"\necho "check op same"\necho done\necho "closed"\n'

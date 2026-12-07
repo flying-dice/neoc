@@ -949,10 +949,13 @@ def run_side(side, command, **kwargs):
 
 
 def parse(output):
-    """The harness's lines: time, check, unsupported and error, per operation (and `done`, which `run_side` has
-    required)."""
+    """The harness's lines: time, check, unsupported and error, per operation, up to the first `done` line (which
+    `run_side` has required): whatever a script prints after it, a cleanup message or a stray `check` line, is not
+    a measurement."""
     result = {"time": {}, "check": {}, "unsupported": set(), "error": {}}
     for line in output.splitlines():
+        if line == "done":
+            break
         kind, _, rest = line.partition(" ")
         name, _, value = rest.partition(" ")
         if kind == "time":
@@ -1083,6 +1086,12 @@ def bench(cfg, args):
     failed = bool(neoc_runs[0]["error"])
     for name, message in neoc_runs[0]["error"].items():
         log(f"neoc {name} failed: {message}")
+    if not operations:
+        # The operations measured come from the neoc side. Only a reference may legitimately offer none (every
+        # operation is then "not provided"); a neoc side that times nothing would skip every comparison and pass.
+        raise SystemExit("neoc-kit: the neoc side of the bench script timed no operation, so there is nothing to "
+                         "compare with any reference (its operation list is empty, or every operation is "
+                         "unsupported or raised): a neoc bench.lua must give the harness at least one operation")
     skipped = not_measured(cfg)
     lutes = sorted({_LUTE_VERSIONS[lute_binary(cfg, r)] for r in cfg.references
                     if r["kind"] == "lute" and r["name"] not in skipped})
