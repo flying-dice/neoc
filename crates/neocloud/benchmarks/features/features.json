@@ -699,12 +699,12 @@
     },
     "neoc/030/4": {
       "kind": "paired-reference-lane",
-      "reason": "A performance criterion: it is measured against Lute v1.0.0, neoc's reference (decision neoc/026), by the paired Lute harness in crates/neoc/benchmarks/lute (fail above 1.5x, warn above 1.1x), not by a scenario.",
+      "reason": "A performance criterion: it is measured against Lute v1.0.0, neoc's reference (decision neoc/026), by the paired Lute harness in crates/neoc/benchmarks/lute (fail above 1.5x, warn above 1.1x), not by a scenario. The harness measures require-tree-50, startup-empty, fs-small-files and crypto-sha256-1mib; task spawn/defer/delay is not measured yet: task-scheduling is a placeholder, deferred with story 030 step 14.",
       "document": "crates/neoc/benchmarks/lute/README.md"
     },
     "neoc/031/4": {
       "kind": "paired-reference-lane",
-      "reason": "A performance criterion: it is measured against Lute v1.0.0, neoc's reference (decision neoc/026), by the paired Lute harness in crates/neoc/benchmarks/lute (fail above 1.5x, warn above 1.1x), not by a scenario.",
+      "reason": "A performance criterion: it is measured against Lute v1.0.0, neoc's reference (decision neoc/026), by the paired Lute harness in crates/neoc/benchmarks/lute (fail above 1.5x, warn above 1.1x), not by a scenario: workloads json-deserialize-4k, json-deserialize-512k, json-serialize-4k and json-serialize-512k.",
       "document": "crates/neoc/benchmarks/lute/README.md"
     }
   },
