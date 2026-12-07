@@ -833,7 +833,7 @@ class LuteBench(FakeRuntimes):
     """`bench` against a Lute reference, with stand-ins for neoc and Lute that print the harness's lines."""
 
     def run_bench(self, neoc_out, lute_out, kit_toml_extra="", lute_version="1.0.0", constrained=False, bench="",
-                  files=None, github=False, reference=LUTE_REFERENCE):
+                  files=None, github=False, reference=LUTE_REFERENCE, lute_script=None):
         module = Module(self, MODULE.format(name="m", extra="") + "[bench]\nmax_ratio = 1.5\nwarn_ratio = 1.1\ntrials = 2\n"
                         + bench + reference.format(extra=kit_toml_extra),
                         {"bench/bench.lua": "-- neoc side\n", "bench/bench.lute.luau": "-- lute side\n", **(files or {})})
@@ -842,6 +842,8 @@ class LuteBench(FakeRuntimes):
         self.neoc_calls, self.lute_calls = module.root / "neoc.calls", module.root / "lute.calls"
         neoc = runtime(module.root / "neoc", neoc_out, version="neoc 0.0.0", record=self.neoc_calls)
         lute = runtime(module.root / "lute", lute_out, version=lute_version, record=self.lute_calls)
+        if lute_script:
+            lute.write_text(lute_script)   # a different program in the same executable file
         os.environ["LUTE"] = str(lute)
         if github:
             os.environ["GITHUB_ACTIONS"] = "true"
@@ -1001,10 +1003,69 @@ class LuteBench(FakeRuntimes):
         self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
         side = program(root / "side", "time op 0.1\ncheck op done\ndone\n")
         self.assertEqual(kit.run_side("neoc", [str(side)]), "time op 0.1\ncheck op done\ndone\n\n")
-        # a result that ends in the word is not the last line
+        # a result that ends in the word is not the completion record
         word = program(root / "word", "time op 0.1\ncheck op done")
         with self.assertRaises(SystemExit):
             kit.run_side("neoc", [str(word)])
+
+    def test_output_after_the_completion_record_is_incidental(self):
+        root = Path(tempfile.mkdtemp(prefix="neoc-kit-test-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        # a benchmark that logs its cleanup after the harness has finished still finished
+        cleaned = program(root / "cleaned", "time op 0.1\ncheck op same\ndone\ncleaned up 3 files\n")
+        for command in ([str(cleaned)], [str(cleaned), "runtime=lute"]):
+            self.assertEqual(kit.run_side("side", command), "time op 0.1\ncheck op same\ndone\ncleaned up 3 files\n\n")
+
+    def test_a_luajit_or_neoc_side_that_warns_on_stderr_has_still_finished(self):
+        root = Path(tempfile.mkdtemp(prefix="neoc-kit-test-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        warns = root / "warns"
+        warns.write_text("#!/bin/sh\necho 'time op 0.1'\necho done\necho 'warning: deprecated' >&2\n")
+        warns.chmod(0o755)
+        for runtime_word in ("runtime=luajit", "runtime=neoc"):
+            self.assertEqual(kit.run_side("side", [str(warns), runtime_word]), "time op 0.1\ndone\n")
+        # the same stderr on a Lute side is where Lute prints the trace of the uncaught error it exits 0 after
+        with self.assertRaises(SystemExit) as raised:
+            kit.run_side("side", [str(warns), "runtime=lute"])
+        self.assertIn("did not finish", str(raised.exception))
+        self.assertIn("warning: deprecated", str(raised.exception))
+
+    def test_a_reference_with_no_supported_operations_runs_the_real_harness_and_every_operation_is_not_provided(self):
+        # a reference that omits every unsupported operation hands the harness an empty list: it still prints `done`
+        reference = f'''#!/bin/sh
+case "$1" in --version|-v) echo "1.0.0"; exit 0;; esac
+shift
+exec "{real_neoc()}" run --no-prompt --allow @lute/process,std:time "$@"
+'''
+        script = ('local harness = require("./harness")\nlocal process = require("@lute/process")\n'
+                  'harness.run({}, process.args)\n')
+        code, report, table, _ = self.run_bench(lines(op=(0.002, "same")), "", lute_script=reference,
+                                                files={"bench/bench.lute.luau": script})
+        self.assertEqual(code, 0)
+        entry = self.entry(report)
+        self.assertEqual((entry["result"], entry["gated"], entry["provided"]), ("n/a: not provided", False, False))
+        self.assertIn("| op | lute-json |", table)
+
+    def test_a_luajit_reference_that_warns_on_stderr_and_prints_the_completion_record_passes_the_bench(self):
+        warns = '#!/bin/sh\necho "warning: deprecated" >&2\necho "time op 0.002"\necho "check op same"\necho done\necho "closed"\n'
+        module = Module(self, MODULE.format(name="m", extra="") + "[bench]\nmax_ratio = 1.5\ntrials = 2\n"
+                        + '[[reference]]\nname = "cjson"\nkind = "openresty"\n', {"bench/bench.lua": "-- neoc side\n"})
+        neoc = runtime(module.root / "neoc", lines(op=(0.002, "same")), version="neoc 0.0.0")
+        luajit = module.root / "luajit"
+        luajit.write_text(warns)
+        luajit.chmod(0o755)
+        self.linux(module.root)
+        self.patch(kit, "NEOC", str(neoc))
+        self.patch(kit, "LUAJIT", str(luajit))
+        self.patch(kit, "CACHE", module.root / "cache")
+        self.patch(kit, "KIT", HERE)
+        self.patch(kit, "kit", return_value=STUB)
+        self.patch(kit, "build_module", return_value={})
+        args = SimpleNamespace(unconstrained=True, trials=2, cpu=None, memory=1 << 30)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(kit.bench(module.config(), args), 0)
+        report = json.loads((module.config().out / "bench.json").read_text())
+        self.assertEqual(report["operations"]["op"]["cjson"]["result"], "pass")
 
     def test_a_wrong_lute_version_refuses_the_bench(self):
         with self.assertRaises(kit.Drift):
@@ -1390,6 +1451,24 @@ class Resolver(Isolated):
         self.assertEqual(run("only=op").stdout.splitlines()[-1], "done")
         refused = run("only=nope")
         self.assertNotEqual(refused.returncode, 0)
+        self.assertNotIn("done", refused.stdout)
+
+    def test_the_harness_given_no_operations_finishes_unless_one_was_asked_for_by_name(self):
+        neoc = real_neoc()
+        root = Path(tempfile.mkdtemp(prefix="neoc-kit-test-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        shutil.copy2(HERE / "harness.lua", root / "harness.lua")
+        (root / "b.lua").write_text('require("harness").run {}\n')
+
+        def run(*options):
+            return subprocess.run([neoc, "run", "--no-prompt", "--allow", "std:time", "b.lua", "runtime=neoc", *options],
+                                  cwd=root, capture_output=True, text=True)
+
+        done = run()
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "done\n", ""))
+        refused = run("only=op")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("no operation named op", refused.stderr)
         self.assertNotIn("done", refused.stdout)
 
     def test_a_neoc_without_std_time_names_the_fix(self):

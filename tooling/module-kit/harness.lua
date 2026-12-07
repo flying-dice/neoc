@@ -6,7 +6,7 @@
 -- Nothing is guessed from what the runtime has loaded (neoc with @lute/process granted has what Lute has).
 -- Run by hand without it, a script on LuaJIT (the `jit` global is LuaJIT's own) is luajit, any other neoc.
 --
--- When it has run every requested operation the harness prints a last line, `done`. A side that exits without it has
+-- When it has run every requested operation the harness prints a line that is exactly `done`. A side that exits without it has
 -- not finished, whatever its exit status (Lute v1.0.0 exits 0 after an uncaught error that follows a wait), and the
 -- kit fails it. An operation a side does not offer is `unsupported` or left out, and the side still prints `done`.
 --
@@ -169,7 +169,8 @@ function harness.run(operations, args)
       measure(op, options, start_clock)
     end
   end
-  if not found then
+  -- a reference that omits every unsupported operation passes none: that is fine, unless one was asked for by name
+  if options.only and not found then
     error("no operation named " .. tostring(options.only))
   end
   print("done")

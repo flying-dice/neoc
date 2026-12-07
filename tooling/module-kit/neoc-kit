@@ -930,18 +930,20 @@ def commands(cfg, envs, options):
 
 def run_side(side, command, **kwargs):
     """One side's run of the bench script: its stdout, or the refusal with what it printed to stderr (a Lua error in
-    bench.lua, a missing reference library, the memory limit), not a Python traceback. A side has finished only when the
-    harness printed its last line, `done` (`harness.run` has run every requested operation), and wrote nothing to
-    stderr: an exit status alone cannot say so (Lute v1.0.0 exits 0 after an uncaught error that follows a wait, which
-    would read as an operation the side does not provide)."""
+    bench.lua, a missing reference library, the memory limit), not a Python traceback. A side has finished when its
+    stdout holds the completion record, a line that is exactly `done` (`harness.run` prints it once it has run every
+    requested operation; output after it, such as a cleanup message, is incidental). An exit status alone cannot say
+    so: Lute v1.0.0 exits 0 after an uncaught error that follows a wait, which would read as an operation the side does
+    not provide. For the same reason a Lute side (`runtime=lute`) must also have written nothing to stderr, where that
+    error's trace goes; a neoc or LuaJIT side may warn there and still have finished."""
     done = subprocess.run(command, capture_output=True, text=True, **kwargs)
     if done.returncode != 0:
         raise SystemExit(f"neoc-kit: the {side} side of the bench script exited with {done.returncode}:\n"
                          f"{(done.stderr or done.stdout).strip()}")
-    printed = [line for line in done.stdout.splitlines() if line.strip()]
-    if done.stderr.strip() or printed[-1:] != ["done"]:
+    lute = "runtime=lute" in command
+    if "done" not in done.stdout.splitlines() or (lute and done.stderr.strip()):
         raise SystemExit(f"neoc-kit: the {side} side of the bench script exited with 0 but did not finish (the harness "
-                         f"prints a last line, `done`, when it has run every operation: a script that raises after a "
+                         f"prints a line, `done`, when it has run every operation: a script that raises after a "
                          f"wait exits 0 on Lute v1.0.0):\n{(done.stderr or done.stdout).strip()}")
     return done.stdout
 
