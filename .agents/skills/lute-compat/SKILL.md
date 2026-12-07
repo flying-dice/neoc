@@ -163,12 +163,14 @@ template; copy its shape.
 
 1. **Pick the next step** from story 030's plan. Fan out steps whose crates do not overlap; run dependent ones in order. A step that turns up a product decision records it on the plan page when it hits it: ask the user then, with a recommendation, never up front.
 2. **Open a local pull request**: a branch `lute-pr/<n>-<slug>` cut from `lute` (or from the pull request it builds on). Nothing is pushed.
-3. **Brief one worker per step** in its own worktree (the template below). Routine module work goes to a cheaper model; the scheduler, the require resolver, FFI and integration go to the strongest.
-4. **Take the worker's branch into the pull request** and re-run the key gate yourself (the scoreboard at least): a report is a claim, not a fact. Remove the worker's worktree and branch at once; each costs 4-6 GB.
+3. **Brief one worker per step** in its own worktree (the template below). Workers are Sonnet (the user, 2026-12-07). Keep three or four heavy workers at most at once.
+4. **Take the worker's branch into the pull request** and re-run the key gate yourself (the scoreboard at least): a report is a claim, not a fact. Keep the worker's worktree until the pull request is merged, so its fix rounds go to the same worker (`SendMessage`) with its context; then remove the worktree, its branch and its target directory (each costs 4-6 GB).
 5. **Record on the plan**: tick the step, add a scoreboard row, add each decision and known difference from Lute to "Decisions made along the way". Update memory's state line.
-6. **Review once per pull request**, when it is ready, with Codex and a Claude reviewer at the same time (commands below). Give the reviewer the branch and story 030, never the builder's summary. Merge their findings into one fix list for one worker; re-review only when the fixes were substantial (a focused Codex review of the fix commit is enough).
+6. **Review with Codex alone** (the user, 2026-12-07: no Claude reviewer), when the pull request is ready (commands below). Give it the branch and story 030, never the builder's summary. Its findings go to the same worker as one fix list. Every later round resumes the same Codex session, so the context is cached: record the `session id:` line from the first review's output. When rounds keep finding new edge cases without converging, and none changes the design or can pass a gate wrongly, park them in `crates/neoc/requirements/revisit.md` with the round history (post-mortem later: RCA, 5-whys, a committee) and merge.
 7. **Integrate** the latest `lute` into a pull request that was cut earlier before reviewing it; conflicts in the core go to the strongest model.
 8. **Merge** with `git merge --no-ff` into `lute` and a message that reads as the pull request: what it delivers, steps ticked, scoreboard before and after, what review found and how it was settled.
+
+**Every commit is `fd-shockwave-bot <shockwave@flying-dice.com>`**, the coordinator's included (merges, integration fixes, story and doc updates), never the checkout's own git identity: commit with `git -c user.name=fd-shockwave-bot -c user.email=shockwave@flying-dice.com commit …`, and end each message with the `Co-Authored-By` line.
 
 ## Worker brief
 
@@ -190,7 +192,15 @@ codex review --base lute --title "<pull request title>" \
   -c sandbox_mode='"read-only"' -c approval_policy='"never"'
 ```
 
-Always pass `sandbox_mode = "read-only"`: the user's Codex default is full access. The Claude reviewer gets the branch range, story 030, `.agents/skills/fd-review/SKILL.md`, and an instruction to verify each finding with a reproduction before reporting it. While a reviewer may build in the main checkout, do not switch its branch: take worker branches into other pull requests through a separate coordinator worktree.
+Always pass `sandbox_mode = "read-only"`: the user's Codex default is full access. A follow-up round resumes that session:
+
+```sh
+codex exec resume <session id> "<what changed since your last review, the commits, the question>" \
+  -c model='"gpt-6.2-sol"' -c model_reasoning_effort='"high"' \
+  -c sandbox_mode='"read-only"' -c approval_policy='"never"'
+```
+
+While a reviewer may build in the main checkout, do not switch its branch: take worker branches into other pull requests through a separate coordinator worktree.
 
 ## Pitfalls already hit
 
