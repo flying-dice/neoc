@@ -9,6 +9,20 @@ Feature: Upgrade a request in the handler, and only there
   with `upgrade handler cannot yield`, unless it had accepted the upgrade first. Each expected output is what the pinned
   macOS Lute prints for the same script (`scripts/lute.sh run main.luau`).
 
+  Background: no proxy variable of the caller's is in the way
+    Given the environment variable `http_proxy` is ``
+    Given the environment variable `HTTP_PROXY` is ``
+    Given the environment variable `https_proxy` is ``
+    Given the environment variable `HTTPS_PROXY` is ``
+    Given the environment variable `ws_proxy` is ``
+    Given the environment variable `WS_PROXY` is ``
+    Given the environment variable `wss_proxy` is ``
+    Given the environment variable `WSS_PROXY` is ``
+    Given the environment variable `all_proxy` is ``
+    Given the environment variable `ALL_PROXY` is ``
+    Given the environment variable `no_proxy` is ``
+    Given the environment variable `NO_PROXY` is ``
+
   Scenario: An upgrade handler that waits is answered 500, one that accepted first is upgraded, a plain request is answered
     Given a file `main.luau` containing:
       """

@@ -14,6 +14,20 @@ Feature: Talk over a WebSocket, from the client and from the server
   scheduler until a flag is set), and print each side's log apart, since the two sides' callbacks may run in either
   order.
 
+  Background: no proxy variable of the caller's is in the way
+    Given the environment variable `http_proxy` is ``
+    Given the environment variable `HTTP_PROXY` is ``
+    Given the environment variable `https_proxy` is ``
+    Given the environment variable `HTTPS_PROXY` is ``
+    Given the environment variable `ws_proxy` is ``
+    Given the environment variable `WS_PROXY` is ``
+    Given the environment variable `wss_proxy` is ``
+    Given the environment variable `WSS_PROXY` is ``
+    Given the environment variable `all_proxy` is ``
+    Given the environment variable `ALL_PROXY` is ``
+    Given the environment variable `no_proxy` is ``
+    Given the environment variable `NO_PROXY` is ``
+
   Scenario: A client and a server exchange text and binary messages, and the server closes with a code and a reason
     Given a file `main.luau` containing:
       """
@@ -383,6 +397,107 @@ Feature: Talk over a WebSocket, from the client and from the server
     And stdout is `received welcome; sent 7`
 
   @neoc-only
+  Scenario: A ping is answered by the library and is no message
+    The client is `@neoc/websocket`, which has `ping`; Lute's client has none. The server's `message` callback gets the text
+    that follows the ping and nothing for the ping itself. This scenario is neoc's own, and is not compared with Lute.
+
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local task = require("@lute/task")
+      local function wait(condition)
+      	local deadline = os.clock() + 10
+      	while not condition() do
+      		assert(os.clock() < deadline, "timed out")
+      		task.deferSelf()
+      	end
+      end
+      local websocket = require("@neoc/websocket")
+      local log = {}
+      local server = net.server.serve({
+      	port = 0,
+      	handler = function(req, instance)
+      		instance:upgrade(req)
+      		return nil
+      	end,
+      	websocket = {
+      		message = function(_, message)
+      			table.insert(log, "message " .. message)
+      		end,
+      		close = function(_, code)
+      			table.insert(log, `close {code}`)
+      		end,
+      	},
+      })
+      local ws = assert(websocket.connect(`ws://127.0.0.1:{server.port}/`))
+      assert(ws:ping())
+      assert(ws:send("after the ping"))
+      wait(function()
+      	return #log >= 1
+      end)
+      ws:close()
+      wait(function()
+      	return #log >= 2
+      end)
+      print(table.concat(log, "; "))
+      server.close()
+      """
+    When I run neoc run --allow @lute/net --allow @lute/task --allow @neoc/websocket main.luau
+    Then it exits with status 0
+    And stdout is `message after the ping; close 1000`
+
+  @neoc-only
+  Scenario: A text message that is not UTF-8 ends the connection with 1006 and is no message
+    Both ends are neoc's: the client sends the bytes in a text frame as they are, as curl does for Lute, and the server's
+    WebSocket layer refuses a text frame that is not UTF-8, so the script is told the connection broke (`1006`) and gets
+    no message. uWebSockets closes with `1007` instead. This scenario is neoc's own, and is not compared with Lute.
+
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local task = require("@lute/task")
+      local function wait(condition)
+      	local deadline = os.clock() + 10
+      	while not condition() do
+      		assert(os.clock() < deadline, "timed out")
+      		task.deferSelf()
+      	end
+      end
+      local log = {}
+      local ended = false
+      local server = net.server.serve({
+      	port = 0,
+      	handler = function(req, instance)
+      		instance:upgrade(req)
+      		return nil
+      	end,
+      	websocket = {
+      		open = function()
+      			table.insert(log, "open")
+      		end,
+      		message = function(_, message)
+      			table.insert(log, "message")
+      		end,
+      		close = function(_, code)
+      			table.insert(log, `close {code}`)
+      			ended = true
+      		end,
+      	},
+      })
+      local sock = net.client.websocket(`ws://127.0.0.1:{server.port}/`, {})
+      -- a string that is not UTF-8 goes in a text frame as it is
+      sock:send("\255\254")
+      wait(function()
+      	return ended
+      end)
+      print(table.concat(log, "; "))
+      server.close()
+      """
+    When I run neoc run --allow @lute/net --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is `open; close 1006`
+
+  @neoc-only
   Scenario: A server that goes away ends the client's connection with 1006
     Lute's `onerror` is called with curl's words (`Server returned nothing (no headers, no data)`) and neoc's with its
     WebSocket layer's, so this scenario shows that `onerror` runs and that `onclose` follows with `1006`, which both do
@@ -469,8 +584,11 @@ Feature: Talk over a WebSocket, from the client and from the server
       local function failure(url)
       	local ok, message = pcall(net.client.websocket, url)
       	message = string.gsub(message, "port %d+", "port <port>")
-      	-- the number is the system's: 61 on macOS, 111 on Linux
-      	message = string.gsub(message, "%(os error %d+%)", "(os error <n>)")
+      	-- the system words a refusal its own way (`Connection refused (os error 61)`, Winsock's `actively refused it`): it
+      	-- must be a refusal, and is then written the same everywhere
+      	if string.find(string.lower(message), "refused", 1, true) and string.find(message, "tcp connect error: ", 1, true) then
+      		message = string.gsub(message, "tcp connect error: .*$", "tcp connect error: <refused>")
+      	end
       	print(ok, message)
       end
       failure(`ws://127.0.0.1:{server.port}/`)
@@ -484,6 +602,6 @@ Feature: Talk over a WebSocket, from the client and from the server
     And stdout is:
       """
       false	websocket connect failed: the server answered 200: no upgrade here
-      false	websocket connect failed: tcp connect error: Connection refused (os error <n>)
+      false	websocket connect failed: tcp connect error: <refused>
       false	websocket connect failed: not a url: relative URL without a base
       """

@@ -108,8 +108,14 @@ fn no_proxy_covers_names_subdomains_addresses_and_ranges() {
     assert!(covers(".example.com", "http://www.example.com/"));
     assert!(!covers("example.com", "http://notexample.com/"));
     assert!(covers("a.invalid, example.com", "http://example.com./"));
-    // curl splits at commas alone: a space does not separate entries, and brackets are no part of an address
+    // curl splits at commas alone and reads the first token of an entry: a space does not start another entry, and
+    // brackets are no part of an address
     assert!(!covers("a.invalid example.com", "http://example.com/"));
+    assert!(covers("example.com other", "http://example.com/"));
+    assert!(covers("127.0.0.1 other", "http://127.0.0.1/"));
+    assert!(!covers("other 127.0.0.1", "http://127.0.0.1/"));
+    assert!(!covers("127.0.0.1other", "http://127.0.0.1/"));
+    assert!(covers(" 127.0.0.1 ,x", "http://127.0.0.1/"));
     assert!(!covers("[::1]", "http://[::1]/"));
     assert!(covers("127.0.0.1", "http://127.0.0.1:8080/"));
     assert!(!covers("127.0.0.1", "http://127.0.0.2/"));
@@ -258,7 +264,12 @@ fn a_connections_handle_and_options_are_checked() {
         first[7] = refused(ws.send, ws, "late")
         local port = instance.port
         instance.close()
-        first[8] = string.gsub(refused(client.websocket, `ws://127.0.0.1:{port}/`), "%(os error %d+%)", "(os error <n>)")
+        -- the system words a refusal its own way (`Connection refused`, Winsock's `actively refused it`): it must be a
+        -- refusal, and is then written the same everywhere
+        local message = refused(client.websocket, `ws://127.0.0.1:{port}/`)
+        first[8] = if string.find(string.lower(message), "refused", 1, true)
+            then (string.gsub(message, "tcp connect error: .*$", "tcp connect error: <refused>"))
+            else message
         results = first
         "#,
     );
@@ -272,7 +283,7 @@ fn a_connections_handle_and_options_are_checked() {
             "Invalid or closed websocket",
             "Invalid websocket",
             "Invalid or closed websocket",
-            "websocket connect failed: tcp connect error: Connection refused (os error <n>)"
+            "websocket connect failed: tcp connect error: <refused>"
         ]
     );
 }
@@ -409,36 +420,127 @@ fn a_send_the_peer_resets_fails_without_a_second_close() {
     assert_eq!(strings(&lua, "log"), ["close 1000"]);
 }
 
-/// A send that fails while the script is still using the connection is an error, then `onclose(1006)`.
-#[test]
-fn a_send_the_peer_resets_is_an_error_then_a_close() {
-    let told = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (port, peer) = outside_peer(Peer::ResetsWhenTold(told.clone()));
-    let lua = lua();
-    let go = lua
-        .create_function(move |_, ()| {
-            told.store(true, std::sync::atomic::Ordering::SeqCst);
+/// A wire whose writes fail (the connection broke under a message being written) and whose reads wait.
+struct WriteFails;
+
+impl futures_util::Stream for WriteFails {
+    type Item = Result<Message, tokio_tungstenite::tungstenite::Error>;
+    fn poll_next(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        std::task::Poll::Pending
+    }
+}
+
+impl futures_util::Sink<Message> for WriteFails {
+    type Error = tokio_tungstenite::tungstenite::Error;
+    fn poll_ready(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+    fn start_send(self: std::pin::Pin<&mut Self>, _: Message) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn poll_flush(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        std::task::Poll::Ready(Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe).into()))
+    }
+    fn poll_close(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
+/// A connection made by hand, whose `onerror` and `onclose` record what they were told in the global `log`: the Luau
+/// functions `fails()` (a connection whose task has one message to write to a wire that fails) and `racing()` (a peer's
+/// close that ended the task before the script's own `close` queued its event).
+fn wired(lua: &mlua::Lua) {
+    fn connection(lua: &mlua::Lua) -> mlua::Result<Arc<Connection>> {
+        let record: Function = lua
+            .load("log = {} return function(event) return function(a) table.insert(log, event .. ' ' .. tostring(a)) end end")
+            .eval()?;
+        let onerror: Function = record.call("error")?;
+        let onclose: Function = record.call("close")?;
+        let dispatch: Function =
+            lua.load(DISPATCH).call((None::<Function>, None::<Function>, onclose, onerror))?;
+        let (hold, callbacks) = scheduler::hold(lua, dispatch)?;
+        Ok(Arc::new(Connection {
+            callbacks,
+            hold: Mutex::new(Some(hold)),
+            handlers: Handlers { open: false, message: false, error: true },
+            closed: AtomicBool::new(false),
+            close_scheduled: AtomicBool::new(false),
+            close_ran: AtomicBool::new(false),
+            transport_done: AtomicBool::new(false),
+            close_by: watch::Sender::new(None),
+        }))
+    }
+    let fails = lua
+        .create_function(|lua, ()| {
+            let connection = connection(lua)?;
+            let (commands, receiver) = mpsc::unbounded_channel();
+            let _ = commands.send(Command::Send(Message::text("x")));
+            Life::of(lua).spawn(async move {
+                transport(WriteFails, receiver, &connection).await;
+                connection.transport_ended();
+                drop(commands);
+            });
             Ok(())
         })
         .unwrap();
-    lua.globals().set("go", go).unwrap();
+    lua.globals().set("fails", fails).unwrap();
+    let racing = lua
+        .create_function(|lua, ()| {
+            let connection = connection(lua)?;
+            // the task has ended (and said so) while the script's `close` has not yet queued its event
+            connection.transport_ended();
+            lua.globals().set(
+                "close_now",
+                lua.create_function(move |_, ()| {
+                    connection.finish(1000, Vec::new());
+                    Ok(())
+                })?,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    lua.globals().set("racing", racing).unwrap();
+}
+
+/// A message that cannot be written to the wire is an error saying so (`websocket send failed: ...`, not a read's
+/// error), then `onclose(1006)`.
+#[test]
+fn a_failing_write_is_a_send_error_then_a_close() {
+    let lua = lua();
+    wired(&lua);
+    run(&lua, "fails() while #log < 2 do pass() end");
+    let log = strings(&lua, "log");
+    assert!(log[0].starts_with("error websocket send failed: "), "{log:?}");
+    assert_eq!(log[1], "close 1006");
+}
+
+/// The task's end does not let the run go before the close event has run: a close queued after the task ended is still
+/// delivered. (Without the check the run ended first and `onclose` never came.)
+#[test]
+fn the_end_of_the_task_waits_for_the_close_event() {
+    let lua = lua();
+    wired(&lua);
     run(
         &lua,
-        &format!(
-            r#"
-            log = {{}}
-            local ws = client.websocket("ws://127.0.0.1:{port}", {{
-                onerror = function(message) table.insert(log, "error") end,
-                onclose = function(code, reason) table.insert(log, `close {{code}}`) end,
-            }})
-            ws:send(string.rep("x", 64 * 1024 * 1024))
-            go()
-            while #log < 2 do pass() end
-            "#
-        ),
+        "
+        racing()
+        for _ = 1, 20 do pass() end
+        close_now()
+        ",
     );
-    peer.join().unwrap();
-    assert_eq!(strings(&lua, "log"), ["error", "close 1006"]);
+    assert_eq!(strings(&lua, "log"), ["close 1000"]);
 }
 
 /// A connection the script let go of (its handle collected) goes on delivering what the peer sends.

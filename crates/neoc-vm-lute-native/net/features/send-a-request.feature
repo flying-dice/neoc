@@ -13,6 +13,20 @@ Feature: Send a request and read the response
   requests going to a server the script starts on port 0 of the loopback address. The scripts lower-case the header names
   they print: neoc names a response's headers in lower case where curl keeps the server's case (story 030).
 
+  Background: no proxy variable of the caller's is in the way
+    Given the environment variable `http_proxy` is ``
+    Given the environment variable `HTTP_PROXY` is ``
+    Given the environment variable `https_proxy` is ``
+    Given the environment variable `HTTPS_PROXY` is ``
+    Given the environment variable `ws_proxy` is ``
+    Given the environment variable `WS_PROXY` is ``
+    Given the environment variable `wss_proxy` is ``
+    Given the environment variable `WSS_PROXY` is ``
+    Given the environment variable `all_proxy` is ``
+    Given the environment variable `ALL_PROXY` is ``
+    Given the environment variable `no_proxy` is ``
+    Given the environment variable `NO_PROXY` is ``
+
   Scenario: The response is a table of the body, headers, status and ok
     Given a file `main.luau` containing:
       """

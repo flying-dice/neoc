@@ -135,7 +135,6 @@ impl Payload {
             Self::Text(bytes) => match String::from_utf8(bytes) {
                 Ok(text) => Message::Text(text.into()),
                 Err(error) => {
-                    // coverage-unit-only: the bytes go in a text frame as they are, for a peer that takes them; the only peer a feature has is neoc's, which refuses a text frame that is not UTF-8. Unit test: `tests::a_payload_is_read_and_framed_as_lute_sends_it`
                     Message::Frame(Frame::message(error.into_bytes(), OpCode::Data(Data::Text), true))
                 }
             },

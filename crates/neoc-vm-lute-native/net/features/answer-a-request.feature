@@ -12,6 +12,20 @@ Feature: Answer a request with what the handler returns
   scripts lower-case the header names they print: neoc names a response's headers in lower case where Lute's curl keeps
   the server's case (story 030).
 
+  Background: no proxy variable of the caller's is in the way
+    Given the environment variable `http_proxy` is ``
+    Given the environment variable `HTTP_PROXY` is ``
+    Given the environment variable `https_proxy` is ``
+    Given the environment variable `HTTPS_PROXY` is ``
+    Given the environment variable `ws_proxy` is ``
+    Given the environment variable `WS_PROXY` is ``
+    Given the environment variable `wss_proxy` is ``
+    Given the environment variable `WSS_PROXY` is ``
+    Given the environment variable `all_proxy` is ``
+    Given the environment variable `ALL_PROXY` is ``
+    Given the environment variable `no_proxy` is ``
+    Given the environment variable `NO_PROXY` is ``
+
   Scenario: A string, a table, a number and a handler that waits are answered as the handler returned them
     Given a file `main.luau` containing:
       """

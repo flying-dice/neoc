@@ -608,13 +608,9 @@ async fn answer(server: Arc<Server>, mut request: hyper::Request<Incoming>) -> h
     let body = if upgrading {
         Bytes::new()
     } else {
-        match http_body_util::Limited::new(request.body_mut(), MAX_BODY).collect().await {
-            Ok(collected) => collected.to_bytes(),
-            Err(error) if error.is::<http_body_util::LengthLimitError>() => {
-                return plain(StatusCode::PAYLOAD_TOO_LARGE, "Payload Too Large");
-            }
-            // coverage-unit-only: the body stream fails only when the peer cuts the connection in the middle of it, which neither Lute's client nor neoc's does, and no feature has another peer. Unit test: `server::tests::a_body_that_stops_short_is_answered_400`
-            Err(_) => return plain(StatusCode::BAD_REQUEST, Bytes::new()),
+        match read_body(request.body_mut()).await {
+            Ok(body) => body,
+            Err((status, text)) => return plain(status, text),
         }
     };
     let method = request.method().as_str().to_ascii_uppercase();
@@ -645,7 +641,26 @@ async fn answer(server: Arc<Server>, mut request: hyper::Request<Incoming>) -> h
 /// What a request's task goes on with: the handler's answer, or a `500` when no answer will ever come (the sender was
 /// dropped: the server was closed before the handler ran).
 fn settled(answer: Result<Answer, oneshot::error::RecvError>) -> Answer {
-    answer.unwrap_or_else(|_| Answer::Response(plain(StatusCode::INTERNAL_SERVER_ERROR, "Server error")))
+    answer.unwrap_or_else(|_| {
+        // coverage-unit-only: the sender is dropped only when the scheduler lets go of the callback thread of a request whose connection still waits, a race with `close` (which cancels the connection first) that no script can bring about at will. Unit test: `server::tests::an_answer_that_never_comes_is_a_500`
+        Answer::Response(plain(StatusCode::INTERNAL_SERVER_ERROR, "Server error"))
+    })
+}
+
+/// A request's whole body, or the status and text of the answer that refuses it: `413` past [`MAX_BODY`], `400` when the stream fails.
+async fn read_body<B>(body: B) -> Result<Bytes, (StatusCode, &'static str)>
+where
+    B: hyper::body::Body<Data = Bytes>,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    match http_body_util::Limited::new(body, MAX_BODY).collect().await {
+        Ok(collected) => Ok(collected.to_bytes()),
+        Err(error) if error.is::<http_body_util::LengthLimitError>() => {
+            Err((StatusCode::PAYLOAD_TOO_LARGE, "Payload Too Large"))
+        }
+        // coverage-unit-only: the body stream fails only when the peer cuts the connection in the middle of it, which neither Lute's client nor neoc's does, and no feature has another peer. Unit test: `server::tests::a_body_stream_that_fails_is_answered_400`
+        Err(_) => Err((StatusCode::BAD_REQUEST, "")),
+    }
 }
 
 /// Accept a WebSocket request: `101 Switching Protocols`, and the connection's task once hyper hands the socket over.
@@ -810,12 +825,22 @@ fn socket_send(lua: &Lua, args: MultiValue) -> LuteResult<i64> {
         return Ok(0);
     }
     let payload = Payload::of(lua, args.get(1), 2, METHOD)?;
+    Ok(queue(&socket, payload))
+}
+
+/// Queue a payload for the connection's task, and answer the bytes queued (1 for an empty one): 0 when the connection
+/// closed while the payload was being prepared, or its task is gone.
+fn queue(socket: &ServerSocket, payload: Payload) -> i64 {
     let queued = i64::try_from(payload.len().max(1)).unwrap_or(i64::MAX);
-    if socket.commands.send(Out::Send(payload.into_message())).is_err() {
-        // coverage-unit-only: the connection's task ends between the closed check above and this send, an interleaving of two threads that no script can bring about at will. Unit test: `server::tests::a_send_to_a_connection_that_ended_answers_zero`
-        return Ok(0);
+    if socket.closed.load(Ordering::SeqCst) {
+        // coverage-unit-only: the connection closes on another thread between the check in `socket_send` and this one, an interleaving no script can bring about at will. Unit test: `server::tests::a_payload_prepared_while_the_connection_closed_is_not_queued`
+        return 0;
     }
-    Ok(queued)
+    if socket.commands.send(Out::Send(payload.into_message())).is_err() {
+        // coverage-unit-only: the connection's task ends between the check above and this send, an interleaving of two threads that no script can bring about at will. Unit test: `server::tests::a_send_to_a_connection_that_ended_answers_zero`
+        return 0;
+    }
+    queued
 }
 
 /// `ws:close(code?, reason?)`: the close frame goes out and `close(ws, code, reason)` is called with them, as
@@ -917,9 +942,7 @@ async fn socket<S: AsyncRead + AsyncWrite + Unpin>(server: Arc<Server>, io: S) {
                     let _ = ws.close(None).await;
                     return;
                 }
-                // coverage-unit-only: a ping or pong, which neither Lute's client nor neoc's sends, and no feature has another peer. Unit test: `server::tests::a_connection_ends_in_the_event_its_ending_makes`
                 Some(Ok(_)) => {}
-                // coverage-unit-only: the peer broke the connection or its framing without a close frame, which neither Lute's client nor neoc's does, and no feature has another peer. Unit test: `server::tests::a_connection_ends_in_the_event_its_ending_makes`
                 Some(Err(_)) | None => return finish(1006, Vec::new()),
             },
         }

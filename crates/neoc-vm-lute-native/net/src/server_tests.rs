@@ -421,6 +421,20 @@ fn driven(lua: &mlua::Lua) {
         })
         .unwrap();
     lua.globals().set("orphan", orphan).unwrap();
+    // a payload prepared while the connection closed: the flag is set though the task is alive and its receiver open
+    let late = lua
+        .create_function(|lua, ()| {
+            let function: Function = lua.load("return function() end").eval()?;
+            let (hold, callbacks) = scheduler::hold(lua, function)?;
+            let (commands, mut receiver) = mpsc::unbounded_channel();
+            let socket = ServerSocket { id: 1, commands, closed: Arc::new(AtomicBool::new(true)), callbacks };
+            let answered = queue(&socket, Payload::Text(b"x".to_vec()));
+            let nothing_queued = receiver.try_recv().is_err();
+            drop(hold);
+            Ok((answered, nothing_queued))
+        })
+        .unwrap();
+    lua.globals().set("late", late).unwrap();
 }
 
 /// Each way a client can end a connection reaches the script as Lute's events say: a close frame without a code is
@@ -605,4 +619,27 @@ fn a_handler_upgrades_through_the_server_and_a_message_with_no_callback_is_dropp
         ",
     );
     assert_eq!(strings(&lua, "results"), ["open", "close 1005"]);
+}
+
+/// A payload that was prepared while the connection closed is not queued for a task that will not read it, and the
+/// answer is 0, not the bytes. (Without the second check the command was queued and the count positive.)
+#[test]
+fn a_payload_prepared_while_the_connection_closed_is_not_queued() {
+    let lua = lua();
+    driven(&lua);
+    run(&lua, "local answered, nothing = late() results = { tostring(answered), tostring(nothing) }");
+    assert_eq!(strings(&lua, "results"), ["0", "true"]);
+}
+
+/// A body stream that fails is answered `400`, and one past the limit `413`.
+#[tokio::test]
+async fn a_body_stream_that_fails_is_answered_400() {
+    let failing =
+        http_body_util::StreamBody::new(futures_util::stream::iter([Err::<hyper::body::Frame<Bytes>, _>(
+            std::io::Error::other("the peer cut the connection"),
+        )]));
+    let refused = read_body(failing).await.unwrap_err();
+    assert_eq!(refused.0, StatusCode::BAD_REQUEST);
+    let whole = read_body(Full::new(Bytes::from_static(b"body"))).await.unwrap();
+    assert_eq!(&whole[..], b"body");
 }

@@ -394,7 +394,9 @@ fn no_proxy_covers(list: &str, host: &url::Host<&str>) -> bool {
         url::Host::Domain(name) => name.trim_end_matches('.').to_ascii_lowercase(),
         _ => String::new(),
     };
-    list.split(',').map(str::trim).filter(|entry| !entry.is_empty()).any(|entry| {
+    // as curl reads the list: entries end at a comma, and an entry is its first token, the rest of it after a blank
+    // being ignored (`127.0.0.1 other` is `127.0.0.1`, and `127.0.0.2 127.0.0.1` is `127.0.0.2`)
+    list.split(',').filter_map(|entry| entry.split_whitespace().next()).any(|entry| {
         if let Some(address) = address {
             return match entry.split_once('/') {
                 Some((network, bits)) => in_range(address, network, bits),
@@ -464,6 +466,8 @@ struct Connection {
     closed: AtomicBool,
     /// The close event is scheduled: it comes once.
     close_scheduled: AtomicBool,
+    /// The close event has run (on the VM's thread): the task's end releases the run only after it.
+    close_ran: AtomicBool,
     /// The connection's task has ended: a close frame the script asked for has been sent (or could not be).
     transport_done: AtomicBool,
     /// When the script closed the connection, the time by which the task must have sent what was queued and the
@@ -500,9 +504,8 @@ impl Connection {
             self.event(move |lua| {
                 // the run is let go only once the connection's task is done too, so that a script whose last act is
                 // `ws:close()` ends after its close frame is sent, as Lute's keep-alive waits for it
-                if this.transport_done.load(Ordering::SeqCst) {
-                    this.release();
-                }
+                this.close_ran.store(true, Ordering::SeqCst);
+                let _ = this.transport_done.load(Ordering::SeqCst).then(|| this.release());
                 Ok(MultiValue::from_iter([
                     Value::String(lua.create_string("close")?),
                     Value::Integer(i64::from(code)),
@@ -534,8 +537,9 @@ impl Connection {
         self.transport_done.store(true, Ordering::SeqCst);
         let this = self.clone();
         self.event(move |lua| {
-            // the close event was scheduled before this one (every way the task ends has scheduled it), so it has run
-            this.release();
+            // the close event may not have run yet (a peer's close racing the script's `close`, which scheduled it
+            // from another thread): the event releases the run itself when it does
+            let _ = this.close_ran.load(Ordering::SeqCst).then(|| this.release());
             Ok(MultiValue::from_iter([Value::String(lua.create_string("done")?)]))
         });
     }
@@ -645,6 +649,7 @@ fn connect(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
         handlers,
         closed: AtomicBool::new(false),
         close_scheduled: AtomicBool::new(false),
+        close_ran: AtomicBool::new(false),
         transport_done: AtomicBool::new(false),
         close_by: watch::Sender::new(None),
     });
@@ -695,8 +700,23 @@ async fn run(socket: Socket, commands: mpsc::UnboundedReceiver<Command>, connect
     connection.transport_ended();
 }
 
+/// What a connection's task reads and writes: a WebSocket (a test passes one that fails).
+trait Wire:
+    futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
+    + futures_util::Sink<Message, Error = tokio_tungstenite::tungstenite::Error>
+    + Unpin
+{
+}
+
+impl<T> Wire for T where
+    T: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
+        + futures_util::Sink<Message, Error = tokio_tungstenite::tungstenite::Error>
+        + Unpin
+{
+}
+
 async fn transport(
-    mut socket: Socket,
+    mut socket: impl Wire,
     mut commands: mpsc::UnboundedReceiver<Command>,
     connection: &Arc<Connection>,
 ) {
@@ -713,7 +733,7 @@ async fn transport(
                         () = passed(&mut close_by) => return,
                     };
                     if let Err(error) = sent {
-                        // coverage-unit-only: the peer broke the connection while a message was written to it, which neither Lute's server nor neoc's does to a client, and no feature has another peer. Unit test: `client::tests::a_send_the_peer_resets_is_an_error_then_a_close`
+                        // coverage-unit-only: the peer broke the connection while a message was written to it, which neither Lute's server nor neoc's does to a client, and no feature has another peer. Unit test: `client::tests::a_failing_write_is_a_send_error_then_a_close`
                         return connection.failed(format!("websocket send failed: {error}"));
                     }
                 }
@@ -736,7 +756,7 @@ async fn transport(
                         frame.map_or((1000, Vec::new()), |frame| (frame.code.into(), frame.reason.as_bytes().to_vec()));
                     let _ = (!connection.closed.swap(true, Ordering::SeqCst)).then(|| connection.finish(code, reason));
                     // the answering close frame, as long as a peer that stopped reading allows
-                    let _ = tokio::time::timeout(CLOSE_TIMEOUT, socket.close(None)).await;
+                    let _ = tokio::time::timeout(CLOSE_TIMEOUT, socket.close()).await;
                     return;
                 }
                 // coverage-unit-only: a ping or pong, which neither Lute's server nor neoc's sends, and no feature has another peer. Unit test: `client::tests::a_ping_is_no_message`

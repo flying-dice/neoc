@@ -12,6 +12,20 @@ Feature: Send a request through the proxy the environment names
   (`.issues/lute/a-server-refuses-an-absolute-form-request-target.md`), so neither runs under Lute and neither is
   compared with it. A server's handler sees the whole URL as the request's path.
 
+  Background: no proxy variable of the caller's is in the way
+    Given the environment variable `http_proxy` is ``
+    Given the environment variable `HTTP_PROXY` is ``
+    Given the environment variable `https_proxy` is ``
+    Given the environment variable `HTTPS_PROXY` is ``
+    Given the environment variable `ws_proxy` is ``
+    Given the environment variable `WS_PROXY` is ``
+    Given the environment variable `wss_proxy` is ``
+    Given the environment variable `WSS_PROXY` is ``
+    Given the environment variable `all_proxy` is ``
+    Given the environment variable `ALL_PROXY` is ``
+    Given the environment variable `no_proxy` is ``
+    Given the environment variable `NO_PROXY` is ``
+
   @lute-bug
   Scenario: A request goes to the proxy a variable names, unless no_proxy covers the host
     Lute cannot run this script: its server refuses the request a client sends a proxy
@@ -56,9 +70,6 @@ Feature: Send a request through the proxy the environment names
       process.env.all_proxy = `http://127.0.0.1:{proxy.port}`
       print("all_proxy", get())
       process.env.all_proxy = nil
-      process.env.HTTP_PROXY = `http://127.0.0.1:{proxy.port}`
-      print("HTTP_PROXY is not read", get())
-      process.env.HTTP_PROXY = nil
       proxy.close()
       origin.close()
       """
@@ -71,8 +82,40 @@ Feature: Send a request through the proxy the environment names
       no_proxy names the host	direct ()
       no_proxy names others	via proxy (GET http://127.0.0.1:<port>/thing)
       all_proxy	via proxy (GET http://127.0.0.1:<port>/thing)
-      HTTP_PROXY is not read	direct ()
       """
+
+  @lute-bug
+  @unix
+  Scenario: HTTP_PROXY is not read, as curl never reads it
+    The same absolute-form refusal keeps Lute from running this script (`.issues/lute/a-server-refuses-an-absolute-form-request-target.md`),
+    and where the system's environment names are not case-sensitive (Windows) `HTTP_PROXY` is `http_proxy`, so the scenario
+    runs on Unix systems; the unit tests prove the rule through a case-sensitive map on every system.
+
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local process = require("@lute/process")
+      local proxy = net.server.serve({
+      	port = 0,
+      	handler = function()
+      		return "via proxy"
+      	end,
+      })
+      local origin = net.server.serve({
+      	port = 0,
+      	handler = function()
+      		return "direct"
+      	end,
+      })
+      process.env.HTTP_PROXY = `http://127.0.0.1:{proxy.port}`
+      print("HTTP_PROXY is not read", net.client.request(`http://127.0.0.1:{origin.port}/`).body)
+      process.env.HTTP_PROXY = nil
+      proxy.close()
+      origin.close()
+      """
+    When I run neoc run --allow @lute/net --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is `HTTP_PROXY is not read	direct`
 
   @neoc-only
   Scenario: A proxy that cannot be used fails the request in neoc's words, and never shows its password

@@ -9,6 +9,20 @@ Feature: A server keeps the run alive until it is closed
   same script prints the same, with `lute run`). The two processes meet at files: the server creates `ready` once it
   listens, and the client waits for it.
 
+  Background: no proxy variable of the caller's is in the way
+    Given the environment variable `http_proxy` is ``
+    Given the environment variable `HTTP_PROXY` is ``
+    Given the environment variable `https_proxy` is ``
+    Given the environment variable `HTTPS_PROXY` is ``
+    Given the environment variable `ws_proxy` is ``
+    Given the environment variable `WS_PROXY` is ``
+    Given the environment variable `wss_proxy` is ``
+    Given the environment variable `WSS_PROXY` is ``
+    Given the environment variable `all_proxy` is ``
+    Given the environment variable `ALL_PROXY` is ``
+    Given the environment variable `no_proxy` is ``
+    Given the environment variable `NO_PROXY` is ``
+
   @unix
   Scenario: A script that ends after serve is still serving
     Given the environment variable `SHELL` is `/bin/sh`
