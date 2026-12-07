@@ -235,14 +235,10 @@ impl Live {
             use rustix::io::Errno;
             use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
             let pid = Pid::from_child(&lock(&self.child));
-            loop {
-                match waitid(WaitId::Pid(pid), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT) {
-                    Err(Errno::INTR) => {}
-                    // ended (or reaped already, by a kill that found it ended): the reap below says how
-                    Ok(_) | Err(Errno::CHILD) => break,
-                    Err(error) => return Err(error.into()),
-                }
-            }
+            // Until it ended, or was reaped already by a kill that found it ended (`ECHILD`): the reap below says
+            // how. `waitid` fails otherwise only on arguments these are not (`EINVAL`), and then the reap says why.
+            let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+            while matches!(waitid(WaitId::Pid(pid), options), Err(Errno::INTR)) {}
             lock(&self.child).wait()
         }
         #[cfg(not(unix))]
@@ -298,17 +294,22 @@ impl Started {
     /// dropped (the worker that waits is terminated), the process is killed, which ends that thread's wait.
     async fn ended(self) -> LuteResult<Ended> {
         let _kill = KillOnDrop(Arc::clone(&self.live));
-        tokio::task::spawn_blocking(move || self.finish())
-            .await
-            .unwrap_or_else(|error| Err(LuteError::Plain(format!("Process error: {error}"))))
+        match tokio::task::spawn_blocking(move || self.finish()).await {
+            Ok(ended) => ended,
+            // coverage-excluded: a join fails only when `finish` panics (it has no panic) or when the runtime drops
+            // the task before it started, and then nothing awaits this
+            Err(error) => Err(LuteError::Plain(format!("Process error: {error}"))),
+        }
     }
 
     /// Wait for the process to end, then for its output (see [`DRAIN`]).
     fn finish(mut self) -> LuteResult<Ended> {
-        let status = self
-            .live
-            .wait()
-            .map_err(|error| LuteError::Plain(format!("Process error: {}", strerror(&error))))?;
+        let status = match self.live.wait() {
+            Ok(status) => status,
+            // coverage-excluded: the reap fails only for a process that is not this program's child, which `Child`
+            // rules out
+            Err(error) => return Err(LuteError::Plain(format!("Process error: {}", strerror(&error)))),
+        };
         drop(self.stdin.take());
         let Some((stdout, stderr)) = self.readers.take() else {
             return Ok(Ended { status, stdout: Vec::new(), stderr: Vec::new() });
@@ -325,10 +326,7 @@ impl Started {
         let take = |reader: Option<Reader>, stream: &str| {
             reader.map_or(Ok(Vec::new()), |reader| reader.take(stream))
         };
-        let stdout = take(stdout, "stdout");
-        let stderr = take(stderr, "stderr");
-        let plain = |error: String| LuteError::Plain(format!("Process error: {error}"));
-        Ok(Ended { status, stdout: stdout.map_err(plain)?, stderr: stderr.map_err(plain)? })
+        Ok(Ended { status, stdout: take(stdout, "stdout")?, stderr: take(stderr, "stderr")? })
     }
 }
 
@@ -365,27 +363,21 @@ impl Reader {
         let (into, failure, stopped) = (Arc::clone(&buffer), Arc::clone(&failed), Arc::clone(&stop));
         std::thread::spawn(move || {
             let mut chunk = vec![0; READ_CHUNK];
-            while !stopped.load(Ordering::Acquire) {
-                #[cfg(unix)]
-                match readable(&pipe) {
-                    Ok(true) => {}
-                    Ok(false) => continue,
-                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(error) => {
-                        *lock(&failure) = Some(error);
-                        break;
-                    }
+            let failed = loop {
+                if stopped.load(Ordering::Acquire) {
+                    break None;
                 }
-                match pipe.read(&mut chunk) {
-                    Ok(0) => break,
-                    Ok(n) => lock(&into).extend_from_slice(&chunk[..n]),
+                match read_some(&mut pipe, &mut chunk) {
+                    Ok(Some(0)) => break None,
+                    Ok(Some(n)) => lock(&into).extend_from_slice(&chunk[..n]),
+                    Ok(None) => {}
+                    // coverage-excluded: a signal handler interrupted the read; no test can aim one at this thread
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                    Err(error) => {
-                        *lock(&failure) = Some(error);
-                        break;
-                    }
+                    // coverage-excluded: the system failed the read (an I/O error), which no test can cause
+                    Err(error) => break Some(error),
                 }
-            }
+            };
+            *lock(&failure) = failed;
             // the pipe is closed here, as the thread ends
             drop(pipe);
             let _ = done.send(());
@@ -393,12 +385,13 @@ impl Reader {
         Self { buffer, failed, stop }
     }
 
-    /// What was read so far, or the read's failure as Lute words it (`stdout read error: <libuv's text>`).
-    fn take(&self, stream: &str) -> Result<Vec<u8>, String> {
-        if let Some(error) = lock(&self.failed).as_ref() {
-            return Err(format!("{stream} read error: {}", strerror(error)));
-        }
-        Ok(std::mem::take(&mut *lock(&self.buffer)))
+    /// What was read so far, or the read's failure as Lute words it (`Process error: stdout read error: <libuv's
+    /// text>`).
+    fn take(&self, stream: &str) -> LuteResult<Vec<u8>> {
+        let failed = lock(&self.failed);
+        let Some(error) = failed.as_ref() else { return Ok(std::mem::take(&mut *lock(&self.buffer))) };
+        // coverage-excluded: only a pipe that failed reaches this (see `Reader::start`)
+        Err(LuteError::Plain(format!("Process error: {stream} read error: {}", strerror(error))))
     }
 }
 
@@ -406,6 +399,16 @@ impl Drop for Reader {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
     }
+}
+
+/// One read of `pipe`: how much it read (0 once it closed), or `None` when nothing came within [`POLL`] (Unix; a
+/// read waits elsewhere).
+fn read_some(pipe: &mut impl Pipe, chunk: &mut [u8]) -> io::Result<Option<usize>> {
+    #[cfg(unix)]
+    if !readable(pipe)? {
+        return Ok(None);
+    }
+    pipe.read(chunk).map(Some)
 }
 
 /// Whether a read of `pipe` would not block (it holds data, or is closed), looked at for at most [`POLL`].
