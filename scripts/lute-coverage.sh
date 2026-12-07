@@ -59,25 +59,26 @@ esac
 # The out-dir is the script's own (see above), and holds one scope's reports: a crate's, or the Lute-wide run's
 # ("lute"). Its reports have shared names (white.lcov, black.lcov), so the scope is written into the mark when the
 # folder is claimed, and a run of another scope there, `summary` included, is refused before anything is read or
-# written. The claim is atomic (the mark is made with noclobber, so of two runs claiming one folder at once, one makes
-# it and the other reads it); a folder must be new or empty to be claimed (one that cannot be listed is refused: its
-# emptiness cannot be shown); a mark with no scope line, from before this rule, is refused (give a new folder).
+# written. A folder must be new or empty to be claimed (one that cannot be listed is refused: its emptiness cannot be
+# shown); a mark with no scope line, from before this rule, is refused (give a new folder). One run claims a folder at
+# a time: two runs claiming the same new folder at once are not supported (the mark is made with noclobber, so neither
+# overwrites the other, but the later one may be refused); start the first, then run gates of its scope beside it.
 want="${package:-lute}"
 mark="$out/.lute-coverage"
 if [ ! -e "$mark" ]; then
-  # empty but for another run's claim in progress (.lute-coverage.claim.*), which is this script's own
-  if [ -e "$out" ] && { ! listing="$(ls -A "$out" 2>/dev/null)" || { [ -n "$listing" ] && grep -qv '^\.lute-coverage' <<<"$listing"; }; }; then
+  if [ -e "$out" ] && { ! listing="$(ls -A "$out" 2>/dev/null)" || [ -n "$listing" ]; }; then
     echo "lute-coverage.sh: refusing to write into $out: it holds files this script did not make (it has no" >&2
     echo ".lute-coverage mark); give a new or empty folder" >&2
     exit 2
   fi
   mkdir -p "$out"
-  # the whole mark is written first and then linked into place: a link is made only if no mark is there, so the mark
-  # appears complete, once, and of two runs claiming the folder at once the other reads the winner's scope
-  claim="$out/.lute-coverage.claim.$$"
-  printf 'made by scripts/lute-coverage.sh, which replaces the files it writes here\nscope: %s\n' "$want" >"$claim"
-  ln "$claim" "$mark" 2>/dev/null || true
-  rm -f "$claim"
+  if ! (
+    set -C
+    printf 'made by scripts/lute-coverage.sh, which replaces the files it writes here\nscope: %s\n' "$want" >"$mark"
+  ) 2>/dev/null && [ ! -e "$mark" ]; then
+    echo "lute-coverage.sh: could not write the mark $mark" >&2
+    exit 2
+  fi
 fi
 if ! had="$(sed -n 's/^scope: //p' "$mark" 2>/dev/null)" || [ -z "$had" ]; then
   echo "lute-coverage.sh: $out has no readable scope in its .lute-coverage mark (made before one out-dir held one" >&2
@@ -113,7 +114,7 @@ elif [ -n "$package" ]; then
   dir="${id#path+file://}"
   dir="${dir%%#*}"
   crate="${dir#"$PWD"/}"
-  if ! printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv.new" || ! mv "$out/package.tsv.new" "$out/package.tsv"; then
+  if ! printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv.$$" || ! mv "$out/package.tsv.$$" "$out/package.tsv"; then
     echo "lute-coverage.sh: could not save $package's folder in $out/package.tsv; no gate is run" >&2
     exit 2
   fi

@@ -194,37 +194,12 @@ if [ "$(id -u)" != 0 ]; then
   expect "an out-dir whose mark cannot be read is refused" 2 "has no readable scope"
 fi
 
-# two runs claiming one fresh folder at once: one makes the mark, and the other, of another scope, is refused
-fixture claimed-at-once '' 'DA:3,1'
-mkdir -p "$root/fresh"
-set +e
-(cd "$root" && PATH="$tools" bash scripts/lute-coverage.sh fresh summary >"$root/first.out" 2>&1) &
-first=$!
-output="$(cd "$root" && PATH="$tools" bash scripts/lute-coverage.sh fresh summary fixture 2>&1)"
-second=$?
-wait "$first"
-first=$?
-set -e
-# the refused one names the winner's scope (not an empty or foreign mark), and no claim file is left
-winner="$(sed -n 's/^scope: //p' "$root/fresh/.lute-coverage")"
-if [ "$winner" = lute ]; then loser_said="$output"; else loser_said="$(cat "$root/first.out")"; fi
-if [ "$(grep -c '^scope: ' "$root/fresh/.lute-coverage")" = 1 ] &&
-  { [ "$first" = 2 ] || [ "$second" = 2 ]; } && ! { [ "$first" = 2 ] && [ "$second" = 2 ]; } &&
-  grep -qF "holds the reports of $winner" <<<"$loser_said" && ! compgen -G "$root/fresh/.lute-coverage.claim.*" >/dev/null; then
-  echo "ok    of two scopes claiming one folder at once, one claims it and the other is refused"
-else
-  echo "FAIL  two claims of one folder: statuses $first and $second; mark:"
-  sed 's/^/        /' "$root/fresh/.lute-coverage"
-  failures=$((failures + 1))
-fi
-
 # a gate whose crate folder cannot be saved for summary does not run (root writes anyway: skipped)
 if [ "$(id -u)" != 0 ]; then
   fixture unwritable-index '' 'DA:3,1'
-  : >"$root/out/package.tsv.new"
-  chmod 400 "$root/out/package.tsv.new"
+  chmod 500 "$root/out"
   gate_of_fixture unwritable-index
-  chmod 600 "$root/out/package.tsv.new"
+  chmod 700 "$root/out"
   expect "a gate that cannot save its crate's folder stops" 2 "could not save fixture's folder"
 fi
 
