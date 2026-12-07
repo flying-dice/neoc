@@ -150,6 +150,10 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - Lute's own command line and toolchain (`lute test`, `lint`, `format`, `doc`, `pkg`, `debug`, `self`): neoc brings its own ([decision 025](decisions/025-be-a-drop-in-replacement-for-lute.md)).
 - Lute's implementation underneath its API (libuv, its scheduler's internals): neoc stays on tokio.
 
+## Issues to revisit
+
+neoc's own known gaps, left open on purpose, with the evidence to pick them up: [revisit.md](revisit.md).
+
 ## Open questions
 
 Each item quotes the statements in tension, with their source: a user decision of 2026-12-02 ("decision"), a README, or the code as read. Eight earlier contradictions were settled by the user on 2026-12-02 and are now decisions: a package's own `allow` is a request ([decision](decisions/019-a-packages-allow-list-is-a-request.md)), allow-all executables are an escape hatch ([decision](decisions/020-allow-all-executables-are-a-deliberate-escape-hatch.md)), native grants are by name ([decision](decisions/021-native-grants-record-the-name-only.md)), no compatibility before release ([decision](decisions/022-no-compatibility-obligations-before-the-first-release.md)) and offline with no toolchain ([decision](decisions/023-neoc-works-offline-and-needs-no-toolchain.md)). The three that belong to NeoCloud are in its vault. Nothing below awaits the user as a contradiction of a decision; these are what reading the code left.
