@@ -33,29 +33,37 @@ Feature: Wait for a duration
     Then it exits with status 0
     And stdout is `true`
 
-  Scenario: task.wait with nothing, or nil, is a wait and returns a number
+  Scenario: task.wait with nothing, or nil, yields and returns a number
     Given a file `main.luau` containing:
       """
       local task = require("@lute/task")
+      local ran = 0
+      task.defer(function() ran += 1 end)
       local first = task.wait()
+      local afterFirst = ran
+      task.defer(function() ran += 1 end)
       local second = task.wait(nil)
-      print(typeof(first), first >= 0, typeof(second), second >= 0)
+      print(typeof(first), first >= 0, typeof(second), second >= 0, afterFirst, ran)
       """
     When I run neoc run --allow @lute/task main.luau
     Then it exits with status 0
-    And stdout is `number	true	number	true`
+    And stdout is `number	true	number	true	1	2`
 
-  Scenario: task.wait of a time that is not a number or a duration is a wait and returns a number
+  Scenario: task.wait of a time that is not a number or a duration yields and returns a number
     Given a file `main.luau` containing:
       """
       local task = require("@lute/task")
+      local ran = 0
+      task.defer(function() ran += 1 end)
       local text = task.wait("later")
+      local afterText = ran
+      task.defer(function() ran += 1 end)
       local flag = task.wait(true)
-      print(text >= 0, flag >= 0)
+      print(text >= 0, flag >= 0, afterText, ran)
       """
     When I run neoc run --allow @lute/task main.luau
     Then it exits with status 0
-    And stdout is `true	true`
+    And stdout is `true	true	1	2`
 
   Scenario: task.wait of less than a millisecond still yields
     The exact time (a time is cut to whole milliseconds, so this one is none) is proved on a paused clock in the unit
@@ -79,19 +87,21 @@ Feature: Wait for a duration
       """
 
   @lute-bug
-  Scenario: A negative wait is a wait and returns a number
+  Scenario: A negative wait yields and returns a number
     Lute's conversion of a negative time to milliseconds is undefined behaviour; neoc waits no time (proved on a
     paused clock in the unit tests), which is what the pinned macOS Lute was seen to do. See `.issues/lute/a-negative-wait-converts-with-undefined-behaviour.md`.
 
     Given a file `main.luau` containing:
       """
       local task = require("@lute/task")
+      local ran = false
+      task.defer(function() ran = true end)
       local waited = task.wait(-1)
-      print(waited >= 0)
+      print(waited >= 0, ran)
       """
     When I run neoc run --allow @lute/task main.luau
     Then it exits with status 0
-    And stdout is `true`
+    And stdout is `true	true`
 
   Scenario: An instant is refused as Lute refuses it, naming what it is
     Given a file `main.luau` containing:
