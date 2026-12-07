@@ -85,6 +85,8 @@ struct Container {
     options: Vec<String>,
     refused: Vec<String>,
     unset: Vec<String>,
+    /// The address space, in KiB, a program may map (`ulimit -v`); none sets no limit.
+    address_space: Option<u64>,
 }
 
 /// A program running in the background, and what it has printed so far.
@@ -1000,6 +1002,13 @@ fn container_unset(cli: &mut Cli, name: String) {
     cli.container.unset.push(name);
 }
 
+/// The container's programs run under `ulimit -v`, so an allocation beyond it fails with an error, as under a sandbox
+/// that limits the address space, instead of the kernel killing the process.
+#[given(regex = r"^the container's programs may map at most `(\d+)` KiB of address space$")]
+fn container_address_space(cli: &mut Cli, kib: u64) {
+    cli.container.address_space = Some(kib);
+}
+
 /// A seccomp filter refuses the call with `EPERM`, as a sandbox's policy does.
 #[given(regex = r"^the container's system refuses the call `([^`]+)`$")]
 fn container_refuses(cli: &mut Cli, call: String) {
@@ -1099,6 +1108,11 @@ fn in_lute_image(cli: &Cli, neoc: Option<PathBuf>, command: &[String]) -> Run {
     create.push(LUTE_IMAGE.into());
     for name in &cli.container.unset {
         create.extend(["-u".into(), name.clone()]);
+    }
+    if let Some(kib) = cli.container.address_space {
+        create.extend(
+            ["sh", "-c", &format!("ulimit -v {kib} && exec \"$@\""), "sh"].map(String::from),
+        );
     }
     create.extend(command.iter().cloned());
     let created = docker(&create);
