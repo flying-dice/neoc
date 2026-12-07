@@ -271,12 +271,12 @@ pub fn module_environment(lua: &Lua) -> mlua::Result<Option<mlua::Table>> {
     Ok(Some(own))
 }
 
-/// The global `assert`, as Lua 5.x has it: a falsy first argument raises the second **as it is** (any value;
-/// `"assertion failed!"` when there is none), anything else returns every argument. Luau's own refuses a message
-/// that is not a string, which loses the typed error of `assert(fs.read(path))`: with this one a `pcall` around it
-/// catches the error table, `kind` and fields intact.
+/// The global `assert`: a falsy first argument raises the second, anything else returns every argument. A message that
+/// is a string or a number (or none: `"assertion failed!"`) is raised after the caller's position, as Luau's
+/// `luaL_error` raises it (`./main.luau:1: assertion msg`); any other value is raised **as it is**, where Luau's own
+/// refuses it, so the typed error of `assert(fs.read(path))` reaches a `pcall` with its `kind` and fields intact.
 const ASSERT: &str = r##"
-local select, error = select, error
+local select, error, type = select, error, type
 return function(...)
     if select("#", ...) == 0 then
         error("missing argument #1 to 'assert' (value expected)", 2)
@@ -288,7 +288,8 @@ return function(...)
     if message == nil then
         message = "assertion failed!"
     end
-    error(message, 0)
+    local kind = type(message)
+    error(message, if kind == "string" or kind == "number" then 2 else 0)
 end
 "##;
 
@@ -545,10 +546,33 @@ mod tests {
             )
             .eval()
             .expect("script");
-        assert_eq!(message, "it broke", "a string message is raised without a position");
+        // called by `pcall`, a native function, there is no caller's position to add, as in Luau
+        assert_eq!(message, "it broke");
         assert_eq!(default, "assertion failed!");
         assert_eq!(falsy, "assertion failed!");
         assert!(!none, "assert() with no value is refused");
+
+        // called by Luau code, a string or number message (or none) carries the caller's position, as Luau's does;
+        // any other value is raised as it is
+        let (located, number, plain, kept): (String, String, String, bool) = lua
+            .load(
+                r#"
+                local function check(v) assert(v, "assertion msg") end
+                local _, located = pcall(check, false)
+                local _, number = pcall(function() assert(false, 42) end)
+                local _, plain = pcall(function() assert(nil) end)
+                local typed = { kind = "NotFound" }
+                local _, raised = pcall(function() assert(false, typed) end)
+                return located, number, plain, raised == typed
+                "#,
+            )
+            .set_name("@./main.luau")
+            .eval()
+            .expect("script");
+        assert_eq!(located, "./main.luau:2: assertion msg");
+        assert_eq!(number, "./main.luau:4: 42");
+        assert_eq!(plain, "./main.luau:5: assertion failed!");
+        assert!(kept, "a typed error is raised as it is");
     }
 
     #[test]
