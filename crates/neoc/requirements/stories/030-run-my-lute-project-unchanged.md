@@ -74,7 +74,7 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 
 ## Performance (local evidence, 2026-12-06)
 
-**The reference is a release build of Lute v1.0.0**, not the published arm64 binary: Lute's arm64 release job configures its build directory twice and loses `Release`, so `ghcr.io/luau-lang/lute:bin-1.0.0` on arm64 runs unoptimised and plain Luau 4-5x slower than v1.0.0 built as Lute intends (`crates/neoc/benchmarks/lute/results/2026-12-06-lute-reference.md`; to report upstream). Decision 026's "Lute, pinned at one release" holds; the harness builds the pinned tag as a release.
+**The reference is a release build of Lute v1.0.0**, not the published arm64 binary: Lute's arm64 release job configures its build directory twice and loses `Release`, so `ghcr.io/luau-lang/lute:bin-1.0.0` on arm64 runs unoptimised and plain Luau 4-5x slower than v1.0.0 built as Lute intends (`crates/neoc/benchmarks/lute/results/2026-12-06-lute-reference.md`; logged in [lute-issues](../lute-issues.md)). Decision 026's "Lute, pinned at one release" holds; the harness builds the pinned tag as a release.
 
 Paired, Docker on Apple silicon, aarch64; ratio is neoc's time over release Lute's.
 
@@ -123,6 +123,7 @@ As local pull requests fanned out to workers, gated on Lute's own test files, th
 
 ## Related
 
+- [Issues found in Lute](../lute-issues.md): the internal log of Lute's own defects and limits.
 - Decision: [Be a drop-in replacement for Lute](../decisions/025-be-a-drop-in-replacement-for-lute.md)
 - Decision: [Lute is neoc's reference](../decisions/026-lute-is-neocs-reference.md)
 - Decision: [Run Lute's own Luau library unchanged](../decisions/028-run-lutes-own-luau-library-unchanged.md)
