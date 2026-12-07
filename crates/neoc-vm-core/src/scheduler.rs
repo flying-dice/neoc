@@ -16,7 +16,13 @@
 //!   one, each `@lute/task.delay` is a timer that queues its thread when it fires (two delays of a thread resume it
 //!   twice, as Lute's two timers do), and `@lute/task.wait` and `std:task`'s `wait` wait on one ([`sleep`]). Each
 //!   step first fires the timers that are due, in the order of their deadlines and then of their making, so a
-//!   `task.delay(0, f)` made before a `task.wait()` runs `f` first.
+//!   `task.delay(0, f)` made before a `task.wait()` runs `f` first. A wait in a thread the embedder resumes itself (a
+//!   `NeoCloud` handler) is a place in the FIFO once its timer fires ([`Turn::Host`]): the embedder is woken when that
+//!   place's turn comes, behind every thread queued before it, as in Lute, where every thread runs on the one
+//!   scheduler.
+//! - **A wait that cannot yield** (inside a `table.sort` comparator or a metamethod) fails as Lute's does ("attempt to
+//!   yield across metamethod/C-call boundary"), and its call is let go of at once ([`refused`]): it leaves no timer to
+//!   keep a run going, nor an entry to resume its thread later where it stopped for other reasons.
 //! - **A step** ([`step`]) fires the timers due, takes in every continuation, then resumes the thread at the front,
 //!   and runs while the VM is locked, so nothing the script does can come between a check and a resume (a task
 //!   cancelled by the script in the same breath as its time came never runs).
@@ -24,7 +30,8 @@
 //!   left: nothing ready, nothing parked, no timer, no live handle ([`Hold`]: an `@lute/fs` watcher). An engine an
 //!   embedder drives itself (`exec_async`, as `NeoCloud` and the tests do) gets a loop of its own, started with its
 //!   first thread and stopped with its [`Life`]: the script's own code runs where the embedder drives it, its threads
-//!   here.
+//!   here. One thing drives an engine's threads at a time ([`Driver`]), and only while it runs: once a run has ended,
+//!   or the embedder has stopped the loop ([`Scheduler::wait_all`]), the next thread that waits starts a loop again.
 //!
 //! A thread a script closes (`coroutine.close`), or a `std:task` task it cancels, leaves the scheduler and lets go of
 //! what it waited on at once, whether it was parked or a wake had queued it: the in-flight host call's future is
@@ -322,8 +329,11 @@ enum Timer {
     /// Queue this thread with these arguments, whatever it waits on meanwhile (`@lute/task`'s `delay`): each delay of a
     /// thread is a resume of its own, as each of Lute's is a libuv timer of its own.
     Resume(Ready),
-    /// Wake a [`sleep`]: the thread waiting in it goes on.
+    /// Wake a [`sleep`] of a thread the scheduler resumes: its waker queues the thread.
     Waker(Waker),
+    /// End a [`sleep`] of a thread the embedder resumes itself, in its turn: the wait takes a place at the back of the
+    /// FIFO ([`Turn::Host`]), and this waker, the embedder's, is woken when that place's turn comes.
+    Host(Waker),
 }
 
 impl Timer {
@@ -344,6 +354,8 @@ enum Continuation {
     Due { key: Key, generation: u64 },
     /// A delayed resume's time came (`@lute/task`'s `delay`).
     Resume(Ready),
+    /// The timer of a wait in a thread the embedder resumes fired: the wait takes its place in the FIFO.
+    Host(TimerKey),
     /// A task was cancelled: its thread is let go.
     Cancelled { key: Key },
     /// A native module calls the callback of a [`Hold`] on a thread of its own (Lute's `scheduleLuauCallback`).
@@ -362,6 +374,22 @@ enum Main {
 /// The fewest gaps [`ReadyQueue`] closes up at once: below it, the gaps are left for their turns to pass them over.
 const MIN_COMPACT: usize = 64;
 
+/// A place in the FIFO.
+enum Turn {
+    /// A thread to resume.
+    Thread(Ready),
+    /// The end of a wait in a thread the embedder resumes itself, whose timer has fired ([`State::turns`]): its turn
+    /// wakes the embedder, which resumes the thread.
+    Host(TimerKey),
+}
+
+impl Turn {
+    fn into_thread(self) -> Option<Ready> {
+        let Self::Thread(ready) = self else { return None };
+        Some(ready)
+    }
+}
+
 /// The FIFO of threads ready to run. A thread the scheduler lets go of before its turn has its entries taken out by
 /// the thread, without a walk over the queue: each leaves a gap in its place, passed over when its turn comes. Once
 /// the gaps are half the queue (and at least [`MIN_COMPACT`]), they are closed up in one pass, the order kept, so the
@@ -370,28 +398,43 @@ const MIN_COMPACT: usize = 64;
 #[derive(Default)]
 struct ReadyQueue {
     /// The entries in their order; `None` where one was taken out.
-    slots: VecDeque<Option<Ready>>,
+    slots: VecDeque<Option<Turn>>,
     /// The place of `slots[0]` in the order of every entry queued since the queue was last closed up.
     first: usize,
     /// The places of each thread's entries still queued, oldest first.
     places: HashMap<Key, VecDeque<usize>>,
     /// The number of gaps in `slots`.
     gaps: usize,
+    /// The number of [`Turn::Host`] entries in `slots`.
+    hosts: usize,
 }
 
 impl ReadyQueue {
     fn push_back(&mut self, ready: Ready) {
         let place = self.first + self.slots.len();
         self.places.entry(ready.managed.key()).or_default().push_back(place);
-        self.slots.push_back(Some(ready));
+        self.slots.push_back(Some(Turn::Thread(ready)));
     }
 
-    fn pop_front(&mut self) -> Option<Ready> {
+    /// Queue the end of an embedder's wait, whose timer is `at`.
+    fn push_host(&mut self, at: TimerKey) {
+        self.hosts += 1;
+        self.slots.push_back(Some(Turn::Host(at)));
+    }
+
+    fn pop_front(&mut self) -> Option<Turn> {
         while let Some(slot) = self.slots.pop_front() {
             self.first += 1;
-            let Some(ready) = slot else {
-                self.gaps -= 1;
-                continue;
+            let ready = match slot {
+                None => {
+                    self.gaps -= 1;
+                    continue;
+                }
+                Some(Turn::Host(at)) => {
+                    self.hosts -= 1;
+                    return Some(Turn::Host(at));
+                }
+                Some(Turn::Thread(ready)) => ready,
             };
             // the oldest entry queued is its thread's oldest, the first of its places
             let key = ready.managed.key();
@@ -400,7 +443,7 @@ impl ReadyQueue {
             if places.is_empty() {
                 self.places.remove(&key);
             }
-            return Some(ready);
+            return Some(Turn::Thread(ready));
         }
         None
     }
@@ -410,8 +453,11 @@ impl ReadyQueue {
         let Some(places) = self.places.remove(&key) else {
             return Vec::new();
         };
-        let taken: Vec<Ready> =
-            places.into_iter().filter_map(|place| self.slots.get_mut(place - self.first)?.take()).collect();
+        // each place is one of the thread's entries
+        let taken: Vec<Ready> = places
+            .into_iter()
+            .filter_map(|place| self.slots.get_mut(place - self.first)?.take()?.into_thread())
+            .collect();
         self.gaps += taken.len();
         if self.gaps >= MIN_COMPACT && 2 * self.gaps >= self.slots.len() {
             self.compact();
@@ -425,8 +471,10 @@ impl ReadyQueue {
         self.first = 0;
         self.gaps = 0;
         self.places.clear();
-        for (place, ready) in self.slots.iter().flatten().enumerate() {
-            self.places.entry(ready.managed.key()).or_default().push_back(place);
+        for (place, turn) in self.slots.iter().flatten().enumerate() {
+            if let Turn::Thread(ready) = turn {
+                self.places.entry(ready.managed.key()).or_default().push_back(place);
+            }
         }
     }
 
@@ -436,7 +484,7 @@ impl ReadyQueue {
     }
 
     fn is_empty(&self) -> bool {
-        self.places.is_empty()
+        self.places.is_empty() && self.hosts == 0
     }
 }
 
@@ -466,15 +514,15 @@ impl Timers {
         self.queue.get_mut(at)
     }
 
-    /// The first timer, if it is due by `now`.
-    fn pop_due(&mut self, now: Instant) -> Option<Timer> {
+    /// The first timer, if it is due by `now`, and its key.
+    fn pop_due(&mut self, now: Instant) -> Option<(TimerKey, Timer)> {
         let entry = self.queue.first_entry()?;
         if entry.key().0 > now {
             return None;
         }
         let (at, timer) = entry.remove_entry();
         self.unindex(&timer, &at);
-        Some(timer)
+        Some((at, timer))
     }
 
     /// Take out a thread's delayed resumes, in the order of their deadlines.
@@ -520,6 +568,9 @@ struct State {
     task_threads: HashMap<Key, Managed>,
     /// The timers, in the order they fire.
     timers: Timers,
+    /// The waits of threads the embedder resumes whose timers have fired and whose turns have not come yet, with the
+    /// embedder's wakers: such a wait stays pending until its turn.
+    turns: HashMap<TimerKey, Waker>,
     /// The threads being resumed by the scheduler now, innermost last (`spawn` resumes inside a resume).
     stepping: Vec<Managed>,
     /// Live handles: work that may schedule a thread later (a watcher).
@@ -527,9 +578,38 @@ struct State {
     /// The callbacks of the live handles, by the handle's id: a callback stays in the VM's threads (a Lua value is
     /// never dropped on a thread of a native module's, where it would wait for the VM).
     callbacks: HashMap<u64, Function>,
-    /// Something drives these threads: a [`Scheduler::run`], or the loop of an engine the embedder drives.
-    driven: bool,
+    /// What drives these threads now, if anything: a [`Scheduler::run`], or the loop of an engine the embedder drives.
+    driver: Option<Driver>,
     main: Option<Main>,
+}
+
+/// What drives an engine's threads, with an id of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Driver {
+    /// A [`Scheduler::run`].
+    Run(u64),
+    /// The loop of an engine the embedder drives ([`drive`]).
+    Loop(u64),
+}
+
+/// A driver's hold on the engine's threads, let go of when the driver ends however it ends (a run returns, fails or
+/// is dropped; a loop ends, or its task is aborted or dropped with its runtime), so the next thread that waits starts
+/// a loop ([`ensure_driven`]). A hold that is no longer the driver (the embedder stopped its loop and another started)
+/// changes nothing.
+struct Driving {
+    shared: Weak<Shared>,
+    driver: Driver,
+}
+
+impl Drop for Driving {
+    fn drop(&mut self) {
+        if let Some(shared) = self.shared.upgrade() {
+            let mut state = shared.state.lock();
+            if state.driver == Some(self.driver) {
+                state.driver = None;
+            }
+        }
+    }
 }
 
 impl State {
@@ -686,9 +766,15 @@ impl Shared {
         self.handles.lock().push(handle, |handle| !handle.is_finished());
     }
 
+    /// Stop the engine's loop. It no longer drives the threads from now on, though tokio drops its task (and its
+    /// [`Driving`]) later: the next thread that waits starts another.
     fn abort_own(&self) {
         for handle in std::mem::take(&mut self.handles.lock().items) {
             handle.abort();
+        }
+        let mut state = self.state.lock();
+        if matches!(state.driver, Some(Driver::Loop(_))) {
+            state.driver = None;
         }
     }
 
@@ -700,19 +786,24 @@ impl Shared {
     /// Fire the timers that are due, in their order: each puts its continuation behind those that came before it.
     fn fire_timers(&self) {
         let now = Instant::now();
-        let due: Vec<Timer> = {
+        let due: Vec<(TimerKey, Timer)> = {
             let mut state = self.state.lock();
             let mut due = Vec::new();
-            while let Some(timer) = state.timers.pop_due(now) {
-                due.push(timer);
+            while let Some((at, timer)) = state.timers.pop_due(now) {
+                // an embedder's wait stays pending, from now until its turn, under the same lock it left the timers
+                if let Timer::Host(waker) = &timer {
+                    state.turns.insert(at, waker.clone());
+                }
+                due.push((at, timer));
             }
             due
         };
-        for timer in due {
+        for (at, timer) in due {
             match timer {
                 Timer::Thread { key, generation } => self.push(Continuation::Due { key, generation }),
                 Timer::Resume(ready) => self.push(Continuation::Resume(ready)),
                 Timer::Waker(waker) => waker.wake(),
+                Timer::Host(_) => self.push(Continuation::Host(at)),
             }
         }
     }
@@ -745,13 +836,117 @@ thread_local! {
     /// The last host call that went pending on this OS thread: the call a thread the scheduler resumed waits in when
     /// it stops waiting (the call is the last thing a thread does before it stops).
     static PENDING: RefCell<Option<Arc<dyn Release>>> = const { RefCell::new(None) };
+    /// What the thread that last went pending on this OS thread waits in, with the thread's key: let go of if the
+    /// thread may not yield there ([`refused`]). A thread that yields leaves it behind; the next one that goes pending
+    /// replaces it.
+    static YIELDING: RefCell<Option<(Key, Abandon)>> = const { RefCell::new(None) };
 }
 
-/// A host call went pending: if its thread stops now, this is the call it waits in.
-pub(crate) fn note_pending(call: Arc<dyn Release>) {
+/// What a thread that went pending waits in, to let go of if its yield is refused.
+enum Abandon {
+    /// The host call it polls itself: a thread the scheduler or the embedder resumes. Not kept alive by this: a call
+    /// dropped meanwhile has nothing left to let go of.
+    Call(Weak<dyn Release>),
+    /// Its entry in the scheduler, which holds its call: a coroutine the script resumed itself ([`wait_yielding`]).
+    Parked { shared: Weak<Shared>, key: Key, generation: u64 },
+}
+
+/// A host call went pending in the thread running now: if the thread stops now, this is the call it waits in (in a
+/// thread the scheduler resumes), and if it may not yield here, the call is let go of ([`refused`]).
+pub(crate) fn note_pending(lua: &Lua, call: Arc<dyn Release>) {
+    let thread = key(&lua.current_thread());
+    YIELDING.with(|yielding| *yielding.borrow_mut() = Some((thread, Abandon::Call(Arc::downgrade(&call)))));
     if STEPPING.with(|stepping| stepping.get() > 0) {
         PENDING.with(|pending| *pending.borrow_mut() = Some(call));
     }
+}
+
+/// The thread running now went pending where it may not yield (inside a `table.sort` comparator, a metamethod, the
+/// top level of a module the Lua 5.1 loaders find by name): its yield fails as Lute's does ("attempt to yield across
+/// metamethod/C-call boundary"), so nothing will poll the call it went pending in again. The call is let go of now
+/// (its future dropped: a [`sleep`]'s timer taken out, a child process killed), not when the collector frees it: a
+/// timer left behind kept a run going for its whole time after a script caught the error, and woke the thread later
+/// where it waited for something else. (Lute leaves its libuv timer behind: it keeps the loop alive, and its resume
+/// lands wherever the thread waits next.)
+fn refused(lua: &Lua) {
+    let Some((thread, abandon)) = YIELDING.with(|yielding| yielding.borrow_mut().take()) else { return };
+    if thread != key(&lua.current_thread()) {
+        return;
+    }
+    match abandon {
+        Abandon::Call(call) => {
+            if let Some(call) = call.upgrade() {
+                call.release();
+            }
+        }
+        Abandon::Parked { shared, key, generation } => {
+            let parked = shared.upgrade().and_then(|shared| shared.state.lock().take_parked(key, generation));
+            release(parked);
+        }
+    }
+}
+
+/// What an async host function yields with when its call goes pending ([`on_refusable_yield`]): Luau's own
+/// `coroutine.yield`, after letting go of the call when the thread may not yield here. `isyieldable` answers for the
+/// frame that yields, as it is called from the same Luau frame as `yield`.
+const YIELD: &str = r"
+local yield, isyieldable, refused = ...
+return function(...)
+    if not isyieldable() then
+        refused()
+    end
+    return yield(...)
+end
+";
+
+/// The chunk name of mlua's async wrapper (`=__mlua_async_poll`, mlua 0.12 `state/raw.rs`), which [`YIELD`] takes.
+const ASYNC_WRAPPER: &str = "=__mlua_async_poll";
+
+/// The globals an async host function is made over ([`on_refusable_yield`]), kept with the engine.
+struct YieldGlobals(mlua::Table);
+
+/// Runs `make` with the running thread's globals set to a table whose `coroutine.yield` is [`YIELD`], over the
+/// engine's own `coroutine` ([`built_ins`](crate::engine::built_ins)), and puts the script's back afterwards: mlua
+/// takes `coroutine.yield` from the globals as it makes an async function (`Lua::create_async_function`), so a
+/// script that shadows `coroutine` changes nothing, and a call that goes pending where the thread may not yield is let
+/// go of ([`refused`]).
+///
+/// # Errors
+/// What `make` fails with; the engine has no `coroutine` library, cannot allocate the table, or its globals cannot be
+/// swapped.
+pub(crate) fn on_refusable_yield<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
+    let globals = yield_globals(lua)?;
+    let own = lua.globals();
+    lua.set_globals(globals)?;
+    let result = make();
+    lua.set_globals(own)?;
+    result
+}
+
+/// The globals of [`on_refusable_yield`], made once per engine (again when the engine's app data is borrowed now).
+fn yield_globals(lua: &Lua) -> mlua::Result<mlua::Table> {
+    if let Some(globals) = lua.app_data_ref::<YieldGlobals>() {
+        return Ok(globals.0.clone());
+    }
+    let built_ins = crate::engine::built_ins(lua)?;
+    let coroutine: mlua::Table = built_ins.get("coroutine")?;
+    let refused = lua.create_function(|lua, ()| {
+        refused(lua);
+        Ok(())
+    })?;
+    // named as mlua's own async wrapper, which calls it and for which it yields: mlua knows a thread suspended in an
+    // async call by the name of the function that yielded (dropping the thread's call then drops its future, mlua's
+    // `AsyncThread::drop`), and a stack trace writes both as the one native frame Lute has there (`report`)
+    let (yield_, isyieldable) =
+        (coroutine.get::<Function>("yield")?, coroutine.get::<Function>("isyieldable")?);
+    let chunk = lua.load(YIELD).set_name(ASYNC_WRAPPER).set_environment(built_ins);
+    let wrapper: Function = chunk.call((yield_, isyieldable, refused))?;
+    let globals = lua.create_table()?;
+    let library = lua.create_table()?;
+    library.raw_set("yield", wrapper)?;
+    globals.raw_set("coroutine", library)?;
+    let _ = lua.try_set_app_data(YieldGlobals(globals.clone()));
+    Ok(globals)
 }
 
 /// A live handle: while one is held, a [`Scheduler::run`] does not end, as Lute's loop stays alive while libuv has
@@ -901,12 +1096,19 @@ impl Scheduler {
         let step = step_function(lua, &shared)?;
         // the main thread's record (and its key) is made before the state is locked: making it enters the engine
         let main = Ready::new(Managed::new(thread, Kind::Main), args);
-        {
+        // the run drives the threads until it ends, unless the engine's loop already does
+        let _driving = {
             let mut state = shared.state.lock();
-            state.driven = true;
+            state.next_id += 1;
+            let driver = Driver::Run(state.next_id);
+            let owned = state.driver.is_none();
+            if owned {
+                state.driver = Some(driver);
+            }
             state.main = Some(Main::Running);
             state.ready.push_back(main);
-        }
+            owned.then(|| Driving { shared: Arc::downgrade(&shared), driver })
+        };
         let closed = shared.life.closed();
         tokio::pin!(closed);
         loop {
@@ -1090,24 +1292,27 @@ fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
 /// Nothing is started while there is nothing to drive (a task that ended in its first slice), nor outside a tokio
 /// runtime (a script run with `exec`): a later call starts the loop once there is work and a runtime.
 fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
-    {
+    let driving = {
         let mut state = shared.state.lock();
-        if state.driven || !state.has_work() || tokio::runtime::Handle::try_current().is_err() {
+        if state.driver.is_some() || !state.has_work() || tokio::runtime::Handle::try_current().is_err() {
             return Ok(());
         }
-        state.driven = true;
-    }
+        state.next_id += 1;
+        let driver = Driver::Loop(state.next_id);
+        state.driver = Some(driver);
+        Driving { shared: Arc::downgrade(shared), driver }
+    };
     let step = step_function(lua, shared)?;
     let weak_lua = lua.weak();
     let weak = Arc::downgrade(shared);
-    let handle = shared.life.spawn(drive(weak_lua, weak, step)).abort_handle();
+    let handle = shared.life.spawn(drive(weak_lua, weak, step, driving)).abort_handle();
     shared.keep(handle);
     Ok(())
 }
 
 /// The loop of an engine the embedder drives: step while threads are ready, wait for a continuation or the next timer
-/// when none is.
-async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function) {
+/// when none is. It drives the threads for as long as it holds `_driving`.
+async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, _driving: Driving) {
     loop {
         let Some(shared) = shared.upgrade() else { return };
         let stepped = {
@@ -1151,8 +1356,17 @@ fn step(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<bool> {
         return Err(error);
     }
     let next = shared.state.lock().ready.pop_front();
-    let Some(ready) = next else {
-        return Ok(false);
+    let ready = match next {
+        None => return Ok(false),
+        Some(Turn::Thread(ready)) => ready,
+        Some(Turn::Host(at)) => {
+            // the turn of an embedder's wait: the embedder resumes its thread (a wait dropped meanwhile wakes nothing)
+            let waker = shared.state.lock().turns.remove(&at);
+            if let Some(waker) = waker {
+                waker.wake();
+            }
+            return Ok(true);
+        }
     };
     if ready.managed.thread.status() != ThreadStatus::Resumable {
         // closed (or ended) before its turn came: passed over, as Lute passes over a closed thread
@@ -1181,6 +1395,7 @@ fn take_in(lua: &Lua, shared: &Arc<Shared>, continuation: Continuation) -> mlua:
             }
         }
         Continuation::Resume(ready) => shared.state.lock().ready.push_back(ready),
+        Continuation::Host(at) => shared.state.lock().ready.push_host(at),
         Continuation::Cancelled { key } => {
             // a task cancelled while its thread ran: let go of the thread wherever it stopped (parked, queued, delayed,
             // or suspended where the script resumed it), unless it has been let go of meanwhile
@@ -1434,22 +1649,37 @@ pub fn next_turn() -> impl Future<Output = ()> + Send {
 
 /// A wait of `after` on the scheduler's timers, in order with `task.delay`'s, as Lute's `task.wait` waits on a libuv
 /// timer: the timer is set now, in the call, and fires in a step, behind the timers due before it (a wait of no time
-/// fires on the next step, after every thread queued before it). Dropping the wait takes its timer out. In an engine
-/// with no scheduler, tokio's sleep.
+/// fires on the next step, after every thread queued before it). The wait ends behind every thread queued before its
+/// timer fired: a thread the scheduler resumes is queued then, and a thread the embedder resumes itself (a `NeoCloud`
+/// handler) is woken when its wait's place in the queue has its turn ([`Turn::Host`]); the embedder resumes it then,
+/// so threads queued after that place may run before it does. Dropping the wait takes its timer out. In an engine with
+/// no scheduler, tokio's sleep.
 pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = ()> + Send + use<> {
     let Ok(shared) = shared(lua) else {
         return Sleep::Tokio(Box::pin(tokio::time::sleep(after)));
     };
-    let at = shared.state.lock().add_timer(after, Timer::Waker(futures::task::noop_waker()));
+    let waker = futures::task::noop_waker();
+    let timer = if host_waits(lua, &shared) { Timer::Host(waker) } else { Timer::Waker(waker) };
+    let at = shared.state.lock().add_timer(after, timer);
     shared.wake.notify_one();
     // a loop to fire it, in an engine the embedder drives
     let _ = ensure_driven(lua, &shared);
     Sleep::Timer { shared: Arc::downgrade(&shared), at: Some(at) }
 }
 
+/// Whether the thread running now is one the embedder resumes itself, outside the scheduler (a `NeoCloud` handler,
+/// the main chunk of `exec_async`): it waits in its own future, so the end of its wait wakes the embedder, not the
+/// scheduler. Inside a step every thread that waits is the scheduler's (the one it resumes, or a coroutine that one
+/// resumed); outside, a coroutine the script resumed itself waits through the scheduler ([`wait_yielding`]).
+fn host_waits(lua: &Lua, shared: &Shared) -> bool {
+    // the state is let go of before the engine is asked (lock order)
+    let stepping = !shared.state.lock().stepping.is_empty();
+    !stepping && crate::lifecycle::host_resumes(lua) != Some(false)
+}
+
 /// The future of [`sleep`].
 enum Sleep {
-    /// A timer of the scheduler's, until it has fired.
+    /// A timer of the scheduler's, until it has fired (and, for an embedder's wait, until its turn has come).
     Timer {
         shared: Weak<Shared>,
         at: Option<TimerKey>,
@@ -1466,7 +1696,12 @@ impl Future for Sleep {
             Self::Timer { shared, at } => {
                 let (Some(shared), Some(key)) = (shared.upgrade(), *at) else { return Poll::Ready(()) };
                 let mut state = shared.state.lock();
-                if let Some(Timer::Waker(waker)) = state.timers.get_mut(&key) {
+                if let Some(Timer::Waker(waker) | Timer::Host(waker)) = state.timers.get_mut(&key) {
+                    waker.clone_from(cx.waker());
+                    return Poll::Pending;
+                }
+                // an embedder's wait whose timer has fired waits for its turn
+                if let Some(waker) = state.turns.get_mut(&key) {
                     waker.clone_from(cx.waker());
                     return Poll::Pending;
                 }
@@ -1483,7 +1718,11 @@ impl Drop for Sleep {
         if let Self::Timer { shared, at: Some(at) } = self
             && let Some(shared) = shared.upgrade()
         {
-            let removed = shared.state.lock().timers.remove(at);
+            // its place in the queue, if it has one, is passed over when its turn comes
+            let removed = {
+                let mut state = shared.state.lock();
+                (state.timers.remove(at), state.turns.remove(at))
+            };
             drop(removed);
         }
     }
@@ -1543,6 +1782,9 @@ pub(crate) async fn wait_yielding<F: Future>(
             drop(gone);
             return Ok(done);
         }
+        // the entry, and the call in it, are let go of if the coroutine may not yield here
+        let abandon = Abandon::Parked { shared: Arc::downgrade(&shared), key, generation };
+        YIELDING.with(|yielding| *yielding.borrow_mut() = Some((key, abandon)));
         lua.yield_with::<()>(()).await?;
     }
 }

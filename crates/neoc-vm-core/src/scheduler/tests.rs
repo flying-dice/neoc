@@ -148,6 +148,7 @@ fn install(lua: &Lua) {
     );
     set("records", lua.create_function(|lua, ()| Ok(shared(lua)?.state.lock().task_threads.len())));
     set("parked", lua.create_function(|lua, ()| Ok(shared(lua)?.state.lock().parked.len())));
+    set("timers", lua.create_function(|lua, ()| Ok(shared(lua)?.state.lock().timers.queue.len())));
 }
 
 /// An engine as `neoc run` makes one, with the scheduler's functions as globals.
@@ -236,6 +237,33 @@ fn the_queue_keeps_its_order_when_it_closes_up_its_gaps() {
         log(&lua),
         ["twice 1", "30", "60", "90", "120", "150", "twice 2", "180", "210", "240", "270", "300"]
     );
+}
+
+/// Closing up the gaps keeps the place of an embedder's wait among the threads, and counts it as work.
+#[test]
+fn the_queue_keeps_an_embedders_wait_in_its_place_when_it_closes_up_its_gaps() {
+    let lua = engine();
+    let body = lua.load("return").into_function().expect("body");
+    let records: Vec<Managed> = (0..2 * MIN_COMPACT)
+        .map(|_| Managed::new(lua.create_thread(body.clone()).expect("thread"), Kind::Lute))
+        .collect();
+    let mut queue = ReadyQueue::default();
+    let at = (Instant::now(), 1);
+    queue.push_back(Ready::new(records[0].clone(), MultiValue::new()));
+    queue.push_host(at);
+    for managed in &records[1..] {
+        queue.push_back(Ready::new(managed.clone(), MultiValue::new()));
+    }
+    for managed in &records[2..] {
+        drop(queue.take(managed.key()));
+    }
+    assert!(queue.slots.len() < 2 * MIN_COMPACT, "the gaps were not closed up");
+    assert!(!queue.is_empty());
+    let order: Vec<Option<Key>> = std::iter::from_fn(|| queue.pop_front())
+        .map(|turn| turn.into_thread().map(|ready| ready.managed.key()))
+        .collect();
+    assert_eq!(order, [Some(records[0].key()), None, Some(records[1].key())]);
+    assert!(queue.is_empty());
 }
 
 // ---- cancelling a task ----
@@ -587,6 +615,7 @@ fn timers_due_at_the_same_instant_fire_in_the_order_they_were_made() {
     // a waker's timer and a thread's timer at the same instant, made last, and the even resumes taken out
     timers.insert((at, 7), Timer::Waker(futures::task::noop_waker()));
     timers.insert((at, 8), Timer::Thread { key: key(&threads[0]), generation: 1 });
+    timers.insert((at, 9), Timer::Host(futures::task::noop_waker()));
     for id in [2, 4, 6] {
         assert!(matches!(timers.remove(&(at, id)), Some(Timer::Resume(_))));
     }
@@ -595,16 +624,18 @@ fn timers_due_at_the_same_instant_fire_in_the_order_they_were_made() {
     assert_eq!(timers.next_deadline(), Some(at));
     assert!(timers.pop_due(at - Duration::from_millis(1)).is_none(), "a timer fired before its time");
     let mut fired = Vec::new();
-    while let Some(timer) = timers.pop_due(at) {
+    while let Some((key, timer)) = timers.pop_due(at) {
+        assert_eq!(key.0, at);
         fired.push(match timer {
             Timer::Resume(ready) => {
                 threads.iter().position(|thread| *thread == ready.managed.thread).expect("thread")
             }
             Timer::Waker(_) => 70,
             Timer::Thread { .. } => 80,
+            Timer::Host(_) => 90,
         });
     }
-    assert_eq!(fired, [0, 2, 4, 70, 80]);
+    assert_eq!(fired, [0, 2, 4, 70, 80, 90]);
     assert!(timers.is_empty());
     assert!(timers.resumes.is_empty(), "the index of the resumes kept what fired");
 }
@@ -833,16 +864,23 @@ fn the_loop_ends_once_the_engine_or_its_scheduler_is_gone() {
     drop(scheduler);
     assert!(!step.call::<bool>(()).expect("step"), "a step of a scheduler that is gone ran");
     runtime().block_on(async {
-        tokio::time::timeout(Duration::from_secs(5), drive(lua.weak(), weak, step.clone()))
+        let gone_driving = Driving { shared: weak.clone(), driver: Driver::Loop(1) };
+        tokio::time::timeout(Duration::from_secs(5), drive(lua.weak(), weak, step.clone(), gone_driving))
             .await
             .expect("the loop of a scheduler that is gone ended");
         let gone = Lua::new();
         let weak_lua = gone.weak();
         drop(gone);
         let live = Scheduler::new();
-        tokio::time::timeout(Duration::from_secs(5), drive(weak_lua, Arc::downgrade(&live.shared), step))
-            .await
-            .expect("the loop of an engine that is gone ended");
+        live.shared.state.lock().driver = Some(Driver::Loop(2));
+        let driving = Driving { shared: Arc::downgrade(&live.shared), driver: Driver::Loop(2) };
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            drive(weak_lua, Arc::downgrade(&live.shared), step, driving),
+        )
+        .await
+        .expect("the loop of an engine that is gone ended");
+        assert_eq!(live.shared.state.lock().driver, None, "the loop that ended still drives");
     });
 }
 
@@ -1387,7 +1425,7 @@ fn the_queue_and_the_timers_never_enter_the_engine() {
             taken.extend(queue.take(managed.key()));
             taken.extend(timers.take_resumes(managed.key()));
         }
-        let first = queue.pop_front().map(|ready| ready.managed.key());
+        let first = queue.pop_front().and_then(Turn::into_thread).map(|ready| ready.managed.key());
         let _ = done.send((first, queue.slots.len(), taken.len()));
         (queue, timers, taken)
     });
@@ -1431,4 +1469,215 @@ fn a_task_cancelled_after_its_wake_was_taken_in_lets_go_of_its_call_in_its_turn(
     assert_ne!(thread.status(), ThreadStatus::Resumable, "the cancelled task was not closed");
     assert!(shared.state.lock().task_threads.is_empty(), "its record was kept");
     assert!(!lua.app_data_ref::<Scheduler>().expect("scheduler").had_task_errors(), "the cancelled task ran");
+}
+
+// ---- a wait that cannot yield ----
+
+/// A wait where the script may not yield (a `table.sort` comparator) fails as Lute's does, and leaves no timer: the
+/// timer set before the yield was refused once stayed until the collector freed the call, and a run counted it as work
+/// left, so a script that caught the error waited the full time before it ended.
+#[test]
+fn a_wait_whose_yield_is_refused_leaves_no_timer() {
+    let lua = engine();
+    run(
+        &lua,
+        r#"
+        local ok, err = pcall(table.sort, { 3, 1, 2 }, function(a, b)
+            wait(60)
+            return a < b
+        end)
+        assert(not ok and string.find(err, "yield", 1, true), tostring(err))
+        assert(timers() == 0, "the refused wait left its timer")
+        "#,
+    )
+    .expect("run");
+}
+
+/// The same in a coroutine the script resumed itself, which waits by yielding to its resumer: its refused wait leaves
+/// no timer and no entry, so nothing resumes the coroutine later where it yielded for its own reasons.
+#[test]
+fn a_refused_wait_in_a_coroutine_the_script_resumes_leaves_nothing_to_resume_it() {
+    let lua = engine();
+    run(
+        &lua,
+        r#"
+        log = {}
+        local co = coroutine.create(function()
+            local ok = pcall(table.sort, { 3, 1, 2 }, function(a, b)
+                wait(0.01)
+                return a < b
+            end)
+            table.insert(log, `{ok} {timers()} {parked()}`)
+            coroutine.yield()
+            table.insert(log, "resumed by a stale timer")
+        end)
+        assert(coroutine.resume(co))
+        wait(0.05)
+        table.insert(log, coroutine.status(co))
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["false 0 0", "suspended"]);
+}
+
+/// The same in a thread the embedder resumes itself (`exec_async`, as `NeoCloud` drives a handler).
+#[test]
+fn a_refused_wait_in_a_thread_the_embedder_drives_leaves_no_timer() {
+    let lua = engine();
+    runtime().block_on(async {
+        lua.load(
+            r"
+            local ok = pcall(table.sort, { 3, 1, 2 }, function(a, b)
+                wait(60)
+                return a < b
+            end)
+            left = `{ok} {timers()}`
+            ",
+        )
+        .exec_async()
+        .await
+        .expect("exec");
+    });
+    let left: String = lua.load("return left").eval().expect("left");
+    assert_eq!(left, "false 0");
+}
+
+/// A refused wait lets go only of its own call: one thread's refusal does not reach the call another thread waits in,
+/// nor a call that has already finished.
+#[test]
+fn a_refusal_lets_go_only_of_the_call_its_own_thread_left() {
+    let lua = engine();
+    let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let call: Arc<dyn Release> = Arc::new(Released(released.clone()));
+    let other = lua.create_thread(lua.load("return").into_function().expect("f")).expect("thread");
+    YIELDING
+        .with(|yielding| *yielding.borrow_mut() = Some((key(&other), Abandon::Call(Arc::downgrade(&call)))));
+    refused(&lua);
+    assert!(!released.load(std::sync::atomic::Ordering::SeqCst), "another thread's call was let go of");
+    let current = key(&lua.current_thread());
+    let gone: Arc<dyn Release> = Arc::new(Released(Arc::default()));
+    YIELDING.with(|yielding| *yielding.borrow_mut() = Some((current, Abandon::Call(Arc::downgrade(&gone)))));
+    drop(gone);
+    refused(&lua);
+    refused(&lua);
+    assert!(YIELDING.with(|yielding| yielding.borrow().is_none()));
+}
+
+// ---- who drives the threads ----
+
+/// A run drives the threads only while it runs: a function the embedder calls on the same engine afterwards
+/// (`call_async`) and that waits gets a loop of the engine's own to fire its timer. The run once left the engine marked
+/// as driven, so no loop started and the wait never ended. The same once the embedder has stopped that loop
+/// (`wait_all`).
+#[test]
+fn a_wait_after_a_run_has_ended_is_driven() {
+    let lua = engine();
+    run(&lua, "log = { 'ran' }").expect("run");
+    assert_eq!(shared_of(&lua).state.lock().driver, None, "the run that ended still drives");
+    let waits = lua.load("wait(0.01) table.insert(log, 'waited')").into_function().expect("waits");
+    // one runtime, so the loop the first wait starts is still there, idle, when the embedder stops it
+    let rt = runtime();
+    let call_and_wait = || {
+        rt.block_on(async {
+            tokio::time::timeout(Duration::from_secs(10), waits.call_async::<()>(())).await
+        })
+        .expect("the wait after the run ended")
+        .expect("call");
+    };
+    call_and_wait();
+    assert!(matches!(shared_of(&lua).state.lock().driver, Some(Driver::Loop(_))));
+    lua.app_data_ref::<Scheduler>().expect("scheduler").wait_all();
+    assert_eq!(shared_of(&lua).state.lock().driver, None, "the stopped loop still counts as driving");
+    call_and_wait();
+    assert_eq!(log(&lua), ["ran", "waited", "waited"]);
+}
+
+/// A run started while the engine's own loop drives its threads leaves the loop in charge when it ends.
+#[test]
+fn a_run_leaves_the_loop_that_drove_before_it_in_charge() {
+    let lua = engine();
+    runtime().block_on(async {
+        lua.load("log = {} defer(function() table.insert(log, 'deferred') end)")
+            .exec_async()
+            .await
+            .expect("exec");
+        let before = shared_of(&lua).state.lock().driver;
+        assert!(matches!(before, Some(Driver::Loop(_))), "no loop drove the deferred thread");
+        let main = lua.load("table.insert(log, 'run')").into_function().expect("main");
+        Scheduler::run(&lua, main).await.expect("run");
+        assert_eq!(shared_of(&lua).state.lock().driver, before, "the run took the loop's place");
+    });
+}
+
+// ---- a wait an embedder drives ----
+
+/// A thread the embedder resumes itself (a `NeoCloud` handler, `call_async`) that defers two tasks and waits for no
+/// time goes on only once both have had their turn, as in Lute, where everything runs on the one scheduler: the wait
+/// is a place at the back of the queue, and the embedder is woken when its turn comes. The timer once woke the
+/// embedder at once, so the handler could resume while the second task was still queued.
+#[test]
+fn a_wait_in_a_thread_the_embedder_drives_ends_behind_the_threads_queued_before_it() {
+    let lua = engine();
+    let handler = lua
+        .load(
+            r#"
+            log = {}
+            return function()
+                local a = defer(function() table.insert(log, "a1") wait(0) table.insert(log, "a2") end)
+                local b = defer(function() table.insert(log, "b1") wait(0) table.insert(log, "b2") end)
+                wait(0)
+                table.insert(log, "handler")
+                await(a)
+                await(b)
+            end
+            "#,
+        )
+        .eval::<Function>()
+        .expect("handler");
+    runtime()
+        .block_on(async { tokio::time::timeout(Duration::from_secs(10), handler.call_async::<()>(())).await })
+        .expect("the handler ended")
+        .expect("handler");
+    let log = log(&lua);
+    let at = |entry: &str| log.iter().position(|logged| logged == entry).expect(entry);
+    assert!(at("a1") < at("handler") && at("b1") < at("handler"), "{log:?}");
+    assert_eq!(log.len(), 5, "{log:?}");
+}
+
+/// A waker that counts its wakes.
+struct Counted(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Wake for Counted {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// A wait the embedder drives that is dropped before its turn comes leaves nothing behind, and its place in the queue,
+/// when its turn comes, wakes nothing.
+#[test]
+fn a_dropped_wait_the_embedder_drives_leaves_nothing_behind() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let woken = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let waker = Waker::from(Arc::new(Counted(woken.clone())));
+    let mut cx = Context::from_waker(&waker);
+    runtime().block_on(async {
+        // the timer `sleep` sets for a thread the embedder resumes
+        let at = shared.state.lock().add_timer(Duration::ZERO, Timer::Host(futures::task::noop_waker()));
+        let mut fired = Box::pin(Sleep::Timer { shared: Arc::downgrade(&shared), at: Some(at) });
+        assert!(fired.as_mut().poll(&mut cx).is_pending());
+        shared.fire_timers();
+        assert!(fired.as_mut().poll(&mut cx).is_pending(), "a fired wait ended before its turn");
+        assert_eq!(shared.state.lock().turns.len(), 1);
+        drop(fired);
+        assert!(shared.state.lock().turns.is_empty(), "the dropped wait kept its turn");
+        while step(&lua, &shared).expect("step") {}
+        assert_eq!(
+            woken.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "a dropped wait's turn woke its waker"
+        );
+        assert!(!shared.state.lock().has_work());
+    });
 }
