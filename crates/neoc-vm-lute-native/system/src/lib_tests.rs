@@ -276,7 +276,8 @@ fn a_host_name_is_gethostnames_and_its_failure_is_libuvs_text_for_the_error() {
     assert_eq!(host_name_from(|| Ok("box.local".into())).as_deref(), Ok("box.local"));
     assert_eq!(host_name_from(|| Err(Errno::EPERM)), Err("operation not permitted"));
     assert_eq!(host_name_from(|| Err(Errno::EFAULT)), Err("bad address in system call argument"));
-    assert_eq!(host_name_from(|| Err(Errno::EPIPE)), Err("unknown error"));
+    assert_eq!(host_name_from(|| Err(Errno::EPIPE)), Err("broken pipe"));
+    assert_eq!(host_name_from(|| Err(Errno::EAGAIN)), Err("resource temporarily unavailable"));
     assert_eq!(super::host_name_now().unwrap(), host_name_from(nix::unistd::gethostname).unwrap());
 }
 
@@ -305,20 +306,47 @@ fn tmpdir_takes_the_first_variable_set_and_drops_a_trailing_slash() {
     assert_eq!(tmpdir_from(vars(&[("TMPDIR", b"/t\xff\xfe/")])), b"/t\xff\xfe");
 }
 
+/// The variable that marks the child process of [`the_tmpdir_a_script_sees_is_the_one_in_the_environment`].
+#[cfg(unix)]
+const CHILD: &str = "NEOC_SYSTEM_TEST_TMPDIR_CHILD";
+
+/// In a child: prints what `system.tmpdir()` gives, with the environment the parent set.
+#[cfg(unix)]
+#[test]
+#[ignore = "run in a child process by the_tmpdir_a_script_sees_is_the_one_in_the_environment"]
+fn tmpdir_child() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    let (lua, system) = system();
+    let found: mlua::LuaString = system.get::<mlua::Function>("tmpdir").unwrap().call(()).unwrap();
+    println!("[{}]", found.to_str().unwrap());
+    drop(lua);
+}
+
+/// The test program runs again with the variables `tmpdir` reads set as the case says (and no others), so what the
+/// caller's own environment holds cannot change the answer.
 #[cfg(unix)]
 #[test]
 fn the_tmpdir_a_script_sees_is_the_one_in_the_environment() {
-    let (lua, system) = system();
-    let dir = std::env::var_os("TMPDIR").map_or_else(
-        || "/tmp".to_owned(),
-        |dir| {
-            let dir = dir.to_string_lossy().into_owned();
-            if dir.len() > 1 { dir.trim_end_matches('/').to_owned() } else { dir }
-        },
-    );
-    let found: mlua::LuaString = system.get::<mlua::Function>("tmpdir").unwrap().call(()).unwrap();
-    assert_eq!(found.to_str().unwrap(), dir);
-    drop(lua);
+    let ask = |set: &[(&str, &str)]| {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", "tests::tmpdir_child", "--ignored", "--nocapture", "--test-threads=1"])
+            .env_clear()
+            .env(CHILD, "1");
+        child.envs(set.iter().copied());
+        let out = child.output().unwrap();
+        assert!(out.status.success());
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let start = text.find('[').unwrap() + 1;
+        text[start..text.find(']').unwrap()].to_owned()
+    };
+    assert_eq!(ask(&[]), "/tmp");
+    assert_eq!(ask(&[("TMP", "/scratch")]), "/scratch");
+    assert_eq!(ask(&[("TMPDIR", "/a/"), ("TMP", "/b"), ("TEMP", "/c"), ("TEMPDIR", "/d")]), "/a");
+    assert_eq!(ask(&[("TEMP", "/c/"), ("TEMPDIR", "/d")]), "/c");
+    assert_eq!(ask(&[("TEMPDIR", "/d//")]), "/d/");
 }
 
 #[test]

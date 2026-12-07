@@ -113,15 +113,30 @@ fn cpu_constraint(cgroup: &str, read: impl Fn(&str) -> Option<String>) -> Option
         let proportions = weight as f64 / 100.0;
         return Some(CpuConstraint { quota_per_period, period_length, proportions });
     }
+    // coverage-unit-only: the cgroup v1 reading runs in the built binary only on a host whose cgroups are v1, where
+    // `--cpus` and `--cpu-shares` reach it, and a scenario cannot choose the host's cgroup version or put a
+    // `/proc/self/cgroup` of its own in a container without a file on the Docker daemon's side (and a v1 file
+    // tree at `/sys/fs/cgroup`, which is read-only). On a v2 host (cgroup v2 is read by the lines above) only
+    // the unit test reaches it. Each of its lines carries this marker. Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
     let start = cgroup.find(":cpu,")? + ":cpu,".len();
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
     let group = cgroup[start..].split('\n').next().unwrap_or_default();
-    let file =
-        |name: &str| read(&format!("/sys/fs/cgroup/{group}/{name}")).and_then(|text| scan_integer(&text));
-    let quota_per_period = file("cpu.cfs_quota_us")?;
-    let period_length = file("cpu.cfs_period_us")?;
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
+    let quota_per_period = v1_number(&read, group, "cpu.cfs_quota_us")?;
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
+    let period_length = v1_number(&read, group, "cpu.cfs_period_us")?;
     #[allow(clippy::cast_precision_loss)]
-    let proportions = file("cpu.shares")? as f64 / 1024.0;
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
+    let proportions = v1_number(&read, group, "cpu.shares")? as f64 / 1024.0;
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
     Some(CpuConstraint { quota_per_period, period_length, proportions })
+}
+
+/// The integer in a cgroup v1 group's file `name`, read as libuv reads it.
+#[cfg(target_os = "linux")]
+fn v1_number(read: &impl Fn(&str) -> Option<String>, group: &str, name: &str) -> Option<i64> {
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
+    scan_integer(&read(&format!("/sys/fs/cgroup/{group}/{name}"))?)
 }
 
 /// The integer at the start of `text`, as `sscanf("%lld")` reads it: leading white space, an optional sign, then
@@ -177,11 +192,6 @@ fn free_memory() -> u64 {
 fn free_memory_from(count: impl Fn(&str) -> Option<u64>, page: u64) -> u64 {
     let (Some(free), Some(speculative)) = (count("vm.page_free_count"), count("vm.page_speculative_count"))
     else {
-        // coverage-unit-only: a count the kernel will not give. neoc reads the two page counts through `sysctl`, so
-        // only a sandbox that refuses that read (a profile that denies `sysctl-read` of `vm.page_free_count`) reaches
-        // this line, and Lute, which calls `host_statistics`, is not refused there and answers the real count, so no
-        // scenario can compare the two. Unit test:
-        // `tests::the_free_memory_is_the_free_and_speculative_pages_times_the_page_size`
         return 0;
     };
     (free + speculative).saturating_mul(page)

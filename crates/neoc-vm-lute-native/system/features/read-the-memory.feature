@@ -25,6 +25,29 @@ Feature: Read the machine's total and free memory
     Then it exits with status 0
     And stdout is `true	true	true`
 
+  @macos @neoc-only
+  Scenario: A page count the system refuses makes the free memory 0
+    neoc reads the free and speculative page counts through `sysctl`, where Lute calls `host_statistics`, so under a
+    sandbox profile that refuses the read of `vm.page_free_count` Lute still answers the real count (story 030 records
+    the difference) and neoc gives 0, as libuv does when it cannot read the counts.
+
+    Given the environment variable `NEOC_ALLOW` is `@lute/system,@lute/process`
+    And a file `inner.luau` containing:
+      """
+      local system = require("@lute/system")
+      print(system.freeMemory(), system.totalMemory() > 0)
+      """
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      local profile = '(version 1) (allow default) (deny sysctl-read (sysctl-name "vm.page_free_count"))'
+      local result = process.run({ "sandbox-exec", "-p", profile, process.execPath(), "run", "inner.luau" })
+      print((string.gsub(result.stdout, "\n$", "")))
+      """
+    When I run neoc run main.luau
+    Then it exits with status 0
+    And stdout is `0	true`
+
   @linux
   Scenario: On Linux the total is MemTotal in MiB and the free memory is part of it
     Given a file `main.luau` containing:
