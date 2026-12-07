@@ -77,15 +77,20 @@ fresh() {
 }
 
 all_succeeded() { [ "$1" -eq 0 ]; }
-# Every concurrent installer's stderr (err.1 .. err.N) says it unpacked the local zip, and none says it fetched.
-installed_each() {
+# What the launches' stderr (err.1 .. err.N in a folder) must show: none downloaded, and at least one unpacked the local
+# zip. Not every launch installs: one that starts after another has put the binary in the cache finds it, runs it, and
+# says nothing, correctly, so how many install depends on timing. What does not depend on it is that the cache began
+# empty, so the first launch to need the binary installs it, from the local zip; the count of launches that did is only
+# ever at least one.
+installed_some() {
   i=1
-  while [ "$i" -le "$CONCURRENT" ]; do
-    installed "$1/err.$i" || return 1
+  while [ "$i" -le "$2" ]; do
+    installed "$1/err.$i" && downloaded_nothing "$1"/err.* && return 0
     i=$((i + 1))
   done
-  downloaded_nothing "$1"/err.*
+  return 1
 }
+rejects() { ! "$@"; }
 each_printed() { # a folder holding out.1 .. out.N
   i=1
   while [ "$i" -le "$CONCURRENT" ]; do
@@ -121,7 +126,8 @@ while [ "$round" -le "$rounds" ]; do
     cat "$repo"/err.* | sed 's/^/      | /'
   fi
   check "round $round: each of them ran Lute (printed its version)" each_printed "$repo"
-  check "round $round: each of them installed from the local zip, none downloaded" installed_each "$repo"
+  check "round $round: at least one of them installed from the local zip, none downloaded" \
+    installed_some "$repo" "$CONCURRENT"
   # Cached now: a further run installs nothing, so what was renamed into place is the pinned binary.
   sh "$launcher" --version >/dev/null 2>"$repo/again.err"
   check "round $round: the binary left in the cache is the pinned one (a further run installs nothing)" \
@@ -129,6 +135,23 @@ while [ "$round" -le "$rounds" ]; do
   check "round $round: no installer left its work folder behind" no_work_folder_left "$repo"
   round=$((round + 1))
 done
+
+# ---- a worker delayed until the cache is populated passes ----
+# The race this closes: a launch that starts after another has installed finds the binary and says nothing. Forced here
+# rather than waited for: launch 1 runs to the end (it installs), and only then does launch 2 start, so it always finds
+# a populated cache. The acceptance rule used for the concurrent rounds must pass them together (both succeeded, one
+# installed, none downloaded), and must still refuse launches among which none installed.
+fresh delayed
+sh "$launcher" --version >"$repo/out.1" 2>"$repo/err.1"
+first=$?
+sh "$launcher" --version >"$repo/out.2" 2>"$repo/err.2"
+second=$?
+check "a worker delayed until the cache is populated runs Lute and succeeds" all_succeeded "$((first + second))"
+check "the delayed worker installed nothing" installed_nothing "$repo/err.2"
+check "launches of which the first installed and the delayed one did not are accepted" installed_some "$repo" 2
+mkdir "$repo/only-delayed"
+cp "$repo/err.2" "$repo/only-delayed/err.1"
+check "launches of which none installed are not accepted" rejects installed_some "$repo/only-delayed" 1
 
 # ---- a modified binary in the cache is replaced, never run ----
 swapped() { [ "$(digest "$1")" != "$2" ]; }

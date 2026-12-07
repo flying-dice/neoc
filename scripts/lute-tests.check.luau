@@ -363,6 +363,46 @@ local function main()
 				and slowNext == "ran",
 			slow
 		)
+
+		-- The same, with the survivor named so late that less than one pause is left (1.9 s of the 2 s): the pause between
+		-- lookups must not outlast the grace, or the final lookup is never made and a run that has gone is reported
+		-- stuck.
+		local lateState = pidFile()
+		local late, lateStarted, lateNext = stuckRun(
+			"slow-lookup",
+			{ LUTE_TESTS_SLOW_LOOKUP_STATE = lateState, LUTE_TESTS_SLOW_LOOKUP_SECONDS = "1.9" }
+		)
+		if fs.exists(lateState) then
+			fs.remove(lateState)
+		end
+		check(
+			"a survivor seen with less than one pause of the grace left still gets a final lookup, and the run is seen to be gone",
+			late.code == 1
+				and has(late.out, "timed out after 1s")
+				and not has(late.err, "could not stop")
+				and #lateStarted == 1
+				and lateNext == "ran",
+			late
+		)
+
+		-- A follow-up lookup that stalls after one named a survivor reports both: the process last seen, and that the
+		-- latest lookup did not answer in time. The scoreboard stops, as for any survivor.
+		local stalledState = pidFile()
+		local stalledRun, stalledStarted, stalledNext =
+			stuckRun("stalled-follow-up", { LUTE_TESTS_STALLED_STATE = stalledState })
+		if fs.exists(stalledState) then
+			fs.remove(stalledState)
+		end
+		check(
+			"a follow-up lookup that stalls reports the last survivor seen and that the latest lookup timed out, and stops the scoreboard",
+			stalledRun.code == 1
+				and has(stalledRun.err, "could not stop lute/hang.test.luau after it timed out")
+				and has(stalledRun.err, "process 99999 still carries it")
+				and has(stalledRun.err, "the latest lookup did not answer in time (pgrep -f: pgrep did not answer within")
+				and #stalledStarted == 1
+				and stalledNext == "never started",
+			stalledRun
+		)
 	end
 
 	for _, case in

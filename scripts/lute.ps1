@@ -48,16 +48,19 @@ function Install-Lute {
     $work = Join-Path $tools (".lute-$Version-$Platform." + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     try {
+        $zip = Join-Path $work $Asset
         if ($env:LUTE_ARCHIVE) {
-            $zip = $env:LUTE_ARCHIVE
-            if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) {
-                [Console]::Error.WriteLine("scripts/lute.ps1: LUTE_ARCHIVE is $zip, which is not a file")
+            $source = $env:LUTE_ARCHIVE
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+                [Console]::Error.WriteLine("scripts/lute.ps1: LUTE_ARCHIVE is $source, which is not a file")
                 exit 1
             }
-            [Console]::Error.WriteLine("scripts/lute.ps1: unpacking Lute v$Version ($Asset) from $zip")
+            [Console]::Error.WriteLine("scripts/lute.ps1: unpacking Lute v$Version ($Asset) from $source")
+            # Hash and unpack one private copy, never the path the caller gave: that file can change between the check
+            # and the unpack, and what is checked must be what is unpacked.
+            Copy-Item -LiteralPath $source -Destination $zip
         } else {
             [Console]::Error.WriteLine("scripts/lute.ps1: fetching Lute v$Version ($Asset)")
-            $zip = Join-Path $work $Asset
             try {
                 Invoke-WebRequest -UseBasicParsing -Uri "$Base/$Asset" -OutFile $zip
             } catch {

@@ -550,30 +550,41 @@ local function main()
 		end
 		local state: boolean?, detail = true, ""
 		local answered = false
+		-- Why the latest lookup did not answer, when it did not after an earlier one had.
+		local stalled: string? = nil
 		local deadline = os.clock() + GRACE
-		within(function()
+		while true do
 			-- Each lookup gets whatever is left of the grace, however much that is: a survivor seen a moment ago may have
 			-- gone since, and a late lookup that answers is worth more than the earlier observation. Less than one poll
 			-- left is no time to ask in, and the last answer stands.
 			local left = deadline - os.clock()
 			if left <= POLL then
-				return true
+				break
 			end
 			local seen: boolean?, why: string, expired: boolean = running(token, left)
 			if expired and answered then
-				-- A late lookup that did not answer does not take back what an earlier one said.
-				return true
+				-- A late lookup that did not answer does not take back what an earlier one said; both are reported.
+				stalled = why
+				break
 			end
 			state, detail = seen, why
 			answered = answered or not expired
 			-- A lookup that did not answer is not asked again: another would stall the same way.
-			return state == false or expired
-		end, GRACE, 0.1)
+			if state == false or expired then
+				break
+			end
+			-- Wait before asking again, but never so long that no lookup could follow: at most half of what is left, so
+			-- a survivor seen with less than one pause of the grace left still gets a final lookup.
+			task.wait(math.max(math.min(0.1, (deadline - os.clock()) / 2), 0))
+		end
 		if state == false then
 			return nil
 		end
 		if state then
 			table.insert(problems, 1, `{detail} still carries it`)
+			if stalled then
+				table.insert(problems, 2, `the latest lookup did not answer in time ({stalled})`)
+			end
 		else
 			table.insert(problems, 1, `whether it still runs cannot be told ({detail})`)
 		end

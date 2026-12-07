@@ -10,7 +10,8 @@
 #
 # LUTE_ARCHIVE=/path/to/lute-<os>-<arch>.zip makes an install read the zip from that path instead of downloading it, so
 # one local copy (what --archive prints, which CI caches) can feed any number of installs without touching the network.
-# The override only changes where the zip comes from: it is still checked against the pinned zip digest, and the binary
+# The override only changes where the zip comes from (an install copies it into its own work folder, and checks and
+# unpacks that copy, so a file that changes after the check is never what is unpacked): it is still checked against the pinned zip digest, and the binary
 # inside it against the pinned binary digest, exactly as a downloaded one is, and a path that is not a file stops the
 # run. scripts/lute-tests.cache-check.sh uses it, so a cache check on a restored cache downloads nothing.
 #
@@ -125,25 +126,32 @@ workfolder() {
     fail "cannot write to $tools to cache Lute v$VERSION (is it writable?)"
 }
 
-# Stops unless LUTE_ARCHIVE names a file that is the pinned zip.
+# Stops unless $1 (shown as $2) is the pinned zip.
+check_zip() {
+  got=$(digest "$1")
+  if [ "$got" != "$sha" ]; then
+    fail "refusing to run $2: its SHA-256 is $got, the pinned digest is $sha"
+  fi
+}
+
+# Stops unless LUTE_ARCHIVE names a file.
 check_override() {
   [ -f "$LUTE_ARCHIVE" ] || fail "LUTE_ARCHIVE is $LUTE_ARCHIVE, which is not a file"
-  got=$(digest "$LUTE_ARCHIVE")
-  if [ "$got" != "$sha" ]; then
-    fail "refusing to run $LUTE_ARCHIVE: its SHA-256 is $got, the pinned digest is $sha"
-  fi
 }
 
 # Fetches, checks and installs the binary, in a folder of this run's own. The zip is downloaded or, with LUTE_ARCHIVE
 # set, read from that path; either way it is checked against the same pinned digest, and so is the binary inside it.
 fetch() {
   workfolder
+  zip="$work/$asset"
   if [ -n "${LUTE_ARCHIVE-}" ]; then
     echo "scripts/lute.sh: unpacking Lute v$VERSION ($asset) from $LUTE_ARCHIVE" >&2
     check_override
-    zip=$LUTE_ARCHIVE
+    # Hash and unpack one private copy, never the path the caller gave: the file at that path can change between the
+    # check and the unpack, and what is checked must be what is unpacked.
+    cp "$LUTE_ARCHIVE" "$zip" || fail "cannot read $LUTE_ARCHIVE into $work"
+    check_zip "$zip" "$LUTE_ARCHIVE"
   else
-    zip="$work/$asset"
     download "$zip"
   fi
   mkdir "$work/unpacked" || fail "cannot create $work/unpacked"
@@ -170,6 +178,7 @@ fetch() {
 archive() {
   if [ -n "${LUTE_ARCHIVE-}" ]; then
     check_override
+    check_zip "$LUTE_ARCHIVE" "$LUTE_ARCHIVE"
     echo "$LUTE_ARCHIVE"
     return
   fi
