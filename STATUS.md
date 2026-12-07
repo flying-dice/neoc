@@ -46,13 +46,16 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 
 ## Release
 
-**[v0.2.0](https://github.com/flying-dice/neoc/releases/tag/v0.2.0)**, released 6 December 2026 from commit `9d631038`.
+**[v0.3.0](https://github.com/flying-dice/neoc/releases/tag/v0.3.0)**, released 7 December 2026 from commit `339b1a2b`: neoc as a drop-in replacement for Lute v1.0.0.
 
 - **Assets:** `neoc` for Linux x86-64 and arm64, macOS arm64 and x86-64, and Windows x86-64; `neocloud` for Linux and macOS; `SHA256SUMS` and `neoc-module-abi.txt`.
 - **Install:** `curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud` (both; the default is `neoc` alone).
-- **Images:** `ghcr.io/flying-dice/{neoc,neocloud,neoc-module-kit}:0.2.0`, mirrored at `flyingdice/…` on Docker Hub.
+- **Images:** `ghcr.io/flying-dice/{neoc,neocloud,neoc-module-kit}:0.3.0`, mirrored at `flyingdice/…` on Docker Hub.
 - **ABI:** `neoc-module/1 luau/740 mlua/0.12.2`.
-- **Verified:** the macOS arm64 binaries match `SHA256SUMS` and report 0.2.0; the ABI matches `neoc-module-abi.txt`; `scripts/install.sh` installs both binaries; all three images resolve anonymously for amd64 and arm64 on GHCR and Docker Hub.
+- **Verified:** the macOS arm64 binary matches `SHA256SUMS` and reports 0.3.0 at `339b1a2b`; the amd64 `neoc` image runs a script that loads `@neoc/time`; the `neocloud` and `neoc-module-kit` images report 0.3.0; the Docker Hub mirror resolves.
+- **Known:** `@neoc/task` spawn-and-await costs 57% more than its earlier reference; performance work follows this release ([journal](_docs/performance/log/2026-12-07-task-spawn-await-regression.md)).
+
+The previous release, [v0.2.0](https://github.com/flying-dice/neoc/releases/tag/v0.2.0), was released on 6 December 2026 from commit `9d631038`.
 
 ## Checks (last run)
 

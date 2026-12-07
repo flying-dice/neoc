@@ -80,7 +80,7 @@ FULL = [
 IMAGE_FILES = ["Dockerfile", ".dockerignore", "crates/neocloud/Dockerfile", "crates/neocloud/compose.yaml", "crates/neocloud/nginx.conf"]
 BENCH = ["crates/neocloud/benchmarks/*", "crates/neoc/benchmarks/*"]
 # Installers are shipped, not built or tested here; the coverage tool is run by hand, and its rules are checked by the
-# lint job (scripts/lute-coverage.check.sh, scripts/lute.check.sh), which runs on every change.
+# lint job (scripts/lute-coverage.check.sh, scripts/lute.check.sh), which runs on every change, as does the lockfile check.
 INERT = [
     "scripts/install.sh",
     "scripts/install.ps1",
@@ -89,6 +89,13 @@ INERT = [
     "scripts/lute-coverage.sh",
     "scripts/lute-coverage.check.sh",
     "scripts/lute.check.sh",
+    # the out-of-workspace lockfile check (lint, every change) and its unit tests; the images workflow lists with it on a
+    # tag, which runs everything anyway
+    "scripts/lockfiles.py",
+    "scripts/test_lockfiles.py",
+    # its black-box spec (behave, in the lint job) and the step definitions: they drive that script alone
+    "scripts/features/lockfiles.feature",
+    "scripts/features/steps/lockfiles_steps.py",
     "STATUS.md",
 ]
 

@@ -128,13 +128,15 @@ impl PackageConfig {
 }
 
 /// The engine `config` describes: the curated standard library, the runtime's state, and `package` and `require`,
-/// with the built-ins then made read-only as Lute has them ([`make_read_only`]). A worker the script starts
+/// with `collectgarbage` allowed to collect ([`allow_collection`](crate::engine::allow_collection)) and the built-ins
+/// then made read-only as Lute has them ([`make_read_only`]). A worker the script starts
 /// (`@neoc/thread`) is built the same way.
 ///
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
 pub fn make_engine(life: crate::Life, config: &PackageConfig) -> mlua::Result<Lua> {
     let lua = make_writable_engine(life, config)?;
+    crate::engine::allow_collection(&lua);
     make_read_only(&lua)?;
     Ok(lua)
 }

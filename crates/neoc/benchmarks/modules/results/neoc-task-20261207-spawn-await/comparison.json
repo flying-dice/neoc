@@ -1,0 +1,121 @@
+{
+  "host": {
+    "os": "Linux-6.18.44-fc-v1300-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "logical_cpus": 4,
+    "affinity": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "cgroup_limits": {}
+  },
+  "control_sha256": "65b02a05162d8e3317974faafd461d756f14c96777156ef0d70abef923ef070b",
+  "control": false,
+  "builds": {
+    "baseline": {
+      "commit": "339b1a2b1f1ca09799116871e52fe4682b749ca3",
+      "sha256": "1e172020b836d365d5d561bd934803c5c7284ade7140189981b5c51ee9a38fb7",
+      "settings": {
+        "profile": "profiling",
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0\nLLVM version: 23.1.5",
+        "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "flags": {}
+      }
+    },
+    "candidate": {
+      "commit": "339b1a2b1f1ca09799116871e52fe4682b749ca3+working-tree diff sha256 ea2b4dffffca062bb4b5c1874cc7d71fa66206a7a00f980d39b344af1798eae5 (uncommitted: commits refused in this session)",
+      "sha256": "f9240c5d16947ef59b976e2f6228d3447e7e789e2a3bf21f0e59d35de246c737",
+      "settings": {
+        "profile": "profiling",
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0\nLLVM version: 23.1.5",
+        "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "flags": {}
+      }
+    }
+  },
+  "target_sample_ms": 100,
+  "grants": [],
+  "rounds": 7,
+  "max_iterations": 1000000,
+  "modules": {
+    "@neoc/task": {
+      "driver_sha256": "ec5b003f05fad565f9c36f96d285bec2b704784b7188bd5240597d13e74ba277",
+      "decision": "review",
+      "cases": {
+        "spawn-await-return-value": {
+          "iterations": 30881,
+          "pairs_ns": [
+            {
+              "baseline": 100673949,
+              "candidate": 89364026
+            },
+            {
+              "candidate": 92370481,
+              "baseline": 102698456
+            },
+            {
+              "baseline": 103172325,
+              "candidate": 103986582
+            },
+            {
+              "candidate": 89856281,
+              "baseline": 102038676
+            },
+            {
+              "baseline": 101826177,
+              "candidate": 136359590
+            },
+            {
+              "candidate": 92846345,
+              "baseline": 106999942
+            },
+            {
+              "baseline": 102705250,
+              "candidate": 92140292
+            }
+          ],
+          "gain_pct": 10.28667765279769,
+          "faster_pairs": 5
+        },
+        "defer-await-return-value": {
+          "iterations": 4257,
+          "pairs_ns": [
+            {
+              "baseline": 99257691,
+              "candidate": 98047785
+            },
+            {
+              "candidate": 96812310,
+              "baseline": 97198295
+            },
+            {
+              "baseline": 97764883,
+              "candidate": 95017693
+            },
+            {
+              "candidate": 94749845,
+              "baseline": 98412723
+            },
+            {
+              "baseline": 94803184,
+              "candidate": 101190997
+            },
+            {
+              "candidate": 98558253,
+              "baseline": 92911711
+            },
+            {
+              "baseline": 95863658,
+              "candidate": 93976435
+            }
+          ],
+          "gain_pct": 1.2189544082785484,
+          "faster_pairs": 5
+        }
+      }
+    }
+  }
+}

@@ -21,3 +21,5 @@ The same runs moved no other workload because of the rename of `std:*` and `lib:
 
 - A script that spawns and awaits many short tasks spends more time in the scheduler than it did. Batch the work into fewer tasks where that matters.
 - The main suspect is the change that made `task.wait` follow Lute's turn order through a single scheduler driver; it has not been measured yet. The steps to pick this up are in neoc's revisit log.
+
+**Later finding (same day):** the suspect named above is not the cause; three earlier changes to how tasks run are, and one part of the cost is removed (about 10%). See [where the cost came from](2026-12-07-task-spawn-await-culprits.md).

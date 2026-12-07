@@ -1198,6 +1198,29 @@ mod tests {
         loaded.map(|_| printed).map_err(|error| error.to_string())
     }
 
+    /// A deployed app, loaded as a node loads it (`Vm::load`), reads its heap's size with `collectgarbage("count")` but
+    /// cannot run a full collection, which its time budget cannot interrupt (story 033 of `NeoCloud`, criterion 8; neoc's
+    /// decision 038).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_deployed_app_counts_its_heap_but_cannot_collect() {
+        let main = r#"
+local count = collectgarbage("count")
+print(`count: {typeof(count)} {count > 0 and count == math.floor(count)}`)
+print(`collectgarbage(): {select(2, pcall(collectgarbage))}`)
+print(`collectgarbage("collect"): {select(2, pcall(collectgarbage, "collect"))}`)
+"#;
+        let app: Bundle =
+            serde_json::from_value(serde_json::json!({ "files": { "main.luau": main } })).unwrap();
+        assert_eq!(
+            deploy(app).await.unwrap(),
+            [
+                "count: number true",
+                "collectgarbage(): collectgarbage must be called with 'count'",
+                "collectgarbage(\"collect\"): collectgarbage must be called with 'count'",
+            ]
+        );
+    }
+
     /// A deployed app, loaded through `Vm::load` with its yielding `require`, loads its own bundled module and none of a
     /// host file that is there outside its bundle: not by an absolute alias it carries, an alias to the file's root, `..`
     /// past the bundle's root, an absolute name or an absolute `package.path`.

@@ -100,6 +100,10 @@ jobs:
       # the launcher's completion check on a stand-in Lute: a run cut short does not pass, whatever its exit status
       - name: Check the launcher's completion check
         run: scripts/lute.check.sh
+      # every Cargo.lock outside the workspace that records a workspace crate (found by search) records its version and
+      # resolves unchanged: a version bump that leaves one behind fails here, naming the file (NEOC-731)
+      - name: Check out-of-workspace lockfiles record the workspace version
+        run: scripts/lockfiles.py check
       # the selector's black-box spec (Gherkin, run by behave as fd-build names for a Python CLI): it drives the entry point on temporary Git repositories
       - name: Spec the change selector (behave)
         run: pipx run --spec behave==1.3.3 behave scripts/features
@@ -235,8 +239,12 @@ jobs:
       # The Linux lane owns the features that need Docker (Lute's image) and fails them when it is missing (macOS runners
       # have no Docker). Linux and macOS run the `@needs-lute` features, which fail when the pinned Lute cannot be
       # fetched or run; the Windows lane leaves them out by tag (above).
+      # NEOC_FEATURES_SELFCHECK makes the feature runner's `--input` probe (a plain path or a glob selecting the wrong
+      # feature, or none) fail the run on every lane; run by hand, the probe only warns.
       - name: cargo test (affected packages)
         if: env.ARGS != ''
+        env:
+          NEOC_FEATURES_SELFCHECK: "1"
         run: |
           case "$RUNNER_OS" in
             Linux) ;;

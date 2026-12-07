@@ -176,9 +176,15 @@ class Selector(unittest.TestCase):
 
     def test_inert_script_runs_nothing(self):
         for path in ("scripts/install.sh", "scripts/lute-coverage.sh", "scripts/lute-coverage.check.sh",
-                     "scripts/lute.check.sh"):
+                     "scripts/lute.check.sh", "scripts/lockfiles.py", "scripts/test_lockfiles.py",
+                     "scripts/features/lockfiles.feature", "scripts/features/steps/lockfiles_steps.py"):
             r = run(path)
             self.assertFalse(r["rust"] or r["full"] or r["images"] or r["lute"], path)
+
+    def test_the_selectors_own_spec_is_still_full(self):
+        for path in ("scripts/features/affected.feature", "scripts/features/steps/affected_steps.py",
+                     "scripts/features/environment.py"):
+            self.assertTrue(run(path)["full"], path)
 
     def test_unknown_base_is_full(self):
         self.assertIsNone(affected.git_files("0" * 40, "HEAD", False))
