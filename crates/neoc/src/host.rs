@@ -27,7 +27,8 @@ pub fn report_error(err: NeocError) -> ! {
 
 /// Ends the run with status 1, after writing `report` to stderr (nothing when it is empty: the run said it already).
 pub fn fail(report: &str) -> ! {
-    // the process ends here: unit tests check the report (`script_report`), the features check the exit
+    // coverage: the process ends here, so no unit test runs this function; unit tests check every report it is given
+    // (`script_report`, `run`, `run_command`) and the features check the exit
     if !report.is_empty() {
         eprintln!("{report}");
     }
@@ -76,6 +77,7 @@ pub async fn run_script(
     files: &(dyn Fn(&str) -> Option<String> + Sync),
 ) {
     if let Err(report) = try_run_script(engine, source, name, files).await {
+        // coverage: ends the process (`fail`); the features check it
         fail(&report);
     }
 }
@@ -231,12 +233,10 @@ pub fn engine_with_args(program: &str, user_args: &[String], config: &PackageCon
 /// with what was run and its arguments as its `...` (the invocation `engine_with_args` recorded), and the run lasts
 /// until no work is left (no thread ready or waiting, no live handle). Times its active and suspended polls.
 async fn execute(engine: &mlua::Lua, chunk: mlua::chunk::Chunk<'_>) -> mlua::Result<()> {
+    use mlua::IntoLuaMulti as _;
     let main = chunk.into_function()?;
-    let invocation = neoc_vm::lute::invocation(engine).unwrap_or_default();
-    let args = invocation
-        .iter()
-        .map(|arg| engine.create_string(arg).map(mlua::Value::String))
-        .collect::<mlua::Result<_>>()?;
+    let invocation = mlua::Variadic::from(neoc_vm::lute::invocation(engine).unwrap_or_default());
+    let args = invocation.into_lua_multi(engine)?;
     neoc_vm::scheduler::Scheduler::run_with(engine, main, args)
         .instrument(tracing::info_span!(target: "neoc_perf", "vm.execute"))
         .await

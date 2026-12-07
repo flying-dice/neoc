@@ -687,28 +687,21 @@ fn require(
     // the chunk that called `require`: the first frame above it that is not a native function, as mlua's
     // require-by-string looks for it (level 0 is this function, 1 the Luau `require`)
     let note = lua.create_function(move |lua, ()| {
-        let mut found = None;
-        for level in 2..64 {
-            let frame = lua.inspect_stack(level, |debug| {
-                let source = debug.source();
-                (source.what != "C")
-                    .then(|| (source.source.map(std::borrow::Cow::into_owned), debug.function()))
-            });
-            match frame {
-                None => break,
-                Some(None) => {}
-                Some(Some((source, function))) => {
-                    found = match source {
-                        Some(chunk) => {
-                            let library = crate::luau_require::is_library_code(lua, &function)?;
-                            Some(crate::luau_require::Noted { chunk, library })
-                        }
-                        None => None,
-                    };
-                    break;
-                }
-            }
-        }
+        let frame = (2..64)
+            .map_while(|level| {
+                lua.inspect_stack(level, |debug| {
+                    let source = debug.source();
+                    (source.what != "C")
+                        .then(|| (source.source.map(std::borrow::Cow::into_owned), debug.function()))
+                })
+            })
+            .flatten()
+            .next();
+        // and whether its code is Lute's library's, as the engine loaded it, whatever its chunk is named
+        let found = frame.and_then(|(source, function)| {
+            let library = crate::luau_require::is_library_code(lua, &function);
+            source.map(|chunk| crate::luau_require::Noted { chunk, library })
+        });
         *caller.lock().unwrap_or_else(PoisonError::into_inner) = found;
         Ok(())
     })?;

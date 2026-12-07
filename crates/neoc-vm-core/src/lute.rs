@@ -438,6 +438,26 @@ mod tests {
         assert_eq!(super::invocation(&lua), Some(vec!["s.luau".to_owned(), "a".to_owned()]));
     }
 
+    /// A run hands the main chunk its first resume arguments as its `...`, with no frame of the engine's below it
+    /// (`Scheduler::run_with`); `Scheduler::run` hands it none.
+    #[tokio::test]
+    async fn a_runs_main_chunk_gets_its_arguments_as_its_dots() {
+        use crate::scheduler::Scheduler;
+        let lua = crate::package::make_engine(crate::Life::new(), &crate::package::PackageConfig::default())
+            .unwrap();
+        let main = lua
+            .load("said = select('#', ...) .. ':' .. table.concat({ ... }, '|') .. ':' .. tostring((debug.info(2, 's')))")
+            .into_function()
+            .unwrap();
+        let args = mlua::MultiValue::from_iter(
+            ["s.luau", "a"].map(|arg| mlua::Value::String(lua.create_string(arg).unwrap())),
+        );
+        Scheduler::run_with(&lua, main.clone(), args).await.unwrap();
+        assert_eq!(lua.globals().get::<String>("said").unwrap(), "2:s.luau|a:nil");
+        Scheduler::run(&lua, main).await.unwrap();
+        assert_eq!(lua.globals().get::<String>("said").unwrap(), "0::nil");
+    }
+
     /// `typeof`'s names, and `luaL_typeerrorL`'s two wordings.
     #[test]
     fn a_wrong_argument_is_worded_as_luau_words_it() {

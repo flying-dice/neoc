@@ -17,7 +17,7 @@ use config::Config;
 use errors::NeocError;
 use host::{
     block_on_runtime, drain_scheduler, engine_with_args, fs_package_config,
-    install_shutdown_handler, report_error, run_script, try_run_script,
+    install_shutdown_handler, try_run_script,
 };
 
 use std::io::{BufReader, IsTerminal};
@@ -52,22 +52,7 @@ enum Commands {
     #[command(
         override_usage = "neoc run [OPTIONS] <SCRIPT> [ARGS]...\n       neoc run [OPTIONS] --eval <SOURCE> [ARGS]..."
     )]
-    Run {
-        /// The script: a `.luau` or `.lua` file, or a package (a folder, a `.zip` or a `.tar.gz`).
-        #[arg(required_unless_present = "eval", conflicts_with = "eval")]
-        script: Option<String>,
-        /// Evaluate the given Lua source string in-process instead of reading
-        /// a file. It stands where the script would: what follows it is the
-        /// snippet's arguments.
-        #[arg(short = 'e', long = "eval", value_name = "SOURCE")]
-        eval: Option<String>,
-        #[command(flatten)]
-        permissions: PermissionFlags,
-        /// The script's arguments: every argument after the script (or after `--eval <SOURCE>`), as written, as `...`,
-        /// `_NEOC_ARGS` and `@lute/process.args` give them.
-        #[arg(last = true, value_name = "ARGS")]
-        args: Vec<String>,
-    },
+    Run(RunArgs),
     /// Start a project: an app, a Luau library, a native module in Rust, or an app with one. Writes files; never
     /// runs cargo.
     Init(init::Init),
@@ -77,6 +62,25 @@ enum Commands {
     Bundle(package::Bundle),
     /// Native modules: the ABI this neoc loads, and whether a built library is one it loads.
     Module(module::Module),
+}
+
+/// `neoc run`'s command line, as clap reads it once [`separate_script_arguments`] has put a `--` after the script.
+#[derive(Debug, Args)]
+struct RunArgs {
+    /// The script: a `.luau` or `.lua` file, or a package (a folder, a `.zip` or a `.tar.gz`).
+    #[arg(required_unless_present = "eval", conflicts_with = "eval")]
+    script: Option<String>,
+    /// Evaluate the given Lua source string in-process instead of reading
+    /// a file. It stands where the script would: what follows it is the
+    /// snippet's arguments.
+    #[arg(short = 'e', long = "eval", value_name = "SOURCE")]
+    eval: Option<String>,
+    #[command(flatten)]
+    permissions: PermissionFlags,
+    /// The script's arguments: every argument after the script (or after `--eval <SOURCE>`), as written, as `...`,
+    /// `_NEOC_ARGS` and `@lute/process.args` give them.
+    #[arg(last = true, value_name = "ARGS")]
+    args: Vec<String>,
 }
 
 /// A subcommand's failure, as the plain line the others print.
@@ -198,14 +202,49 @@ async fn run(path: &str, user_args: &[String], config: &PackageConfig) -> Result
     }
 }
 
-/// Evaluates an inline Lua snippet in-process, with no file on disk, under the
-/// chunk name `<eval>`. The arguments after the source are bound as `_NEOC_ARGS`.
-async fn run_eval(source: &str, user_args: &[String], config: &PackageConfig) {
-    install_shutdown_handler();
-
+/// Evaluates an inline Lua snippet in-process, with no file on disk, under the chunk name `<eval>`. The arguments after
+/// the source are bound as `_NEOC_ARGS`. `Err` is what stderr gets when it fails.
+async fn run_eval(
+    source: &str,
+    user_args: &[String],
+    config: &PackageConfig,
+) -> Result<(), String> {
     let engine = engine_with_args("<eval>", user_args, config);
-    run_script(&engine, source.as_bytes(), "<eval>", &|_| None).await;
+    try_run_script(&engine, source.as_bytes(), "<eval>", &|_| None).await?;
     drain_scheduler(&engine).await;
+    Ok(())
+}
+
+/// `neoc run`: a package (a folder, a `.zip` or a `.tar.gz`) with its own entry, files and permissions; else a script
+/// file or `--eval`, under `neoc.json`, the flags and `NEOC_ALLOW`. `Err` is what stderr gets before the run ends with
+/// status 1.
+fn run_command(run_args: RunArgs) -> Result<(), String> {
+    let RunArgs {
+        script,
+        eval,
+        permissions,
+        args,
+    } = run_args;
+    let permissions = permissions.with_environment();
+    if let Some(path) = script
+        .as_deref()
+        .filter(|path| package::is_package_path(path))
+    {
+        package::run(path, args, &permissions);
+        return Ok(());
+    }
+    let config = build_package_config(&permissions, eval.as_deref())
+        .map_err(|e| format!("{:?}", miette::Report::new(*e)))?;
+    install_shutdown_handler();
+    let (tell, outcome) = std::sync::mpsc::channel();
+    block_on_runtime("run", async move {
+        let ran = match (eval, script) {
+            (Some(source), _) => run_eval(&source, &args, &config).await,
+            (None, path) => run(&path.unwrap_or_default(), &args, &config).await,
+        };
+        let _ = tell.send(ran);
+    });
+    outcome.try_recv().unwrap_or(Ok(()))
 }
 
 /// A namespaced module name that is not one of the runtime's is an error that lists the close ones. A bare name is a
@@ -389,6 +428,8 @@ fn separate_script_arguments(args: &mut Vec<OsString>) {
     }
 }
 
+// coverage: the process's entry point, which unit tests cannot call (it reads the process's own arguments and ends the
+// process); the features run it, and unit tests cover what it calls (`command_line`, `run_command`)
 fn main() {
     // A self-contained executable carries its payload in a trailer and is invoked as `<exe> [script args]`, with no
     // subcommand: run it before clap parses, so bundled binaries never see a CLI surface.
@@ -407,36 +448,10 @@ fn main() {
             println!("built {}", output.display());
         }
         Commands::Module(args) => println!("{}", ok_or_exit(module::run(&args))),
-        Commands::Run {
-            script,
-            eval,
-            permissions,
-            args,
-        } => {
-            let permissions = permissions.with_environment();
-            // a directory, a .zip or a .tar.gz is a package: its own entry, files and permissions
-            if let Some(path) = script
-                .as_deref()
-                .filter(|path| package::is_package_path(path))
-            {
-                package::run(path, args, &permissions);
-                return;
-            }
-            let config = build_package_config(&permissions, eval.as_deref())
-                .unwrap_or_else(|e| report_error(*e));
-            match (eval, script) {
-                (Some(source), _) => block_on_runtime("eval", async move {
-                    run_eval(&source, &args, &config).await;
-                }),
-                (None, Some(path)) => block_on_runtime("file", async move {
-                    install_shutdown_handler();
-                    if let Err(report) = run(&path, &args, &config).await {
-                        host::fail(&report);
-                    }
-                }),
-                // clap requires one of the two
-                (None, None) => {}
-            }
+        // coverage: the process's entry point (clap reads the process's own arguments); what `run_command` reports, which
+        // unit tests check, ends the process here, and the features check it
+        Commands::Run(run_args) => {
+            run_command(run_args).unwrap_or_else(|report| host::fail(&report));
         }
     }
 }
@@ -559,12 +574,12 @@ mod tests {
     #[test]
     fn clap_reads_the_script_and_its_arguments() {
         let parsed = |args: &[&str]| match Cli::try_parse_from(line(args)).map(|cli| cli.command) {
-            Ok(Commands::Run {
+            Ok(Commands::Run(RunArgs {
                 script,
                 eval,
                 permissions,
                 args,
-            }) => Some((script, eval, permissions.allow, args)),
+            })) => Some((script, eval, permissions.allow, args)),
             _ => None,
         };
         let owned = |words: &[&str]| {
@@ -645,8 +660,55 @@ mod tests {
             missing.starts_with(&format!("error: {}: ", path("missing.luau"))),
             "{missing}"
         );
+        // a require that fails in another file of the script reads that file for its diagnostic
+        fs::write(path("uses.luau"), "require('./inner')").unwrap();
+        fs::write(path("inner.luau"), "local x = 1\nrequire('nothere')").unwrap();
+        let inner = run(&path("uses.luau"), &[], &config).await.unwrap_err();
+        assert!(inner.contains("require('nothere')"), "{inner}");
         let retired = run(&path("old.neoc"), &[], &config).await.unwrap_err();
         assert!(retired.contains("no longer supported"), "{retired}");
+    }
+
+    /// `neoc run` once clap has read it: a package, a script file or `--eval`, and what stderr gets when it fails.
+    #[test]
+    fn neoc_run_runs_a_package_a_file_or_a_snippet() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let read = |words: &[&str]| match Cli::try_parse_from(line(words)).map(|cli| cli.command) {
+            Ok(Commands::Run(run_args)) => run_args,
+            other => panic!("not a run: {other:?}"),
+        };
+        fs::create_dir_all(path("app")).unwrap();
+        fs::write(path("app/main.luau"), "assert(select('#', ...) == 2)").unwrap();
+        assert_eq!(
+            run_command(read(&["neoc", "run", "--no-prompt", &path("app"), "a"])),
+            Ok(())
+        );
+        fs::write(path("s.luau"), "assert(select(2, ...) == 'x')").unwrap();
+        assert_eq!(
+            run_command(read(&["neoc", "run", "--no-prompt", &path("s.luau"), "x"])),
+            Ok(())
+        );
+        let failed = run_command(read(&["neoc", "run", &path("s.luau"), "y"])).unwrap_err();
+        assert!(failed.contains("assertion failed!"), "{failed}");
+        assert_eq!(
+            run_command(read(&["neoc", "run", "-e", "assert(... == '<eval>')"])),
+            Ok(())
+        );
+        let raised = run_command(read(&["neoc", "run", "-e", "error('no', 0)"])).unwrap_err();
+        assert!(raised.starts_with("no\nstacktrace:"), "{raised}");
+        let unknown = run_command(read(&[
+            "neoc",
+            "run",
+            "--allow",
+            "lib:jsn",
+            &path("s.luau"),
+        ]))
+        .unwrap_err();
+        assert!(
+            unknown.contains("lib:jsn") && unknown.contains("lib:json"),
+            "{unknown}"
+        );
     }
 
     /// A test file ends with its verdict: a failed test fails the run, with nothing more for stderr.

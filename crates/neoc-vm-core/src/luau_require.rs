@@ -129,15 +129,12 @@ fn library_environment(lua: &Lua) -> mlua::Result<mlua::Table> {
 }
 
 /// Whether `function` is code the engine loaded from Lute's embedded library: whether it runs on a global table the
-/// engine gave one of the library's files.
-///
-/// # Errors
-/// Fails when the engine cannot allocate the record of those tables.
-pub fn is_library_code(lua: &Lua, function: &Function) -> mlua::Result<bool> {
-    match function.environment() {
-        Some(globals) => library_globals(lua)?.raw_get(globals),
-        None => Ok(false),
-    }
+/// engine gave one of the library's files. No, when the record of those tables cannot be read or made.
+#[must_use]
+pub fn is_library_code(lua: &Lua, function: &Function) -> bool {
+    function
+        .environment()
+        .is_some_and(|globals| library_globals(lua).and_then(|known| known.raw_get(globals)).unwrap_or(false))
 }
 
 impl LuteRequirer {
@@ -528,11 +525,11 @@ mod tests {
         let refused = spoofed.unwrap_err().to_string();
         assert!(refused.contains("could not reset to requiring context"), "{refused}");
         let named = lua.load("return 1").set_name("@@std/x").into_function().unwrap();
-        assert!(!is_library_code(&lua, &named).unwrap());
-        assert!(!is_library_code(&lua, &lua.create_function(|_, ()| Ok(())).unwrap()).unwrap());
+        assert!(!is_library_code(&lua, &named));
+        assert!(!is_library_code(&lua, &lua.create_function(|_, ()| Ok(())).unwrap()));
         // a function of a file the engine loaded from Lute's library
         let loaded: mlua::Function = lua.load("return require('@std/stringext').hasPrefix").eval().unwrap();
-        assert!(is_library_code(&lua, &loaded).unwrap());
+        assert!(is_library_code(&lua, &loaded));
     }
 
     /// In an engine whose built-ins stay writable, a file of Lute's library reads and writes the engine's globals
