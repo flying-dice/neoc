@@ -80,7 +80,7 @@ FULL = [
 IMAGE_FILES = ["Dockerfile", ".dockerignore", "crates/neocloud/Dockerfile", "crates/neocloud/compose.yaml", "crates/neocloud/nginx.conf"]
 BENCH = ["crates/neocloud/benchmarks/*", "crates/neoc/benchmarks/*"]
 # Installers are shipped, not built or tested here; the coverage tool is run by hand, and its rules are checked by the
-# lint job (scripts/lute-coverage.check.sh), which runs on every change.
+# lint job (scripts/lute-coverage.check.sh, scripts/lute.check.sh), which runs on every change.
 INERT = [
     "scripts/install.sh",
     "scripts/install.ps1",
@@ -88,6 +88,7 @@ INERT = [
     "scripts/check-slow.sh",
     "scripts/lute-coverage.sh",
     "scripts/lute-coverage.check.sh",
+    "scripts/lute.check.sh",
     "STATUS.md",
 ]
 

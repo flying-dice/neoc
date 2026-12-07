@@ -28,7 +28,140 @@
 # whichever rename lands last is still correct. A file system error (an unwritable .tools, a full disk) stops the run
 # at once, naming the path, and nothing waits on anything. scripts/lute-tests.cache-check.sh proves all of this.
 # An install says "fetching" on stderr when it downloads the zip and "unpacking" when it reads the one LUTE_ARCHIVE names.
+#
+# The scoreboard and its self-check (scripts/lute-tests.luau, scripts/lute-tests.check.luau, however Lute is asked to run
+# them) are run with a completion
+# check, a defensive one: Lute v1.0.0 has been shown to end a run early with status 0 when a script waits on a child VM
+# (.issues/lute/a-child-vm-call-can-end-the-run-early.md), and a gate that read only the exit status would pass a run
+# that stopped before its verdict. Whenever the launcher runs either script it chooses a nonce, passes `--nonce <token>`
+# last, and trusts the run only when its last line is `lute-gate: done <nonce>`, which the script prints once it has its
+# verdict; with `--at-least N` it also needs a `Passing: P / T` line with P >= N. It checks both whatever Lute's exit
+# status was, fails (status 1, saying why on stderr) when either is missing, strips the record from what it prints, and
+# otherwise exits with the script's own status (a usage refusal, status 2, is passed through: nothing ran).
+# scripts/lute.check.sh proves the check on a stand-in Lute. LUTE_SH_FUNCTIONS_ONLY=1 makes the file define its functions
+# and stop, for that check; it runs nothing and fetches nothing.
 set -eu
+
+# Whether the arguments run a gate script. Lute's own options are not parsed (they take operands, and `run` is optional),
+# so the rule is one that cannot be bypassed: the run is gated when any argument names a gate script, that is, when its
+# last path component, less trailing slashes and a `.luau` extension, is `lute-tests` or `lute-tests.check`. Two things
+# run no script and are left alone: a first argument that is another Lute command (`lint`, `check`, `compile`, `setup`,
+# ...: anything but `run`, `pkg run` or a path), and `--help`, `-h` or `--version` before the gate script (after it, such a
+# word is the script's or an option's operand, `--json -h`, and the run is still gated).
+lute_gate_applies() {
+  case "${1:-}" in
+    pkg) [ "${2:-}" = run ] || return 1 ;;
+    run | */* | *.luau) ;;
+    -*) ;;
+    lute-tests | lute-tests.check) ;;
+    *) return 1 ;;
+  esac
+  gate_hit=
+  for gate_arg in "$@"; do
+    case "$gate_arg" in
+      --help | -h | --version) [ -n "$gate_hit" ] || return 1 ;;
+    esac
+    while :; do
+      case "$gate_arg" in
+        */) gate_arg=${gate_arg%/} ;;
+        *) break ;;
+      esac
+    done
+    gate_arg=${gate_arg##*/}
+    gate_arg=${gate_arg%.luau}
+    case "$gate_arg" in
+      lute-tests | lute-tests.check) gate_hit=1 ;;
+    esac
+  done
+  [ -n "$gate_hit" ]
+}
+
+# Stops the gated run on a signal: forwards it to Lute, waits for it, removes the capture file, exits with `$1`.
+lute_gate_cancel() {
+  trap '' INT TERM HUP
+  kill -TERM "$gate_pid" 2>/dev/null || true
+  wait "$gate_pid" 2>/dev/null || true
+  rm -f "$gate_out"
+  exit "$1"
+}
+
+# `lute_gated_run <lute> <lute args...>`: runs Lute with a nonce after the arguments and checks the completion record.
+lute_gated_run() {
+  gate_lute=$1
+  shift
+  gate_nonce=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+  gate_out=$(mktemp "${TMPDIR:-/tmp}/lute-gate.XXXXXX") || {
+    echo "scripts/lute.sh: cannot make a temporary file to check the run's completion" >&2
+    return 1
+  }
+  # the floor the caller asked for, if any: the operand of the script's own --at-least
+  gate_floor=
+  gate_prev=
+  for gate_word in "$@"; do
+    if [ "$gate_prev" = --at-least ]; then gate_floor=$gate_word; fi
+    gate_prev=$gate_word
+  done
+  # Lute runs in the background so that a signal to the launcher reaches it (its stdin stays the launcher's)
+  gate_saved=$(trap)
+  trap 'rm -f "$gate_out"' EXIT
+  trap 'lute_gate_cancel 130' INT
+  trap 'lute_gate_cancel 143' TERM
+  trap 'lute_gate_cancel 129' HUP
+  gate_status=0
+  "$gate_lute" "$@" --nonce "$gate_nonce" >"$gate_out" <&0 &
+  gate_pid=$!
+  wait "$gate_pid" || gate_status=$?
+  trap - EXIT INT TERM HUP
+  if [ -n "$gate_saved" ]; then eval "$gate_saved"; fi
+  if [ "$gate_status" -eq 2 ]; then
+    cat "$gate_out"
+    rm -f "$gate_out"
+    return 2
+  fi
+  gate_why=
+  gate_complete=
+  if [ "$(tail -n 1 "$gate_out")" != "lute-gate: done $gate_nonce" ]; then
+    gate_why="the run did not end with its completion record 'lute-gate: done $gate_nonce' (exit status $gate_status): it was cut short"
+  else
+    gate_complete=1
+    if [ -n "$gate_floor" ]; then
+      gate_passing=$(sed -n 's/^Passing: \([0-9][0-9]*\) \/ [0-9][0-9]*$/\1/p' "$gate_out" | tail -n 1)
+      if [ -z "$gate_passing" ]; then
+        gate_why="no 'Passing: N / M' line in the run's output"
+      elif [ "$gate_passing" -lt "$gate_floor" ]; then
+        gate_why="$gate_passing pass, fewer than the floor of $gate_floor"
+      fi
+    fi
+  fi
+  if [ -n "$gate_why" ]; then
+    # the verified record is stripped here too: what is printed is what the script printed
+    if [ -n "$gate_complete" ]; then sed '$d' "$gate_out"; else cat "$gate_out"; fi
+    rm -f "$gate_out"
+    echo "scripts/lute.sh: FAILED: $gate_why" >&2
+    return 1
+  fi
+  sed '$d' "$gate_out"
+  rm -f "$gate_out"
+  return "$gate_status"
+}
+
+# `lute_dispatch <lute> <lute args...>`: what the launcher does with the pinned binary once it has it: a gate script is
+# run with the completion check, anything else is Lute's own run.
+lute_dispatch() {
+  gate_bin=$1
+  shift
+  if lute_gate_applies "$@"; then
+    gate_result=0
+    lute_gated_run "$gate_bin" "$@" || gate_result=$?
+    exit "$gate_result"
+  fi
+  exec "$gate_bin" "$@"
+}
+
+if [ -n "${LUTE_SH_FUNCTIONS_ONLY-}" ]; then
+  # shellcheck disable=SC2317  # sourced: `return` ends the file; run: `exit` does
+  return 0 2>/dev/null || exit 0
+fi
 
 VERSION=1.0.0
 BASE="https://github.com/luau-lang/lute/releases/download/v$VERSION"
@@ -206,4 +339,4 @@ if [ "${1-}" = --path ]; then
   exit 0
 fi
 trap - EXIT HUP INT TERM
-exec "$bin" "$@"
+lute_dispatch "$bin" "$@"

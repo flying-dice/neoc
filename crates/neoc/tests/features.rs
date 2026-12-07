@@ -555,6 +555,18 @@ fn stdout_is_lines(cli: &mut Cli, step: &Step) {
     );
 }
 
+/// The whole of stdout, nothing trimmed: the doc string's lines, each ended by a newline, so a trailing field or a missing
+/// or extra line fails.
+#[then(regex = r"^stdout is exactly:$")]
+fn stdout_is_exactly(cli: &mut Cli, step: &Step) {
+    assert_eq!(
+        cli.last().stdout.replace("\r\n", "\n"),
+        format!("{}\n", docstring(step)),
+        "{:?}",
+        cli.last()
+    );
+}
+
 #[then(regex = r"^stdout contains `(.+)`$")]
 fn stdout_contains(cli: &mut Cli, text: String) {
     assert!(
@@ -593,6 +605,11 @@ fn stderr_says(cli: &mut Cli, text: String) {
         "{:?}",
         cli.last()
     );
+}
+
+#[then(regex = r"^stderr is empty$")]
+fn stderr_is_empty(cli: &mut Cli) {
+    assert_eq!(cli.last().stderr, "", "{:?}", cli.last());
 }
 
 #[then(regex = r"^stderr does not contain `(.+)`$")]
@@ -897,9 +914,24 @@ fn scoreboard_args(args: &str) -> (String, Vec<String>) {
 #[when(regex = r"^I check the Lute scoreboard on its own fixtures(?: with `(.*)`)?$")]
 fn run_scoreboard(cli: &mut Cli, args: String) {
     let (script, rest) = scoreboard_args(&args);
-    let mut all = vec!["run".into(), script];
-    all.extend(rest);
-    cli.run_path(pinned_lute(), &all);
+    // through the launcher, as CI and the coverage script run it: it checks that the run ended with its completion
+    // record (a defensive check: Lute has been shown to end a run early with status 0,
+    // .issues/lute/a-child-vm-call-can-end-the-run-early.md), and strips the record from what it prints. Windows has no
+    // such launcher yet (scripts/lute.ps1) and runs the pinned binary itself.
+    if cfg!(windows) {
+        let mut all = vec!["run".into(), script];
+        all.extend(rest);
+        cli.run_path(pinned_lute(), &all);
+    } else {
+        let launcher = PathBuf::from(REPO).join("scripts").join("lute.sh");
+        let mut all = vec![
+            launcher.to_string_lossy().into_owned(),
+            "run".into(),
+            script,
+        ];
+        all.extend(rest);
+        cli.run_path(PathBuf::from("sh"), &all);
+    }
 }
 
 /// Runs the scoreboard under the pinned Lute, then the same script unchanged under neoc (the run options give it the
@@ -1186,8 +1218,12 @@ fn lute_run(cli: &Cli) -> &Run {
 
 #[then(regex = r"^both exit with status (\d+)$")]
 fn both_exit_with(cli: &mut Cli, status: i32) {
-    assert_eq!(lute_run(cli).status, status, "Lute: {:?}", lute_run(cli));
-    assert_eq!(cli.last().status, status, "neoc: {:?}", cli.last());
+    // both runs, whichever fails: a failure names the status each had, and what each printed
+    let (neoc, lute) = (cli.last(), lute_run(cli));
+    assert!(
+        lute.status == status && neoc.status == status,
+        "both should exit with status {status}: neoc {neoc:?} / Lute {lute:?}"
+    );
 }
 
 #[then(regex = r"^both print the same, non-empty stdout$")]
