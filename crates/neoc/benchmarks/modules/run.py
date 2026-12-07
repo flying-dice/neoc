@@ -71,9 +71,13 @@ def snapshot(folder):
 
 
 def write_driver(folder, module):
-    if not re.fullmatch(r"(std|lib):[a-z][a-z0-9_]*", module):
+    name = re.fullmatch(r"@neoc/([a-z][a-z0-9_]*)", module)
+    if not name:
         raise ValueError(f"invalid module name: {module}")
-    fixture = HERE / "cases" / (module.replace(":", "-") + ".luau")
+    # a case keeps the file name it had before the rename to @neoc/*: std-fs.luau, lib-json.luau
+    fixture = next((HERE / "cases").glob(f"*-{name[1]}.luau"), None)
+    if fixture is None:
+        raise ValueError(f"no benchmark case for {module}")
     driver = folder / (fixture.stem + ".luau")
     source = fixture.read_text()
     measure = (HERE / "measure.luau").read_text()
@@ -91,7 +95,7 @@ if not cleaned then error(cleanup_failure, 0) end
 
 
 def command(binary, driver, module, case, iterations, grants):
-    allow = ",".join(dict.fromkeys([module, "std:time", *grants]))
+    allow = ",".join(dict.fromkeys([module, "@neoc/time", *grants]))
     return [str(binary), "run", "--allow", allow, str(driver), str(case), str(iterations)]
 
 

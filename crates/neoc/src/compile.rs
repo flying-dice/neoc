@@ -1,6 +1,6 @@
 //! `neoc compile`: one executable of an app, made from pieces that are already built, with no compiler in it.
 //!
-//! It is a copy of this `neoc` with a payload appended (`lib:compile`'s, see `neoc-vm-lib-compile`): the app as a bundle
+//! It is a copy of this `neoc` with a payload appended (`@neoc/compile`'s, see `neoc-vm-lib-compile`): the app as a bundle
 //! (the entry and every Luau file it requires, as `neoc bundle` writes them), the modules `neoc.json` allows, and the
 //! native libraries among them, which are found on `package.cpath` (`LUA_CPATH`, and the templates the app's own Luau
 //! gives it) where the user's own `cargo build --release` put them. When the executable starts it extracts the
@@ -83,7 +83,10 @@ pub fn run(args: &Compile) -> Result<PathBuf, String> {
     let cpath =
         literal_cpath_templates(&source).join(";") + ";" + &PackageConfig::default().cpath();
     let mut natives = Vec::new();
-    for name in allow.iter().filter(|name| !name.contains(':')) {
+    for name in allow
+        .iter()
+        .filter(|name| !neoc_vm::modules::is_scoped(name))
+    {
         natives.push(library(&cpath, name)?);
     }
     let stub = std::env::current_exe().map_err(|e| format!("cannot find neoc itself: {e}"))?;

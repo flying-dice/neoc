@@ -568,7 +568,7 @@ impl Vm {
 /// A handler's return value as an HTTP response:
 /// - a string: 200, text;
 /// - an `http.response(...)`: as given;
-/// - a `lib:json` handle: 200, JSON;
+/// - a `@neoc/json` handle: 200, JSON;
 /// - a plain table the script built: 200, JSON;
 /// - `nil`: 204.
 fn response(lua: &Lua, out: LuaValue) -> mlua::Result<Response> {
@@ -581,7 +581,7 @@ fn response(lua: &Lua, out: LuaValue) -> mlua::Result<Response> {
     };
     let wrong = || {
         mlua::Error::runtime(
-            "an http handler returns a string, a lib:json handle, an http.response(...) or nil",
+            "an http handler returns a string, a @neoc/json handle, an http.response(...) or nil",
         )
     };
     match out {
@@ -610,7 +610,7 @@ fn response(lua: &Lua, out: LuaValue) -> mlua::Result<Response> {
         table @ LuaValue::Table(_) => {
             let value = lua.from_value::<Value>(table).map_err(|_| {
                 mlua::Error::runtime(
-                    "a reply table can hold only plain values: return a lib:json handle as it is, or put handles into a \
+                    "a reply table can hold only plain values: return a @neoc/json handle as it is, or put handles into a \
                      json.object() / json.array() and return that",
                 )
             })?;
@@ -814,19 +814,19 @@ mod tests {
 
     #[test]
     fn only_granted_modules_can_be_required_and_the_refusal_says_what_to_do() {
-        let config = PackageConfig::default().allowing(&["lib:json", "std:time"]);
+        let config = PackageConfig::default().allowing(&["@neoc/json", "@neoc/time"]);
         let (lua, _life) = sandboxed_engine(&config, 64 << 20, &Arc::new(AtomicU64::new(0))).unwrap();
-        explain_ungranted(&lua, "notes", &["lib:json"]).unwrap();
-        assert!(lua.load(r#"return require("lib:json")"#).eval::<mlua::Table>().is_ok());
+        explain_ungranted(&lua, "notes", &["@neoc/json"]).unwrap();
+        assert!(lua.load(r#"return require("@neoc/json")"#).eval::<mlua::Table>().is_ok());
         let refused =
-            lua.load(r#"return require("std:time")"#).eval::<mlua::Table>().unwrap_err().to_string();
+            lua.load(r#"return require("@neoc/time")"#).eval::<mlua::Table>().unwrap_err().to_string();
         assert!(
-            refused.contains(r#"std:time isn't granted to notes: declare it in neocloud.json "apis" and grant it (console: Environment)"#),
+            refused.contains(r#"@neoc/time isn't granted to notes: declare it in neocloud.json "apis" and grant it (console: Environment)"#),
             "{refused}"
         );
         let never =
-            lua.load(r#"return require("lib:compile")"#).eval::<mlua::Table>().unwrap_err().to_string();
-        assert!(never.contains("module 'lib:compile' not found"), "{never}");
+            lua.load(r#"return require("@neoc/compile")"#).eval::<mlua::Table>().unwrap_err().to_string();
+        assert!(never.contains(r#"unknown module "@neoc/compile""#), "{never}");
         let nothing = lua.load("return 1 + 1").eval::<i32>().unwrap();
         assert_eq!(nothing, 2, "pure Luau needs no grant");
     }

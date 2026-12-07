@@ -11,22 +11,23 @@ def test_the_grants_view_lists_declared_granted_and_pending(node):
     """The Environment page lists the app's modules as declared and granted, with any that are declared but pending
     marked."""
     app = node.unique("env")
-    node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": echo_app()}, "apis": HTTP + ["lib:json", "std:time"], "grant": HTTP})
+    node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": echo_app()}, "apis": HTTP + ["@neoc/json", "@neoc/time"], "grant": HTTP})
     g = node.grants(app)
-    assert same(g["declared"], HTTP + ["lib:json", "std:time"])
+    assert same(g["declared"], HTTP + ["@neoc/json", "@neoc/time"])
     assert same(g["granted"], HTTP)
-    assert same(g["pending"], ["lib:json", "std:time"])
+    assert same(g["pending"], ["@neoc/json", "@neoc/time"])
 
 
 @pytest.mark.story("neocloud", "012", ac=2)
 def test_the_offered_modules_are_grouped_by_kind_with_a_summary(node):
-    """Adding a module opens a dialog with a search box and the offered modules grouped (Platform, Standard, Library,
-    Native): the view carries each offered module's kind and summary."""
+    """Adding a module opens a dialog with a search box and the offered modules grouped (Platform, neoc, Native: neoc's
+    built-in `@neoc/*` modules are one group): the view carries each offered module's kind and summary."""
     app = node.unique("env")
     node.deploy(app)
     offered = node.grants(app)["offered"]
-    assert {o["kind"] for o in offered} == {"platform", "std", "lib"}
-    assert all(o["summary"] and o["module"].split(":")[0] in ("neocloud", "std", "lib") for o in offered)
+    assert {o["kind"] for o in offered} == {"platform", "neoc"}
+    assert all(o["summary"] and (o["module"].startswith("neocloud:") if o["kind"] == "platform"
+                                 else o["module"].startswith("@neoc/")) for o in offered)
 
 
 @pytest.mark.story("neocloud", "012", ac=2)
@@ -43,14 +44,14 @@ def test_the_history_of_module_changes_names_who_made_each(node):
     """The Environment page shows, per app, the history of changes to its modules with who or what made each."""
     app = node.unique("hist")
     node.deploy(app)
-    node.post("/api/apps/%s/grants/lib:json?by=cli" % app)
-    node.post("/api/apps/%s/grants/lib:csv?by=dev" % app)
-    node.mcp("grant_module", app=app, module="std:time")
-    node.delete("/api/apps/%s/grants/lib:json" % app)
+    node.post("/api/apps/%s/grants/%40neoc%2Fjson?by=cli" % app)
+    node.post("/api/apps/%s/grants/%40neoc%2Fcsv?by=dev" % app)
+    node.mcp("grant_module", app=app, module="@neoc/time")
+    node.delete("/api/apps/%s/grants/%40neoc%2Fjson" % app)
     h = node.history(app)
-    assert h[0]["module"] == "lib:json" and h[0]["action"] == "revoked" and h[0]["by"] == "console" and isinstance(h[0]["at"], float)
+    assert h[0]["module"] == "@neoc/json" and h[0]["action"] == "revoked" and h[0]["by"] == "console" and isinstance(h[0]["at"], float)
     by = {(e["module"], e["action"]): e["by"] for e in h}
-    assert by[("lib:json", "granted")] == "cli" and by[("lib:csv", "granted")] == "dev" and by[("std:time", "granted")] == "mcp"
+    assert by[("@neoc/json", "granted")] == "cli" and by[("@neoc/csv", "granted")] == "dev" and by[("@neoc/time", "granted")] == "mcp"
     assert node.mcp("grant_history", app=app)["history"][0]["by"] == "console"
     assert node.get("/api/apps/ghost-%s/grants-history" % app).status == 404
 
@@ -61,11 +62,11 @@ def test_the_history_of_module_changes_names_who_made_each(node):
 def test_a_direct_deploy_reports_granted_and_pending(node):
     """A direct deploy reports which declared modules were granted and which are pending."""
     app = node.unique("report")
-    r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": echo_app()}, "apis": HTTP + ["lib:json"], "grant": HTTP})
-    assert r.status == 201 and r.data["granted"] == HTTP and r.data["pending"] == ["lib:json"], r.data
-    cli_app = write_tree(node.root / node.unique("cliapp"), {"main.luau": echo_app(), "neocloud.json": manifest(apis=HTTP + ["lib:json"])})
+    r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": echo_app()}, "apis": HTTP + ["@neoc/json"], "grant": HTTP})
+    assert r.status == 201 and r.data["granted"] == HTTP and r.data["pending"] == ["@neoc/json"], r.data
+    cli_app = write_tree(node.root / node.unique("cliapp"), {"main.luau": echo_app(), "neocloud.json": manifest(apis=HTTP + ["@neoc/json"])})
     out = node.cli("deploy", str(cli_app))
-    assert "declares modules that aren't granted" in out.stdout and "lib:json" in out.stdout
+    assert "declares modules that aren't granted" in out.stdout and "@neoc/json" in out.stdout
 
 
 @pytest.mark.story("neocloud", "013", ac=2)
@@ -84,9 +85,9 @@ def test_without_a_grant_request_declared_modules_stay_pending_and_the_app_runs_
 def test_grant_declared_grants_everything_the_manifest_declares(node):
     """`neocloud deploy --grant-declared` grants everything the manifest declares."""
     name = node.unique("gd")
-    d = write_tree(node.root / name, {"main.luau": echo_app(), "neocloud.json": manifest(apis=HTTP + ["lib:json", "std:time"])})
+    d = write_tree(node.root / name, {"main.luau": echo_app(), "neocloud.json": manifest(apis=HTTP + ["@neoc/json", "@neoc/time"])})
     assert node.cli("deploy", str(d), "--grant-declared").returncode == 0
-    assert same(node.grants(name)["granted"], HTTP + ["lib:json", "std:time"])
+    assert same(node.grants(name)["granted"], HTTP + ["@neoc/json", "@neoc/time"])
     assert node.grants(name)["pending"] == []
 
 
@@ -96,7 +97,7 @@ def test_grant_declared_grants_everything_the_manifest_declares(node):
 def test_on_a_terminal_without_the_flag_the_command_asks(node, answer, granted):
     """...on a terminal without it, the command asks."""
     name = node.unique("ask")
-    d = write_tree(node.root / name, {"main.luau": echo_app(), "neocloud.json": manifest(apis=HTTP + ["lib:json"])})
+    d = write_tree(node.root / name, {"main.luau": echo_app(), "neocloud.json": manifest(apis=HTTP + ["@neoc/json"])})
     c = pexpect.spawn(str(node.binary), ["deploy", str(d), "--url", node.url], encoding="utf-8", timeout=60, env=clean_env())
     c.expect(r"Grant them to %s\? \[y/N\]" % name)
     c.sendline(answer)
@@ -120,10 +121,10 @@ def test_the_pending_modules_are_shown_for_the_operator_to_grant(node):
     """The Environment page shows the pending modules for the operator to grant (the grants view and the project
     summary carry them, and granting clears them)."""
     app = node.unique("pending")
-    node.deploy(app, {"main.luau": echo_app()}, apis=HTTP + ["lib:json"], grant=False)
+    node.deploy(app, {"main.luau": echo_app()}, apis=HTTP + ["@neoc/json"], grant=False)
     proj = [p for p in node.get("/api/projects").data["projects"] if p["name"] == app][0]
-    assert same(proj["pending"], HTTP + ["lib:json"]) and same(node.grants(app)["pending"], proj["pending"])
-    node.post("/api/apps/%s/grants" % app, {"modules": HTTP + ["lib:json"]})
+    assert same(proj["pending"], HTTP + ["@neoc/json"]) and same(node.grants(app)["pending"], proj["pending"])
+    node.post("/api/apps/%s/grants" % app, {"modules": HTTP + ["@neoc/json"]})
     assert node.grants(app)["pending"] == []
 
 
@@ -131,7 +132,7 @@ def test_the_pending_modules_are_shown_for_the_operator_to_grant(node):
 def test_a_deploy_can_name_modules_to_grant_that_the_manifest_does_not_declare(node):
     """A deploy can also name modules to grant (`grant`) that the manifest does not declare."""
     app = node.unique("extra")
-    r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": echo_app()}, "apis": HTTP, "grant": HTTP + ["std:time"]})
-    assert r.status == 201 and same(r.data["granted"], HTTP + ["std:time"]) and r.data["pending"] == []
-    bad = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": echo_app()}, "grant": ["lib:compile"]})
+    r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": echo_app()}, "apis": HTTP, "grant": HTTP + ["@neoc/time"]})
+    assert r.status == 201 and same(r.data["granted"], HTTP + ["@neoc/time"]) and r.data["pending"] == []
+    bad = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": echo_app()}, "grant": ["@neoc/compile"]})
     assert bad.status == 400

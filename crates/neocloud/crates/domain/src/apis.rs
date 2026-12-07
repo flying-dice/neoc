@@ -14,7 +14,7 @@ const fn module(name: &'static str, summary: &'static str) -> Offered {
     Offered { name, summary }
 }
 
-/// Every module `NeoCloud` offers an app, platform modules first. Anything else (`lib:compile`, `std:fs`, ...) is never
+/// Every module `NeoCloud` offers an app, platform modules first. Anything else (`@neoc/compile`, `@neoc/fs`, ...) is never
 /// offered and cannot be declared.
 pub const OFFERED: &[Offered] = &[
     module("neocloud:http", "Handle HTTP requests and build responses"),
@@ -25,37 +25,37 @@ pub const OFFERED: &[Offered] = &[
     module("neocloud:cron", "Run scheduled work on cron expressions"),
     module("neocloud:env", "Read the app's variables and secrets"),
     module("neocloud:node", "Which node, app and revision is running"),
-    module("std:collections", "Sets, deques and other collections"),
-    module("std:io", "Standard streams and in-memory readers and writers"),
-    module("std:path", "Build and take apart file paths (no file access)"),
-    module("std:task", "Run async tasks and wait on them"),
-    module("std:time", "Clocks, sleeping and durations"),
-    module("lib:base64", "Base64 encoding and decoding"),
-    module("lib:cache", "In-process caches with expiry"),
-    module("lib:chrono", "Dates, times and time zones"),
-    module("lib:compress", "gzip, zlib and zstd compression"),
-    module("lib:crypto", "Encryption, signing and key derivation"),
-    module("lib:csv", "Read and write CSV"),
-    module("lib:diff", "Text diffs"),
-    module("lib:hash", "SHA-2, SHA-3 and other digests"),
-    module("lib:hex", "Hex encoding and decoding"),
-    module("lib:hmac", "Keyed message authentication codes"),
-    module("lib:html", "Parse and query HTML"),
-    module("lib:http", "Make outgoing HTTP requests to any host"),
-    module("lib:ini", "Read and write INI files"),
-    module("lib:json", "JSON handles onto Rust-held documents"),
-    module("lib:log", "Write leveled log lines"),
-    module("lib:mime", "MIME types by extension"),
-    module("lib:pkey", "Public and private key handling"),
-    module("lib:random", "Random numbers and bytes"),
-    module("lib:regex", "Regular expressions"),
-    module("lib:semver", "Semantic versions and ranges"),
-    module("lib:template", "Text templates"),
-    module("lib:text", "Text helpers: wrapping, case and similarity"),
-    module("lib:tracing", "Spans and structured events in the app's logs"),
-    module("lib:unicode", "Unicode text: graphemes, normalisation, width"),
-    module("lib:url", "Parse and build URLs"),
-    module("lib:websocket", "Outgoing WebSocket connections to any host"),
+    module("@neoc/collections", "Sets, deques and other collections"),
+    module("@neoc/io", "Standard streams and in-memory readers and writers"),
+    module("@neoc/path", "Build and take apart file paths (no file access)"),
+    module("@neoc/task", "Run async tasks and wait on them"),
+    module("@neoc/time", "Clocks, sleeping and durations"),
+    module("@neoc/base64", "Base64 encoding and decoding"),
+    module("@neoc/cache", "In-process caches with expiry"),
+    module("@neoc/chrono", "Dates, times and time zones"),
+    module("@neoc/compress", "gzip, zlib and zstd compression"),
+    module("@neoc/crypto", "Encryption, signing and key derivation"),
+    module("@neoc/csv", "Read and write CSV"),
+    module("@neoc/diff", "Text diffs"),
+    module("@neoc/hash", "SHA-2, SHA-3 and other digests"),
+    module("@neoc/hex", "Hex encoding and decoding"),
+    module("@neoc/hmac", "Keyed message authentication codes"),
+    module("@neoc/html", "Parse and query HTML"),
+    module("@neoc/http", "Make outgoing HTTP requests to any host"),
+    module("@neoc/ini", "Read and write INI files"),
+    module("@neoc/json", "JSON handles onto Rust-held documents"),
+    module("@neoc/log", "Write leveled log lines"),
+    module("@neoc/mime", "MIME types by extension"),
+    module("@neoc/pkey", "Public and private key handling"),
+    module("@neoc/random", "Random numbers and bytes"),
+    module("@neoc/regex", "Regular expressions"),
+    module("@neoc/semver", "Semantic versions and ranges"),
+    module("@neoc/template", "Text templates"),
+    module("@neoc/text", "Text helpers: wrapping, case and similarity"),
+    module("@neoc/tracing", "Spans and structured events in the app's logs"),
+    module("@neoc/unicode", "Unicode text: graphemes, normalisation, width"),
+    module("@neoc/url", "Parse and build URLs"),
+    module("@neoc/websocket", "Outgoing WebSocket connections to any host"),
 ];
 
 /// Whether `NeoCloud` offers `name` among its built-in modules (the catalog above).
@@ -69,8 +69,11 @@ pub fn is_native_name(name: &str) -> bool {
     crate::bundle::valid_name(name)
 }
 
-/// `platform` for `neocloud:*`, `native` for a bare name, otherwise the namespace (`std`, `lib`).
+/// `platform` for `neocloud:*`, `neoc` for neoc's own `@neoc/*`, `native` for a bare name, otherwise the namespace.
 pub fn kind(name: &str) -> &str {
+    if name.starts_with("@neoc/") {
+        return "neoc";
+    }
     match name.split_once(':') {
         Some(("neocloud", _)) => "platform",
         Some((namespace, _)) => namespace,
@@ -133,21 +136,17 @@ mod tests {
     fn the_catalog_has_no_duplicates_and_every_kind_is_known() {
         let names: BTreeSet<_> = OFFERED.iter().map(|o| o.name).collect();
         assert_eq!(names.len(), OFFERED.len());
-        assert!(
-            OFFERED
-                .iter()
-                .all(|o| matches!(kind(o.name), "platform" | "std" | "lib") && !o.summary.is_empty())
-        );
+        assert!(OFFERED.iter().all(|o| matches!(kind(o.name), "platform" | "neoc") && !o.summary.is_empty()));
     }
 
     #[test]
     fn declared_modules_must_be_offered_and_unique() {
         let ok = |names: &[&str]| check_declared(&names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>());
-        assert!(ok(&["neocloud:http", "lib:json"]).is_ok());
-        let unknown = ok(&["neocloud:http", "lib:compile", "std:fs"]).unwrap_err();
+        assert!(ok(&["neocloud:http", "@neoc/json"]).is_ok());
+        let unknown = ok(&["neocloud:http", "@neoc/compile", "@neoc/fs"]).unwrap_err();
         assert!(
-            unknown.contains("`lib:compile`")
-                && unknown.contains("`std:fs`")
+            unknown.contains("`@neoc/compile`")
+                && unknown.contains("`@neoc/fs`")
                 && unknown.contains("aren't modules")
                 && !unknown.contains("http"),
             "{unknown}"
@@ -155,15 +154,17 @@ mod tests {
         // a bare name is a native module's: whether it is installed is for a node to say
         assert!(ok(&["hello_native"]).is_ok() && ok(&["not a name"]).is_err());
         assert_eq!(kind("hello_native"), "native");
-        assert!(ok(&["lib:json", "lib:json"]).unwrap_err().contains("listed twice"));
+        assert_eq!((kind("@neoc/json"), kind("neocloud:kv"), kind("acme:x")), ("neoc", "platform", "acme"));
+        assert!(ok(&["@neoc/json", "@neoc/json"]).unwrap_err().contains("listed twice"));
     }
 
     #[test]
     fn what_exceeds_a_grant_is_the_declared_modules_not_granted() {
-        let declared = vec!["neocloud:http".to_owned(), "neocloud:kv".to_owned(), "lib:json".to_owned()];
-        assert_eq!(exceeding(&declared, &set(&["neocloud:http"])), ["neocloud:kv", "lib:json"]);
+        let declared = vec!["neocloud:http".to_owned(), "neocloud:kv".to_owned(), "@neoc/json".to_owned()];
+        assert_eq!(exceeding(&declared, &set(&["neocloud:http"])), ["neocloud:kv", "@neoc/json"]);
         assert!(
-            exceeding(&declared, &set(&["lib:json", "neocloud:kv", "neocloud:http", "std:time"])).is_empty()
+            exceeding(&declared, &set(&["@neoc/json", "neocloud:kv", "neocloud:http", "@neoc/time"]))
+                .is_empty()
         );
         assert!(exceeding(&[], &set(&[])).is_empty());
     }
@@ -172,15 +173,15 @@ mod tests {
     fn a_scan_finds_literal_requires_of_offered_modules() {
         let source = r#"
 local http = require("neocloud:http")
-local json = require('lib:json')
-local time = require  "std:time"
-local spaced = require( "lib:regex" )
-local own = require("lib:compile")        -- never offered
+local json = require('@neoc/json')
+local time = require  "@neoc/time"
+local spaced = require( "@neoc/regex" )
+local own = require("@neoc/compile")        -- never offered
 local dynamic = require("neocloud:" .. name)
-local lookalike = my_require("lib:csv")
-local field = obj.require("lib:hex")
+local lookalike = my_require("@neoc/csv")
+local field = obj.require("@neoc/hex")
 "#;
-        assert_eq!(required_in(source), set(&["neocloud:http", "lib:json", "std:time", "lib:regex"]));
+        assert_eq!(required_in(source), set(&["neocloud:http", "@neoc/json", "@neoc/time", "@neoc/regex"]));
         assert!(required_in("return 1").is_empty());
         assert!(required_in("require(").is_empty() && required_in("require(\"unterminated").is_empty());
     }
@@ -189,12 +190,12 @@ local field = obj.require("lib:hex")
     fn a_bundle_scan_reads_luau_files_only() {
         let files: BTreeMap<String, String> = [
             ("main.luau", r#"local kv = require("neocloud:kv")"#),
-            ("lib/util.luau", r#"return require("lib:json")"#),
-            ("public/app.js", r#"require("lib:csv")"#),
+            ("lib/util.luau", r#"return require("@neoc/json")"#),
+            ("public/app.js", r#"require("@neoc/csv")"#),
         ]
         .iter()
         .map(|(p, s)| ((*p).to_owned(), (*s).to_owned()))
         .collect();
-        assert_eq!(required_by(&files), set(&["neocloud:kv", "lib:json"]));
+        assert_eq!(required_by(&files), set(&["neocloud:kv", "@neoc/json"]));
     }
 }

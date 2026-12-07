@@ -38,7 +38,7 @@ pub enum NeocError {
     #[error("{0}")]
     #[diagnostic(
         code(neoc::E0006),
-        help("neoc.json is {{ \"allow\": [\"lib:http\", \"std:fs\"] }}")
+        help("neoc.json is {{ \"allow\": [\"@neoc/http\", \"@neoc/fs\"] }}")
     )]
     Config(String),
 
@@ -85,7 +85,7 @@ pub fn extract_permission_error(
         .lines()
         .next()?;
     let (message, help) = inner.split_once(" — ")?;
-    // the loader names the call site itself: `... module "lib:http" at scripts/a.lua:12`
+    // the loader names the call site itself: `... module "@neoc/http" at scripts/a.lua:12`
     let (message, site) = message.rsplit_once(" at ")?;
     let (chunk, line) = site.rsplit_once(':').map_or((None, 0), |(chunk, line)| {
         (Some(chunk), line.parse::<usize>().unwrap_or(0))
@@ -101,9 +101,13 @@ pub fn extract_permission_error(
 
 /// The error for a module named in `--allow` or `neoc.json` that does not exist, with the closest names.
 pub fn unknown_allowed(name: &str, origin: &str, known: &[&str]) -> NeocError {
-    let detail = neoc_vm::modules::unknown_module(name, known).to_string();
-    let (suggestion, available) = parse_require_message(&detail);
-    let help: Vec<String> = suggestion.into_iter().chain(available).collect();
+    let help: Vec<String> = if let Some(now) = neoc_vm::modules::renamed(name) {
+        vec![format!("{name} is now {now}")]
+    } else {
+        let detail = neoc_vm::modules::unknown_module(name, known).to_string();
+        let (suggestion, available) = parse_require_message(&detail);
+        suggestion.into_iter().chain(available).collect()
+    };
     NeocError::UnknownAllowed {
         message: format!("unknown module {name:?} in {origin}"),
         help: (!help.is_empty()).then(|| help.join("\n")),
@@ -148,11 +152,14 @@ pub fn extract_require_error(
 }
 
 fn parse_require_message(msg: &str) -> (Option<String>, Option<String>) {
-    let suggestion = msg.find("did you mean ").map(|i| {
-        let rest = &msg[i..];
-        rest.find('?')
-            .map_or_else(|| rest.to_string(), |end| rest[..=end].to_string())
-    });
+    let suggestion = msg
+        .find("did you mean ")
+        .map(|i| {
+            let rest = &msg[i..];
+            rest.find('?')
+                .map_or_else(|| rest.to_string(), |end| rest[..=end].to_string())
+        })
+        .or_else(|| renamed_in(msg));
 
     // what is available ends with the line
     let available = msg
@@ -160,6 +167,13 @@ fn parse_require_message(msg: &str) -> (Option<String>, Option<String>) {
         .map(|i| msg[i..].lines().next().unwrap_or("").to_string());
 
     (suggestion, available)
+}
+
+/// What a former built-in name is called now, as `require` says it (`... — @neoc/fs is now @neoc/fs`).
+fn renamed_in(msg: &str) -> Option<String> {
+    let line = msg.lines().find(|line| line.contains(" is now "))?;
+    let said = line.rsplit_once(" — ").map_or(line, |(_, said)| said);
+    Some(said.trim().to_owned())
 }
 
 /// The `require(...)` call on the 1-based `line_num`, or the whole line when it has none.
@@ -201,9 +215,9 @@ mod tests {
 
     #[test]
     fn a_permission_error_becomes_a_diagnostic_with_the_fixes_as_help() {
-        let raw = r#"t.lua:2: require: permission denied for module "lib:http" at t.lua:2 — not allowed. Add it to neoc.json"#;
+        let raw = r#"t.lua:2: require: permission denied for module "@neoc/http" at t.lua:2 — not allowed. Add it to neoc.json"#;
         let err = mlua::Error::external(raw);
-        let src = "local x = 1\nlocal h = require(\"lib:http\")\n";
+        let src = "local x = 1\nlocal h = require(\"@neoc/http\")\n";
         let Some(NeocError::PermissionDenied {
             message,
             help,
@@ -215,32 +229,32 @@ mod tests {
         };
         assert_eq!(
             message,
-            r#"require: permission denied for module "lib:http""#
+            r#"require: permission denied for module "@neoc/http""#
         );
         assert_eq!(help, "not allowed. Add it to neoc.json");
         assert_eq!(
             &src[span.offset()..span.offset() + span.len()],
-            r#"require("lib:http")"#
+            r#"require("@neoc/http")"#
         );
     }
 
     #[test]
     fn a_misspelled_allowed_module_lists_the_close_one() {
         let NeocError::UnknownAllowed { message, help } =
-            unknown_allowed("lib:jsn", "--allow", &["lib:json", "lib:base64"])
+            unknown_allowed("@neoc/jsn", "--allow", &["@neoc/json", "@neoc/base64"])
         else {
             panic!("expected UnknownAllowed");
         };
-        assert_eq!(message, r#"unknown module "lib:jsn" in --allow"#);
-        assert!(help.unwrap().contains(r#"did you mean "lib:json"?"#));
+        assert_eq!(message, r#"unknown module "@neoc/jsn" in --allow"#);
+        assert!(help.unwrap().contains(r#"did you mean "@neoc/json"?"#));
     }
 
     #[test]
     fn a_refusal_in_another_file_is_framed_with_that_files_text() {
-        let raw = r#"main.luau:2: require: permission denied for module "std:fs" at other.luau:1 — not allowed. Add it"#;
+        let raw = r#"main.luau:2: require: permission denied for module "@neoc/fs" at other.luau:1 — not allowed. Add it"#;
         let err = mlua::Error::external(raw);
         let other = |chunk: &str| {
-            (chunk == "other.luau").then(|| "local fs = require(\"std:fs\")".to_owned())
+            (chunk == "other.luau").then(|| "local fs = require(\"@neoc/fs\")".to_owned())
         };
         let Some(NeocError::PermissionDenied { src, span, .. }) =
             extract_permission_error(&err, "entry text", "main.luau", &other)
@@ -274,10 +288,13 @@ mod tests {
 
     #[test]
     fn parse_require_message_extracts_did_you_mean() {
-        let msg = r#"require: unknown module "lib:jsn" — did you mean "lib:json"? available: lib:json, lib:base64"#;
+        let msg = r#"require: unknown module "@neoc/jsn" — did you mean "@neoc/json"? available: @neoc/json, @neoc/base64"#;
         let (sug, avail) = parse_require_message(msg);
-        assert_eq!(sug.as_deref(), Some(r#"did you mean "lib:json"?"#));
-        assert_eq!(avail.as_deref(), Some("available: lib:json, lib:base64"));
+        assert_eq!(sug.as_deref(), Some(r#"did you mean "@neoc/json"?"#));
+        assert_eq!(
+            avail.as_deref(),
+            Some("available: @neoc/json, @neoc/base64")
+        );
     }
 
     #[test]
@@ -290,13 +307,13 @@ mod tests {
     #[test]
     fn the_require_span_points_at_the_require_call() {
         for src in [
-            "local x = 1\nrequire(\"lib:jsn\")\nprint(x)\n",
-            "local x = 1\r\nrequire(\"lib:jsn\")\r\nprint(x)\r\n",
+            "local x = 1\nrequire(\"@neoc/jsn\")\nprint(x)\n",
+            "local x = 1\r\nrequire(\"@neoc/jsn\")\r\nprint(x)\r\n",
         ] {
             let span = require_span_at(src, 2);
             assert_eq!(
                 &src[span.offset()..span.offset() + span.len()],
-                r#"require("lib:jsn")"#
+                r#"require("@neoc/jsn")"#
             );
         }
         let span = require_span_at("anything", 0);
@@ -311,9 +328,9 @@ mod tests {
 
     #[test]
     fn extract_require_error_builds_module_not_found_with_help() {
-        let raw = "module 'lib:jsn' not found:\n\tno field package.preload['lib:jsn'] — did you mean \"lib:json\"? available: lib:json\n\tno file './lib:jsn.luau'\nstack traceback:\n\t[C]: in ?\n\tt.lua:2: in function <t.lua:1>";
+        let raw = "module 'jsn' not found:\n\tno field package.preload['jsn'] — did you mean \"@neoc/json\"? available: @neoc/json\n\tno file './jsn.luau'\nstack traceback:\n\t[C]: in ?\n\tt.lua:2: in function <t.lua:1>";
         let err = mlua::Error::external(raw);
-        let src = "local x = 1\nrequire(\"lib:jsn\")\n";
+        let src = "local x = 1\nrequire(\"jsn\")\n";
         let neoc = extract_require_error(&err, src, "t.lua", &|_| None).expect("should classify");
         let NeocError::ModuleNotFound {
             message,
@@ -324,14 +341,37 @@ mod tests {
         else {
             panic!("expected ModuleNotFound");
         };
-        assert_eq!(message, "module 'lib:jsn' not found");
+        assert_eq!(message, "module 'jsn' not found");
         let help = suggestion.expect("help present");
-        assert!(help.contains(r#"did you mean "lib:json"?"#));
-        assert!(help.contains("available: lib:json\n"));
-        assert!(help.contains("tried:\n  no file './lib:jsn.luau'"));
+        assert!(help.contains(r#"did you mean "@neoc/json"?"#));
+        assert!(help.contains("available: @neoc/json\n"));
+        assert!(help.contains("tried:\n  no file './jsn.luau'"));
         assert_eq!(
             &src[span.offset()..span.offset() + span.len()],
-            r#"require("lib:jsn")"#
+            r#"require("jsn")"#
         );
+    }
+
+    #[test]
+    fn a_former_built_in_name_is_told_its_new_name() {
+        let raw = "module 'std:fs' not found:\n\tno field package.preload['std:fs'] — std:fs is now @neoc/fs\nstack traceback:\n\t[C]: in ?";
+        let err = mlua::Error::external(raw);
+        let neoc = extract_require_error(&err, "require(\"std:fs\")\n", "t.lua", &|_| None)
+            .expect("classified");
+        let NeocError::ModuleNotFound { suggestion, .. } = neoc else {
+            panic!("expected ModuleNotFound");
+        };
+        assert_eq!(suggestion.as_deref(), Some("std:fs is now @neoc/fs"));
+        assert_eq!(renamed_in("no rename here"), None);
+        assert_eq!(
+            renamed_in("lib:json is now @neoc/json").as_deref(),
+            Some("lib:json is now @neoc/json")
+        );
+        let NeocError::UnknownAllowed { message, help } = unknown_allowed("std:fs", "--allow", &[])
+        else {
+            panic!("expected UnknownAllowed");
+        };
+        assert_eq!(message, r#"unknown module "std:fs" in --allow"#);
+        assert_eq!(help.as_deref(), Some("std:fs is now @neoc/fs"));
     }
 }

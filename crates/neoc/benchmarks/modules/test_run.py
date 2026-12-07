@@ -19,7 +19,7 @@ class DriverTests(unittest.TestCase):
                 source = fixture.read_text()
                 if source.startswith("-- benchmark-cleanup\n"):
                     continue
-                module = fixture.stem.replace("-", ":", 1)
+                module = "@neoc/" + fixture.stem.split("-", 1)[1]
                 driver = write_driver(Path(folder), module).read_bytes()
                 self.assertEqual(driver, f"local function make_cases()\n{source}\nend\n{measure}".encode(), module)
 
@@ -28,7 +28,7 @@ class TrialTests(unittest.TestCase):
     def benchmark_process(self, diagnostic, exit_code=0):
         child = f"import sys; print('12345'); sys.stderr.write({diagnostic!r}); sys.exit({exit_code})"
         with TemporaryDirectory() as folder, patch("run.command", return_value=[sys.executable, "-c", child]):
-            return trial(Path("neoc"), Path(folder) / "driver.luau", "lib:example", 1, 1, [])
+            return trial(Path("neoc"), Path(folder) / "driver.luau", "@neoc/example", 1, 1, [])
 
     def test_success_with_a_rust_panic_is_rejected(self):
         for thread in ("'worker'", "'tokio-rt-worker' (42)"):
