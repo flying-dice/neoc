@@ -6,6 +6,9 @@ Feature: Find the folder the script runs in
   Reference: Lute v1.0.0 `process.cwd`, which asks libuv's `uv_cwd` (`getcwd`). Each expected output is what Lute
   v1.0.0 prints for the same script.
 
+  Background: the command lines below are POSIX shell, whatever shell the user has
+    Given the environment variable `SHELL` is `/bin/sh`
+
   @unix
   Scenario: cwd is the folder neoc was started in, as the system names it
     Given a file `project/main.luau` containing:

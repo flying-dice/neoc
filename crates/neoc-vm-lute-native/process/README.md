@@ -36,7 +36,8 @@ own environment (Rust's `setenv` is `unsafe`), so `std:env` and `std:process` do
 The features are the black-box specification: each is a story in the user's words, and each scenario runs a Luau
 script through the built `neoc` binary, granted as a user grants it, and checks what it printed, its errors and its
 exit status. They run in `neoc`'s cucumber suite (`crates/neoc/tests/features.rs`), which finds the `features/` folder
-beside the README of every runtime crate. The unit tests cover the variants the stories leave out.
+of every runtime crate. The unit tests cover the variants the stories leave out, and the failures only the system can
+cause, through seams that stand in for it (a pipe that fails, a `waitid` that is refused, an account with no home).
 
 ```sh
 # the unit tests
@@ -46,9 +47,10 @@ cargo test -p neoc-vm-lute-process --lib
 cargo test -p neoc --test features -- --input "$PWD/crates/neoc-vm-lute-native/process/features/*.feature"
 
 # both coverage gates for this crate (white box: the unit tests; black box: the instrumented neoc driven by these
-# features alone), each 100% of the lines of src/ less those marked `coverage-excluded`
+# features alone), each 100% of the lines of src/ less those marked `coverage-excluded` (both gates) or
+# `coverage-unit-only` (the black box: what only a unit test can cause)
 scripts/lute-coverage.sh target/coverage-process both neoc-vm-lute-process
 ```
 
-Most scenarios run programs through `sh` and are tagged `@unix`; `@macos` and `@linux` mark the ones whose answer is
-the platform's own.
+Most scenarios run programs through `sh` (with `SHELL=/bin/sh` set, whatever the user's shell) and are tagged `@unix`;
+`@macos` and `@linux` mark the ones whose answer is the platform's own.

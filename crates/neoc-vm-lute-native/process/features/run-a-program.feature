@@ -6,6 +6,9 @@ Feature: Run a program and read what it wrote
   Reference: Lute v1.0.0 `process.run` (`definitions/process.luau`, `lute/process/src/process.cpp`). Each expected
   output is what Lute v1.0.0 prints for the same script.
 
+  Background: the command lines below are POSIX shell, whatever shell the user has
+    Given the environment variable `SHELL` is `/bin/sh`
+
   @unix
   Scenario: run gives how the program ended and what it wrote to each stream
     Given a file `main.luau` containing:
@@ -87,6 +90,26 @@ Feature: Run a program and read what it wrote
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0
     And stdout is `false	Failed to spawn process: no such file or directory`
+
+  @unix
+  Scenario: A program runs though neoc was started with SIGCHLD ignored
+    neoc handles `SIGCHLD` before it starts its first program, as libuv does, so the system keeps the program for neoc
+    to reap. Lute v1.0.0 prints the same in its image, started the same way. (On Linux an ignored `SIGCHLD` has the
+    system reap each child itself; that is the case this guards.)
+
+    Given a copy of neoc at `bin/neoc`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      local r = process.run({ "sh", "-c", "echo hi" })
+      print(r.ok, r.exitcode, r.stdout)
+      """
+    When I run /usr/bin/env perl -e '$SIG{CHLD} = "IGNORE"; exec @ARGV or die $!' bin/neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      true	0	hi
+      """
 
   Scenario: run refuses what is not a non-empty list of strings, in Lute's words
     Given a file `main.luau` containing:

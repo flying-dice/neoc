@@ -6,6 +6,9 @@ Feature: Choose where a program runs, what it is given and where its output goes
   Reference: Lute v1.0.0 `ProcessRunOptions` and `ProcessSystemOptions` (`cwd`, `env`, `stdio`), read as Lute's
   `parseOptions` reads them. Each expected output is what Lute v1.0.0 prints for the same script.
 
+  Background: the command lines below are POSIX shell, whatever shell the user has
+    Given the environment variable `SHELL` is `/bin/sh`
+
   @unix
   Scenario: The program runs in the folder the options name
     Given a file `reports/summary.txt` containing:
@@ -72,6 +75,9 @@ Feature: Choose where a program runs, what it is given and where its output goes
     And stderr does not contain `nor this`
 
   Scenario: Options that are not what Lute reads are refused in Lute's words
+    One example of each error Lute raises for the options; the unit tests hold the variants (each field, each entry
+    point, the index each message names).
+
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
@@ -79,9 +85,6 @@ Feature: Choose where a program runs, what it is given and where its output goes
       print(pcall(process.run, { "echo" }, { stdio = "loud" }))
       print(pcall(process.run, { "echo" }, { env = "A=1" }))
       print(pcall(process.run, { "echo" }, { cwd = {} }))
-      print(pcall(process.system, "echo", { system = {} }))
-      print(pcall(process.run, { "echo" }, { env = { A = {} } }))
-      print(pcall(process.run, { "echo" }, { env = { [true] = "x" } }))
       """
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0
@@ -91,7 +94,4 @@ Feature: Choose where a program runs, what it is given and where its output goes
       false	Invalid stdio kind: loud
       false	process option 'env' must be a table
       false	invalid argument #-1 to 'run' (string expected, got table)
-      false	invalid argument #-1 to 'system' (string expected, got table)
-      false	invalid argument #-1 to 'run' (string expected, got table)
-      false	invalid argument #-2 to 'run' (string expected, got boolean)
       """

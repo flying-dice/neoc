@@ -7,6 +7,9 @@ Feature: Find the user's home folder
   account's entry in the system's password database. Each expected output is what Lute v1.0.0 prints for the same
   script.
 
+  Background: the command lines below are POSIX shell, whatever shell the user has
+    Given the environment variable `SHELL` is `/bin/sh`
+
   @unix
   Scenario: homedir is the HOME neoc was started with
     Given the environment variable `HOME` is `/home/someone`

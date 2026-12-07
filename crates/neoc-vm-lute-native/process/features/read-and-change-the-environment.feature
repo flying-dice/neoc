@@ -6,6 +6,9 @@ Feature: Read and change the environment
   Reference: Lute v1.0.0 `process.env`, an empty table whose metatable reads (`getenv`), writes (`setenv`, `unsetenv`)
   and walks (`uv_os_environ`) the environment. Each expected output is what Lute v1.0.0 prints for the same script.
 
+  Background: the command lines below are POSIX shell, whatever shell the user has
+    Given the environment variable `SHELL` is `/bin/sh`
+
   Scenario: A script reads the variables it was started with
     Given the environment variable `PROBE_GIVEN` is `given`
     And a file `main.luau` containing:
@@ -65,7 +68,15 @@ Feature: Read and change the environment
       """
 
   Scenario: The other @lute modules see the script's changes
-    Given a file `main.luau` containing:
+    None of the proxy variables `@lute/net/client` reads for an `http` address is set when the script starts (an empty
+    one counts as unset), so what the script sets is the only proxy.
+
+    Given the environment variable `http_proxy` is ``
+    And the environment variable `all_proxy` is ``
+    And the environment variable `ALL_PROXY` is ``
+    And the environment variable `no_proxy` is ``
+    And the environment variable `NO_PROXY` is ``
+    And a file `main.luau` containing:
       """
       local process = require("@lute/process")
       local client = require("@lute/net/client")
@@ -91,20 +102,19 @@ Feature: Read and change the environment
     And stdout is `before	6`
 
   Scenario: Names the system cannot hold and values that are not strings are refused in Lute's words
+    One example of each error Lute raises for `env`; the unit tests hold the variants (an empty name, an unset, a name
+    or an index that is not a string).
+
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
-      print(process.env[""], process.env["A=B"])
       print(pcall(function() process.env["A=B"] = "x" end))
       print(pcall(function() process.env.PROBE_TABLE = {} end))
-      print(pcall(function() return process.env[true] end))
       """
     When I run neoc run --allow @lute/process ./main.luau
     Then it exits with status 0
     And stdout is:
       """
-      nil	nil
-      false	./main.luau:3: Failed to set environment variable: invalid argument
-      false	./main.luau:4: invalid argument #3 to '__newindex' (string expected, got table)
-      false	./main.luau:5: invalid argument #2 to '__index' (string expected, got boolean)
+      false	./main.luau:2: Failed to set environment variable: invalid argument
+      false	./main.luau:3: invalid argument #3 to '__newindex' (string expected, got table)
       """
