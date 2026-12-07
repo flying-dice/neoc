@@ -113,7 +113,7 @@ Feature: Add, subtract, scale and compare durations
   Scenario: Dividing by zero reaches the largest span (neoc's answer; Lute's is undefined)
     The quotient is infinite, and Lute converts it to `int64_t`, which C++ leaves undefined: arm64 saturates to the largest
     count, as neoc does, and x86-64 can give the smallest, which Lute then raises to `0.000000000`
-    (`.issues/lute/dividing-a-duration-by-zero-is-undefined.md`). This scenario pins neoc's answer and is not compared with Lute.
+    (`.issues/lute/dividing-a-duration-by-zero-is-undefined.md`). This scenario pins neoc's answer for a positive duration divided by `+0` (a positive-infinite quotient, saturated) and is not compared with Lute; a NaN or negative-infinite quotient is not covered by this guarantee.
 
     Given a file `main.luau` containing:
       """
