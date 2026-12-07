@@ -1348,33 +1348,49 @@ mod tests {
     }
 
     /// Closing a handle another thread is reading does not hold the VM while that read holds the file: the other
-    /// threads go on (here the one that closes the writer, which ends the read; it once deadlocked).
+    /// threads go on (here the one that has the test release the read; it once deadlocked). The test holds the
+    /// writing end of the pipe itself and closes it, which ends the read, only when the script calls `release()`:
+    /// nothing in the script races (its own writer once did, and the run failed under load).
     #[cfg(unix)]
     #[test]
     fn closing_a_handle_another_thread_reads_lets_the_others_run() {
         let (lua, dir) = scheduled("close-while-reading");
-        let made = std::process::Command::new("mkfifo").arg(dir.join("pipe")).status().unwrap();
+        let pipe = dir.join("pipe");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status().unwrap();
         assert!(made.success());
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        // the writing end: opened once the script opens the reading end, closed when the script releases it
+        let writer = std::thread::spawn(move || {
+            let writing = std::fs::OpenOptions::new().write(true).open(pipe).unwrap();
+            let _ = released.recv_timeout(std::time::Duration::from_secs(20));
+            drop(writing);
+        });
+        let release = lua
+            .create_function(move |_, ()| {
+                release.send(()).ok();
+                Ok(())
+            })
+            .unwrap();
+        lua.globals().set("release", release).unwrap();
         let (done, finished) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             run_scheduled(
                 &lua,
                 r#"
                 log = {}
-                local pipe = dir .. "/pipe"
-                local w
-                defer(function() w = fs.open(pipe, "w") end)
-                local r = fs.open(pipe, "r")
+                local r = fs.open(dir .. "/pipe", "r")
                 defer(function() local ok = pcall(fs.read, r) table.insert(log, "read ended") end)
                 defer(function() fs.close(r) table.insert(log, "closed") end)
-                defer(function() table.insert(log, "unrelated") fs.close(w) end)
+                defer(function() table.insert(log, "unrelated") release() end)
                 "#,
             );
             let log: Vec<String> = lua.load("return log").eval().unwrap();
             let _ = done.send(log);
         });
         let log = finished.recv_timeout(std::time::Duration::from_secs(20)).expect("the run ended");
+        writer.join().unwrap();
         assert_eq!(log.first().map(String::as_str), Some("unrelated"), "{log:?}");
+        assert!(log.iter().any(|line| line == "read ended"), "{log:?}");
         assert!(log.iter().any(|line| line == "closed"), "{log:?}");
         std::fs::remove_dir_all(dir).unwrap();
     }
