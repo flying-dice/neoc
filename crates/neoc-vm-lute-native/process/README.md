@@ -56,4 +56,4 @@ scripts/lute-coverage.sh target/coverage-process both neoc-vm-lute-process
 Most scenarios run programs through `sh` (with `SHELL=/bin/sh` set, whatever the user's shell) and are tagged `@unix`;
 `@macos` and `@linux` mark the ones whose answer is the platform's own. `@linux @needs-docker` scenarios run neoc and
 Lute side by side in Lute's image, in conditions only a container sets up from outside: a user with no account and no
-`HOME`, a seccomp filter that refuses `waitid` or `wait4`.
+`HOME`, a seccomp filter that refuses `waitid`, `wait4` or reading a link.

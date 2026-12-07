@@ -141,11 +141,16 @@ fn exec_path(lua: &Lua) -> mlua::Result<Function> {
             let path = path.and_then(std::fs::canonicalize);
             path.map(|path| uv::os_bytes(path.as_os_str())).map_err(|error| uv::strerror(&error))
         });
-        match path {
-            Ok(path) => Ok(lua.create_string(path)?),
-            Err(error) => Err(LuteError::Located(format!("Failed to get executable path: {error}"))),
-        }
+        Ok(lua.create_string(exec_path_of(path)?)?)
     })
+}
+
+/// The path `execPath` gives, from what finding it gave (the path, or libuv's text for why it failed), or Lute's error.
+fn exec_path_of(found: &Result<Vec<u8>, String>) -> LuteResult<&[u8]> {
+    match found {
+        Ok(path) => Ok(path),
+        Err(error) => Err(LuteError::Located(format!("Failed to get executable path: {error}"))),
+    }
 }
 
 /// `args`: what is being run and its arguments, read-only, as Lute gives them from the script's path on (`lute run

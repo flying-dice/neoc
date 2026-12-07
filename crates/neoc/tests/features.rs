@@ -1010,6 +1010,30 @@ fn compare_in_lute_image(cli: &mut Cli, script: String) {
     ));
 }
 
+/// The seccomp filter of the scenario's containers, when it refuses calls: a profile, outside the scenario's folder,
+/// that allows every call but those, which it answers with `EPERM`.
+fn seccomp_filter(cli: &Cli) -> Option<PathBuf> {
+    if cli.container.refused.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = cli
+        .container
+        .refused
+        .iter()
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    let filter = cli.root.path().join("seccomp.json");
+    fs::write(
+        &filter,
+        format!(
+            r#"{{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{{"names":[{}],"action":"SCMP_ACT_ERRNO","errnoRet":1}}]}}"#,
+            names.join(",")
+        ),
+    )
+    .unwrap();
+    Some(filter)
+}
+
 /// Runs `command` in a new container of Lute's image, set up as [`Cli::container`] says, in `/tmp/work`, which holds a
 /// copy of the scenario's folder, with the scenario's environment variables, and with `neoc` copied in as
 /// `/usr/local/bin/neoc` when given. Files go in and out with `docker cp`, which works wherever the Docker client runs
@@ -1027,25 +1051,10 @@ fn in_lute_image(cli: &Cli, neoc: Option<PathBuf>, command: &[String]) -> Run {
         .map(String::from)
         .into();
     create.extend(cli.container.options.iter().cloned());
-    if !cli.container.refused.is_empty() {
-        let names: Vec<String> = cli
-            .container
-            .refused
-            .iter()
-            .map(|name| format!("\"{name}\""))
-            .collect();
-        let profile = cli.root.path().join("seccomp.json");
-        fs::write(
-            &profile,
-            format!(
-                r#"{{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{{"names":[{}],"action":"SCMP_ACT_ERRNO","errnoRet":1}}]}}"#,
-                names.join(",")
-            ),
-        )
-        .unwrap();
+    if let Some(filter) = seccomp_filter(cli) {
         create.extend([
             "--security-opt".into(),
-            format!("seccomp={}", profile.display()),
+            format!("seccomp={}", filter.display()),
         ]);
     }
     for (name, value) in &cli.env {
@@ -1055,10 +1064,17 @@ fn in_lute_image(cli: &Cli, neoc: Option<PathBuf>, command: &[String]) -> Run {
         .map(PathBuf::from)
         .filter(|_| neoc.is_some());
     if let Some(file) = &profile {
+        // neoc is process 1 in every container, so the pattern's `%p` alone would give each run the same name, and
+        // each copy back would replace the last: the name says which run of this suite it is
+        static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let run = RUN.fetch_add(1, Ordering::SeqCst);
         let name = file.file_name().unwrap().to_string_lossy();
         create.extend([
             "-e".into(),
-            format!("LLVM_PROFILE_FILE=/tmp/neoc-profile/{name}"),
+            format!(
+                "LLVM_PROFILE_FILE=/tmp/neoc-profile/container-{}-{run}-{name}",
+                std::process::id()
+            ),
         ]);
     }
     create.push(LUTE_IMAGE.into());

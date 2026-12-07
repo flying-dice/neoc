@@ -43,3 +43,21 @@ Feature: Find the program running the script
     When I run bin/neoc run --allow @lute/process main.luau
     Then it exits with status 0
     And stdout is `/bin/neoc (deleted)`
+
+  @linux @needs-docker
+  Scenario: On Linux, where the system will not read the program's link, execPath is refused in libuv's words, as under Lute
+    Linux names the running program by the link `/proc/self/exe`. Both run in Lute's image under a seccomp filter that
+    refuses to read links.
+
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And the container's system refuses the call `readlinkat`
+    And the container's system refuses the call `readlink`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(pcall(process.execPath))
+      """
+    When I compare the script `main.luau` under neoc and under Lute in Lute's image
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And stdout is `false	Failed to get executable path: operation not permitted`

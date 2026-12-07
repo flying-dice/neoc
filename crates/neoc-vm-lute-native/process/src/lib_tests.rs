@@ -142,6 +142,19 @@ fn home_and_exec_path_are_the_systems() {
     }
 }
 
+/// `execPath` gives the path found, or, when finding it failed (on Linux, a `/proc/self/exe` the system will not read),
+/// Lute's error with libuv's text for why.
+#[test]
+fn exec_path_is_the_path_found_or_lutes_error() {
+    assert_eq!(super::exec_path_of(&Ok(b"/bin/neoc".to_vec())).ok(), Some(&b"/bin/neoc"[..]));
+    match super::exec_path_of(&Err("operation not permitted".into())) {
+        Err(LuteError::Located(message)) => {
+            assert_eq!(message, "Failed to get executable path: operation not permitted");
+        }
+        _ => panic!("a path not found was not refused in Lute's words"),
+    }
+}
+
 /// `HOME` answers when it is set, and the account is asked only then; with neither, Lute's error.
 #[test]
 fn home_is_the_variable_then_the_account_then_lutes_error() {

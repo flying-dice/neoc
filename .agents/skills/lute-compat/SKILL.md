@@ -111,7 +111,9 @@ template; copy its shape.
   Before calling a path unreachable, try to reach it from outside, and compare what neoc and Lute do there. Each of
   this crate's former exclusions could be reached, and two hid parity bugs: an ignored `SIGCHLD` broke `run` on Linux,
   and so did a sandbox that refuses `waitid` (Lute never calls it). Three of its unit-only lines are reached from
-  outside on Linux, in a container: no `HOME` and no account, a refused `waitid`, a refused `wait4`.
+  outside on Linux, in a container: no `HOME` and no account, a refused `waitid`, a refused `wait4`; and so is a line
+  only macOS had reached, `execPath` failing, under a filter that refuses to read `/proc/self/exe`. Run the gate on
+  Linux too (in a `rust` container with the Docker socket and CLI): a line one system never takes shows only there.
 - **Markers**, each with its reason, at the end of the line or on comment lines just above it. The coverage script
   drops the marked lines from the gate the marker names, lists each one with its reason and unit test, and counts each
   crate's markers (`excluded`, `unit-only`, `black-box-here`) in a table and in `<out>/markers.tsv`, one line per

@@ -238,13 +238,13 @@ struct Live {
 }
 
 impl Live {
-    /// Kill the process if it still runs, and reap it, so that one whose wait never comes (the call failed before it,
-    /// or was abandoned) is not left a zombie. `SIGKILL` cannot be caught, so the reap does not wait long. One that has
-    /// just ended is no error: the wait says how it ended.
+    /// Kill the process if it still runs. One that has just ended is no error: the wait says how it ended. The kill
+    /// does not wait for the reap: it runs where a run is being stopped (a signal, the engine's shutdown, an exit), and
+    /// the wait, or the drop of [`Started`], reaps.
     fn kill(&self) {
         let mut child = lock(&self.child);
-        if matches!(child.try_wait(), Ok(None)) && child.kill().is_ok() {
-            let _ = child.wait();
+        if matches!(child.try_wait(), Ok(None)) {
+            let _ = child.kill();
         }
     }
 
@@ -383,9 +383,12 @@ impl Started {
 }
 
 impl Drop for Started {
-    /// A process whose wait never ran or never ended (the call failed, or was abandoned) is killed and reaped.
+    /// A process whose wait never ran or never ended (the call failed, or was abandoned) is killed, and reaped, since
+    /// nothing waits for it any more: no zombie is left. After `SIGKILL` the reap comes at once; after the wait, the
+    /// process was reaped already and the wait gives what it found. A wait the system refuses leaves nothing to do.
     fn drop(&mut self) {
         self.live.kill();
+        let _ = self.live.wait();
     }
 }
 
