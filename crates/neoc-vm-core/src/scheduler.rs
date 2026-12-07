@@ -31,7 +31,10 @@
 //!   embedder drives itself (`exec_async`, as `NeoCloud` and the tests do) gets a loop of its own, started with its
 //!   first thread and stopped with its [`Life`]: the script's own code runs where the embedder drives it, its threads
 //!   here. One thing drives an engine's threads at a time ([`Driver`]), and only while it runs: once a run has ended,
-//!   or the embedder has stopped the loop ([`Scheduler::wait_all`]), the next thread that waits starts a loop again.
+//!   or the embedder has stopped the loop ([`Scheduler::wait_all`]), the next thread that waits starts a loop again. A
+//!   run started while the embedder's loop drives steps the one FIFO beside it; every wake reaches both, and each
+//!   listens before it looks for work, so neither sleeps through work the other finished. A run lets go of its driver
+//!   under the same lock as its last look for work.
 //! - **One tokio runtime per VM** is an embedder rule (decided 2026-12-07), documented, not checked: drive each VM
 //!   from one runtime at a time. A second runtime driving the same VM is unsupported and may hang (a loop started on a
 //!   runtime the embedder leaves idle, once its `block_on` has returned, is never polled again, and a wait from
@@ -735,12 +738,23 @@ struct Shared {
     /// Tests only: each driver that went on to a step of a loop ([`drive`]).
     #[cfg(test)]
     stepped: Mutex<Vec<Driver>>,
+    /// Tests only: run once by a run between its last look for work and the release of its driver.
+    #[cfg(test)]
+    before_release: Mutex<Option<Reserved>>,
 }
 
 impl Shared {
+    /// Wake every driver waiting for its next event: an embedder's loop and a run can drive one VM at once (a run
+    /// started while the loop drives), and a wake given to one alone could leave the other asleep while the work it
+    /// waits on (the main chunk, the last task) ends under the other. A driver listens before it looks for work
+    /// ([`next_event`]), so a wake that comes while it is not waiting is not lost.
+    fn wake_all(&self) {
+        self.wake.notify_waiters();
+    }
+
     fn push(&self, continuation: Continuation) {
         self.state.lock().continuations.push(continuation);
-        self.wake.notify_one();
+        self.wake_all();
     }
 
     /// A task was cancelled: its thread is let go of at once, as Lute's `task.cancel` closes it (`coroutine.close`),
@@ -759,7 +773,7 @@ impl Shared {
                 let_go(&lua, self, &thread);
                 // a run waiting for its next event (the deadline of the timer just taken out, or none) looks again
                 // for work left, as it does when a continuation arrives
-                self.wake.notify_one();
+                self.wake_all();
             }
             _ => self.push(Continuation::Cancelled { key }),
         }
@@ -779,7 +793,7 @@ impl Shared {
 
     fn queue(&self, ready: Ready) {
         self.state.lock().ready.push_back(ready);
-        self.wake.notify_one();
+        self.wake_all();
     }
 
     fn keep(&self, handle: tokio::task::AbortHandle) {
@@ -1072,7 +1086,7 @@ impl Drop for Hold {
             let callback = state.callbacks.remove(&self.id);
             drop(state);
             drop(callback);
-            shared.wake.notify_one();
+            shared.wake_all();
         }
     }
 }
@@ -1110,8 +1124,8 @@ impl Drop for Scheduler {
 }
 
 /// Wait for a continuation, or for the next timer's deadline if there is one.
-async fn next_event(shared: &Shared) {
-    let event = wait_for_event(shared);
+async fn next_event(shared: &Shared, listening: Pin<&mut tokio::sync::futures::Notified<'_>>) {
+    let event = wait_for_event(shared, listening);
     #[cfg(test)]
     let event = told_when_pending(shared, event);
     event.await;
@@ -1137,16 +1151,34 @@ async fn told_when_pending(shared: &Shared, event: impl Future<Output = ()>) {
 }
 
 /// The wait of [`next_event`].
-async fn wait_for_event(shared: &Shared) {
+async fn wait_for_event(shared: &Shared, listening: Pin<&mut tokio::sync::futures::Notified<'_>>) {
     match shared.next_deadline() {
         Some(at) => {
             tokio::select! {
-                () = shared.wake.notified() => {}
+                () = listening => {}
                 () = tokio::time::sleep_until(at) => {}
             }
         }
-        None => shared.wake.notified().await,
+        None => listening.await,
     }
+}
+
+/// A listener for the scheduler's next wake, enabled now: a driver makes one before it looks for work, so a wake
+/// after the look ends its wait ([`next_event`]).
+fn listen(shared: &Shared) -> tokio::sync::futures::Notified<'_> {
+    shared.wake.notified()
+}
+
+/// The end of a run with no work left: its driver is let go of under the same lock as the last look for work, so a
+/// host call that queues work after the look finds no driver and starts a loop, and work queued before it keeps the
+/// run going. Whether the run is done.
+fn release_if_done(shared: &Shared, driving: Option<&Driving>) -> bool {
+    let mut state = shared.state.lock();
+    let done = !state.has_work();
+    if done && driving.is_some_and(|driving| state.driver == Some(driving.driver)) {
+        state.driver = None;
+    }
+    done
 }
 
 impl Scheduler {
@@ -1178,6 +1210,8 @@ impl Scheduler {
                 reserved: Mutex::new(None),
                 #[cfg(test)]
                 stepped: Mutex::new(Vec::new()),
+                #[cfg(test)]
+                before_release: Mutex::new(None),
             }),
         }
     }
@@ -1205,7 +1239,7 @@ impl Scheduler {
         // the main thread's record (and its key) is made before the state is locked: making it enters the engine
         let main = Ready::new(Managed::new(thread, Kind::Main), args);
         // the run drives the threads until it ends, unless the engine's loop already does
-        let _driving = {
+        let driving = {
             let mut state = shared.state.lock();
             state.next_id += 1;
             let driver = Driver::Run(state.next_id);
@@ -1220,6 +1254,10 @@ impl Scheduler {
         let closed = shared.life.closed();
         tokio::pin!(closed);
         loop {
+            // listening before looking: a wake from now on (another driver's step, a host call's timer) ends the wait
+            let listening = listen(&shared);
+            tokio::pin!(listening);
+            listening.as_mut().enable();
             // a run is never refused a step (`None` is only for a loop)
             let stepped = panics::caught_sync(|| step.call::<Option<bool>>(()))
                 .unwrap_or_else(|message| Err(panics::error(&message)))?
@@ -1234,10 +1272,19 @@ impl Scheduler {
                 continue;
             }
             if !work_left(lua, &shared) {
-                return Ok(());
+                #[cfg(test)]
+                {
+                    let before_release = shared.before_release.lock().take();
+                    if let Some(before_release) = before_release {
+                        before_release(&shared);
+                    }
+                }
+                if release_if_done(&shared, driving.as_ref()) {
+                    return Ok(());
+                }
             }
             tokio::select! {
-                () = next_event(&shared) => {}
+                () = next_event(&shared, listening) => {}
                 () = &mut closed => return Ok(()),
             }
         }
@@ -1466,18 +1513,16 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving
     let (Driver::Loop(id) | Driver::Run(id)) = driving.driver;
     loop {
         let Some(shared) = shared.upgrade() else { return };
+        // listening before looking, as a run does
+        let listening = listen(&shared);
+        tokio::pin!(listening);
+        listening.as_mut().enable();
         let stepped = {
             if lua.try_upgrade().is_none() {
                 return;
             }
             match panics::caught_sync(|| step.call::<Option<bool>>(id)) {
-                Ok(Ok(None)) => {
-                    // stopped: a wake that reached this loop may have been meant for the loop now driving (both
-                    // wait on the one `Notify`, and this one may have waited there since before its stop), so it is
-                    // passed on; at worst the driver looks again for work and finds none
-                    shared.wake.notify_one();
-                    return;
-                }
+                Ok(Ok(None)) => return,
                 Ok(Ok(Some(stepped))) => {
                     #[cfg(test)]
                     shared.stepped.lock().push(driving.driver);
@@ -1496,7 +1541,7 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving
         if stepped {
             tokio::task::yield_now().await;
         } else {
-            next_event(&shared).await;
+            next_event(&shared, listening).await;
         }
     }
 }
@@ -1708,7 +1753,7 @@ fn resume(
                 if !state.parked.contains_key(&key) && !state.ready.contains(key) {
                     state.ready.push_back(Ready::new(managed, MultiValue::new()));
                     drop(state);
-                    shared.wake.notify_one();
+                    shared.wake_all();
                 }
             }
         }
@@ -1717,7 +1762,11 @@ fn resume(
                 shared.task_gone(key);
                 task.complete(shared, Outcome::Returned(values));
             }
-            Kind::Main => shared.state.lock().main = Some(Main::Returned),
+            Kind::Main => {
+                // the run waits for this, and another driver may be the one that resumed the main chunk
+                shared.state.lock().main = Some(Main::Returned);
+                shared.wake_all();
+            }
             Kind::Lute => {}
         },
         Resumed::Failed(error) => match &managed.kind {
@@ -1725,7 +1774,10 @@ fn resume(
                 shared.task_gone(key);
                 task.complete(shared, Outcome::Failed(error.to_string()));
             }
-            Kind::Main => shared.state.lock().main = Some(Main::Failed(error)),
+            Kind::Main => {
+                shared.state.lock().main = Some(Main::Failed(error));
+                shared.wake_all();
+            }
             Kind::Lute => report(lua, shared, &error),
         },
         Resumed::Dead => ended_unrun(lua, shared, &managed),
@@ -1791,7 +1843,7 @@ pub fn delay_thread(lua: &Lua, after: Duration, thread: Thread, args: MultiValue
     let shared = shared(lua)?;
     let managed = managed_for(&shared, thread);
     shared.state.lock().add_timer(after, Timer::Resume(Ready::new(managed, args)));
-    shared.wake.notify_one();
+    shared.wake_all();
     ensure_driven(lua, &shared);
     Ok(())
 }
@@ -1826,7 +1878,7 @@ pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = ()> + Send + us
     let waker = futures::task::noop_waker();
     let timer = if host_waits(lua, &shared) { Timer::Host(waker) } else { Timer::Waker(waker) };
     let at = shared.state.lock().add_timer(after, timer);
-    shared.wake.notify_one();
+    shared.wake_all();
     // a loop to fire it, in an engine the embedder drives
     ensure_driven(lua, &shared);
     Sleep::Timer { shared: Arc::downgrade(&shared), at: Some(at) }
@@ -1889,6 +1941,8 @@ impl Drop for Sleep {
                 (state.timers.remove(at), state.turns.remove(at))
             };
             drop(removed);
+            // a run waiting for the timer's deadline looks again for work left
+            shared.wake_all();
         }
     }
 }
@@ -2002,7 +2056,7 @@ fn park_for(shared: &Arc<Shared>, managed: Managed, args: MultiValue, after: Dur
         state.park(Parked { managed, generation, wait: Waiting::Timer { at, args } })
     };
     drop(old);
-    shared.wake.notify_one();
+    shared.wake_all();
 }
 
 // ---- @neoc/task ----

@@ -1397,10 +1397,14 @@ fn the_idle_signal_comes_only_once_the_wait_for_the_next_event_is_pending() {
     let mut cx = Context::from_waker(&waker);
     // a wake nothing waited for, left over
     shared.wake.notify_one();
-    let mut first = Box::pin(next_event(&shared));
+    let mut first_listening = Box::pin(listen(&shared));
+    first_listening.as_mut().enable();
+    let mut first = Box::pin(next_event(&shared, first_listening.as_mut()));
     assert!(first.as_mut().poll(&mut cx).is_ready(), "the left-over wake ends the first wait at once");
     assert!(idled.try_recv().is_err(), "the idle signal came for a wait that never waited");
-    let mut second = Box::pin(next_event(&shared));
+    let mut second_listening = Box::pin(listen(&shared));
+    second_listening.as_mut().enable();
+    let mut second = Box::pin(next_event(&shared, second_listening.as_mut()));
     assert!(second.as_mut().poll(&mut cx).is_pending(), "nothing is left to end the second wait");
     assert!(idled.try_recv().is_ok(), "the idle signal did not come for a wait that waits");
     assert!(second.as_mut().poll(&mut cx).is_pending(), "a wait polled again without a wake still waits");
@@ -1981,6 +1985,69 @@ fn an_install_that_fails_leaves_the_engine_as_it_was() {
         .expect("the kept scheduler drove the wait")
         .expect("wait");
     assert_eq!(waited, "waited");
+}
+
+/// A run started while the embedder's loop drives, idle, ends when its main chunk does, even when the loop is the one
+/// that takes the wake and finishes the chunk: every wake reaches both, and the chunk's end wakes whoever waits. The
+/// loop, the older waiter, once took the only wake of the chunk's sleep and finished it, and the run slept on.
+#[test]
+fn a_run_ends_when_an_idle_loop_finishes_its_main_chunk() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let pause = crate::lifecycle::async_function(&lua, Role::Wait, |_, ()| async {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        Ok(())
+    })
+    .expect("pause");
+    lua.globals().set("pause", pause).expect("global");
+    let (idle, idled) = std::sync::mpsc::channel::<()>();
+    *shared.idle.lock() = Some(idle);
+    let rt = runtime();
+    rt.block_on(async {
+        lua.load("log = {} defer(function() end)").exec_async().await.expect("exec");
+        // the loop waits, idle, before the run starts: it is the older waiter
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while idled.try_recv().is_err() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the loop waits");
+        let main = lua.load("pause() table.insert(log, 'done')").into_function().expect("main");
+        tokio::time::timeout(Duration::from_secs(10), Scheduler::run(&lua, main))
+            .await
+            .expect("the run ended with its main chunk")
+            .expect("run");
+    });
+    assert_eq!(log(&lua), ["done"]);
+}
+
+/// A host call that queues work (a wait's timer) after a run's last look for work, and before the run lets go of its
+/// driver, is driven: the run lets go under the same lock as a final look, and keeps driving when work came. The call
+/// once saw the run as the driver and started no loop, the run then let go, and the timer had nothing to fire it. A
+/// test hook makes the call in that gap.
+#[test]
+fn work_queued_as_a_run_ends_is_still_driven() {
+    type Wait = Pin<Box<dyn Future<Output = ()> + Send>>;
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let queued: Arc<parking_lot::Mutex<Option<Wait>>> = Arc::default();
+    let keep = queued.clone();
+    let weak = lua.weak();
+    *shared.before_release.lock() = Some(Box::new(move |_: &Shared| {
+        let lua = weak.try_upgrade().expect("engine");
+        *keep.lock() = Some(Box::pin(sleep(&lua, Duration::from_millis(10))));
+    }));
+    let rt = runtime();
+    rt.block_on(async {
+        let main = lua.load("log = { 'ran' }").into_function().expect("main");
+        Scheduler::run(&lua, main).await.expect("run");
+        let wait = queued.lock().take().expect("the call was made");
+        tokio::time::timeout(Duration::from_secs(10), wait)
+            .await
+            .expect("the timer queued as the run ended fired");
+    });
+    assert!(shared.state.lock().timers.is_empty());
 }
 
 /// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not
