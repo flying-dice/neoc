@@ -3,8 +3,8 @@
 //! never the engine's own frames.
 //!
 //! The engine runs some Luau of its own between a script's frames: the `require` that may wait (`__neoc_require`,
-//! mlua's `__mlua_require`), the wrapper that raises a native function's error as a string (`lute`), the call that
-//! hands the main chunk its arguments (`__neoc_main`) and a few more ([`INTERNAL`]). Lute has a C function in each of
+//! mlua's `__mlua_require`), the wrapper that raises a native function's error as a string (`lute`) and a few more
+//! ([`INTERNAL`]). Lute has a C function in each of
 //! those places, or nothing, so each run of them is written as the C function Lute has there (`[C] function require`),
 //! or left out.
 //!
@@ -33,7 +33,6 @@ const INTERNAL: &[(&str, StandsFor)] = &[
     ("coroutine.close", StandsFor::Named("close")),
     ("lute", StandsFor::Unnamed),
     ("__mlua_async_poll", StandsFor::Unnamed),
-    ("__neoc_main", StandsFor::Nothing),
     ("__mlua_bind", StandsFor::Nothing),
     ("task.deferSelf", StandsFor::Nothing),
     ("websocket", StandsFor::Nothing),
@@ -248,13 +247,16 @@ pub fn module_trace(lua: &Lua, level: usize) -> String {
 }
 
 /// The `xpcall` handler of a module's top level: a message that is a string (or a number) gets the module's frames
-/// after it ([`module_trace`]), as Lute's `require` adds them; anything else is Lute's `unknown error while running
-/// module` and the frames.
+/// after it ([`module_trace`]), as Lute's `require` adds them; an error the host raised (a refused module, which the
+/// command line renders with its call site and fix) is left as it is; anything else is Lute's `unknown error while
+/// running module` and the frames.
 ///
 /// # Errors
 /// Fails when the engine cannot allocate the string.
-#[allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 pub fn module_error(lua: &Lua, error: Value) -> mlua::Result<Value> {
+    if let Value::Error(_) = error {
+        return Ok(error);
+    }
     // level 0 is this handler; 1 is what raised
     let trace = module_trace(lua, 1);
     let message = match &error {
@@ -278,7 +280,7 @@ mod tests {
     #[test]
     fn an_uncaught_error_reads_as_lutes() {
         let raw = "./main.luau:2: boom\nstack traceback:\n\t[C]: in function 'error'\n\t./main.luau:2: in function \
-                   <./main.luau:1>\n\t__neoc_main:4: in function <__neoc_main:3>";
+                   <./main.luau:1>";
         assert_eq!(report(raw), "./main.luau:2: boom\nstacktrace:\n[C] function error\n./main.luau:2\n");
     }
 
@@ -390,6 +392,22 @@ mod tests {
             message,
             "unknown error while running module\n[C] function error\n./t.luau:1\n[C] function xpcall\n"
         );
+        Ok(())
+    }
+
+    /// An error the host raised (a refused module) reaches the requiring code as it was raised, so the command line can
+    /// still render it with its call site and fix, and a `pcall` gets the same error.
+    #[test]
+    fn a_hosts_error_is_left_as_it_was_raised() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let refuse = lua.create_function(|_, ()| -> mlua::Result<()> {
+            Err(mlua::Error::runtime("permission denied for module \"@lute/system\""))
+        })?;
+        let xpcall: mlua::Function = lua.globals().get("xpcall")?;
+        let (ok, raised): (bool, mlua::Value) = xpcall.call((refuse, lua.create_function(module_error)?))?;
+        assert!(!ok);
+        let mlua::Value::Error(error) = raised else { panic!("not the host's error: {raised:?}") };
+        assert!(error.to_string().contains("permission denied for module \"@lute/system\""), "{error}");
         Ok(())
     }
 }

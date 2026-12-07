@@ -49,32 +49,6 @@ pub fn invocation(lua: &Lua) -> Option<Vec<String>> {
     lua.app_data_ref::<Invocation>().map(|invocation| invocation.0.clone())
 }
 
-/// The chunk name of what calls a script's main chunk with its arguments ([`with_invocation`]): one of the engine's
-/// own frames, which a stack trace leaves out.
-pub const MAIN_CHUNK: &str = "=__neoc_main";
-
-/// Calls the main chunk with what `...` holds, given as a table with its count.
-const MAIN: &str = r"
-local main, args, unpack = ...
-return function()
-    return main(unpack(args, 1, args.n))
-end
-";
-
-/// `main` called as Lute calls a script's main chunk: `...` is the invocation [`set_invocation`] recorded, what is run as
-/// it was given and then its arguments (`lute run s.luau a b` gives `s.luau`, `a`, `b`). `main` itself when nothing was
-/// recorded.
-///
-/// # Errors
-/// Fails when the engine cannot allocate the function.
-pub fn with_invocation(lua: &Lua, main: Function) -> mlua::Result<Function> {
-    let Some(invocation) = invocation(lua) else { return Ok(main) };
-    let args = lua.create_sequence_from(invocation.iter().map(String::as_str))?;
-    args.raw_set("n", invocation.len())?;
-    let unpack: Function = crate::engine::built_ins(lua)?.get::<Table>("table")?.get("unpack")?;
-    lua.load(MAIN).set_name(MAIN_CHUNK).call((main, args, unpack))
-}
-
 /// What a native Lute function raises, as Lute's C++ raises it.
 #[derive(Debug)]
 pub enum LuteError {
@@ -462,19 +436,6 @@ mod tests {
         assert_eq!(super::invocation(&lua), None);
         super::set_invocation(&lua, "s.luau", &["a".to_owned()]);
         assert_eq!(super::invocation(&lua), Some(vec!["s.luau".to_owned(), "a".to_owned()]));
-    }
-
-    /// The main chunk's `...` is the invocation, what is run first; with nothing recorded the chunk is called as it is.
-    #[test]
-    fn the_main_chunk_is_given_the_invocation() {
-        let lua = mlua::Lua::new();
-        let main = lua.load("return select('#', ...), ...").into_function().expect("chunk");
-        let bare: (i64,) = super::with_invocation(&lua, main.clone()).and_then(|f| f.call(())).expect("call");
-        assert_eq!(bare, (0,));
-        super::set_invocation(&lua, "s.luau", &["a".to_owned(), "b c".to_owned()]);
-        let given: (i64, String, String, String) =
-            super::with_invocation(&lua, main).and_then(|f| f.call(())).expect("call");
-        assert_eq!(given, (3, "s.luau".to_owned(), "a".to_owned(), "b c".to_owned()));
     }
 
     /// `typeof`'s names, and `luaL_typeerrorL`'s two wordings.

@@ -25,38 +25,58 @@ pub fn report_error(err: NeocError) -> ! {
     neoc_vm::exit(1);
 }
 
-/// Reports a runtime fault from a script and exits. A refused or missing module gets its own diagnostic (the call
-/// site and the fixes); anything else is printed as Lute prints it: the message, `stacktrace:` and the script's frames
+/// Ends the run with status 1, after writing `report` to stderr (nothing when it is empty: the run said it already).
+pub fn fail(report: &str) -> ! {
+    // the process ends here: unit tests check the report (`script_report`), the features check the exit
+    if !report.is_empty() {
+        eprintln!("{report}");
+    }
+    neoc_vm::exit(1);
+}
+
+/// What stderr gets for a runtime fault from a script. A refused or missing module gets its own diagnostic (the call
+/// site and the fixes); anything else is written as Lute writes it: the message, `stacktrace:` and the script's frames
 /// (`neoc_vm::report::lute_report`). `files` reads the text of another file of the script (one the `require` that
 /// failed is in), by the name its chunk has.
-fn report_script_error(
+fn script_report(
     e: &mlua::Error,
     source: &str,
     name: &str,
     files: &dyn Fn(&str) -> Option<String>,
-) -> ! {
-    if let Some(neoc_err) = errors::extract_permission_error(e, source, name, files) {
-        report_error(neoc_err);
+) -> String {
+    match errors::extract_permission_error(e, source, name, files)
+        .or_else(|| errors::extract_require_error(e, source, name, files))
+    {
+        Some(diagnostic) => format!("{:?}", miette::Report::new(diagnostic)),
+        None => neoc_vm::report::lute_report(e),
     }
-    if let Some(neoc_err) = errors::extract_require_error(e, source, name, files) {
-        report_error(neoc_err);
-    }
-    eprintln!("{}", neoc_vm::report::lute_report(e));
-    neoc_vm::exit(1);
 }
 
-/// Runs one chunk of a script, the file `name` (or `<eval>`, `<compiled>`), and exits through [`report_script_error`]
-/// when it fails: the one way every entry (a file, `--eval`, a package, a compiled executable) runs script code, so each
-/// gets the same diagnostics. The chunk is named `@<name>`, as Lute names a script, so an error reads `<name>:<line>:`.
+/// Runs one chunk of a script, the file `name` (or `<eval>`, `<compiled>`): the one way every entry (a file, `--eval`,
+/// a package, a compiled executable) runs script code, so each gets the same diagnostics. The chunk is named
+/// `@<name>`, as Lute names a script, so an error reads `<name>:<line>:`. `Err` is what stderr gets for the fault
+/// ([`script_report`]).
+pub async fn try_run_script(
+    engine: &mlua::Lua,
+    source: &[u8],
+    name: &str,
+    files: &(dyn Fn(&str) -> Option<String> + Sync),
+) -> Result<(), String> {
+    let chunk = neoc_vm::load_source(engine, source).set_name(format!("@{name}"));
+    execute(engine, chunk)
+        .await
+        .map_err(|e| script_report(&e, &String::from_utf8_lossy(source), name, files))
+}
+
+/// [`try_run_script`], ending the run through [`fail`] when the script fails.
 pub async fn run_script(
     engine: &mlua::Lua,
     source: &[u8],
     name: &str,
     files: &(dyn Fn(&str) -> Option<String> + Sync),
 ) {
-    let chunk = neoc_vm::load_source(engine, source).set_name(format!("@{name}"));
-    if let Err(e) = execute(engine, chunk).await {
-        report_script_error(&e, &String::from_utf8_lossy(source), name, files);
+    if let Err(report) = try_run_script(engine, source, name, files).await {
+        fail(&report);
     }
 }
 
@@ -207,12 +227,17 @@ pub fn engine_with_args(program: &str, user_args: &[String], config: &PackageCon
     engine
 }
 
-/// Run one named Luau chunk on the engine's scheduler, as Lute runs a script: the chunk is the first thread, and the
-/// run lasts until no work is left (no thread ready or waiting, no live handle). Times its active and suspended polls.
+/// Run one named Luau chunk on the engine's scheduler, as Lute runs a script: the chunk is the first thread, resumed
+/// with what was run and its arguments as its `...` (the invocation `engine_with_args` recorded), and the run lasts
+/// until no work is left (no thread ready or waiting, no live handle). Times its active and suspended polls.
 async fn execute(engine: &mlua::Lua, chunk: mlua::chunk::Chunk<'_>) -> mlua::Result<()> {
-    // `...` in the main chunk is what was run and its arguments, as in Lute
-    let main = neoc_vm::lute::with_invocation(engine, chunk.into_function()?)?;
-    neoc_vm::scheduler::Scheduler::run(engine, main)
+    let main = chunk.into_function()?;
+    let invocation = neoc_vm::lute::invocation(engine).unwrap_or_default();
+    let args = invocation
+        .iter()
+        .map(|arg| engine.create_string(arg).map(mlua::Value::String))
+        .collect::<mlua::Result<_>>()?;
+    neoc_vm::scheduler::Scheduler::run_with(engine, main, args)
         .instrument(tracing::info_span!(target: "neoc_perf", "vm.execute"))
         .await
 }
@@ -400,5 +425,60 @@ mod tests {
                 .is_some_and(|said| said.contains("3:s.luau|a|b c")),
             "{said:?}"
         );
+    }
+
+    /// The main chunk is the main thread's own function: no frame of neoc's sits below it, so `error(msg, 2)` from it
+    /// raises the bare message and `debug.info(2, ...)` finds nothing, as in Lute.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn no_frame_of_neocs_is_below_the_main_chunk() {
+        let config = super::fs_package_config(None);
+        let engine = super::engine_with_args("s.luau", &[], &config);
+        let chunk = engine
+            .load("error('below: ' .. tostring((debug.info(2, 'sl'))), 2)")
+            .set_name("@./s.luau");
+        let said = super::execute(&engine, chunk)
+            .await
+            .err()
+            .map(|error| error.to_string());
+        assert!(
+            said.as_deref()
+                .is_some_and(|said| said.starts_with("runtime error: below: nil\n")),
+            "{said:?}"
+        );
+    }
+
+    /// What stderr gets for a failed script: Lute's report, or neoc's diagnostic of a refused module, with its call
+    /// site and fix.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_failed_script_is_reported_as_lute_reports_it_or_with_neocs_diagnostic() {
+        let open = super::fs_package_config(None);
+        let engine = super::engine_with_args("s.luau", &[], &open);
+        let failed = super::try_run_script(
+            &engine,
+            b"local function f() error('boom') end\nf()",
+            "./s.luau",
+            &|_| None,
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            failed.starts_with("./s.luau:1: boom\nstacktrace:\n[C] function error\n"),
+            "{failed}"
+        );
+        assert_eq!(
+            super::try_run_script(&engine, b"return 1", "./s.luau", &|_| None).await,
+            Ok(())
+        );
+
+        let dir = std::env::current_dir().unwrap();
+        let refusing = super::Permissions::new(Vec::new(), false, super::Context::Run, dir);
+        let config = super::fs_package_config(Some(std::sync::Arc::new(refusing)));
+        let engine = super::engine_with_args("s.luau", &[], &config);
+        let source = "local ok = pcall(require, '@lute/system')\nrequire('@lute/system')";
+        let refused = super::try_run_script(&engine, source.as_bytes(), "./s.luau", &|_| None)
+            .await
+            .unwrap_err();
+        assert!(refused.contains("neoc::E0004"), "{refused}");
+        assert!(refused.contains("--allow @lute/system"), "{refused}");
     }
 }
