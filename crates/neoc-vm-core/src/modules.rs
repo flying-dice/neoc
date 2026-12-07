@@ -230,7 +230,7 @@ pub fn hint(name: &str, known: &[&str]) -> String {
 /// It reads as the error it replaced, so a script that catches it gets the same text: `require: unknown module "x"` and
 /// the hint from the resolver, and from `package.loaders` what mlua wrote of the runtime error it was (`runtime error:
 /// module 'x' not found:` and what each loader said, as it said it).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct NotFound {
     /// The name `require` was given.
     pub name: String,
@@ -243,7 +243,7 @@ pub struct NotFound {
     said: Said,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 enum Said {
     /// By the resolver, of a name below a mount that is no module there (`@neoc/jsn`).
     Resolver,
@@ -410,6 +410,16 @@ mod tests {
             }
         );
         assert!(not_found.tried.is_empty());
+        // its parts are seen in a debug print, as a test failure shows them
+        let shown = format!("{not_found:?}");
+        assert!(shown.contains(r#"name: "@neoc/jsn""#) && shown.contains("Resolver"), "{shown}");
+        let searched = NotFound::searched(
+            "x",
+            not_found.hint.clone(),
+            vec!["no file './x.luau'".to_owned()],
+            String::new(),
+        );
+        assert!(format!("{searched:?}").contains("Loaders"), "{searched:?}");
         assert_eq!(
             error.to_string(),
             r#"require: unknown module "@neoc/jsn" — did you mean "@neoc/json"? available: @neoc/json"#
