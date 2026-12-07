@@ -164,7 +164,7 @@ for form in "run scripts/lute-tests.luau" "scripts/lute-tests.luau" "run --profi
   "run --profile --frequency 1000 scripts/lute-tests.luau" "run scripts/lute-tests" "run scripts/lute-tests.luau/"; do
   dstatus=0
   # shellcheck disable=SC2086
-  (lute_dispatch "$stand" $form >"$tmp/out" 2>"$tmp/err") || dstatus=$?
+  (trap - EXIT; lute_dispatch "$stand" $form >"$tmp/out" 2>"$tmp/err") || dstatus=$?
   if [ "$dstatus" = 1 ] && grep -q "completion record" "$tmp/err"; then
     echo "ok    the launcher gates: $form"
   else
@@ -174,7 +174,7 @@ for form in "run scripts/lute-tests.luau" "scripts/lute-tests.luau" "run --profi
 done
 standin $'plain output\n' 7
 dstatus=0
-(lute_dispatch "$stand" run some.luau >"$tmp/out" 2>"$tmp/err") || dstatus=$?
+(trap - EXIT; lute_dispatch "$stand" run some.luau >"$tmp/out" 2>"$tmp/err") || dstatus=$?
 if [ "$dstatus" = 7 ] && [ "$(cat "$tmp/out")" = "plain output" ] && ! grep -q -- "--nonce" "$tmp/argv-$n"; then
   echo "ok    any other script is run as Lute runs it, with no nonce and its own status"
 else
@@ -184,7 +184,7 @@ fi
 
 standin $'usage: lute run <script>\n' 0
 dstatus=0
-(lute_dispatch "$stand" run --help scripts/lute-tests.luau >"$tmp/out" 2>"$tmp/err") || dstatus=$?
+(trap - EXIT; lute_dispatch "$stand" run --help scripts/lute-tests.luau >"$tmp/out" 2>"$tmp/err") || dstatus=$?
 if [ "$dstatus" = 0 ] && [ "$(cat "$tmp/out")" = "usage: lute run <script>" ] && ! grep -q -- "--nonce" "$tmp/argv-$n"; then
   echo "ok    run --help scripts/lute-tests.luau passes straight through, ungated"
 else
