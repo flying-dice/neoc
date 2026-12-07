@@ -364,14 +364,15 @@ pub(crate) fn leaf<R: Send + 'static>(
                 Stage::First | Stage::Direct => {
                     let first = matches!(stage, Stage::First);
                     stage = Stage::Direct;
-                    if let Some(engine) = lua.try_upgrade()
-                        && waits_yielding(&engine, first)
+                    let engine = lua.try_upgrade();
+                    if let Some(engine) = &engine
+                        && waits_yielding(engine, first)
                     {
                         let polled = call.clone();
                         let work = std::future::poll_fn(move |cx| polled.poll(cx));
                         let release: Arc<dyn crate::scheduler::Release> = call.clone();
                         stage = Stage::Yielding(Box::pin(crate::scheduler::wait_yielding(
-                            engine,
+                            engine.clone(),
                             work,
                             Some(release),
                         )));
@@ -380,8 +381,8 @@ pub(crate) fn leaf<R: Send + 'static>(
                     let polled = call.poll(cx);
                     if polled.is_ready() {
                         stage = Stage::Done;
-                    } else {
-                        crate::scheduler::note_pending(call.clone());
+                    } else if let Some(engine) = &engine {
+                        crate::scheduler::note_pending(engine, call.clone());
                     }
                     return polled;
                 }
@@ -395,9 +396,10 @@ pub(crate) fn leaf<R: Send + 'static>(
 ///
 /// `f` only builds the future; whatever it does before returning runs in the call that invoked the function.
 ///
-/// The function is made on the engine's own built-ins ([`on_built_ins`](crate::engine::on_built_ins)): mlua takes
+/// The function yields with the engine's own `coroutine.yield` (the scheduler's `on_refusable_yield`): mlua takes
 /// `coroutine.yield` from the globals as it makes it, so a script that set `coroutine = {}` before a module it
-/// requires made its async functions would otherwise leave that module unable to load.
+/// requires made its async functions would otherwise leave that module unable to load. Where the script may not yield, the call fails as Lute's does, and what
+/// it went pending on is let go of at once, not when the collector frees it.
 ///
 /// # Errors
 /// mlua could not create the function.
@@ -408,7 +410,7 @@ where
     F: Fn(Lua, A) -> Fut + Send + 'static,
     Fut: Future<Output = mlua::Result<R>> + Send + 'static,
 {
-    crate::engine::on_built_ins(lua, || {
+    crate::scheduler::on_refusable_yield(lua, || {
         #[allow(clippy::disallowed_methods)] // the one place
         lua.create_async_function(move |lua, args| {
             let weak = lua.weak();

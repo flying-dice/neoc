@@ -481,6 +481,110 @@ fn deferred_tasks_take_turns_at_their_waits() {
     });
 }
 
+/// The same order when the clock has already reached the tick a wait of no time rounds up to by the time the wait is
+/// first polled. A paused clock stands exactly on a tick, the case a running clock reaches only when the wait is
+/// preempted across a millisecond boundary while another thread turns tokio's timer wheel (CI run 47756607484): a wait
+/// on tokio's own timer then ended in its first poll, without yielding, and `a` ran on to "a2" before `b` started.
+#[test]
+fn a_wait_of_no_time_yields_even_when_its_deadline_has_passed_at_its_first_poll() {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap();
+    rt.block_on(async {
+        let e = engine();
+        let order: Vec<String> = e
+            .load(
+                r#"
+                local order = {}
+                local a = defer(function() table.insert(order, "a1") wait(0) table.insert(order, "a2") end)
+                local b = defer(function() table.insert(order, "b1") wait(0) table.insert(order, "b2") end)
+                await(a) await(b)
+                return order
+            "#,
+            )
+            .eval_async()
+            .await
+            .expect("defer");
+        assert_eq!(order, ["a1", "b1", "a2", "b2"]);
+    });
+}
+
+/// A handler the embedder drives itself (`call_async`, as `NeoCloud` calls one) that defers two tasks and waits for no
+/// time goes on only once both have had their first turn, as in Lute, where the handler's thread waits on the one
+/// scheduler too. Its wait once woke the embedder as soon as its timer fired, so the handler could run on while the
+/// second task was still queued. On both runtimes `NeoCloud` may use.
+#[test]
+fn a_handlers_wait_of_no_time_ends_behind_the_tasks_it_deferred() {
+    let current = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    for rt in [current, rt()] {
+        rt.block_on(async {
+            let e = engine();
+            let handler: mlua::Function = e
+                .load(
+                    r#"
+                    return function()
+                        local order = {}
+                        local a = defer(function() table.insert(order, "a1") wait(0) table.insert(order, "a2") end)
+                        local b = defer(function() table.insert(order, "b1") wait(0) table.insert(order, "b2") end)
+                        wait(0)
+                        table.insert(order, "handler")
+                        await(a) await(b)
+                        return order
+                    end
+                "#,
+                )
+                .eval()
+                .expect("handler");
+            let order: Vec<String> = handler.call_async(()).await.expect("handler");
+            let at = |entry: &str| order.iter().position(|logged| logged == entry).expect(entry);
+            assert!(at("a1") < at("handler") && at("b1") < at("handler"), "{order:?}");
+            assert_eq!(order.len(), 5, "{order:?}");
+        });
+    }
+}
+
+/// A `wait` where the script may not yield (a `table.sort` comparator) fails as Lute's does, and a script that
+/// catches the error ends at once: the wait's timer once stayed until the collector freed the call, and the run
+/// waited the whole time for it. On a paused clock, which jumps to a timer when every task waits.
+#[test]
+fn a_wait_that_cannot_yield_does_not_hold_the_run() {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap();
+    rt.block_on(async {
+        let e = engine();
+        let main = e
+            .load(
+                r#"
+                local ok, err = pcall(table.sort, { 3, 1, 2 }, function(a, b)
+                    wait(60)
+                    return a < b
+                end)
+                assert(not ok and string.find(err, "attempt to yield across", 1, true), err)
+                "#,
+            )
+            .into_function()
+            .unwrap();
+        let start = tokio::time::Instant::now();
+        Scheduler::run(&e, main).await.expect("run");
+        let took = start.elapsed();
+        assert!(took < std::time::Duration::from_secs(1), "the run waited {took:?} for the refused wait");
+    });
+}
+
+/// An embedder that ran its script with `Scheduler::run` and calls a function of it afterwards (`call_async`) gets
+/// its waits driven: the run once left the engine marked as driven when it ended, so no loop fired the timer.
+#[test]
+fn a_wait_in_a_call_after_the_run_ended_ends() {
+    rt().block_on(async {
+        let e = engine();
+        let main = e.load("function later() return wait(0.01) end").into_function().unwrap();
+        Scheduler::run(&e, main).await.expect("run");
+        let later: mlua::Function = e.globals().get("later").unwrap();
+        let slept: f64 = tokio::time::timeout(std::time::Duration::from_secs(10), later.call_async(()))
+            .await
+            .expect("the wait after the run ended")
+            .expect("later");
+        assert!(slept >= 0.01, "slept {slept}");
+    });
+}
+
 /// A task whose thread the script closes ends as cancelled, and whoever awaits it goes on.
 #[test]
 fn a_task_whose_thread_is_closed_ends_as_cancelled() {
@@ -540,10 +644,13 @@ fn a_task_closed_or_cancelled_after_its_next_turn_was_queued_still_ends() {
 }
 
 /// `Scheduler::run` (what `neoc run` does) lasts until no work is left: a task still waiting when the main chunk
-/// returns is waited for, not cancelled.
+/// returns is waited for, not cancelled. On a paused clock: a timer's deadline counts from the call that set it, so on
+/// a running clock a main chunk held up for more than 10 ms between the `delay` and the `wait` rightly fired the delay
+/// first (seen under load).
 #[test]
 fn a_run_waits_for_the_tasks_the_script_left() {
-    rt().block_on(async {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap();
+    rt.block_on(async {
         let e = engine();
         let main = e
             .load(

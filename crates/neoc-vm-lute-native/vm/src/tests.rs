@@ -43,7 +43,7 @@ async fn run_as(parent: &Parent, files: &[(&str, &str)], main: &str) -> mlua::Re
         make_engine(Life::new(), &config)?
     } else {
         let lua = make_bare_engine()?;
-        install_runtime_state(&lua, Life::new());
+        install_runtime_state(&lua, Life::new())?;
         install(&lua, &config)?;
         lua
     };

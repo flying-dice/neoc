@@ -142,15 +142,20 @@ pub mod task {
 
     /// Wait `secs` seconds without blocking other tasks; the seconds that actually passed. Not a number and
     /// negative are no wait at all (the task still gives the others a turn), and more than 100 years is 100 years.
+    /// The wait is a timer of the scheduler's, as `@lute/task`'s is: it always yields, even when its time has passed
+    /// by the time it is first polled, and it ends in a turn of its own, behind every task queued before it, in a task
+    /// and in a function the host calls itself (a `NeoCloud` handler) alike. Where the script may not yield (in a
+    /// `table.sort` comparator or a metamethod) it fails as Lute's does ("attempt to yield across metamethod/C-call
+    /// boundary") and leaves no timer behind.
     ///
     /// ```luau
     /// local slept = task.wait(0.01)
     /// assert(slept >= 0.01)
     /// ```
     #[host("Timer")]
-    pub async fn wait(secs: f64) -> f64 {
+    pub async fn wait(lua: Lua, secs: f64) -> f64 {
         let start = tokio::time::Instant::now();
-        tokio::time::sleep(sleep_duration(secs)).await;
+        scheduler::sleep(&lua, sleep_duration(secs)).await;
         start.elapsed().as_secs_f64()
     }
 

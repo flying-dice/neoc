@@ -30,7 +30,7 @@ async fn run<T: FromLuaMulti>(code: &str) -> T {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_worker_is_not_offered_more_than_its_parent() {
     let narrow = neoc_vm::make_bare_engine().expect("engine");
-    neoc_vm::install_runtime_state(&narrow, Life::new());
+    neoc_vm::install_runtime_state(&narrow, Life::new()).expect("runtime state");
     neoc_vm::package::install(
         &narrow,
         &neoc_vm::PackageConfig::default().allowing(&["@neoc/thread", "@neoc/base64"]),
@@ -52,7 +52,7 @@ async fn a_worker_is_not_offered_more_than_its_parent() {
     assert!(!withheld, "the worker's `require` knows what its parent's does");
 
     let bare = neoc_vm::make_bare_engine().expect("engine");
-    neoc_vm::install_runtime_state(&bare, Life::new());
+    neoc_vm::install_runtime_state(&bare, Life::new()).expect("runtime state");
     let thread = neoc_vm::modules::build(&bare, "@neoc/thread").expect("the module").expect("builds");
     bare.globals().set("thread", thread).unwrap();
     let (none, kind): (bool, String) =

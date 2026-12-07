@@ -84,12 +84,22 @@ pub fn worker_engine(lua: &Lua) -> Option<WorkerEngineFn> {
 ///
 /// `coroutine.close` is made to tell the scheduler when a script closes one of its threads
 /// ([`install_close`](crate::scheduler::install_close)); an engine that cannot allocate that wrapper keeps Luau's own,
-/// and a closed task then ends when its wait does.
-pub fn install_runtime_state(lua: &Lua, life: Life) {
-    Life::adopt(lua, life.clone());
-    lua.set_app_data(Scheduler::with_life(life));
+/// and a closed task then ends when its wait does. The scheduler's loop function is made here too, so starting a loop
+/// later cannot fail. This is the one way to give an engine a scheduler.
+///
+/// What can fail is done before anything is published: an install that fails leaves the engine as it was (no
+/// scheduler on a fresh one; the scheduler and registry it had, still working, on one that had them).
+///
+/// # Errors
+/// The engine cannot allocate the scheduler's loop function (a memory limit).
+pub fn install_runtime_state(lua: &Lua, life: Life) -> mlua::Result<()> {
+    let scheduler = Scheduler::with_life(life.clone());
+    crate::scheduler::install_step(lua, &scheduler)?;
+    Life::adopt(lua, life);
+    lua.set_app_data(scheduler);
     // only out of memory fails here, and the engine still works without the wrapper
     let _wrapped = crate::scheduler::install_close(lua);
+    Ok(())
 }
 
 /// An engine with the curated standard library and nothing else: no modules, no scheduler and no `require`. For an

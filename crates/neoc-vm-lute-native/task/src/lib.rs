@@ -562,6 +562,34 @@ mod tests {
         assert_eq!(log(&lua), ["1", "3", "5", "7", "9"]);
     }
 
+    /// A `wait` where the script may not yield (a `table.sort` comparator) fails as Lute's does, and a script that
+    /// catches the error ends at once: the wait's timer once stayed until the collector freed the call, and the run
+    /// waited for it. (Lute v1.0.0 keeps its libuv timer: its loop stays alive for the whole wait, and the timer's resume
+    /// lands in the thread's next wait.) On a paused clock, which jumps to a timer when every task waits, so a timer
+    /// left behind shows as the time the run took.
+    #[tokio::test(start_paused = true)]
+    async fn a_wait_that_cannot_yield_leaves_no_timer_behind() {
+        let lua = lua();
+        let start = tokio::time::Instant::now();
+        run(
+            &lua,
+            r#"
+            local ok, err = pcall(table.sort, { 3, 1, 2 }, function(a, b)
+                task.wait(60)
+                return a < b
+            end)
+            assert(not ok and err == "attempt to yield across metamethod/C-call boundary", err)
+            slept = task.wait(1)
+            "#,
+        )
+        .await
+        .expect("run");
+        let took = start.elapsed();
+        assert!(took < std::time::Duration::from_secs(2), "the run waited {took:?} for the refused wait");
+        let slept: f64 = lua.load("return slept").eval().expect("slept");
+        assert!((1.0..2.0).contains(&slept), "the next wait ended after {slept} s");
+    }
+
     /// Wrong arguments are refused as Lute refuses them, as plain strings after the calling line; a thread that is
     /// not suspended cannot be resumed.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

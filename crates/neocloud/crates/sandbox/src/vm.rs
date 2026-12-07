@@ -213,7 +213,7 @@ pub fn sandboxed_engine(
     // `neoc run`): decision 037
     lua.set_compiler(mlua::chunk::Compiler::new());
     let life = Life::new();
-    install_runtime_state(&lua, life.clone());
+    install_runtime_state(&lua, life.clone())?;
     neoc_vm::package::install(&lua, config)?;
     lua.set_memory_limit(memory)?;
     let watched = deadline.clone();

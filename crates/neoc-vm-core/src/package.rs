@@ -143,7 +143,7 @@ pub fn make_engine(life: crate::Life, config: &PackageConfig) -> mlua::Result<Lu
 /// only when its parent is ([`make_read_only`] says so to the worker factory).
 fn make_writable_engine(life: crate::Life, config: &PackageConfig) -> mlua::Result<Lua> {
     let lua = make_bare_engine()?;
-    install_runtime_state(&lua, life);
+    install_runtime_state(&lua, life)?;
     install(&lua, config)?;
     Ok(lua)
 }
@@ -2003,7 +2003,7 @@ mod tests {
         assert!(frozen.load("string.extra = 1").exec().unwrap_err().to_string().contains("readonly"));
 
         let writable = make_bare_engine().expect("engine");
-        install_runtime_state(&writable, crate::Life::new());
+        install_runtime_state(&writable, crate::Life::new()).expect("runtime state");
         install(&writable, &config(&[])).expect("install");
         let worker = worker_of(&writable).expect("worker");
         let extra: i64 =

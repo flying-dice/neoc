@@ -424,6 +424,40 @@ Feature: Run my Lute project on neoc unchanged
     Then it exits with status 0
     And stdout is `false	could not read module "./secret.luau": permission denied`
 
+  # neoc's deliberate difference from Lute: Lute v1.0.0 starts a wait's libuv timer before it yields, so a wait where
+  # the script may not yield fails but leaves the timer running, and a script that catches the error does not end until
+  # it fires; neoc lets go of the wait when its yield is refused. Not compared with Lute: see
+  # `.issues/lute/a-wait-that-cannot-yield-leaves-its-timer-running.md`. The child is timed from a parent on the
+  # monotonic clock; 2 s is far from both a run that ends at once and the wait's 5 s.
+  @ac-3 @lute-bug
+  Scenario: A wait that cannot yield fails as Lute's does, and a script that catches it ends at once
+    Given the environment variable `NEOC_ALLOW` is `@lute/process,@lute/task,@lute/time`
+    And a file `child.luau` containing:
+      """
+      local task = require("@lute/task")
+      print(pcall(table.sort, { 3, 1, 2 }, function(a, b)
+      	task.wait(5)
+      	return a < b
+      end))
+      """
+    And a file `parent.luau` containing:
+      """
+      local process = require("@lute/process")
+      local time = require("@lute/time")
+      local started = time.now()
+      local child = process.run({ process.execPath(), "child.luau" })
+      local took = time.since(started)
+      print(child.exitcode, (child.stdout:gsub("\n", "")))
+      print(if took < 2 then "ended well before the wait's 5 s" else `still running after {took} s`)
+      """
+    When I run neoc run --no-prompt parent.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      0	false	attempt to yield across metamethod/C-call boundary
+      ended well before the wait's 5 s
+      """
+
   # @lute-bug: pins neoc's behaviour where Lute is buggy. Lute v1.0.0 can end a run early at a call of a child VM's
   # function (status 0 with the rest of its output lost, or a trap), so a live run of Lute is not a reference that
   # holds: the text below was recorded from Lute's complete runs, and neoc must print all of it, every time.
