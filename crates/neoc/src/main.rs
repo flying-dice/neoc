@@ -184,8 +184,10 @@ async fn run(path: &str, user_args: &[String], config: &PackageConfig) -> Result
     }
     let source = fs::read_to_string(path).map_err(|e| format!("error: {path}: {e}"))?;
     let engine = engine_with_args(path, user_args, config);
-    // named as Lute names the file it runs (`./main.luau`), in errors, `debug.info` and stack traces
+    // named as Lute names the file it runs (`./main.luau`), in errors, `debug.info` and stack traces; a call site in it
+    // is told the file it was read from, which the name may not be (`a\b.lua` is named `./a/b.lua`, as `a/b.lua` is)
     let name = neoc_vm::resolve::lute_path(path);
+    neoc_vm::luau_require::note_script(&engine, path).map_err(|e| format!("error: {path}: {e}"))?;
     let files = |chunk: &str| fs::read_to_string(chunk).ok();
     try_run_script(&engine, source.as_bytes(), &name, &files).await?;
     drain_scheduler(&engine).await;
@@ -234,7 +236,7 @@ fn run_command(run_args: RunArgs) -> Result<(), String> {
         package::run(path, args, &permissions);
         return Ok(());
     }
-    let config = build_package_config(&permissions, eval.as_deref(), script.as_deref())
+    let config = build_package_config(&permissions, eval.as_deref())
         .map_err(|e| format!("{:?}", miette::Report::new(*e)))?;
     install_shutdown_handler();
     block_on_runtime_outcome(trace_mode(eval.as_deref()), async move {
@@ -266,12 +268,10 @@ fn check_known(modules: &[String], origin: &str) -> Result<(), Box<NeocError>> {
 }
 
 /// What `package` and `require` are made of for this run: `neoc.json`, `--allow` and `NEOC_ALLOW` grant modules, `-A` grants
-/// them all, and a person at a terminal is asked about the rest, shown the line of the `require` from `eval_source` or
-/// the `script` file.
+/// them all, and a person at a terminal is asked about the rest.
 fn build_package_config(
     flags: &PermissionFlags,
     eval_source: Option<&str>,
-    script: Option<&str>,
 ) -> Result<PackageConfig, Box<NeocError>> {
     let dir = env::current_dir().map_err(|e| {
         Box::new(NeocError::Runtime(format!(
@@ -292,9 +292,6 @@ fn build_package_config(
     let mut policy = policy_for(flags, allow, dir, config.map(|c| c.path));
     if let Some(source) = eval_source {
         policy = policy.with_eval_source(source);
-    }
-    if let Some(path) = script {
-        policy = policy.with_script(path);
     }
     Ok(fs_package_config(Some(Arc::new(policy))))
 }
@@ -685,6 +682,50 @@ mod tests {
         assert!(inner.contains("require('nothere')"), "{inner}");
         let retired = run(&path("old.neoc"), &[], &config).await.unwrap_err();
         assert!(retired.contains("no longer supported"), "{retired}");
+    }
+
+    /// Story 002: a `require` the person is asked about shows its line from the file its code was read from, the
+    /// script run or a module it requires, though both are named `.../a/b.lua` where `\` is no separator: the script
+    /// is `a\b.lua`, the module `a/b.lua`.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_prompt_shows_the_line_from_the_file_the_require_is_in() {
+        use std::sync::Mutex;
+        struct Shown(Arc<Mutex<Vec<Option<String>>>>);
+        impl permissions::Prompter for Shown {
+            fn ask(&mut self, request: &permissions::Request<'_>) -> permissions::Answer {
+                let line = request
+                    .line_text
+                    .map(|line| format!("{}: {line}", request.module));
+                self.0.lock().unwrap().push(line);
+                permissions::Answer::Once
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("a")).unwrap();
+        let script = dir.path().join("a\\b.lua").to_string_lossy().into_owned();
+        fs::write(
+            &script,
+            "local x = 1\nlocal json = require('lib:json')\nreturn require('./b')",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("a/b.lua"),
+            "-- the module\nlocal http = require('lib:http')\nreturn http",
+        )
+        .unwrap();
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let policy = Permissions::new([], false, Context::Run, dir.path().to_path_buf())
+            .with_prompter(Box::new(Shown(shown.clone())));
+        let config = fs_package_config(Some(Arc::new(policy)));
+        assert_eq!(run(&script, &[], &config).await, Ok(()));
+        assert_eq!(
+            *shown.lock().unwrap(),
+            [
+                Some("lib:json: local json = require('lib:json')".to_owned()),
+                Some("lib:http: local http = require('lib:http')".to_owned())
+            ]
+        );
     }
 
     /// `neoc run` once clap has read it: a package, a script file or `--eval`, and what stderr gets when it fails.

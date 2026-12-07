@@ -24,7 +24,7 @@ use mlua::{Function, Lua};
 use crate::engine::{load_source, module_environment};
 use crate::lute::LuteModule;
 use crate::modules::{call_site, permission_denied, policy};
-use crate::resolve::{ModuleSource, lute_normalize, network_root, normalize, normalize_rooted};
+use crate::resolve::{ModuleSource, PathStyle, normalize};
 
 /// The extensions a module file may have, in Luau's order.
 const EXTENSIONS: &[&str] = &["luau", "lua"];
@@ -95,17 +95,54 @@ pub struct Noted {
 /// The registry key of the global tables the engine gave the files of Lute's library it loaded, with weak keys.
 const LIBRARY_GLOBALS: &str = "neoc.luau_require.library_globals";
 
-/// The global tables of Lute's library's files, as a table with weak keys (made the first time).
-fn library_globals(lua: &Lua) -> mlua::Result<mlua::Table> {
-    if let Some(globals) = lua.named_registry_value::<Option<mlua::Table>>(LIBRARY_GLOBALS)? {
-        return Ok(globals);
+/// The registry key of the file each global table's code was read from ([`note_file`]), with weak keys.
+const FILES: &str = "neoc.luau_require.files";
+
+/// The table with weak keys the registry holds at `key` (made the first time).
+fn weak_keyed(lua: &Lua, key: &str) -> mlua::Result<mlua::Table> {
+    if let Some(table) = lua.named_registry_value::<Option<mlua::Table>>(key)? {
+        return Ok(table);
     }
-    let globals = lua.create_table()?;
+    let table = lua.create_table()?;
     let weak = lua.create_table()?;
     weak.raw_set("__mode", "k")?;
-    globals.set_metatable(Some(weak))?;
-    lua.set_named_registry_value(LIBRARY_GLOBALS, &globals)?;
-    Ok(globals)
+    table.set_metatable(Some(weak))?;
+    lua.set_named_registry_value(key, &table)?;
+    Ok(table)
+}
+
+/// The global tables of Lute's library's files, as a table with weak keys (made the first time).
+fn library_globals(lua: &Lua) -> mlua::Result<mlua::Table> {
+    weak_keyed(lua, LIBRARY_GLOBALS)
+}
+
+/// Records that the code running on `globals` was read from `file`, by the path its source read it: what a call site
+/// in that code is told by ([`file_of`]), as its chunk name (`./a/b.lua`) may be another file's too (`a\b.lua` and
+/// `a/b.lua` where `\` is no separator). A module found by path runs on a global table of its own in a read-only
+/// engine, and is noted when it loads; the script an embedder runs is noted with [`note_script`].
+///
+/// # Errors
+/// The record cannot be made.
+pub fn note_file(lua: &Lua, globals: &mlua::Table, file: &str) -> mlua::Result<()> {
+    weak_keyed(lua, FILES)?.raw_set(globals, file)
+}
+
+/// Records that the script about to run on the engine's global table was read from `file` ([`note_file`]).
+///
+/// # Errors
+/// The record cannot be made.
+pub fn note_script(lua: &Lua, file: &str) -> mlua::Result<()> {
+    note_file(lua, &lua.globals(), file)
+}
+
+/// The file the code of `function`, in the chunk named `chunk` (without its `@`), was read from: the one noted for its
+/// global table ([`note_file`]), when that file is the one Lute names `chunk`. `None` for code no file was noted for,
+/// and for other code on a noted table (a chunk `luau.load` named), whose own name is all there is to go by.
+#[must_use]
+pub fn file_of(lua: &Lua, function: &Function, chunk: &str) -> Option<String> {
+    let globals = function.environment()?;
+    let file = weak_keyed(lua, FILES).and_then(|files| files.raw_get::<Option<String>>(globals)).ok()??;
+    (crate::resolve::lute_path(&file) == chunk).then_some(file)
 }
 
 /// The global table a file of Lute's library runs on: the one every module found by path gets in a read-only engine,
@@ -183,6 +220,15 @@ impl LuteRequirer {
         }
     }
 
+    /// How paths below `root` are read: the script's files as their source reads them (on Windows `\` separates and
+    /// `//server/share` is a root), Lute's own as the `/`-separated names they are.
+    fn style(&self, root: Root) -> PathStyle {
+        match root {
+            Root::Source => self.source.path_style(),
+            Root::Mount(_) | Root::Native => PathStyle::Posix,
+        }
+    }
+
     fn is_dir(&self, root: Root, path: &str) -> bool {
         match root {
             Root::Source => self.source.is_dir(path),
@@ -206,7 +252,7 @@ impl LuteRequirer {
         }
         if self.is_dir(root, path) {
             for extension in EXTENSIONS {
-                let candidate = join(path, &format!("init.{extension}"));
+                let candidate = self.style(root).join(path, &format!("init.{extension}"));
                 if self.is_file(root, &candidate) && found.replace(candidate).is_some() {
                     return Err(NavigateError::Ambiguous);
                 }
@@ -257,11 +303,6 @@ impl LuteRequirer {
             (module.open)(lua)
         })
     }
-}
-
-/// `path` and `name` joined, normalised, a Windows network root kept (`//server/share/a`).
-fn join(path: &str, name: &str) -> String {
-    normalize_rooted(&if path.is_empty() { name.to_owned() } else { format!("{path}/{name}") })
 }
 
 /// The module a file is, as Luau's require-by-string names it: the path without its extension, and a folder for its
@@ -318,9 +359,11 @@ impl Require for LuteRequirer {
             // requiring context"
             return Err(NavigateError::NotFound);
         }
-        // a file of the script's name is normalised as Lute's `FileVfs::doReset` normalises it, `\` a separator too
+        // a file of the script's name is normalised as Lute's `FileVfs::doReset` normalises it, `\` a separator too,
+        // with the root its source has (`//x` is a network root only on Windows)
         let (root, file) = mounted.unwrap_or_else(|| {
-            (Root::Source, lute_normalize(chunk_name.strip_prefix('@').unwrap_or(chunk_name)))
+            let file = chunk_name.strip_prefix('@').unwrap_or(chunk_name);
+            (Root::Source, self.style(Root::Source).lute_normalize(file))
         });
         // A chunk's name is its file; the requirer stands at the file's module, which `@self` names and whose parent
         // `./` is relative to. A chunk with no file behind it (a script handed over as text) still stands where its
@@ -332,8 +375,9 @@ impl Require for LuteRequirer {
     }
 
     fn jump_to_alias(&mut self, path: &str) -> Result<(), NavigateError> {
-        // as Lute's `FileVfs::jumpToAlias` (through `doReset`) normalises an alias's path, `\` a separator too
-        self.go(Root::Source, lute_normalize(path))
+        // as Lute's `FileVfs::jumpToAlias` (through `doReset`) normalises an alias's path, `\` a separator too, with the
+        // root its source has
+        self.go(Root::Source, self.style(Root::Source).lute_normalize(path))
     }
 
     fn to_alias_override(&mut self, alias: &str) -> Result<(), NavigateError> {
@@ -352,9 +396,10 @@ impl Require for LuteRequirer {
     }
 
     fn to_parent(&mut self) -> Result<(), NavigateError> {
-        if self.path.is_empty() || network_root(&self.path).is_some_and(|(_, rest)| rest.is_empty()) {
-            // The root, or a network share's: Luau stops looking for configuration here, and a path cannot climb above
-            // it.
+        let share = self.style(self.root).network_root(&self.path);
+        if self.path.is_empty() || share.is_some_and(|(_, rest)| rest.is_empty()) {
+            // The root, or a network share's where the source has them (Windows): Luau stops looking for configuration
+            // here, and a path cannot climb above it.
             return Err(NavigateError::NotFound);
         }
         let parent = self.path.rsplit_once('/').map_or_else(String::new, |(parent, _)| parent.to_owned());
@@ -362,7 +407,8 @@ impl Require for LuteRequirer {
     }
 
     fn to_child(&mut self, name: &str) -> Result<(), NavigateError> {
-        self.go(self.root, join(&self.path, name))
+        // a name may hold a separator of the source (`a\b` from an alias's path, which Luau walks as it is written)
+        self.go(self.root, self.style(self.root).join(&self.path, name))
     }
 
     fn has_module(&self) -> bool {
@@ -372,10 +418,10 @@ impl Require for LuteRequirer {
     fn cache_key(&self) -> String {
         let file = self.resolved.as_deref().unwrap_or(&self.path);
         match self.root {
-            // the file as it is read, as Lute keys a file by its real path (`RequireVfs::getCacheKey`), not by its
-            // chunk name: `a\b.luau` and `a/b.luau` are two files where `\` is no separator, though both are named
-            // `./a/b.luau`
-            Root::Source => format!("file:{file}"),
+            // the file, as Lute keys a file by its real path (`RequireVfs::getCacheKey`), not by its chunk name, and as
+            // its source reads the path: `a\b.luau` and `a/b.luau` are one file and one key on Windows, and two where
+            // `\` is no separator, though both are named `./a/b.luau`
+            Root::Source => format!("file:{}", self.style(Root::Source).normalize(file)),
             Root::Mount(_) | Root::Native => self.chunk_name(file),
         }
     }
@@ -384,7 +430,8 @@ impl Require for LuteRequirer {
         // Only a regular file is a configuration: a named pipe or a device there would block the read.
         let found = (self.root == Root::Source && self.source.is_dir(&self.path))
             .then(|| {
-                CONFIGS.iter().map(|config| join(&self.path, config)).find_map(|config| {
+                let style = self.style(Root::Source);
+                CONFIGS.iter().map(|config| style.join(&self.path, config)).find_map(|config| {
                     self.source.exists(&config).then(|| self.source.read(&config)).flatten()
                 })
             })
@@ -426,6 +473,10 @@ impl Require for LuteRequirer {
             Root::Mount(_) => Some(library_environment(lua)?),
             Root::Source | Root::Native => module_environment(lua)?,
         };
+        // a call site in the module's code is told the file it was read from, not only its name
+        if let (Root::Source, Some(globals)) = (self.root, &globals) {
+            note_file(lua, globals, file)?;
+        }
         let chunk = match globals {
             Some(globals) => chunk.set_environment(globals),
             None => chunk,
@@ -454,7 +505,7 @@ mod tests {
         Caller, LuteRequirer, Noted, REQUIRE_CHUNK, is_library_code, is_path, library_environment, module_of,
     };
     use crate::modules::{CallSite, PolicyHandle, RequirePolicy};
-    use crate::resolve::MemorySource;
+    use crate::resolve::{MemorySource, PathStyle};
 
     // A native module only the tests link, at `@lute/neoc-test/answer` (a folder, so its parent is a step on the way).
     crate::inventory::submit! {
@@ -506,25 +557,49 @@ mod tests {
         assert_eq!(answer.as_deref().map_err(ToString::to_string), Ok("util"));
     }
 
-    /// Files by the exact path asked for, as an operating system is handed it: nothing is normalised, so a test sees
-    /// the path a lookup reaches the files with.
-    struct ExactSource(std::collections::HashMap<String, Vec<u8>>);
+    /// Files by the exact path asked for, as an operating system of `style` is handed it: nothing is normalised, so a
+    /// test sees the path a lookup reaches the files with, but on Windows `\` is a separator, so `a\b.luau` opens the
+    /// file `a/b.luau`.
+    struct ExactSource(std::collections::HashMap<String, Vec<u8>>, PathStyle);
 
     impl ExactSource {
+        /// Files on Linux or macOS.
         fn new(files: &[(&str, &str)]) -> Arc<Self> {
-            Arc::new(Self(
-                files.iter().map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec())).collect(),
-            ))
+            Self::styled(files, PathStyle::Posix)
+        }
+
+        /// Files on Windows.
+        fn windows(files: &[(&str, &str)]) -> Arc<Self> {
+            Self::styled(files, PathStyle::Windows)
+        }
+
+        fn styled(files: &[(&str, &str)], style: PathStyle) -> Arc<Self> {
+            let files = files.iter().map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()));
+            Arc::new(Self(files.collect(), style))
+        }
+
+        /// `path` as the operating system reads it.
+        fn opened(&self, path: &str) -> String {
+            match self.1 {
+                PathStyle::Posix => path.to_owned(),
+                PathStyle::Windows => path.replace('\\', "/"),
+            }
         }
     }
 
     impl crate::resolve::ModuleSource for ExactSource {
         fn read(&self, path: &str) -> Option<Vec<u8>> {
-            self.0.get(path).cloned()
+            self.0.get(&self.opened(path)).cloned()
         }
 
         fn is_dir(&self, path: &str) -> bool {
-            path.is_empty() || self.0.keys().any(|file| file.starts_with(&format!("{path}/")))
+            let path = self.opened(path);
+            let folder = if path.ends_with('/') { path.clone() } else { format!("{path}/") };
+            path.is_empty() || self.0.keys().any(|file| file.starts_with(&folder))
+        }
+
+        fn path_style(&self) -> PathStyle {
+            self.1
         }
     }
 
@@ -536,25 +611,29 @@ mod tests {
         lua.load(script).set_name(chunk).eval::<String>().map_err(|e| e.to_string())
     }
 
-    /// An alias to a Windows network folder (`\\server\share\util`) reaches the files at that network root, written
+    /// On Windows, an alias to a network folder (`\\server\share\util`) reaches the files at that network root, written
     /// `//server/share/...` (which Windows opens as the same network path), not at `/server/share/...` on the current
-    /// drive; the module is named from that root too.
+    /// drive; the module is named from that root too. On Linux and macOS the same alias is the absolute path
+    /// `/server/share/util`, as Lute normalises it there.
     #[test]
-    fn an_alias_to_a_network_folder_keeps_its_root() {
-        let source = ExactSource::new(&[
+    fn an_alias_to_a_network_folder_keeps_its_root_on_windows() {
+        let files = [
             // a Luau string, so the alias's path has one `\` where it is written `\\` (Luau's JSON keeps escapes)
             (".config.luau", r#"return { luau = { aliases = { util = "\\\\server\\share\\util" } } }"#),
             ("//server/share/util.luau", "return debug.info(1, 's')"),
-            ("/server/share/util.luau", "return 'the current drive'"),
-        ]);
-        let answer = run_from(source, "main.luau", "return require('@util')");
+            ("/server/share/util.luau", "return 'absolute ' .. debug.info(1, 's')"),
+        ];
+        let answer = run_from(ExactSource::windows(&files), "main.luau", "return require('@util')");
         assert_eq!(answer.as_deref(), Ok("//server/share/util.luau"));
+        let answer = run_from(ExactSource::new(&files), "main.luau", "return require('@util')");
+        assert_eq!(answer.as_deref(), Ok("absolute /server/share/util.luau"));
     }
 
-    /// A script whose chunk is named at a network root, written either way, requires its neighbours from that root, and
-    /// their own neighbours from there: every join keeps the root.
+    /// On Windows, a script whose chunk is named at a network root, written either way, requires its neighbours from
+    /// that root, and their own neighbours from there: every join keeps the root, and a path does not climb above the
+    /// share.
     #[test]
-    fn a_chunk_at_a_network_root_requires_from_that_root() {
+    fn a_chunk_at_a_network_root_requires_from_that_root_on_windows() {
         let files = [
             ("//server/share/lib/a.luau", "return require('./b') .. require('../c')"),
             ("//server/share/lib/b.luau", "return 'b'"),
@@ -563,13 +642,68 @@ mod tests {
             ("//server/x.luau", "return 'above the share'"),
         ];
         for chunk in ["@//server/share/main.luau", r"@\\server\share\main.luau"] {
-            let answer = run_from(ExactSource::new(&files), chunk, "return require('./lib/a')");
+            let answer = run_from(ExactSource::windows(&files), chunk, "return require('./lib/a')");
             assert_eq!(answer.as_deref(), Ok("bc"), "{chunk}");
         }
-        // the share is the root: a path does not climb above it
+        let answer =
+            run_from(ExactSource::windows(&files), "@//server/share/main.luau", "return require('../x')");
+        assert!(answer.is_err(), "{answer:?}");
+    }
+
+    /// On Linux and macOS a leading `//` is the root, `/` (`//opt/project/main.luau` is `/opt/project/main.luau`), so
+    /// a script named so requires from its folder and climbs above it as from any absolute path: there is no network
+    /// share to stop at.
+    #[test]
+    fn a_double_slash_is_the_root_on_posix() {
+        let files = [
+            ("/opt/project/lib.luau", "return 'lib'"),
+            ("/opt/shared.luau", "return 'shared ' .. debug.info(1, 's')"),
+            ("/server/x.luau", "return 'x'"),
+            ("/server/share/main.luau", "return require('../x')"),
+        ];
+        let answer = run_from(
+            ExactSource::new(&files),
+            "@//opt/project/main.luau",
+            "return require('./lib') .. ', ' .. require('../shared')",
+        );
+        assert_eq!(answer.as_deref(), Ok("lib, shared /opt/shared.luau"));
         let answer =
             run_from(ExactSource::new(&files), "@//server/share/main.luau", "return require('../x')");
-        assert!(answer.is_err(), "{answer:?}");
+        assert_eq!(answer.as_deref(), Ok("x"));
+    }
+
+    /// An alias to the root (`/`, on Windows the current drive's) reaches the files below it: joining keeps the root's
+    /// one separator, so `/` and `tools` are `/tools`, never the network path `//tools`.
+    #[test]
+    fn an_alias_to_the_root_reaches_the_files_below_it() {
+        let files = [
+            (".luaurc", r#"{"aliases": {"root": "/"}}"#),
+            ("/tools/helper.luau", "return debug.info(1, 's')"),
+            ("//tools/helper.luau", "return 'a network path'"),
+        ];
+        for source in [ExactSource::new(&files), ExactSource::windows(&files)] {
+            let answer = run_from(source, "main.luau", "return require('@root/tools/helper')");
+            assert_eq!(answer.as_deref(), Ok("/tools/helper.luau"));
+        }
+    }
+
+    /// On Windows, `a\b` and `a/b` are one file, so an alias written with `\` (`./a\b`, whose path Luau walks without
+    /// normalising) and `require('./a/b')` are one module: its top level runs once, and both get its one table. (Where
+    /// `\` is no separator they are two files and two modules: `two_files_named_alike_are_two_modules`.)
+    #[test]
+    fn separators_alike_are_one_module_on_windows() {
+        let files = [
+            (".config.luau", r#"return { luau = { aliases = { ab = "./a\\b" } } }"#),
+            ("a/b.luau", "return { name = debug.info(1, 's') }"),
+        ];
+        let script = "local a, b = require('@ab'), require('./a/b') return `{a == b} {a.name}`";
+        let answer = run_from(ExactSource::windows(&files), "main.luau", script);
+        assert_eq!(answer.as_deref(), Ok("true ./a/b.luau"));
+        // an engine runs it once by the same key
+        let config = crate::package::PackageConfig::default().reading(ExactSource::windows(&files));
+        let lua = crate::package::make_engine(crate::Life::new(), &config).unwrap();
+        let answer: String = lua.load(script).set_name("@main.luau").eval().unwrap();
+        assert_eq!(answer, "true ./a/b.luau");
     }
 
     /// Two files whose names differ only in `\` and `/` (`a\b.luau` and `a/b.luau`, two files where `\` is no
@@ -754,6 +888,62 @@ mod tests {
             error.contains("permission denied for module \"@lute/neoc-test/answer\" at main.luau:2"),
             "{error}"
         );
+    }
+
+    /// The call site of the first policed `require` the script `entry` (named `./a/b.luau`, read from `a\b.luau`) makes,
+    /// in an engine reading `files`, with the script noted (`note_script`) when `noted`.
+    fn first_site(files: &[(&str, &str)], entry: &str, noted: bool) -> CallSite {
+        struct Sites(std::sync::Mutex<Vec<CallSite>>);
+        impl RequirePolicy for Sites {
+            fn permit(&self, _: &str, site: &CallSite) -> Result<(), String> {
+                self.0.lock().unwrap().push(site.clone());
+                Ok(())
+            }
+        }
+        let source = MemorySource::new(
+            files.iter().map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec())),
+        );
+        let sites = Arc::new(Sites(std::sync::Mutex::default()));
+        let config = crate::PackageConfig::default().reading(Arc::new(source)).policed(sites.clone());
+        let lua = crate::package::make_engine(crate::Life::new(), &config).unwrap();
+        if noted {
+            super::note_script(&lua, r"a\b.luau").unwrap();
+        }
+        lua.load(entry).set_name("@./a/b.luau").exec().unwrap();
+        sites.0.lock().unwrap().first().cloned().unwrap()
+    }
+
+    /// Story 002: a call site is told the file its code was read from, not only the name Lute gives it, as two files can
+    /// have one name: `a\b.luau` and `a/b.luau` are both `./a/b.luau` where `\` is no separator. The script run, a module
+    /// it requires, and a function of that module called from the script each give their own file.
+    #[test]
+    fn a_call_site_names_the_file_its_code_was_read_from() {
+        let module = "local x = 1\nreturn { answer = require('@lute/neoc-test/answer'), later = function()\n\
+                      return require('@lute/neoc-test/answer') end }";
+        let files = [("a/b.luau", module)];
+        let script = "local x = 1\nreturn require('@lute/neoc-test/answer')";
+        let site = first_site(&files, script, true);
+        assert_eq!(
+            (site.chunk.as_str(), site.line, site.file.as_deref()),
+            ("./a/b.luau", 2, Some(r"a\b.luau"))
+        );
+        let site = first_site(&files, "return require('./b')", true);
+        assert_eq!(
+            (site.chunk.as_str(), site.line, site.file.as_deref()),
+            ("./a/b.luau", 2, Some("a/b.luau"))
+        );
+        let later =
+            [("a/b.luau", "return { later = function()\nreturn require('@lute/neoc-test/answer') end }")];
+        let site = first_site(&later, "local m = require('./b')\nreturn m.later()", true);
+        assert_eq!((site.line, site.file.as_deref()), (2, Some("a/b.luau")));
+        // a script that was not noted is known by its name alone
+        assert_eq!(first_site(&files, script, false).file, None);
+        // as is a chunk on the script's global table under another name (`luau.load`)
+        let lua = mlua::Lua::new();
+        super::note_script(&lua, r"a\b.luau").unwrap();
+        let function = lua.load("return 1").set_name("@./other.luau").into_function().unwrap();
+        assert_eq!(super::file_of(&lua, &function, "./other.luau"), None);
+        assert_eq!(super::file_of(&lua, &function, "./a/b.luau").as_deref(), Some(r"a\b.luau"));
     }
 
     fn run_offering(allowed: &[&str], script: &str) -> mlua::Result<String> {
