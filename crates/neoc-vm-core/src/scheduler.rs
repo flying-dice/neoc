@@ -927,13 +927,15 @@ struct YieldGlobals(mlua::Table);
 /// mlua sandboxed (`Lua::sandbox(true)`), which refuses a swap of its globals.
 ///
 /// # Errors
-/// What `make` fails with, or the script's globals cannot be put back.
+/// What `make` fails with; any other failure to set the yield up (an embedder's interrupt, no memory); the script's
+/// globals cannot be put back.
 pub(crate) fn on_refusable_yield<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
     let own = lua.globals();
-    let Ok(globals) = yield_globals(lua) else {
+    let Some(globals) = yield_globals(lua)? else {
         return crate::engine::on_built_ins(lua, make);
     };
-    if lua.set_globals(globals).is_err() {
+    if let Err(error) = lua.set_globals(globals) {
+        sandboxed(error)?;
         return crate::engine::on_built_ins(lua, make);
     }
     let result = make();
@@ -941,13 +943,31 @@ pub(crate) fn on_refusable_yield<T>(lua: &Lua, make: impl FnOnce() -> mlua::Resu
     result
 }
 
-/// The globals of [`on_refusable_yield`], made once per engine (again when the engine's app data is borrowed now).
-fn yield_globals(lua: &Lua) -> mlua::Result<mlua::Table> {
+/// mlua's refusal to swap the globals of a state it sandboxed (`Lua::set_globals`, mlua 0.12 `state.rs`).
+const SANDBOXED: &str = "cannot change globals in a sandboxed Lua state";
+
+/// `Ok` for mlua's refusal to swap a sandboxed state's globals ([`SANDBOXED`]); any other error as it is.
+fn sandboxed(error: mlua::Error) -> mlua::Result<()> {
+    match error {
+        mlua::Error::RuntimeError(message) if message == SANDBOXED => Ok(()),
+        error => Err(error),
+    }
+}
+
+/// The globals of [`on_refusable_yield`], made once per engine (again when the engine's app data is borrowed now);
+/// `None` when the engine has no `coroutine` library with `yield` and `isyieldable` (mlua loads it itself as it makes
+/// an async function).
+fn yield_globals(lua: &Lua) -> mlua::Result<Option<mlua::Table>> {
     if let Some(globals) = lua.app_data_ref::<YieldGlobals>() {
-        return Ok(globals.0.clone());
+        return Ok(Some(globals.0.clone()));
     }
     let built_ins = crate::engine::built_ins(lua)?;
-    let coroutine: mlua::Table = built_ins.get("coroutine")?;
+    let Value::Table(coroutine) = built_ins.get::<Value>("coroutine")? else { return Ok(None) };
+    let (Value::Function(yield_), Value::Function(isyieldable)) =
+        (coroutine.get::<Value>("yield")?, coroutine.get::<Value>("isyieldable")?)
+    else {
+        return Ok(None);
+    };
     let refused = lua.create_function(|lua, ()| {
         refused(lua);
         Ok(())
@@ -955,8 +975,6 @@ fn yield_globals(lua: &Lua) -> mlua::Result<mlua::Table> {
     // named as mlua's own async wrapper, which calls it and for which it yields: mlua knows a thread suspended in an
     // async call by the name of the function that yielded (dropping the thread's call then drops its future, mlua's
     // `AsyncThread::drop`), and a stack trace writes both as the one native frame Lute has there (`report`)
-    let (yield_, isyieldable) =
-        (coroutine.get::<Function>("yield")?, coroutine.get::<Function>("isyieldable")?);
     let chunk = lua.load(YIELD).set_name(ASYNC_WRAPPER).set_environment(built_ins);
     let wrapper: Function = chunk.call((yield_, isyieldable, refused))?;
     let globals = lua.create_table()?;
@@ -964,7 +982,7 @@ fn yield_globals(lua: &Lua) -> mlua::Result<mlua::Table> {
     library.raw_set("yield", wrapper)?;
     globals.raw_set("coroutine", library)?;
     let _ = lua.try_set_app_data(YieldGlobals(globals.clone()));
-    Ok(globals)
+    Ok(Some(globals))
 }
 
 /// A live handle: while one is held, a [`Scheduler::run`] does not end, as Lute's loop stays alive while libuv has

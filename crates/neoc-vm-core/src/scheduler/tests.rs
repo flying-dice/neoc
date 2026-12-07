@@ -1702,6 +1702,38 @@ fn an_embedders_sandboxed_state_without_coroutine_makes_async_functions_that_wai
     assert_eq!(answer, 15);
 }
 
+/// A failure to set the refusable yield up other than a missing `coroutine` library or a sandboxed state is not hidden
+/// behind the fallback: an embedder's interrupt that stops the setup's Luau fails the registration with its error,
+/// and a later registration makes the refusable yield. A `coroutine` without `isyieldable` falls back; mlua's refusal
+/// to swap a sandboxed state's globals is the one `set_globals` failure that falls back.
+#[test]
+fn only_a_missing_coroutine_or_a_sandboxed_state_falls_back() {
+    let lua = Lua::new();
+    let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let once = stopped.clone();
+    lua.set_interrupt(move |_| {
+        if once.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            Ok(mlua::VmState::Continue)
+        } else {
+            Err(mlua::Error::runtime("stopped by the embedder"))
+        }
+    });
+    let make = |lua: &Lua| crate::lifecycle::async_function(lua, Role::Timer, |_, ()| async { Ok(()) });
+    let error = make(&lua).expect_err("the interrupt was swallowed");
+    assert!(error.to_string().contains("stopped by the embedder"), "{error}");
+    make(&lua).expect("a registration after the interrupt");
+    assert!(lua.app_data_ref::<YieldGlobals>().is_some(), "the refusable yield was not set up");
+
+    let partial = Lua::new();
+    partial.load("coroutine = { yield = coroutine.yield }").exec().expect("a coroutine without isyieldable");
+    let fallback = make(&partial).expect("falls back");
+    runtime().block_on(fallback.call_async::<()>(())).expect("call");
+    assert!(partial.app_data_ref::<YieldGlobals>().is_none());
+
+    assert!(sandboxed(mlua::Error::runtime(SANDBOXED)).is_ok());
+    assert!(sandboxed(mlua::Error::runtime("out of memory")).is_err());
+}
+
 /// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not
 /// swallow a wake meant for the loop that replaced it: both waited on the one `Notify`, a callback's wake went to the
 /// stopped loop, which ended at its check, and the callback sat queued until unrelated work woke the new loop.
