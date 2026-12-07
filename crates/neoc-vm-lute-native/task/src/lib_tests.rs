@@ -24,7 +24,7 @@ fn log(lua: &Lua) -> Vec<String> {
 
 /// `spawn` runs the routine inside the call until its first yield; `defer` queues it; deferred threads
 /// interleave at their waits, one turn each, in the order they were queued.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn threads_run_in_lutes_order() {
     let lua = lua();
     run(
@@ -44,7 +44,7 @@ async fn threads_run_in_lutes_order() {
 }
 
 /// A run lasts until no work is left: a delayed thread and a waiting one finish after the main chunk returns.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_run_drains() {
     let lua = lua();
     run(
@@ -63,7 +63,7 @@ async fn a_run_drains() {
 
 /// Decision 025: a `delay` of no time made before a `wait()` runs before the wait returns, as Lute's timers fire in
 /// the order they were set; and a `wait` made first returns first.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn timers_fire_in_the_order_they_were_set() {
     let lua = lua();
     run(
@@ -84,7 +84,7 @@ async fn timers_fire_in_the_order_they_were_set() {
 
 /// A thread that waits and that something else resumes meanwhile (`task.resume`) waits again on the same call:
 /// its wake-up is not lost, and the run ends (it once waited for ever).
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_waiting_thread_resumed_by_something_else_still_wakes() {
     let lua = lua();
     let ran = tokio::time::timeout(
@@ -111,10 +111,10 @@ async fn a_waiting_thread_resumed_by_something_else_still_wakes() {
 
 /// Decision 025: each `delay` of one thread is a resume of its own, as each of Lute's is a timer of its own: two
 /// delays of a coroutine resume it twice, in the order of their deadlines; closing a thread drops its delays.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn two_delays_of_one_thread_resume_it_twice() {
     let lua = lua();
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     run(
         &lua,
         r#"
@@ -144,10 +144,10 @@ async fn two_delays_of_one_thread_resume_it_twice() {
 
 /// The thread `spawn` returns waits suspended; `coroutine.close` lets it go and the run ends without waiting for
 /// its timer.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_closed_thread_leaves_the_run() {
     let lua = lua();
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     run(
         &lua,
         r#"
@@ -168,7 +168,7 @@ async fn a_closed_thread_leaves_the_run() {
 }
 
 /// `wait` returns the seconds waited and takes a Duration; `deferSelf` gives the others a turn.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn wait_takes_a_duration_and_defer_self_yields() {
     let lua = lua();
     let time = neoc_vm_lute_time::open(&lua).expect("time");
@@ -178,7 +178,7 @@ async fn wait_takes_a_duration_and_defer_self_yields() {
         r#"
         log = {}
         local waited = task.wait(time.duration.milliseconds(20))
-        assert(waited >= 0.02 and waited < 1, waited)
+        assert(waited == 0.02, waited)
         task.defer(function() table.insert(log, "other") end)
         table.insert(log, "before")
         task.deferSelf()
@@ -192,7 +192,7 @@ async fn wait_takes_a_duration_and_defer_self_yields() {
 
 /// In a coroutine the script resumes itself, `wait` and `deferSelf` yield it (with no values) to whoever resumed
 /// it, and the scheduler resumes it in its turn, as Lute's loop does.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_coroutine_the_script_resumes_yields_to_it_and_the_scheduler_finishes_it() {
     let lua = lua();
     run(
@@ -216,7 +216,7 @@ async fn a_coroutine_the_script_resumes_yields_to_it_and_the_scheduler_finishes_
 
 /// The same in the main chunk of an engine its embedder drives itself (`exec_async`, as `NeoCloud` does): the
 /// coroutine yields to the main chunk, and the scheduler's own loop finishes it.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_coroutine_the_script_resumes_in_an_embedded_engine_yields_to_it_too() {
     let lua = lua();
     lua.load(
@@ -253,7 +253,7 @@ fn with_std_tasks(lua: &Lua) {
 /// A cancelled `@neoc/task` task never runs again, even when the script resumes its thread itself: its cancel closes
 /// it at once, as Lute's `task.cancel` is `coroutine.close`, so `task.resume` refuses it as Lute refuses a dead
 /// thread (it once ran on, and took what its wait got: a chunk of standard input meant for the next reader).
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_cancelled_task_resumed_by_the_script_does_not_run_on() {
     let lua = lua();
     with_std_tasks(&lua);
@@ -280,7 +280,8 @@ async fn a_cancelled_task_resumed_by_the_script_does_not_run_on() {
 
 /// Closing or cancelling many delayed threads takes each one's timers out without a walk over all the others (it
 /// once scanned every timer for each close: 20,000 took many seconds), and the run then waits for none of them.
-/// The bound is generous, for a debug build under load; the quadratic walk took far longer.
+/// The bound is generous, for a debug build under load; the quadratic walk took far longer. It measures real CPU time,
+/// so it is the one test here that runs on the real clock.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn closing_or_cancelling_many_delayed_threads_is_fast() {
     let lua = lua();
@@ -389,7 +390,7 @@ async fn a_wait_that_cannot_yield_leaves_no_timer_behind() {
 
 /// Wrong arguments are refused as Lute refuses them, as plain strings after the calling line; a thread that is
 /// not suspended cannot be resumed.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn wrong_arguments_are_refused_as_in_lute() {
     let lua = lua();
     run(
@@ -429,7 +430,7 @@ async fn wrong_arguments_are_refused_as_in_lute() {
 }
 
 /// A thread that fails is reported and the others go on; the scheduler records it for the exit status.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_failing_thread_is_reported_and_the_others_go_on() {
     let lua = lua();
     run(
@@ -450,7 +451,7 @@ async fn a_failing_thread_is_reported_and_the_others_go_on() {
 }
 
 /// What cannot be waited on, delayed or resumed is refused in Lute's words (checked against Lute v1.0.0).
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn bad_arguments_are_refused_in_lutes_words() {
     let lua = lua();
     run(
@@ -493,7 +494,7 @@ async fn bad_arguments_are_refused_in_lutes_words() {
 /// `time.now()` is an `Instant`, not a `Duration`: `wait` and `delay` refuse it as Lute does, naming it by its
 /// `__type` (`got instant`), and still take a `Duration`, whose length is how long `wait` waits (checked against
 /// Lute v1.0.0).
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn an_instant_is_refused_by_name_and_a_duration_is_waited_for() {
     let lua = lua();
     let time = neoc_vm_lute_time::open(&lua).expect("time");
@@ -509,7 +510,7 @@ async fn an_instant_is_refused_by_name_and_a_duration_is_waited_for() {
         try(task.wait, time.now())
         try(task.delay, time.now(), print)
         local waited = task.wait(time.duration.milliseconds(30))
-        table.insert(log, tostring(waited >= 0.03))
+        table.insert(log, tostring(waited == 0.03))
         "#,
     )
     .await
@@ -526,7 +527,7 @@ async fn an_instant_is_refused_by_name_and_a_duration_is_waited_for() {
 
 /// A delay of nothing is refused naming what Luau calls a missing argument, `no value`; Luau names a light
 /// userdata (which only the host makes) `userdata`, as it names a full one.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_missing_or_host_made_delay_is_named_as_luau_names_it() {
     let lua = lua();
     run(&lua, "local ok, e = pcall(task.delay) log = { e }").await.expect("run");
@@ -551,7 +552,7 @@ fn a_threads_status_is_named_as_coroutine_status_names_it() {
 /// `deferSelf` in the main chunk of an engine its embedder drives (which the scheduler does not resume, so cannot
 /// queue) gives way once instead of yielding to a scheduler that would never resume it: the chunk goes on, and the
 /// engine's own loop runs what was queued.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn defer_self_in_the_main_chunk_of_an_embedded_engine_gives_way_and_goes_on() {
     let lua = lua();
     let chunk = lua.load(
@@ -610,6 +611,8 @@ async fn waits_and_delays_take_exactly_the_whole_milliseconds_asked() {
         table.insert(log, "short " .. task.wait(0.0004))
         table.insert(log, "cut " .. task.wait(0.0159))
         table.insert(log, "duration " .. task.wait(time.duration.milliseconds(40)))
+        -- no time, a time that is not a number or a duration, and a negative one all wait none
+        table.insert(log, "none " .. task.wait() .. " " .. task.wait(nil) .. " " .. task.wait("later") .. " " .. task.wait(true) .. " " .. task.wait(-1))
         "#,
     )
     .await
@@ -625,6 +628,7 @@ async fn waits_and_delays_take_exactly_the_whole_milliseconds_asked() {
             "cut@20",
             "duration@30",
             "duration 0.04",
+            "none 0 0 0 0 0",
             "derived@100",
             "middle@200",
             "last@500",

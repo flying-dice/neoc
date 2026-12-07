@@ -134,7 +134,7 @@ Feature: Run threads in the order Lute runs them
       local task = require("@lute/task")
       local waiting = coroutine.create(function()
       	print("w1")
-      	task.wait(0.01)
+      	task.wait()
       	print("w2")
       end)
       local deferring = coroutine.create(function()
@@ -147,7 +147,7 @@ Feature: Run threads in the order Lute runs them
       task.defer(function()
       	print("other")
       end)
-      task.wait(0.2)
+      task.wait()
       print(coroutine.status(waiting), coroutine.status(deferring))
       """
     When I run neoc run --allow @lute/task main.luau
