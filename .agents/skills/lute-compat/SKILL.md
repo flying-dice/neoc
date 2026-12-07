@@ -30,11 +30,49 @@ A step is done when its gates pass. Run them from the repository root.
 | Scoreboard | `cargo build -p neoc && scripts/lute.sh run scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"` (add `--neoc "$CARGO_TARGET_DIR/debug/neoc"` when the target directory is elsewhere) | Lute's own test files pass on neoc, run as `lute test` runs them; the floor only rises |
 | Scoreboard self-check | `scripts/lute.sh run scripts/lute-tests.check.luau` (same `--neoc`) | the scoreboard tells passing from failing |
 | Executable spec | `cargo test -p neoc --test features` (Docker running for `@needs-docker`, the network once for `@needs-lute`, which fetches the pinned Lute; CI runs `@needs-docker` on Linux and `@needs-lute` on Linux and macOS) | each story criterion as Gherkin against the built neoc; feature 030 compares scripts with Lute's own image |
-| Coverage | `scripts/lute-coverage.sh` | both gates (white box, black box) over the Lute code; read missed lines as missing scenarios or dead code; exits 1 while any line is missed |
+| Coverage | `scripts/lute-coverage.sh`; one crate: `scripts/lute-coverage.sh <out> both <package>` | both gates (white box, black box) over the Lute code, or over one crate's source driven by its own features ([below](#per-crate-features-and-coverage)); read missed lines as missing scenarios or dead code; exits 1 while any line is missed |
 | Performance against Lute | `crates/neoc/benchmarks/lute/bench.sh` | Lute's library (`@std`, `@batteries`) and `@lute/*` on neoc, paired against a release build of the pinned Lute (the published arm64 binary is unoptimised); the only performance reference for the Lute work |
 | Rust | `cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>` for each crate touched; `cargo deny check` | house lints (no `unsafe_code` outside a documented FFI crate, no `unwrap`/`expect`/`panic`) and the dependency policy |
 
 Measurements are local evidence (Docker on the developer's machine); label them so.
+
+## Per-crate features and coverage
+
+Every runtime crate (`crates/neoc-vm*`: each `@lute/*` module, the engine, `std:*`, `lib:*`) carries its own
+specification and is held to both coverage gates on its own source. `crates/neoc-vm-lute-native/process` is the
+template; copy its shape.
+
+- **Layout.** `README.md` at the crate root (what the module is, its Lute reference: the `definitions/*.luau` file and
+  the C++, how to run its tests) and `features/*.feature` beside it. One feature per capability, written as a user
+  story ("As a script author I want to run a program and read what it wrote"), with the documented error cases at
+  capability level. Each expected output is what the pinned Lute prints for the same script: check it against Lute's
+  image (`ghcr.io/luau-lang/lute:1.0.0`, digest in `crates/neoc/tests/features.rs`) when writing the scenario, and say
+  so in the feature's description. Where neoc differs on purpose, the feature says so and story 030 records it. Edge
+  variants (each number format, each error number) belong to the unit tests, not the features.
+- **The runner.** The features run against the built `neoc` binary, as a user runs it, in `neoc`'s cucumber suite
+  (`crates/neoc/tests/features.rs`), which finds the `features/` folder beside the README of every crate under
+  `crates/neoc-vm*`. No test target in the crate, no `neoc-vm` dev-dependency (it would build the crate twice). A
+  scenario writes a script, runs `neoc run --allow <module> main.luau` (grants as a user gives them) and checks stdout,
+  stderr and the exit status. Reuse the suite's steps; add a generic step there only when none fits, and keep it
+  generic (`a copy of neoc at`, `the process whose id is in <file> has ended`). Tags: `@unix` for anything that runs
+  `sh`, `@macos`/`@linux` for a platform's own answer, `@needs-docker` for a live comparison with Lute's image.
+  Short loop: `cargo test -p neoc --test features -- --input "$PWD/<crate>/features/*.feature"`.
+- **Unit tests** live beside the code in `<file>_tests.rs` (`#[cfg(test)] #[path = "<file>_tests.rs"] mod tests;`),
+  not counted by either gate. What would end or change the test program (an exit, the working folder, its own binary)
+  runs in a child: the test re-runs its binary on an `#[ignore]`d child test (see `in_a_child` in
+  `process/src/lib_tests.rs`).
+- **Coverage, both gates, 100% of the crate's `src/` lines**: `scripts/lute-coverage.sh <out> both <package>`.
+  White box is `cargo llvm-cov -p <package> --lib` (unit tests alone). Black box is the instrumented `neoc` (`cargo
+  llvm-cov show-env`) driven by that crate's features alone (`--child-run-only --input <crate>/features/*.feature`, so
+  neither the scoreboard nor another crate's scenarios count). Report each gate's per-file table before and after.
+- **Exclusions** only for code no test can reach: a platform's branch, an abort or OOM path, an OS failure a test
+  cannot cause (a pipe that fails to read, a reap that fails). Mark the line: `// coverage-excluded: <reason>`, at the
+  end of the line, or on lines of its own just above it (the reason may run on). The coverage script drops marked
+  lines and lists every exclusion with its reason. An error path that is merely awkward to reach gets a test (a child
+  process, a deleted folder, a deleted binary), not a marker. A line no test reaches and no reason excuses is a missing
+  story or dead code: delete dead code; data (a table of libuv's error texts) is a table, not a `match`.
+- **No coverage gaming.** Every test asserts what it runs: a scenario or unit test that executes code without checking
+  its result is not acceptable, and neither is shaping code only to hide an unreached branch from the line count.
 
 ## The loop
 
