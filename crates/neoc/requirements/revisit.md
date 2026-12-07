@@ -49,3 +49,13 @@ Remove an entry when it is done, linking the change.
   - round 17: wakes reaching every driver, and the locked release.
   - Review files: `pr21*-codex.md` from the coordinator's scratchpad (not kept in the repository).
 - **Post-mortem pending:** root-cause analysis and 5-whys on why the scheduler kept producing races (shared mutable state across the run, the loop, timers and host calls, with wake-ups by `Notify`), then a committee to decide the way forward, for example a single-owner event loop or a formal state machine for the driver and the queues. Fix the four above as part of that, each with a reproducing test first.
+
+## `@neoc/task` spawn-and-await is 57% slower than its reference, and performance waits until after v0.3.0
+
+- **What:** the module benchmark `@neoc/task/spawn-await-return-value` costs about 2,980 ns per call against a reference of 1,892 (+57%). Its ratio to OpenResty went from 4.13 to about 6.5. It already failed the 1.5x ratio gate before this. A script that spawns many short tasks and awaits each one pays the extra time; nothing changes in what it computes.
+- **Why it is open:** the user decided "just do functional for now, we'll come back to performance" (2026-12-07). The calibration of the 61 workloads renamed to `@neoc/*` (NEOC-711) and the M4 1.5x gate (NEOC-710) both wait until after v0.3.0.
+- **Evidence:**
+  - `performance-matrix` calibrate runs of the modules suite on `lute` at c22e3263, on the reference's Intel Xeon 6975P-C runner: 47901622484 (2,986 ns/call) and 47902533606 (2,973). A run on an AMD EPYC 9V45 runner, 47898707563, shows +32% in neoc's cost; its control moved too much for absolute figures. The raw paired reports are on the local branch `lute-pr/35-bench-calibration` (7350af7a).
+  - The same runs show no reference moved by the rename alone. Two smaller increases, both already failing the ratio gate: `@neoc/compile/package-standalone-script` (ratio +27%, control -11%) and `@neoc/io/read-all-56-kib-string` (neoc cost +12 to 15%).
+  - The main suspect, not yet measured: PR 21 (3d9f7294), which made the scheduler drive waits through one driver, woke every waiter with `notify_waiters`, and made the step function at install.
+- **To pick it up:** build neoc at 104a5d9e (before PR 21), at 3d9f7294 and at the current head. Compare that one workload pairwise, as the tune-neoc-module skill describes, then profile the slower build. Promote the other references from a `main` calibration run with `crates/neocloud/benchmarks/features/accept.py` once v0.3.0 is on `main`. Keep this workload's reference until the regression is explained.
