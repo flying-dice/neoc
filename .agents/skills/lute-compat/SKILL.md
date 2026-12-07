@@ -30,7 +30,7 @@ A step is done when its gates pass. Run them from the repository root.
 | Scoreboard | `cargo build -p neoc && scripts/lute.sh run scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"` (add `--neoc "$CARGO_TARGET_DIR/debug/neoc"` when the target directory is elsewhere) | Lute's own test files pass on neoc, run as `lute test` runs them; the floor only rises |
 | Scoreboard self-check | `scripts/lute.sh run scripts/lute-tests.check.luau` (same `--neoc`) | the scoreboard tells passing from failing |
 | Executable spec | `cargo test -p neoc --test features` (Docker running for `@needs-docker`, the network once for `@needs-lute`, which fetches the pinned Lute; CI runs `@needs-docker` on Linux and `@needs-lute` on Linux and macOS) | each story criterion as Gherkin against the built neoc; feature 030 compares scripts with Lute's own image |
-| Coverage | `scripts/lute-coverage.sh`; one crate: `scripts/lute-coverage.sh <out> both <package>` | both gates (white box, black box) over the Lute code, or over one crate's source driven by its own features ([below](#per-crate-features-and-coverage)); read missed lines as missing scenarios or dead code; exits 1 while any line is missed |
+| Coverage | `scripts/lute-coverage.sh`; one crate: `scripts/lute-coverage.sh <out> both <package>` | both gates (white box, black box) over the Lute code, or over one crate's source driven by its own features ([below](#per-crate-features-and-coverage)); read missed lines as missing scenarios or dead code; exits 1 while any line is missed. `<out>` must be a new or empty folder (the script marks it, and refuses a folder holding anything else). The script's own rules (marker test names, the out-dir) are checked on fixtures by `scripts/lute-coverage.check.sh`, which CI's `lint` job runs |
 | Performance against Lute | `crates/neoc/benchmarks/lute/bench.sh` | Lute's library (`@std`, `@batteries`) and `@lute/*` on neoc, paired against a release build of the pinned Lute (the published arm64 binary is unoptimised); the only performance reference for the Lute work |
 | Rust | `cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>` for each crate touched; `cargo deny check` | house lints (no `unsafe_code` outside a documented FFI crate, no `unwrap`/`expect`/`panic`) and the dependency policy |
 
@@ -129,7 +129,8 @@ template; copy its shape.
     there too. On any other system the name is listed as "not checked here": a line under `cfg(unix)` is not
     compiled on Windows, and neither is its `#[cfg(unix)]` test. A line compiled on a system whose unit tests cannot
     reach it there (a Unix-only seam) fails that system's white box anyway, and its name check fails with it. The
-    list of tests is written by a gate run and kept under `<out>/tests`, so `summary` reads it and builds nothing.
+    list of tests, and the crate's folder, are written by a gate run and kept under `<out>` (`unit-tests/`,
+    `package.tsv`), so `summary` reads them and runs no Cargo.
   - `// coverage-unit-only except linux[, windows]: <reason>` is the same where the black box reaches the line on the
     systems named (a container on Linux) and counts it there; the reason says why the others cannot. After a
     black-box run the script checks each line whose marker names that system: one the black box there does not hit,
