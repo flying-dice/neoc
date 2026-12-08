@@ -8,8 +8,10 @@ mod dirs;
 mod errors;
 mod host;
 mod init;
+mod manifest;
 mod module;
 mod native;
+mod ntar;
 mod package;
 mod permissions;
 mod signals;
@@ -59,6 +61,9 @@ enum Commands {
     Init(init::Init),
     /// Make one executable of an app: neoc, the app's Luau, and the native libraries it needs, already built.
     Compile(compile::Compile),
+    /// Build the app of a project into one sealed `.app.ntar` for each target: `dist/<name>-<version>-<target>.app.ntar`,
+    /// which `neoc run` runs offline from any folder. Reads `loom.config.luau`; fetches nothing and never runs cargo.
+    Build(ntar::Build),
     /// Make one `.luau` file of a script and the Luau files it requires, which `neoc run` runs as it is.
     Bundle(package::Bundle),
     /// Native modules: the ABI this neoc loads, and whether a built library is one it loads.
@@ -229,6 +234,10 @@ fn run_command(run_args: RunArgs) -> Result<(), String> {
         args,
     } = run_args;
     let permissions = permissions.with_environment();
+    if let Some(path) = script.as_deref().filter(|path| ntar::is_ntar_path(path)) {
+        ntar::run(path, args, &permissions);
+        return Ok(());
+    }
     if let Some(path) = script
         .as_deref()
         .filter(|path| package::is_package_path(path))
@@ -461,6 +470,11 @@ fn main() {
             let output =
                 compile::run(&args).unwrap_or_else(|failure| host::fail(&failure.report()));
             println!("built {}", output.display());
+        }
+        Commands::Build(args) => {
+            for built in ok_or_exit(ntar::build(&args)) {
+                println!("built {} (sha256 {})", built.file.display(), built.digest);
+            }
         }
         Commands::Bundle(args) => {
             let output = ok_or_exit(package::bundle(&args));

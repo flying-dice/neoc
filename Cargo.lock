@@ -2509,6 +2509,7 @@ dependencies = [
  "neoc-native",
  "neoc-package",
  "neoc-vm",
+ "neoc-vm-lute",
  "serde",
  "serde_json",
  "sha2 0.11.1",

@@ -13,6 +13,8 @@ neoc-diagnostics.workspace = true
 tracing.workspace = true
 # The runtime library: engine construction and script execution.
 neoc-vm = { workspace = true }
+# Lute's embedded Luau library: the inventory of the `@std/*` modules an app may require.
+neoc-vm-lute = { workspace = true }
 neoc-abi = { workspace = true }
 neoc-native = { workspace = true }
 neoc-package = { workspace = true }

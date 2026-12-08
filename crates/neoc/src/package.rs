@@ -119,7 +119,7 @@ struct Launch {
     source: String,
 }
 
-fn runtime_error(message: impl std::fmt::Display) -> Box<NeocError> {
+pub(crate) fn runtime_error(message: impl std::fmt::Display) -> Box<NeocError> {
     Box::new(NeocError::Runtime(message.to_string()))
 }
 
@@ -167,7 +167,11 @@ fn open(path: &str) -> Result<Opened, String> {
 }
 
 /// The modules the package asks for that nothing has granted yet: not accepted before, not given by a flag.
-fn unanswered(requested: &[String], trusted: &[String], flags: &PermissionFlags) -> Vec<String> {
+pub(crate) fn unanswered(
+    requested: &[String],
+    trusted: &[String],
+    flags: &PermissionFlags,
+) -> Vec<String> {
     if flags.allow_all {
         return Vec::new();
     }
@@ -183,7 +187,7 @@ fn unanswered(requested: &[String], trusted: &[String], flags: &PermissionFlags)
 /// What the person decides about `requested`, the modules a package's `neoc.json` asks for: those to grant. Asked once,
 /// at a terminal; "always" is kept in `trust`. "No" grants none (each is then asked about when it is required).
 /// Without a terminal the package is refused, with the list and the way to allow it.
-fn confirm(
+pub(crate) fn confirm(
     path: &str,
     requested: &[String],
     trust: &Path,
