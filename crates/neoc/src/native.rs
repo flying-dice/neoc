@@ -201,7 +201,14 @@ impl ModuleSource for CarriedSource {
     }
 
     fn library_file(&self, path: &str) -> Option<String> {
-        self.libraries.get(&normalize(path)).cloned()
+        match self.libraries.get(&normalize(path)) {
+            Some(file) => Some(file.clone()),
+            // carrying no configuration, the source is one that finds its libraries itself: an executable built
+            // before it carried files (or by a script) finds a library where it runs, through the file system's own
+            // source, as it did; a package's own files hold none, so nothing outside it is reached
+            None if self.files.is_none() => self.inner.library_file(path),
+            None => None,
+        }
     }
 
     fn path_style(&self) -> PathStyle {
@@ -341,6 +348,21 @@ mod tests {
         // carrying none is still carrying configuration: nothing where it runs is read
         let empty = CarriedSource::new(here(), BTreeMap::new()).with_files([]);
         assert_eq!(empty.read(".luaurc"), None);
+        // nor is a library found where it runs: only what it carries
+        let on_disk = CarriedSource::new(Arc::new(neoc_vm::resolve::FsSource), BTreeMap::new())
+            .with_files([]);
+        assert_eq!(on_disk.library_file("native/x.so"), None);
+        // built before carried files, the file system's source finds the library where it runs, as it did; a
+        // package's own files find none
+        let legacy = CarriedSource::new(Arc::new(neoc_vm::resolve::FsSource), BTreeMap::new());
+        assert_eq!(
+            legacy.library_file("native/x.so").as_deref(),
+            Some("native/x.so")
+        );
+        assert_eq!(
+            CarriedSource::new(here(), BTreeMap::new()).library_file("native/x.so"),
+            None
+        );
         let former = CarriedSource::new(here(), BTreeMap::new());
         assert_eq!(
             former.read(".luaurc").as_deref(),

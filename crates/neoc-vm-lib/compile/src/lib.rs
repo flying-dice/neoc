@@ -172,8 +172,14 @@ pub struct Embedded {
     pub allow: Option<Vec<String>>,
     /// The native libraries the script's modules are in; none for an executable built before there were any.
     pub natives: Vec<Native>,
-    /// The other files the app carries at their paths (its `.luaurc` files), which are then the only configuration
-    /// files it reads; `None` for one built before there were any, or by a script, which reads them where it runs.
+}
+
+/// What a compiled executable carries ([`Embedded`]), with the other files it carries at their paths (its `.luaurc`
+/// files), which are then the only configuration files it reads: `files` is `None` for one built before there were
+/// any, or by a script, which reads them where it runs and finds its libraries there too.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Carried {
+    pub embedded: Embedded,
     pub files: Option<Vec<Native>>,
 }
 
@@ -202,6 +208,14 @@ struct NativeEntry {
 /// # Errors
 /// The magic matched but the trailer is malformed, or its header is.
 pub fn detect_embedded_from(exe: &Path) -> Result<Option<Embedded>, TrailerError> {
+    Ok(detect_carried_from(exe)?.map(|carried| carried.embedded))
+}
+
+/// [`detect_embedded_from`], with the files the executable carries besides its libraries ([`Carried`]).
+///
+/// # Errors
+/// As [`detect_embedded_from`].
+pub fn detect_carried_from(exe: &Path) -> Result<Option<Carried>, TrailerError> {
     let Ok(mut f) = std::fs::File::open(exe) else {
         return Ok(None);
     };
@@ -218,13 +232,14 @@ pub fn detect_embedded_from(exe: &Path) -> Result<Option<Embedded>, TrailerError
         return Ok(None);
     };
     if version == TRAILER_VERSION {
-        return Ok(Some(Embedded { source: payload, allow: None, natives: Vec::new(), files: None }));
+        let embedded = Embedded { source: payload, allow: None, natives: Vec::new() };
+        return Ok(Some(Carried { embedded, files: None }));
     }
     split_header(&payload).map(Some)
 }
 
 /// A version 2 payload split into its header's parts and its source.
-fn split_header(payload: &[u8]) -> Result<Embedded, TrailerError> {
+fn split_header(payload: &[u8]) -> Result<Carried, TrailerError> {
     let corrupt = || TrailerError::CorruptHeader;
     let head: [u8; 4] = payload.get(..4).and_then(|head| head.try_into().ok()).ok_or_else(corrupt)?;
     let end = 4usize.checked_add(u32::from_le_bytes(head) as usize).ok_or_else(corrupt)?;
@@ -252,7 +267,8 @@ fn split_header(payload: &[u8]) -> Result<Embedded, TrailerError> {
     };
     let natives = take(header.natives);
     let files = header.files.map(&mut take);
-    Ok(Embedded { source: payload[end..source_end].to_vec(), allow: Some(header.allow), natives, files })
+    let embedded = Embedded { source: payload[end..source_end].to_vec(), allow: Some(header.allow), natives };
+    Ok(Carried { embedded, files })
 }
 
 /// A version 2 payload: the header, the source, then the libraries and the files.
@@ -677,16 +693,10 @@ mod tests {
         bundle_with(&path("stub"), &path("main.lua"), &path("v1"), None).unwrap();
 
         let v2 = detect_embedded_from(&path("v2")).unwrap().unwrap();
-        assert_eq!(
-            v2,
-            Embedded { source: b"print('x')".to_vec(), allow: Some(allow), natives: Vec::new(), files: None }
-        );
+        assert_eq!(v2, Embedded { source: b"print('x')".to_vec(), allow: Some(allow), natives: Vec::new() });
         assert_eq!(detect_embedded_payload_from(&path("v2")).unwrap().unwrap(), b"print('x')");
         let v1 = detect_embedded_from(&path("v1")).unwrap().unwrap();
-        assert_eq!(
-            v1,
-            Embedded { source: b"print('x')".to_vec(), allow: None, natives: Vec::new(), files: None }
-        );
+        assert_eq!(v1, Embedded { source: b"print('x')".to_vec(), allow: None, natives: Vec::new() });
         // rebundling a version 2 executable replaces its payload too
         bundle_with(&path("v2"), &path("main.lua"), &path("again"), None).unwrap();
         assert_eq!(detect_embedded_from(&path("again")).unwrap().unwrap().allow, None);
@@ -706,20 +716,17 @@ mod tests {
         let files = vec![Native { file: ".luaurc".to_owned(), bytes: b"{}".to_vec() }];
         let allowed = Allowed { allow: &allow, natives: &natives };
         pack_carrying(&path("stub"), b"print('x')", allowed, &files, &path("exe")).unwrap();
-        let carried = detect_embedded_from(&path("exe")).unwrap().unwrap();
-        assert_eq!(
-            carried,
-            Embedded {
-                source: b"print('x')".to_vec(),
-                allow: Some(allow.clone()),
-                natives,
-                files: Some(files)
-            }
-        );
+        let carried = detect_carried_from(&path("exe")).unwrap().unwrap();
+        let embedded = Embedded { source: b"print('x')".to_vec(), allow: Some(allow.clone()), natives };
+        assert_eq!(carried, Carried { embedded: embedded.clone(), files: Some(files) });
+        assert_eq!(detect_embedded_from(&path("exe")).unwrap().unwrap(), embedded);
         // carrying no files is not carrying none at all: the executable still reads configuration only from itself
         pack_carrying(&path("stub"), b"x", Allowed { allow: &allow, natives: &[] }, &[], &path("bare"))
             .unwrap();
-        assert_eq!(detect_embedded_from(&path("bare")).unwrap().unwrap().files, Some(Vec::new()));
+        assert_eq!(detect_carried_from(&path("bare")).unwrap().unwrap().files, Some(Vec::new()));
+        // a script's executable (`pack`) records none: it reads configuration where it runs
+        pack(&path("stub"), b"x", Some(Allowed { allow: &allow, natives: &[] }), &path("script")).unwrap();
+        assert_eq!(detect_carried_from(&path("script")).unwrap().unwrap().files, None);
     }
 
     /// A header written before executables carried files has no `"files"`: it carries none (`None`: it reads
@@ -730,10 +737,13 @@ mod tests {
         let mut payload = u32::try_from(header.len()).unwrap().to_le_bytes().to_vec();
         payload.extend_from_slice(header);
         payload.extend_from_slice(b"print('x')ab");
-        let embedded = split_header(&payload).unwrap();
-        assert_eq!(embedded.source, b"print('x')");
-        assert_eq!(embedded.natives, vec![Native { file: "libmy_lib.so".to_owned(), bytes: b"ab".to_vec() }]);
-        assert_eq!(embedded.files, None);
+        let carried = split_header(&payload).unwrap();
+        assert_eq!(carried.embedded.source, b"print('x')");
+        assert_eq!(
+            carried.embedded.natives,
+            vec![Native { file: "libmy_lib.so".to_owned(), bytes: b"ab".to_vec() }]
+        );
+        assert_eq!(carried.files, None);
     }
 
     #[test]

@@ -4,15 +4,16 @@
 //! (the entry and every Luau file it requires, as `neoc bundle` writes them), the modules `neoc.json` allows, and the
 //! native libraries among them. A library is found where the bundled scripts' literal `require` of a path or an alias
 //! leads inside the app's folder (`require("@my_lib")` with `.luaurc` `{"aliases": {"my_lib": "./native/my_lib"}}`),
-//! and is carried at that path with the `.luaurc` files that say so; it is looked for on `package.cpath` too
-//! (`LUA_CPATH`, and the templates the app's own Luau gives it) where the user's own `cargo build --release` put it,
-//! and carried first, so a `require` by the bare name reaches what it did before aliases. What is carried is held to a
+//! and is carried at that path with the `.luaurc` files that say so. A grant the bundle requires by its bare name, or
+//! that no literal `require` reaches, is looked for on `package.cpath` too (`LUA_CPATH`, and the templates the app's
+//! own Luau gives it) where the user's own `cargo build --release` put it, and carried first, so a `require` by the
+//! bare name reaches what it did before aliases. What is carried is held to a
 //! package's limits (decision 014), and each library is checked from the bytes carried, never opened here. When the
 //! executable starts it extracts the libraries to the cache (`native.rs`, the code `neoc run app.zip` uses), reaches
 //! each at its path in the app, puts them first on `package.cpath` and loads them as any library, ABI check included.
 //! Nothing is built here: a library that is not built yet is an error that says so.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -143,6 +144,8 @@ const RESERVED_ALIASES: [&str; 5] = ["neoc", "lute", "std", "batteries", "self"]
 struct Reached {
     libraries: BTreeMap<String, PathBuf>,
     configs: BTreeMap<String, Vec<u8>>,
+    /// The names required bare (`require("my_lib")`), which the old lookup on `package.cpath` answers.
+    bare: BTreeSet<String>,
 }
 
 /// The file at `path` (normalised, relative to the app's folder `root`, which is canonical), when it is a file inside
@@ -232,6 +235,9 @@ fn reached(root: &Path, source: &str, budget: &mut Budget) -> Result<Reached, St
         for spec in literal_requires(chunk.text) {
             let Some(path) = resolve_literal(root, &spec, &folder, &mut reached.configs, budget)?
             else {
+                if !spec.starts_with(['@', '.', '/']) {
+                    reached.bare.insert(spec);
+                }
                 continue;
             };
             let library = format!("{path}.{NATIVE_EXTENSION}");
@@ -319,10 +325,13 @@ fn granted_in(config: Option<&Config>) -> (Vec<String>, String) {
     )
 }
 
-/// The native libraries to bundle for the grants `allow` (written in `origin`): the one found on `cpath`, which a
-/// `require` by the bare name reaches first, as it did before aliases, then each that the app's `require` of a path
-/// or an alias reaches ([`reached`]). One of them must be there. A file both reach is carried once, at its path in the
-/// app, where both still reach it. A grant neoc has no such name for is refused before any is looked for.
+/// The native libraries to bundle for the grants `allow` (written in `origin`): each that the app's `require` of a
+/// path or an alias reaches ([`reached`]), and, independently, the one on `cpath` where the old bare-name lookup
+/// still applies: the bundle requires the grant by its bare name, or nothing reaches it by a path or an alias (a name
+/// built at run time). That one is carried first, so a `require` by the bare name reaches what it did before aliases,
+/// and it must be built. An alias-only grant never looks at `cpath`. A file both reach for the same grant is carried
+/// once, at its path in the app, where both still reach it. A grant neoc has no such name for is refused before any
+/// is looked for.
 fn natives(
     reached: &Reached,
     cpath: &str,
@@ -333,22 +342,18 @@ fn natives(
     let mut natives = Vec::new();
     for name in native_grants(allow, origin).map_err(Failure::Refused)? {
         let found = reached_libraries(reached, name, budget)?;
-        match on_cpath(cpath, name) {
-            Ok(path) => {
-                let file = std::fs::canonicalize(&path).ok();
-                if !reached
-                    .libraries
-                    .values()
-                    .any(|reached| Some(reached) == file.as_ref())
-                {
-                    let carried = path.rsplit('/').next().unwrap_or(&path).to_owned();
-                    natives.push(carry(budget, Path::new(&path), &path, carried, name)?);
-                }
+        if found.is_empty() || reached.bare.contains(name) {
+            let path =
+                on_cpath(cpath, name).map_err(|looked| Failure::Error(not_built(name, &looked)))?;
+            let file = std::fs::canonicalize(&path).ok();
+            let reached_too = reached
+                .libraries
+                .iter()
+                .any(|(at, reached)| module_of_file(at) == name && Some(reached) == file.as_ref());
+            if !reached_too {
+                let carried = path.rsplit('/').next().unwrap_or(&path).to_owned();
+                natives.push(carry(budget, Path::new(&path), &path, carried, name)?);
             }
-            Err(looked) if found.is_empty() => {
-                return Err(Failure::Error(not_built(name, &looked)));
-            }
-            Err(_) => {}
         }
         natives.extend(found);
     }

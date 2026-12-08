@@ -7,7 +7,7 @@ use tracing::Instrument as _;
 
 use neoc_native::DynamicLoader;
 use neoc_vm::PackageConfig;
-use neoc_vm::modules::lib::compile::{Embedded, TrailerError, detect_embedded_from};
+use neoc_vm::modules::lib::compile::{Carried, TrailerError, detect_carried_from};
 use neoc_vm::resolve::{FsSource, ModuleSource};
 
 use neoc_package::bundle;
@@ -156,9 +156,9 @@ pub async fn drain_scheduler(engine: &mlua::Lua) {
 
 /// Check for an embedded payload in the current executable. If found, run it
 /// directly and skip the normal filesystem-based entry path.
-fn detect_embedded_payload() -> Option<Embedded> {
+fn detect_embedded_payload() -> Option<Carried> {
     let exe = std::env::current_exe().ok()?;
-    match detect_embedded_from(&exe) {
+    match detect_carried_from(&exe) {
         Ok(payload) => payload,
         Err(TrailerError::UnknownVersion(version)) => {
             report_error(NeocError::CorruptPayload {
@@ -188,7 +188,8 @@ fn detect_embedded_payload() -> Option<Embedded> {
 /// it carries) and put first on `package.cpath`. The bundled Luau is in
 /// `package.preload`; any other file is found as for any script, so a script that is not a bundle (`@neoc/compile`'s)
 /// finds the files it requires where it runs.
-async fn run_embedded(embedded: &Embedded) {
+async fn run_embedded(carried: &Carried) {
+    let embedded = &carried.embedded;
     install_shutdown_handler();
 
     // Lute hands a bundled executable its whole command line, its own name first (`argv[0]`)
@@ -219,7 +220,7 @@ async fn run_embedded(embedded: &Embedded) {
     let mut source = native::CarriedSource::new(Arc::new(FsSource), extracted.files);
     // an executable `neoc compile` wrote reads its configuration only from what it carries; one built before, or by a
     // script, reads it where it runs, as it always did
-    if let Some(files) = &embedded.files {
+    if let Some(files) = &carried.files {
         source = source.with_files(
             files
                 .iter()

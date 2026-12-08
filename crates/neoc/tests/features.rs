@@ -445,6 +445,24 @@ fn bare_native_fixture_at(cli: &mut Cli, path: String) {
     place_native_fixture(cli, "no-abi", &path);
 }
 
+/// A file of `size` MiB of zeros, made without writing them (it is sparse where the system allows).
+#[given(regex = r"^a file `([^`]+)` of (\d+) MiB$")]
+fn a_file_of_size(cli: &mut Cli, path: String, size: u64) {
+    let file = cli.work().join(path.replace(
+        "LIB",
+        if cfg!(target_os = "macos") {
+            "dylib"
+        } else {
+            "so"
+        },
+    ));
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::File::create(file)
+        .unwrap()
+        .set_len(size * 1024 * 1024)
+        .unwrap();
+}
+
 #[given(regex = r"^the file `([^`]+)` cannot be read$")]
 fn unreadable_file(cli: &mut Cli, path: String) {
     #[cfg(unix)]

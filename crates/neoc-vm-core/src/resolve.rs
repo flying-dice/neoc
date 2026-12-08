@@ -195,6 +195,11 @@ impl ModuleSource for FsSource {
         Some(path.to_owned())
     }
 
+    #[allow(deprecated)]
+    fn finds_libraries(&self) -> bool {
+        true
+    }
+
     fn read_or_why(&self, path: &str) -> Result<Vec<u8>, String> {
         ::std::fs::read(path).map_err(|error| reason(&error))
     }
@@ -393,6 +398,9 @@ mod tests {
         assert!(DEFAULT_CPATH.contains(&format!("?.{NATIVE_EXTENSION}")));
         assert!(!FsSource.exists("no/such/file") && FsSource.library_file("a.so").as_deref() == Some("a.so"));
         assert!(MemorySource::new(Vec::new()).library_file("a.so").is_none());
+        #[allow(deprecated)]
+        let answers = (FsSource.finds_libraries(), MemorySource::new(Vec::new()).finds_libraries());
+        assert_eq!(answers, (true, false));
     }
 
     /// An embedder's source written before `library_file`, which said yes to `finds_libraries`, still has its
