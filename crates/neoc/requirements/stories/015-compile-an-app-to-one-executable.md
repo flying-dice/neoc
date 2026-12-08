@@ -10,7 +10,7 @@ As a home-lab user or product engineer, I want one file I can copy to a machine 
 ## Acceptance criteria
 
 - `neoc compile [dir] [--entry main.luau] [-o file]` writes an executable, by default named for the folder and placed in it, and prints `built <path>`: a copy of neoc with the app attached.
-- The app is the entry and every Luau file it requires, the modules `neoc.json` allows, and the native libraries among them. Each library is found where the app's literal `require` of a path or an alias reaches it inside the app's folder (story 010, criterion 16), and, for a grant required by its bare name or reached by no literal `require`, on `package.cpath`, which a `require` by the bare name reaches first. What it carries is held to the package limits (decision 014).
+- The app is the entry and every Luau file it requires, the modules `neoc.json` allows, and the native libraries among them. Each library is found where the app's literal `require` of a path or an alias reaches it inside the app's folder (story 010, criterion 14), and, for a grant required by its bare name or reached by no literal `require`, on `package.cpath`, which a `require` by the bare name reaches first. What it carries is held to the package limits (decision 014).
 - A native library that is not built yet is an error that names the places looked and says to build it; one built for another neoc is refused as at run time.
 - The executable runs on a machine with no `neoc.json`, no `target/` folder, no Luau files and no cargo beside it.
 - At start the executable extracts its native libraries to `~/.cache/neoc/native/<sha256>/`, reaches each at its path in the app, puts that folder first on `package.cpath` and checks their ABI.
