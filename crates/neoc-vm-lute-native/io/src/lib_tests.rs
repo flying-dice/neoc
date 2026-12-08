@@ -91,6 +91,10 @@ fn a_read_given_up_passes_its_chunk_to_the_next() {
     assert_eq!(asked.try_iter().count(), 2);
     let mut third = pin!(input.read().unwrap());
     assert_eq!(asked.try_iter().count(), 0, "a chunk waits already");
+    assert!(
+        third.as_mut().poll(&mut Context::from_waker(&second_waker)).is_pending(),
+        "its first poll waits"
+    );
     assert_eq!(
         taken(third.as_mut().poll(&mut Context::from_waker(&second_waker))).as_deref(),
         Some(&b"two"[..])
@@ -293,6 +297,70 @@ fn many_reads_in_line_are_made_and_given_up_without_a_walk_over_the_line() {
     assert_eq!(asked.try_iter().count(), 100_000);
 }
 
+/// NEOC-742: a chunk that is read before the read is first polled (the input's thread is quick) waits for the next
+/// turn of the scheduler, as in Lute, whose loop delivers it: the first poll is pending and wakes the read, and a read
+/// given up before that turn leaves the chunk to the next read.
+#[test]
+fn a_chunk_read_before_the_first_poll_is_not_taken_in_the_call() {
+    let (input, _asked) = fed();
+    let (woken, waker) = counting();
+    let mut first = Box::pin(input.read().unwrap());
+    input.arrive(Ok(Some(chunk("one"))));
+    assert!(first.as_mut().poll(&mut Context::from_waker(&waker)).is_pending());
+    assert_eq!(woken.0.load(Ordering::SeqCst), 1, "its turn is queued for the chunk that waits");
+    drop(first);
+    let mut next = pin!(input.read().unwrap());
+    assert!(next.as_mut().poll(&mut Context::from_waker(&waker)).is_pending());
+    assert_eq!(taken(next.as_mut().poll(&mut Context::from_waker(&waker))).as_deref(), Some(&b"one"[..]));
+}
+
+/// NEOC-742, in every order of arrival, close and the next read: the first read still there gets the chunk.
+#[test]
+fn a_chunk_goes_to_the_next_read_in_every_order_of_arrival_close_and_next_read() {
+    #[derive(Clone, Copy)]
+    enum Step {
+        Arrive,
+        Close,
+        Next,
+    }
+    use Step::{Arrive, Close, Next};
+    for order in [
+        [Arrive, Close, Next],
+        [Arrive, Next, Close],
+        [Close, Arrive, Next],
+        [Close, Next, Arrive],
+        [Next, Arrive, Close],
+        [Next, Close, Arrive],
+    ] {
+        for first_polled in [false, true] {
+            let (input, _asked) = fed();
+            let (_, waker) = counting();
+            let mut first = Some(Box::pin(input.read().unwrap()));
+            if first_polled {
+                assert!(first.as_mut().unwrap().as_mut().poll(&mut Context::from_waker(&waker)).is_pending());
+            }
+            let mut next = None;
+            for step in order {
+                match step {
+                    Arrive => input.arrive(Ok(Some(chunk("one")))),
+                    Close => drop(first.take()),
+                    Next => next = Some(Box::pin(input.read().unwrap())),
+                }
+            }
+            let mut next = next.unwrap();
+            // the scheduler's turns: the first poll waits, the second has the chunk
+            let mut got = None;
+            for _ in 0..2 {
+                if let Poll::Ready(done) = next.as_mut().poll(&mut Context::from_waker(&waker)) {
+                    got = taken(Poll::Ready(done));
+                    break;
+                }
+            }
+            assert_eq!(got.as_deref(), Some(&b"one"[..]));
+        }
+    }
+}
+
 /// A `@neoc/task` task cancelled while it reads is closed in the call, as Lute's `task.cancel` closes its thread:
 /// the script cannot resume it (`coroutine.resume`) and have it take the chunk read for the next reader (it once
 /// did, while its cancel waited for the scheduler's next step).
@@ -359,6 +427,61 @@ fn a_cancelled_reader_resumed_by_the_script_takes_no_chunk() {
         .unwrap();
     let log: Vec<String> = lua.load("return log").eval().unwrap();
     assert_eq!(log, ["false cannot resume dead coroutine", "next one"]);
+}
+
+/// NEOC-742 through the scheduler, as the script ran it: the chunk is read (`arrive`, in the call, as a quick input
+/// thread does) before the reader's first poll, and the script closes the reader in the same step. The next read gets
+/// the chunk; the reader was once served it in its first poll, and the next read waited for more input.
+#[test]
+fn a_reader_closed_in_the_step_it_was_made_in_leaves_its_chunk_to_the_next_read() {
+    let (input, _asked) = fed();
+    let input: &'static Input = Box::leak(Box::new(input));
+    let lua = neoc_vm_core::make_engine().unwrap();
+    let read_quick = neoc_vm_core::lute::async_function(&lua, move |lua, _: mlua::MultiValue| {
+        let reading = read_from(lua, input);
+        input.arrive(Ok(Some(chunk("one"))));
+        reading
+    })
+    .unwrap();
+    let read =
+        neoc_vm_core::lute::async_function(&lua, move |lua, _: mlua::MultiValue| read_from(lua, input))
+            .unwrap();
+    let spawn = lua
+        .create_function(|lua, body: mlua::Function| {
+            let thread = lua.create_thread(body)?;
+            neoc_vm_core::scheduler::resume_now(lua, thread.clone(), mlua::MultiValue::new())?;
+            Ok(thread)
+        })
+        .unwrap();
+    let globals = lua.globals();
+    globals.set("read_quick", read_quick).unwrap();
+    globals.set("read", read).unwrap();
+    globals.set("spawn", spawn).unwrap();
+    let main = lua
+        .load(
+            r#"
+            log = {}
+            local reader = spawn(function() table.insert(log, "reader " .. read_quick()) end)
+            coroutine.close(reader)
+            table.insert(log, "next " .. read())
+            "#,
+        )
+        .set_name("@main.luau")
+        .into_function()
+        .unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    runtime
+        .block_on(async {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                neoc_vm_core::scheduler::Scheduler::run(&lua, main),
+            )
+            .await
+        })
+        .expect("the run ended")
+        .unwrap();
+    let log: Vec<String> = lua.load("return log").eval().unwrap();
+    assert_eq!(log, ["next one"]);
 }
 
 /// A stream whose thread is gone refuses as libuv refuses a closed pipe: a read that cannot ask for a chunk, a

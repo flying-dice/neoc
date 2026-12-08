@@ -13,9 +13,10 @@
 //! - writes are queued, in the order of the calls, before the calling thread yields, and written in that order, as
 //!   Lute's `uv_write` queues them;
 //! - a read asks the input's thread for one chunk, and the chunks go to the reads in the order they were called: each
-//!   to the oldest read still waiting. A read given up (its coroutine closed, its task cancelled) leaves nothing behind
-//!   that keeps the program alive: the input's thread is not one tokio waits for at the end of a run, and what it reads
-//!   for a read given up goes to the next read.
+//!   to the oldest read still waiting. A read always waits for a turn of the scheduler, as Lute's read waits for its
+//!   loop, so a read given up in the step it was made in never takes a chunk. A read given up (its coroutine closed,
+//!   its task cancelled) leaves nothing behind that keeps the program alive: the input's thread is not one tokio
+//!   waits for at the end of a run, and what it reads for a read given up goes to the next read.
 //!
 //! Known difference: Lute refuses a standard stream that is neither a terminal, a pipe nor a file (a socket:
 //! `Unsupported stdout type`); neoc reads and writes whatever it is.
@@ -176,7 +177,7 @@ impl Input {
         let id = state.last_reader;
         state.waiting.insert(id, None);
         state.line.push_back(id);
-        Ok(Read { input: self, id, done: false })
+        Ok(Read { input: self, id, polled: false, done: false })
     }
 
     /// A chunk the input's thread read: it waits for the oldest read.
@@ -192,6 +193,10 @@ impl Input {
 struct Read<'a> {
     input: &'a Input,
     id: u64,
+    /// It has been polled once. The first poll always waits, as Lute's read does: its chunk is delivered by a turn of
+    /// its loop, never in the call, so a chunk already read (the input's thread is fast) is not taken before the
+    /// calling thread has yielded, and a read given up in the same step of the VM is still given up, not served.
+    polled: bool,
     /// It took its chunk: it is out of the line.
     done: bool,
 }
@@ -201,8 +206,10 @@ impl Future for Read<'_> {
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Chunk> {
         let id = self.id;
+        let first = !std::mem::replace(&mut self.polled, true);
         let mut state = self.input.lock();
-        if state.oldest() == Some(id)
+        if !first
+            && state.oldest() == Some(id)
             && let Some(chunk) = state.chunks.pop_front()
         {
             state.line.pop_front();
@@ -213,6 +220,12 @@ impl Future for Read<'_> {
             return Poll::Ready(chunk);
         }
         state.waiting.insert(id, Some(cx.waker().clone()));
+        let waiting_chunk = first && !state.chunks.is_empty();
+        drop(state);
+        if waiting_chunk {
+            // a chunk is there already: the next turn of the scheduler takes it (one that arrives later wakes the read)
+            cx.waker().wake_by_ref();
+        }
         Poll::Pending
     }
 }
