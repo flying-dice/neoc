@@ -306,15 +306,68 @@ local function parseLines(lines)
 	return result
 end
 
+-- the bracket depth of a line's text outside quotes ([ and { open, ] and } close)
+local function flowDepth(text: string): number
+	local depth = 0
+	local quote = nil
+	local i = 1
+	while i <= #text do
+		local c = string.sub(text, i, i)
+		if quote then
+			if c == "\\" and quote == '"' then
+				i += 1
+			elseif c == quote then
+				quote = nil
+			end
+		elseif c == '"' or c == "'" then
+			local before = string.sub(text, i - 1, i - 1)
+			if i == 1 or before == " " or before == "[" or before == "{" or before == "," or before == ":" then
+				quote = c
+			end
+		elseif c == "[" or c == "{" then
+			depth += 1
+		elseif c == "]" or c == "}" then
+			depth -= 1
+		end
+		i += 1
+	end
+	return depth
+end
+
+-- whether a line's value (after `- ` entries and a `key:`) begins a flow collection
+local function startsFlow(text: string): boolean
+	local rest = text
+	while string.sub(rest, 1, 2) == "- " do
+		rest = string.gsub(string.sub(rest, 3), "^%s+", "")
+	end
+	local first = string.sub(rest, 1, 1)
+	if first == "[" or first == "{" then
+		return true
+	end
+	local at = keyColon(rest)
+	if not at then
+		return false
+	end
+	local value = string.gsub(string.sub(rest, at + 1), "^%s+", "")
+	first = string.sub(value, 1, 1)
+	return first == "[" or first == "{"
+end
+
 --- Parses one YAML document.
 function yaml.loads(text: string)
 	if string.find(text, "\t", 1, true) and string.match(text, "\n\t") then
 		fail("a tab indents a line")
 	end
-	local lines = {}
-	local number = 0
+	local raws = {}
 	for raw in string.gmatch(text .. "\n", "(.-)\r?\n") do
-		number += 1
+		table.insert(raws, raw)
+	end
+	local lines = {}
+	local index = 0
+	while index < #raws do
+		index += 1
+		local number = index
+		local raw = raws[index]
 		local indent = #string.match(raw, "^ *")
 		local stripped = stripComment(string.sub(raw, indent + 1))
 		if stripped == "---" and number == 1 then
@@ -322,6 +375,22 @@ function yaml.loads(text: string)
 		end
 		if stripped == "---" or stripped == "..." then
 			fail("more than one document", number)
+		end
+		-- a flow sequence or mapping may run over several lines (`branches: [main,` and `'release/**']` below it): the
+		-- lines up to its closing bracket are one
+		if startsFlow(stripped) then
+			local depth = flowDepth(stripped)
+			while depth > 0 and index < #raws do
+				index += 1
+				local more = stripComment(string.gsub(raws[index], "^%s+", ""))
+				if more ~= "" then
+					stripped = stripped .. " " .. more
+					depth = flowDepth(stripped)
+				end
+			end
+			if depth > 0 then
+				fail("a flow collection is not closed", number)
+			end
 		end
 		table.insert(lines, { indent = indent, text = stripped, raw = raw, line = number })
 	end

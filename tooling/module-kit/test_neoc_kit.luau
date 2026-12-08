@@ -2375,6 +2375,23 @@ suite("ReviewFixes", function(case)
 		contains(found[1][2], "does not run on pull_request")
 	end)
 
+	case("a flow sequence or mapping may span lines, with quotes", function(ctx)
+		local root = ctx:tempdir()
+		writeFile(
+			root .. "/.github/workflows/ci.yml",
+			"on:\n  push:\n    branches: [main,\n      'release/**']\n  pull_request: {\n    branches: [\"a, b\",\n      c] }\njobs:\n  test:\n    uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@develop\n    with: { neoc: edge,\n      spec-args: '--trials 3' }\n"
+		)
+		local k = { release = false, version = "edge", tag = function() return nil end }
+		local found = {}
+		K.check_workflow(root, k, "ci.yml", "native-module-ci.yml", found)
+		eq(found, {})
+		local yaml = require("./lib/yaml")
+		local data = yaml.loads("a: [x,\n  'y: z', # c\n  w]\nb:\n  - [1,\n    2]\n")
+		eq(data.a, { "x", "y: z", "w" })
+		eq(data.b, { { 1, 2 } })
+		raises(yaml.loads, "a: [x,\n  y\n")
+	end)
+
 	case("a variable left out of a child's environment is unset in it, captured or not", function(ctx)
 		local name = "HOME"
 		if K.environ[name] == nil then
