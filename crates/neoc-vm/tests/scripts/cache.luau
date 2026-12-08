@@ -149,7 +149,7 @@ do
   local evicted: { string } = {}
   local small
   small = assert(cache.Cache.new(1, nil, function(key, value)
-    table.insert(evicted, `{key}={value} len={small:len()}`)
+    table.insert(evicted, `{key}={value} len={(small :: cache.Cache):len()}`)
   end))
   small:set("a", "A")
   small:set("a", "A2")

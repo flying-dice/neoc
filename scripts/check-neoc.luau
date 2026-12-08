@@ -7,7 +7,7 @@
 -- scripts/check-slow.luau.
 --
 -- NEOC_REQUIRE_LUAU_LSP=1 is set here: a missing luau-lsp fails the strict-mode check of the VM's test scripts
--- (crates/neoc-vm/tests/it/strict_luau.rs) instead of skipping it.
+-- (tooling/neoc-types/tests/strict_luau.rs) instead of skipping it.
 
 local process = require("@lute/process")
 local tooling = require("./tooling")

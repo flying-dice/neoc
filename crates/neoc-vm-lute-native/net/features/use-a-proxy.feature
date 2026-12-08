@@ -136,18 +136,18 @@ Feature: Send a request through the proxy the environment names
       local port = server.port
       server.close()
       local function failure(label)
-      	local ok, message = pcall(net.client.request, "http://127.0.0.1:1/")
+      	local ok, message = pcall(net.client.request :: (string) -> unknown, "http://127.0.0.1:1/")
       	-- neoc names the variable of a proxy that cannot be used and never its value, which may hold a password
-      	print(label, ok, (string.match(message, "^network request failed: ") or message), (string.find(message, "secret", 1, true)))
+      	print(label, ok, (string.match(tostring(message), "^network request failed: ") or message), (string.find(tostring(message), "secret", 1, true)))
       end
       process.env.http_proxy = `http://user:secret@127.0.0.1:{port}`
       failure("a proxy that refuses")
       process.env.http_proxy = "not a proxy"
-      local ok, message = pcall(net.client.request, "http://127.0.0.1:1/")
-      print("a proxy that is not an address", ok, (string.gsub(message, "(the proxy in `[%w_]+`):.*", "%1")))
+      local ok, message = pcall(net.client.request :: (string) -> unknown, "http://127.0.0.1:1/")
+      print("a proxy that is not an address", ok, (string.gsub(tostring(message), "(the proxy in `[%w_]+`):.*", "%1")))
       process.env.http_proxy = "socks5://127.0.0.1:1"
-      ok, message = pcall(net.client.request, "http://127.0.0.1:1/")
-      print("a proxy of a kind not built", ok, (string.gsub(message, "(the proxy in `[%w_]+`):.*", "%1")))
+      ok, message = pcall(net.client.request :: (string) -> unknown, "http://127.0.0.1:1/")
+      print("a proxy of a kind not built", ok, (string.gsub(tostring(message), "(the proxy in `[%w_]+`):.*", "%1")))
       process.env.http_proxy = nil
       """
     When I run neoc run --allow @lute/net --allow @lute/process main.luau

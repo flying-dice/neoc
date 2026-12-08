@@ -7,8 +7,8 @@
 //! Where an answer changes on purpose, run the test with `NEOC_UPDATE_ANSWERS=1` and review the difference: it
 //! rewrites the file of every script that returns answers (for the platform it runs on).
 //!
-//! The scripts are written in Luau's strict mode and are type-checked against the generated declarations by
-//! `tests/strict_luau.rs`.
+//! The scripts are written in Luau's strict mode and are type-checked against the generated type definitions by
+//! `tooling/neoc-types/tests/strict_luau.rs`.
 
 use std::path::{Path, PathBuf};
 

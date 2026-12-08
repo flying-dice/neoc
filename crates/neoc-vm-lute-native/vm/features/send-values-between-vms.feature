@@ -23,7 +23,7 @@ Feature: Send values between a script and a child VM
       	echo = function(...)
       		return ...
       	end,
-      	kind = function(t)
+      	kind = function(t: { unknown })
       		return type(t), getmetatable(t) == nil, #t
       	end,
       	function_back = function()
@@ -41,10 +41,10 @@ Feature: Send values between a script and a child VM
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { echo: (nil, boolean, number, { inner: { boolean | number }, label: string }) -> (nil, boolean, number, { inner: { boolean | number }, label: string }, nil, boolean, number, { inner: { boolean | number }, label: string }) }
       local sent = { inner = { false, 2.5 }, label = "x" }
       local answer = table.pack(child.echo(nil, true, 7, sent))
-      local copy = answer[8]
+      local copy = answer[8] :: { inner: { boolean | number }, label: string }
       print(answer.n, tostring(answer[5]), tostring(answer[6]), tostring(answer[7]))
       print(rawequal(answer[4], sent), rawequal(copy, sent), copy.inner[1], copy.inner[2], copy.label)
       """
@@ -63,7 +63,7 @@ Feature: Send values between a script and a child VM
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { kind: <T>(T) -> (T, string, boolean, number), echo: <T>(T) -> (T, T) }
       local t = setmetatable({ 1, 2, 3 }, { __index = { kind = "mine" } })
       print(select(2, child.kind(t)))
       local _, text = child.echo("a\0b\xff")
@@ -82,12 +82,14 @@ Feature: Send values between a script and a child VM
     And stderr is empty
 
   # .issues/lute/a-child-vm-call-can-end-the-run-early.md
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
   @lute-bug
+  @untyped
   Scenario: A value that cannot be copied is refused, and the call is not made
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
       print(pcall(child.echo, function() end))
       print(pcall(child.echo, { fn = function() end }))
       print(pcall(child.echo, { [function() end] = 1 }))
@@ -119,17 +121,19 @@ Feature: Send values between a script and a child VM
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
-      local function nested(depth)
-      	local top = {}
+      local child = vm.create("./child") :: { echo: <T>(T) -> (T, T) }
+      type Nested = { next: Nested? }
+      local function nested(depth: number): Nested
+      	local top: Nested = {}
       	local at = top
       	for _ = 1, depth do
-      		at.next = {}
-      		at = at.next
+      		local inner: Nested = {}
+      		at.next = inner
+      		at = inner
       	end
       	return top
       end
-      local function depth_of(t)
+      local function depth_of(t: Nested)
       	local depth = 0
       	while t.next do
       		depth += 1
@@ -163,7 +167,7 @@ Feature: Send values between a script and a child VM
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { function_back: () -> (), table_back: () -> () }
       print(pcall(child.function_back))
       print(pcall(child.table_back))
       """

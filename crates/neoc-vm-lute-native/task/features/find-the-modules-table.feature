@@ -14,7 +14,7 @@ Feature: Find the module's six functions and leave the table as it is
       """
       local task = require("@lute/task")
       local names = {}
-      for name, value in task do
+      for name, value in task :: { [string]: unknown } do
       	table.insert(names, name .. ":" .. typeof(value))
       end
       table.sort(names)
@@ -29,6 +29,8 @@ Feature: Find the module's six functions and leave the table as it is
       table
       """
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: The table cannot be changed
     Given a file `main.luau` containing:
       """

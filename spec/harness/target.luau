@@ -118,7 +118,7 @@ function M.extractFromImage(ref: string, pathInImage: string, dest: string): str
 	if proc.exists(dest) then
 		return dest
 	end
-	proc.mkdirp(proc.join(dest, ".."))
+	proc.mkdirp(proc.dirname(dest))
 	local created = docker({ "create", ref })
 	assert(created.code == 0, created.stderr)
 	local cid = string.gsub(created.stdout, "%s+$", "")

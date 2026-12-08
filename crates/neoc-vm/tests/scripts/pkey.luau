@@ -50,22 +50,21 @@ out.signature_lengths = {
 
 -- failures are `(nil, err)`
 local ed_pem = assert(assert(pkey.KeyPair.generate("ed25519")):to_pem())
-for name, call in
-  {
-    wrong_algorithm = function()
-      return pkey.KeyPair.from_pem("ecdsa-p256", ed_pem)
-    end,
-    malformed_pem = function()
-      return pkey.KeyPair.from_pem("ed25519", "not pem")
-    end,
-    malformed_der = function()
-      return pkey.KeyPair.from_der("ed25519", "\1\2\3")
-    end,
-    malformed_public_pem = function()
-      return pkey.PublicKey.from_pem("ed25519", "not pem")
-    end,
-  } :: { [string]: () -> (unknown, unknown) }
-do
+local failing: { [string]: () -> (unknown, unknown) } = {
+  wrong_algorithm = function()
+    return pkey.KeyPair.from_pem("ecdsa-p256", ed_pem)
+  end,
+  malformed_pem = function()
+    return pkey.KeyPair.from_pem("ed25519", "not pem")
+  end,
+  malformed_der = function()
+    return pkey.KeyPair.from_der("ed25519", "\1\2\3")
+  end,
+  malformed_public_pem = function()
+    return pkey.PublicKey.from_pem("ed25519", "not pem")
+  end,
+}
+for name, call in failing do
   local value, why = call()
   out["fails_" .. name] = { value == nil, why ~= nil }
 end

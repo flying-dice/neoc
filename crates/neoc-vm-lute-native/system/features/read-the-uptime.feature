@@ -17,7 +17,7 @@ Feature: Read how long the machine has been up
       """
       local system = require("@lute/system")
       local process = require("@lute/process")
-      local boot = tonumber(string.match(process.system("sysctl -n kern.boottime").stdout, "sec = (%d+)"))
+      local boot = assert(tonumber(string.match(process.system("sysctl -n kern.boottime").stdout, "sec = (%d+)")))
       local seconds = system.uptime()
       print(seconds == math.floor(seconds), math.abs(os.time() - boot - seconds) <= 2)
       """
@@ -34,7 +34,7 @@ Feature: Read how long the machine has been up
       local system = require("@lute/system")
       local process = require("@lute/process")
       local function proc()
-        return tonumber(process.system("cut -d' ' -f1 /proc/uptime").stdout)
+        return assert(tonumber(process.system("cut -d' ' -f1 /proc/uptime").stdout))
       end
       local before = proc()
       local seconds = system.uptime()

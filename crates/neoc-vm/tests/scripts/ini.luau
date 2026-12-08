@@ -48,7 +48,9 @@ out.stringify = {
   ini.stringify({ section = { key = "value" } }, { spacing = false }),
   ini.stringify {},
 }
-out.round_trip = ini.stringify((assert(ini.parse("top=1\n\n[db]\nhost=localhost\n"))))
+-- what parse gives (`Value`) is narrower than what stringify takes (`Scalar`), and tables are invariant, so
+-- the parsed table is passed on unchecked
+out.round_trip = ini.stringify(assert(ini.parse("top=1\n\n[db]\nhost=localhost\n")) :: any)
 out.stringify_refuses =
   { (pcall(ini.stringify :: any, { s = { bad = {} } })), (pcall(ini.stringify :: any, { s = { bad = print } })) }
 

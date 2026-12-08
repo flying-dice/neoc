@@ -240,12 +240,31 @@ jobs:
           export LUTE_ARCHIVE
           scripts/lute.sh --version
           scripts/lute.sh run scripts/lute-tests.cache-check.luau
+      # luau-lsp (pinned, sha256-verified) for the strict-mode type checks: the runtime's scripts against the generated
+      # type definitions (tooling/neoc-types/tests/strict_luau.rs) and a project `neoc init` writes
+      # (crates/neoc/tests/init.rs). The Linux lane installs it and sets NEOC_REQUIRE_LUAU_LSP, so a missing luau-lsp
+      # fails those checks there instead of skipping them; the other lanes skip them, saying so. The `@needs-luau-lsp`
+      # features (story 032) fail without it, so the other lanes leave them out by tag (below).
+      - name: Install luau-lsp (pinned, sha256-verified)
+        if: env.ARGS != '' && matrix.os == 'ubuntu-latest'
+        run: |
+          version=1.70.1
+          sha256=1a2ea1ae4f98f8946cefd970a4b54853e11ab4775e6932faa7f60cf920346567
+          dir="$RUNNER_TEMP/luau-lsp"
+          mkdir -p "$dir"
+          curl -sSfL -o "$dir/luau-lsp.zip" "https://github.com/JohnnyMorganz/luau-lsp/releases/download/$version/luau-lsp-linux-x86_64.zip"
+          echo "$sha256  $dir/luau-lsp.zip" | sha256sum -c -
+          unzip -q -o "$dir/luau-lsp.zip" -d "$dir"
+          "$dir/luau-lsp" --version
+          echo "$dir" >> "$GITHUB_PATH"
+          echo "NEOC_REQUIRE_LUAU_LSP=1" >> "$GITHUB_ENV"
       # the affected crates' tests: the runtime (`neoc-*`, with the `neoc` binary's CLI integration tests and Gherkin
       # spec) and NeoCloud (its store tests that need NEOCLOUD_TEST_DATABASE_URL are ignored without one).
       # Add a step with `if: env.ARGS != ''` for anything that is not a cargo test target.
       # The Linux lane owns the features that need Docker (Lute's image) and fails them when it is missing (macOS runners
       # have no Docker). Linux and macOS run the `@needs-lute` features, which fail when the pinned Lute cannot be
-      # fetched or run; the Windows lane leaves them out by tag (above).
+      # fetched or run; the Windows lane leaves them out by tag (above). Only Linux installs luau-lsp, so the other lanes
+      # leave out the `@needs-luau-lsp` features.
       # NEOC_FEATURES_SELFCHECK makes the feature runner's `--input` probe (a plain path or a glob selecting the wrong
       # feature, or none) fail the run on every lane; run by hand, the probe only warns.
       - name: cargo test (affected packages)
@@ -255,8 +274,8 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Linux) ;;
-            Windows) export CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-lute' ;;
-            *) export CUCUMBER_FILTER_TAGS='not @needs-docker' ;;
+            Windows) export CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-lute and not @needs-luau-lsp' ;;
+            *) export CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-luau-lsp' ;;
           esac
           # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
           cargo test --no-fail-fast $ARGS

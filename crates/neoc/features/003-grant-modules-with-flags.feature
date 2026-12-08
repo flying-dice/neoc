@@ -64,7 +64,9 @@ Feature: Grant modules with flags and the environment
     Then it exits with status 0
     And stdout is `aGVsbG8=`
 
+  # untyped: it requires `@std/*`, Lute's Luau library, which the type definitions do not cover (story 032)
   @ac-5
+  @untyped
   Scenario: A module refused inside Lute's library keeps its diagnostic, uncaught and under pcall
     Given a file `main.luau` containing:
       """

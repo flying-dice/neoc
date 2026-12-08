@@ -35,7 +35,7 @@ Feature: Choose where a program runs, what it is given and where its output goes
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
-      print(pcall(process.run, { "pwd" }, { cwd = "no-such-folder" }))
+      print(pcall(process.run, { "pwd" }, { cwd = "no-such-folder" } :: process.ProcessRunOptions))
       """
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0
@@ -74,6 +74,8 @@ Feature: Choose where a program runs, what it is given and where its output goes
     And stderr says `straight to stderr`
     And stderr does not contain `nor this`
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: Options that are not what Lute reads are refused in Lute's words
     One example of each error Lute raises for the options; the unit tests hold the variants (each field, each entry
     point, the index each message names).

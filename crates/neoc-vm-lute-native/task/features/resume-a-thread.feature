@@ -60,7 +60,7 @@ Feature: Resume a suspended thread
       local task = require("@lute/task")
       local outer
       local inner = coroutine.create(function()
-      	print(pcall(task.resume, outer))
+      	print(pcall(task.resume, outer :: thread))
       end)
       outer = coroutine.create(function()
       	coroutine.resume(inner)

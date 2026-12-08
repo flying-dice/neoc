@@ -36,9 +36,9 @@ local function recorded()
     rec:play("number", function()
       return 42
     end),
-    rec:play("table", function()
+    (rec:play("table", function()
       return { name = "x", list = { 1, 2, 3 }, nested = { flag = true } }
-    end).nested.flag,
+    end) :: { nested: { flag: boolean } }).nested.flag,
   }
   -- a call that raises is raised
   result.raises = (
@@ -65,7 +65,7 @@ local function recorded()
   end
   local rep = assert(vcr.cassette { path = file, mode = "replay" })
   local again, again_err = rep:play("decode", never)
-  local table_again = rep:play("table", never)
+  local table_again = rep:play("table", never) :: { name: string, list: { number }, nested: { flag: boolean } }
   result.replay = {
     rep:play("encode", never),
     again,
@@ -147,7 +147,7 @@ do
     local failed, failure = rec:play("invalid", function()
       return base64.decode("not*valid!")
     end)
-    assert(failed == nil and failure.kind == "invalid_byte")
+    assert(failed == nil and (failure :: { kind: string }).kind == "invalid_byte")
     local slow = rec:play("slow", function()
       time.sleep(time.Duration.from_millis(2))
       return "after the wait"
@@ -195,7 +195,8 @@ do
     local again, again_err = rep:play("decode", never)
     assert(again == "hello" and again_err == nil)
     local replayed, replayed_err = rep:play("invalid", never)
-    assert(replayed == nil and replayed_err.kind == "invalid_byte" and replayed_err.op == "@neoc/base64.decode")
+    local refused = replayed_err :: { kind: string, op: string }
+    assert(replayed == nil and refused.kind == "invalid_byte" and refused.op == "@neoc/base64.decode")
     has(
       raised(function()
         return rep:play("decode", never)
@@ -213,7 +214,8 @@ do
     local nulls = path.join(dir, "nulls.json")
     assert(fs.write(nulls, '{ "call": { "result": [{ "a": null, "b": [1, 2] }, null] } }'))
     local value, err = assert(vcr.cassette { mode = "replay", path = nulls }):play("call", never)
-    assert(value.a == nil and #value.b == 2 and err == nil)
+    local row = value :: { a: nil, b: { number } }
+    assert(row.a == nil and #row.b == 2 and err == nil)
 
     -- an entry holds its result and nothing else
     local extra = path.join(dir, "extra.json")

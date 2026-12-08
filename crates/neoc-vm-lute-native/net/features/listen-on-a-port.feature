@@ -39,7 +39,7 @@ Feature: Listen on a port and close the server
       print(net.client.request(`127.0.0.1:{server.port}/`).body)
       local named = net.server.serve({
       	hostname = "localhost",
-      	port = "0",
+      	port = 0,
       	handler = function()
       		return "named"
       	end,
@@ -68,6 +68,31 @@ Feature: Listen on a port and close the server
       127.0.0.1
       """
 
+  # untyped: it gives the port as a string: Lute's types refuse it, and the runtime takes it as its text
+  @untyped
+  Scenario: A port given as text is read as its number
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local named = net.server.serve({
+      	hostname = "localhost",
+      	port = "0",
+      	handler = function()
+      		return "named"
+      	end,
+      })
+      print(named.hostname, named.port > 0)
+      print(net.client.request(`localhost:{named.port}/`).body)
+      named.close()
+      """
+    When I run neoc run --allow @lute/net main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      localhost	true
+      named
+      """
+
   Scenario: A handler alone listens on port 3000 of the loopback address
     Given a file `main.luau` containing:
       """
@@ -81,7 +106,7 @@ Feature: Listen on a port and close the server
       	result = server.hostname == "127.0.0.1" and server.port == 3000 and net.client.request("127.0.0.1:3000/").body == "bare"
       	server.close()
       else
-      	result = string.find(server, "failed to listen on port 3000", 1, true) ~= nil
+      	result = string.find(tostring(server), "failed to listen on port 3000", 1, true) ~= nil
       end
       print(result)
       """
@@ -102,8 +127,8 @@ Feature: Listen on a port and close the server
       local port = first.port
       print(net.client.request(`127.0.0.1:{port}/`).body)
       print(first.close())
-      local ok, err = pcall(net.client.request, `127.0.0.1:{port}/`)
-      print(ok, (string.gsub(err, "after %d+ ms", "after <n> ms"):gsub("port %d+", "port <port>")))
+      local ok, err = pcall(net.client.request :: (string) -> unknown, `127.0.0.1:{port}/`)
+      print(ok, (string.gsub(tostring(err), "after %d+ ms", "after <n> ms"):gsub("port %d+", "port <port>")))
       local again = net.server.serve({
       	port = port,
       	handler = function()
@@ -136,14 +161,15 @@ Feature: Listen on a port and close the server
       	local ok, message = pcall(function()
       		return net.server.serve(config)
       	end)
-      	print(ok, (string.gsub(message, "port %d+", "port <port>")))
+      	print(ok, (string.gsub(tostring(message), "port %d+", "port <port>")))
       end
       refused({ port = first.port, handler = handler })
       refused({ port = 70000, handler = handler })
       refused({ port = -1, handler = handler })
       refused({ hostname = "256.1.1.1", port = 0, handler = handler })
-      local ok, message = pcall(net.server.serve, { port = first.port, handler = handler })
-      print(ok, (string.gsub(message, "port %d+", "port <port>")))
+      local config: net.Configuration = { port = first.port, handler = handler }
+      local ok, message = pcall(net.server.serve, config)
+      print(ok, (string.gsub(tostring(message), "port %d+", "port <port>")))
       first.close()
       """
     When I run neoc run --allow @lute/net main.luau
@@ -196,7 +222,7 @@ Feature: Listen on a port and close the server
       """
       local net = require("@lute/net")
       local closed
-      local server
+      local server: net.Server
       server = net.server.serve({
       	port = 0,
       	handler = function()
@@ -205,7 +231,7 @@ Feature: Listen on a port and close the server
       	end,
       })
       -- the connection is closed with the server, so the answer may or may not have been written: the request is not checked
-      pcall(net.client.request, `127.0.0.1:{server.port}/`)
+      pcall(net.client.request :: (string) -> unknown, `127.0.0.1:{server.port}/`)
       print(closed)
       print("the run goes on")
       """
@@ -229,12 +255,13 @@ Feature: Listen on a port and close the server
       	end,
       })
       print(net.client.request(`127.0.0.1:{a.port}/`).body)
-      local ok = pcall(net.server.serve, {
+      local config: net.Configuration = {
       	port = a.port,
       	handler = function()
       		return "b"
       	end,
-      })
+      }
+      local ok = pcall(net.server.serve, config)
       print("a server without reuseport on the same port:", ok)
       a.close()
       """

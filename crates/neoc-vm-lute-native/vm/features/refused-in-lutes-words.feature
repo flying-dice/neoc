@@ -57,6 +57,8 @@ Feature: A create that cannot be done is refused in Lute's words
     When I run neoc run --allow @lute/vm main.luau
     Then it exits with status 0
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A module that cannot be required fails the call with the module's own error and an empty stack
     Then stdout contains these in order:
       """
@@ -65,12 +67,16 @@ Feature: A create that cannot be done is refused in Lute's words
       false	./main.luau:9: Failed to spawn, target module error: ./broken.luau:1: Expected identifier when parsing variable name, got '='\nstacktrace:\n
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A module that returns something other than a table is refused
     Then stdout contains these in order:
       """
       false	./main.luau:8: Module ./notable did not return a table
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A path must start with ./, ../ or @, and name a module
     Then stdout contains these in order:
       """
@@ -81,6 +87,8 @@ Feature: A create that cannot be done is refused in Lute's words
       false	./main.luau:14: Failed to spawn, target module error: error requiring module "": require path must start with a valid prefix: ./, ../, or @\nstacktrace:\n
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: The path must be a string, or a number that spells one
     Then stdout contains these in order:
       """
@@ -92,6 +100,8 @@ Feature: A create that cannot be done is refused in Lute's words
       false	./main.luau:20: invalid argument #1 to 'create' (string expected, got boolean)
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: Called by native code, create has no script to require from
     Then stdout contains these in order:
       """
@@ -103,6 +113,8 @@ Feature: A create that cannot be done is refused in Lute's words
   # table". A module that raises a table is `unknown error while running module` followed by the module's frames in
   # Lute; neoc's require hands the table through, so the message has no frames. neoc's own words, not compared with
   # Lute; story 030 records both.
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A module that returns nothing, or raises a table, is refused in neoc's words
     Given a file `nothing.luau` containing:
       """

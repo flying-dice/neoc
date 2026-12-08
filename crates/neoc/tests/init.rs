@@ -224,18 +224,134 @@ fn scaffold_output(kind: &str) -> String {
 }
 
 #[test]
-fn a_rust_scaffold_says_a_development_builds_commit_must_be_pushed_and_a_luau_one_says_nothing() {
+fn a_development_builds_scaffold_says_the_commit_it_pins_must_be_pushed() {
     let development = env!("NEOC_RELEASE_TAG").is_empty() && !env!("NEOC_GIT_REV").is_empty();
-    for kind in ["rust-lib", "app-rust"] {
+    // a Rust crate pins neoc-module, and a Luau project the neoc-types package, to that commit
+    for (kind, pinned) in [
+        ("rust-lib", "neoc-module is pinned"),
+        ("app-rust", "neoc-module is pinned"),
+        ("app", "neoc-types is pinned"),
+        ("luau-lib", "neoc-types is pinned"),
+    ] {
         let out = scaffold_output(kind);
         assert_eq!(
-            out.contains("Push that commit"),
+            out.contains("Push that commit") && out.contains(pinned),
             development,
             "{kind}:\n{out}"
         );
     }
+}
+
+/// luau-lsp: the first on `PATH`, else `~/.local/bin/luau-lsp`, as the strict-mode check of the runtime's scripts
+/// looks for it (`tooling/neoc-types/tests/strict_luau.rs`). `None` when it is not installed, unless
+/// `NEOC_REQUIRE_LUAU_LSP` is set, which makes a missing luau-lsp a failure (a skipped check is not a pass).
+fn luau_lsp() -> Option<PathBuf> {
+    let found = std::env::var_os("PATH")
+        .and_then(|path| {
+            std::env::split_paths(&path)
+                .map(|dir| dir.join("luau-lsp"))
+                .find(|p| p.is_file())
+        })
+        .or_else(|| {
+            let home = std::env::var_os("HOME")?;
+            Some(Path::new(&home).join(".local/bin/luau-lsp")).filter(|p| p.is_file())
+        });
+    assert!(
+        found.is_some() || std::env::var_os("NEOC_REQUIRE_LUAU_LSP").is_none(),
+        "luau-lsp is not installed, and NEOC_REQUIRE_LUAU_LSP is set: a skipped check is not a pass"
+    );
+    found
+}
+
+/// Puts the repository's type definitions where the project's `.luaurc` aliases `neoc` to (its parent folder), as
+/// `lute pkg install` would from the `neoc-types` dependency at this commit; returns that folder.
+fn install_types(project: &Path) -> PathBuf {
+    let luaurc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(project.join(".luaurc")).unwrap()).unwrap();
+    let neoc = luaurc["aliases"]["neoc"].as_str().unwrap();
+    let target = project.join(neoc).parent().unwrap().to_path_buf();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tooling/neoc-types/types");
+    copy_tree(&source, &target);
+    target
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            copy_tree(&path, &to.join(entry.file_name()));
+        } else {
+            fs::copy(&path, to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+/// A Luau project `neoc init` writes is typed with nothing more to set up: luau-lsp, given only what the project holds
+/// (its `.luaurc` aliases, the globals' definitions file its editor settings name, and the new solver they turn on, which
+/// Lute's own definitions need), type-checks its scripts in strict
+/// mode, `@neoc/*` and `@lute/*` included, and flags a script that uses a module's function wrongly.
+#[test]
+fn a_luau_project_is_typed_by_the_definitions_init_writes() {
+    let Some(tool) = luau_lsp() else {
+        eprintln!("init: luau-lsp is not installed; the typed project was not checked");
+        return;
+    };
     for kind in ["app", "luau-lib"] {
-        let out = scaffold_output(kind);
-        assert!(!out.contains("Push that commit"), "{kind}:\n{out}");
+        let root = tempdir().unwrap();
+        neoc_ok(root.path(), &["init", "proj", "--kind", kind]);
+        let dir = root.path().join("proj");
+        // what `lute pkg install` puts in place: the repository's type definitions, where `.luaurc` points
+        let installed = install_types(&dir);
+        let settings: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join(".vscode/settings.json")).unwrap())
+                .unwrap();
+        let globals = settings["luau-lsp.types.definitionFiles"]["neoc"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(dir.join(&globals), installed.join("globals.d.luau"));
+        fs::write(
+            dir.join("typed.luau"),
+            "--!strict\nlocal fs = require(\"@neoc/fs\")\nlocal lfs = require(\"@lute/fs\")\n\
+             local _ok: boolean = lfs.exists(\"x\")\nlocal _m: fs.Metadata? = nil\nlocal _a: { string } = _NEOC_ARGS or {}\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("wrong.luau"),
+            "--!strict\nlocal _n: number = require(\"@lute/fs\").exists(\"x\")\n",
+        )
+        .unwrap();
+        let scripts: Vec<PathBuf> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "luau" || e == "lua"))
+            .collect();
+        let out = Command::new(&tool)
+            .current_dir(&dir)
+            .args([
+                "analyze",
+                "--formatter=plain",
+                "--platform=standard",
+                "--flag:LuauSolverV2=true",
+            ])
+            .arg(format!("--definitions:@neoc={globals}"))
+            .args(&scripts)
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let errors: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("TypeError") || l.contains("SyntaxError"))
+            .collect();
+        assert!(
+            errors.len() == 1 && errors[0].starts_with("wrong.luau:2:"),
+            "{kind}: only the deliberate mistake is flagged:\n{text}"
+        );
     }
 }

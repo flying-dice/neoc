@@ -1,4 +1,6 @@
+# untyped: its scripts are written as a Lute project's are, unchanged, wrong calls and failures included: what is tested is that neoc runs them as Lute does
 @story-030
+@untyped
 Feature: Run my Lute project on neoc unchanged
   As a Lute user
   I want to run my project's scripts with neoc without changing their source

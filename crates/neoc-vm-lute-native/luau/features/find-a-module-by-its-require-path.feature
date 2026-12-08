@@ -87,6 +87,8 @@ Feature: Find a module by its require path
       @pkg/mod	<work>/other/pkg/mod.luau
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: resolveModule is refused in Lute's words
     One example of each way it fails: a path that names nothing, an alias nobody defined, a path with no valid
     start, a requirer that is not a chunk name of a file, and a missing argument.
@@ -141,7 +143,9 @@ Feature: Find a module by its require path
     Then it exits with status 0
     And stdout is `false	configuration execution timed out	true	true`
 
+  # untyped: it runs Lute's own checks of refusals, deliberately wrong calls included
   @linux @needs-docker
+  @untyped
   Scenario: On Linux the resolutions and the refusals are the same as under Lute in its image
     Given the environment variable `NEOC_ALLOW` is `@lute/luau,@lute/process`
     And a file `run.luau` containing:

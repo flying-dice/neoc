@@ -1,5 +1,7 @@
+# untyped: every scenario requires a native library, which has no Luau source or definitions to check
 @unix
 @story-010
+@untyped
 Feature: Use a native module
   As a core engineer
   I want to require a Rust library through a Luau alias or a relative path
@@ -9,7 +11,6 @@ Feature: Use a native module
 
   Background:
     Given the native fixture module is at `native/hello_native.LIB`
-
   @ac-8
   Scenario: An alias to a folder reaches a library in it, granted by its name
     Given a file `.luaurc` containing:
@@ -24,7 +25,6 @@ Feature: Use a native module
     When I run neoc run --no-prompt --allow hello_native main.luau
     Then it exits with status 0
     And stdout contains `5	true`
-
   @ac-8
   Scenario: An alias to the library file reaches it with no extension named
     Given a file `.luaurc` containing:
@@ -38,7 +38,6 @@ Feature: Use a native module
     When I run neoc run --no-prompt --allow hello_native main.luau
     Then it exits with status 0
     And stdout is `2`
-
   @ac-8
   Scenario: Two aliases to one library are one module
     Given a file `.luaurc` containing:

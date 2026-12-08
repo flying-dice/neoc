@@ -100,7 +100,7 @@ local INERT = {
 	"scripts/features/steps/lockfiles_steps.luau",
 	"scripts/features/lockfiles.feature",
 	"STATUS.md",
-	-- the packaging proof of concept (decision 040): run by hand, nothing builds or tests it
+	-- the packaging proof of concept (decision 041): run by hand, nothing builds or tests it
 	"tooling/packaging-poc/*",
 }
 
@@ -120,6 +120,11 @@ local LUTE_SCOREBOARD = { "scripts/lute-tests", "scripts/lute.sh", "scripts/lute
 -- NeoCloud spec's native node. This one is an explicit, documented map: the harness builds it by a path in code, which
 -- is not reliably derivable. A new such input is one line here (and a scenario in scripts/features).
 local SPEC_FIXTURES = { { "crates/neoc-module/tests/fixture/", { "spec_neoc", "spec_neocloud" } } }
+-- Feature files the strict type check reads by path (tooling/neoc-types/tests/strict_luau.rs, story 032): a runtime
+-- crate's reach `neoc-types` through the dependency graph, but the CLI's (`crates/neoc/features/`) do not. It reads
+-- the examples' scripts too (see EXAMPLES).
+local FEATURE_SCRIPTS = { "crates/*/features/*.feature" }
+local FEATURE_SCRIPT_CHECK = "neoc-types"
 
 -- The keys of a selection, in the order the script prints them.
 local KEYS = {
@@ -427,6 +432,9 @@ function affected.select(ws: Workspace, files: { string }, fullReasonArg: string
 			flags.lute_path = true
 		elseif tooling.startsWith(path, EXAMPLES) then
 			changed.neoc = true -- neoc's module tests build the Rust examples
+			if contains(ws.names, FEATURE_SCRIPT_CHECK) then
+				changed[FEATURE_SCRIPT_CHECK] = true -- the strict type check reads the examples' scripts
+			end
 			flags.spec_neoc = true
 			flags.spec_neocloud = true -- both specs bundle, build or deploy them (incl. hash-tool via `example_libs`)
 		else
@@ -434,6 +442,9 @@ function affected.select(ws: Workspace, files: { string }, fullReasonArg: string
 			if owner ~= nil then
 				changed[owner] = true
 				flags.console = flags.console or tooling.startsWith(path, CONSOLE)
+				if matches(path, FEATURE_SCRIPTS) and contains(ws.names, FEATURE_SCRIPT_CHECK) then
+					changed[FEATURE_SCRIPT_CHECK] = true
+				end
 			else
 				force(`{path} is not mapped to a package, a product or a documentation path`)
 			end

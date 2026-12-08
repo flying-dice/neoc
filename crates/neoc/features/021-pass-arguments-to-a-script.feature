@@ -9,14 +9,14 @@ Feature: Pass arguments to a script
   Background:
     Given a file `show.luau` containing:
       """
-      print(_NEOC_ARGS == nil and "nil" or table.concat(_NEOC_ARGS, "|"))
+      print(_NEOC_ARGS == nil and "nil" or table.concat((_NEOC_ARGS :: { string }), "|"))
       """
 
   @ac-1
   Scenario: The arguments after the script reach it in _NEOC_ARGS, counted from 1
     Given a file `main.luau` containing:
       """
-      print(#_NEOC_ARGS .. "," .. _NEOC_ARGS[1] .. "," .. _NEOC_ARGS[2] .. "," .. tostring(_NEOC_ARGS[0]) .. "," .. type(_NEOC_ARGS))
+      print(#(_NEOC_ARGS :: { string }) .. "," .. (_NEOC_ARGS :: { string })[1] .. "," .. (_NEOC_ARGS :: { string })[2] .. "," .. tostring((_NEOC_ARGS :: { string })[0]) .. "," .. type(_NEOC_ARGS))
       """
     When I run neoc run main.luau a b
     Then stdout is `2,a,b,nil,table`
@@ -30,14 +30,14 @@ Feature: Pass arguments to a script
   Scenario: A package receives arguments the way a script does
     Given a zip archive `app.zip` holding the file `main.luau` containing:
       """
-      print(_NEOC_ARGS == nil and "nil" or table.concat(_NEOC_ARGS, "|"))
+      print(_NEOC_ARGS == nil and "nil" or table.concat((_NEOC_ARGS :: { string }), "|"))
       """
     When I run neoc run app.zip a b
     Then stdout is `a|b`
 
   @ac-3
   Scenario: An inline snippet receives arguments the way a script does
-    When I run neoc run -e 'print(table.concat(_NEOC_ARGS, "|"))' a b
+    When I run neoc run -e 'print(table.concat((_NEOC_ARGS :: { string }), "|"))' a b
     Then stdout is `a|b`
 
   # a compiled executable is `app` on Unix and `app.exe` on Windows
@@ -45,7 +45,7 @@ Feature: Pass arguments to a script
   Scenario Outline: A compiled executable takes every argument as the script's, not as neoc flags
     Given a file `app/main.luau` containing:
       """
-      print(_NEOC_ARGS == nil and "nil" or table.concat(_NEOC_ARGS, "|"))
+      print(_NEOC_ARGS == nil and "nil" or table.concat((_NEOC_ARGS :: { string }), "|"))
       """
     And I have run neoc compile app
     When I run ./app/app <arguments>
@@ -62,7 +62,7 @@ Feature: Pass arguments to a script
   Scenario Outline: Every argument after the script is the script's, neoc's own flags and -- included, as lute run hands them over
     Given a file `main.luau` containing:
       """
-      print(table.concat(_NEOC_ARGS, "|"))
+      print(table.concat((_NEOC_ARGS :: { string }), "|"))
       print((pcall(require, "@neoc/fs")))
       """
     When I run neoc run --no-prompt main.luau <arguments>
@@ -82,7 +82,7 @@ Feature: Pass arguments to a script
 
   @ac-5
   Scenario: An inline snippet takes every argument after its source, a path or -- included
-    When I run neoc run -e 'print(table.concat(_NEOC_ARGS, "|"))' -- show.luau --allow
+    When I run neoc run -e 'print(table.concat((_NEOC_ARGS :: { string }), "|"))' -- show.luau --allow
     Then it exits with status 0
     And stdout is `--|show.luau|--allow`
 
@@ -128,8 +128,8 @@ Feature: Pass arguments to a script
   Scenario: @lute/process.args holds the invocation whatever the script did to _NEOC_ARGS before requiring it
     Given a file `lute.luau` containing:
       """
-      table.remove(_NEOC_ARGS, 1)
-      _NEOC_ARGS[1] = "changed"
+      table.remove((_NEOC_ARGS :: { string }), 1)
+      ;(_NEOC_ARGS :: { string })[1] = "changed"
       _NEOC_ARGS = { "replaced" }
       print(table.concat(require("@lute/process").args, "|"))
       """

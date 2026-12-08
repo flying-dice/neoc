@@ -32,11 +32,24 @@ Feature: Run a program and read what it wrote
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
-      print(process.run({ "printf", "[%s]", "two words", "$HOME", "*", 42, 1.5 }).stdout)
+      print(process.run({ "printf", "[%s]", "two words", "$HOME", "*" }).stdout)
       """
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0
-    And stdout is `[two words][$HOME][*][42][1.5]`
+    And stdout is `[two words][$HOME][*]`
+
+  # untyped: it passes numbers as arguments: Lute's types refuse it, and the runtime takes it as its text
+  @unix
+  @untyped
+  Scenario: A number argument reaches the program as its text
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(process.run({ "printf", "[%s]", 42, 1.5 }).stdout)
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is `[42][1.5]`
 
   @unix
   Scenario: A program that a signal ended says which signal, with exit code 0
@@ -85,7 +98,7 @@ Feature: Run a program and read what it wrote
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
-      print(pcall(process.run, { "neoc-no-such-program" }))
+      print(pcall(process.run :: ({ string }) -> unknown, { "neoc-no-such-program" }))
       """
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0
@@ -166,7 +179,7 @@ Feature: Run a program and read what it wrote
       end
       print("running before:", running())
       local started = os.time()
-      print(pcall(process.run, { "sleep", "3" }))
+      print(pcall(process.run :: ({ string }) -> unknown, { "sleep", "3" }))
       print("ran to its end:", os.time() - started >= 2)
       print("running after:", running())
       """
@@ -212,7 +225,7 @@ Feature: Run a program and read what it wrote
       	end
       	return count
       end
-      print(pcall(process.run, { "sleep", "300" }))
+      print(pcall(process.run :: ({ string }) -> unknown, { "sleep", "300" }))
       local left = running()
       for _ = 1, 100 do
       	if left == 0 then
@@ -231,6 +244,8 @@ Feature: Run a program and read what it wrote
       running after:	0
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: run refuses what is not a non-empty list of strings, in Lute's words
     Given a file `main.luau` containing:
       """

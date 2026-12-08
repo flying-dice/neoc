@@ -5,8 +5,8 @@
 //! lifecycle and the scheduler, and the `@neoc/*` modules live in `neoc-vm-std` and `neoc-vm-lib-*`. This
 //! crate depends on them all, so that every module is linked (its `inventory`
 //! registration is in the program) and offers their paths as they were: [`make_engine`], [`modules`], [`lifecycle`]
-//! and the rest of the core, and [`declarations`], which writes the `.d.luau` / `.d.ts` files from the modules
-//! linked.
+//! and the rest of the core, and [`declarations`], the schema of the modules linked and its `.d.ts`. The luau-lsp type
+//! definitions are generated from that schema outside the runtime, by `tooling/neoc-types`.
 
 pub mod declarations;
 pub mod modules;

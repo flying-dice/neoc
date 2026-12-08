@@ -18,7 +18,7 @@ Feature: Collect garbage and read the heap's size
       print(typeof(collectgarbage))
       print(select("#", collectgarbage()))
       print(select("#", collectgarbage("collect")))
-      print(select("#", collectgarbage("collect", 1, 2)))
+      print(select("#", (collectgarbage :: (string, number, number) -> ())("collect", 1, 2)))
       """
     When I run neoc run main.luau
     Then it exits with status 0
@@ -81,7 +81,9 @@ Feature: Collect garbage and read the heap's size
       true
       """
 
+  # untyped: it passes options Luau's collectgarbage does not have, to see them refused
   @neoc-only
+  @untyped
   Scenario: An option Luau's collectgarbage does not have is refused in its words
     Given a file `main.luau` containing:
       """

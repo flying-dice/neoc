@@ -37,7 +37,7 @@ Feature: The programs a script started end with it
       """
       local process = require("@lute/process")
       local task = require("@lute/task")
-      local function running(pid)
+      local function running(pid: string?)
       	return pid ~= nil and process.system("ps -o stat= -p " .. pid .. " | grep -qv Z").ok
       end
       local waiting = coroutine.create(function()

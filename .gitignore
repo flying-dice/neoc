@@ -35,3 +35,7 @@ __screenshots__
 # Per-developer Claude Code settings (project skills/workflows are committed)
 .claude/settings.local.json
 .claude/worktrees/
+
+# Python bytecode
+__pycache__/
+*.pyc

@@ -17,7 +17,7 @@ Feature: Measure how much time has passed
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -53,7 +53,7 @@ Feature: Measure how much time has passed
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -75,7 +75,7 @@ Feature: Measure how much time has passed
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -98,12 +98,14 @@ Feature: Measure how much time has passed
       a later instant is no older true
       """
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: An instant is a value: it has a type and cannot be written
     Given a file `main.luau` containing:
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -126,6 +128,8 @@ Feature: Measure how much time has passed
       elapsed is shared true
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A call is refused in Lute's words when it is not given an instant
     `since` is named as the module names it and the methods as `Instant__elapsed` and `Instant__sub`; an instant has no `+` of its own, so Lute asks the duration's.
 

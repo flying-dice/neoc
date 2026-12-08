@@ -80,6 +80,9 @@ return {
 	{ "test_027_know_where_neoc_keeps_its_files", function()
 		return require("./test_027_know_where_neoc_keeps_its_files")
 	end },
+	{ "test_032_every_runtime_api_is_typed", function()
+		return require("./test_032_every_runtime_api_is_typed")
+	end },
 	{ "test_examples", function()
 		return require("./test_examples")
 	end },

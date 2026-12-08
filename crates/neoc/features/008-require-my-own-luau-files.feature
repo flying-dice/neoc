@@ -6,7 +6,9 @@ Feature: Require my own Luau files
 
   Story: [008 Require my own Luau files](../requirements/stories/008-require-my-own-luau-files.md)
 
+  # untyped: it requires by name through `package.path`, which luau-lsp does not follow
   @ac-1
+  @untyped
   Scenario Outline: require("greet") tries .luau, .lua, /init.luau and /init.lua in that order
     Given these files each return their own path: <present>
     And a file `main.luau` containing:
@@ -24,7 +26,9 @@ Feature: Require my own Luau files
       | greet/init.luau, greet/init.lua                           | greet/init.luau  |
       | greet/init.lua                                            | greet/init.lua   |
 
+  # untyped: it requires by name through `package.path`, which luau-lsp does not follow
   @ac-2
+  @untyped
   Scenario: A file does not find its neighbour by bare name, only from the working directory
     Given a file `sub/main.luau` containing:
       """
@@ -58,7 +62,9 @@ Feature: Require my own Luau files
     Then it exits with status 0
     And stdout is `found`
 
+  # untyped: it requires by name through `package.path`, which luau-lsp does not follow
   @ac-3
+  @untyped
   Scenario: A dot in the name is a folder separator
     Given a file `a/b.luau` containing:
       """
@@ -100,7 +106,9 @@ Feature: Require my own Luau files
       true	true
       """
 
+  # untyped: its module deliberately returns nothing, and it is required by name through `package.path`, which luau-lsp does not follow
   @ac-5
+  @untyped
   Scenario: A module that returns nothing is stored as true
     Given a file `quiet.luau` containing:
       """
@@ -251,7 +259,9 @@ Feature: Require my own Luau files
       no file './c/zzz.so'
       """
 
+  # untyped: its module deliberately does not parse: what is tested is how the failure is reported
   @ac-10
+  @untyped
   Scenario: A module with a syntax fault names the module and its file
     Given a file `broken_syntax.luau` containing:
       """
@@ -265,7 +275,9 @@ Feature: Require my own Luau files
     Then stdout contains `broken_syntax`
     And stdout contains `./broken_syntax.luau`
 
+  # untyped: its module deliberately does not parse: what is tested is how the failure is reported
   @ac-10
+  @untyped
   Scenario: A module that failed with a syntax fault is not remembered as loaded, and loads once it is fixed
     Given a file `broken_syntax.luau` containing:
       """
@@ -320,7 +332,9 @@ Feature: Require my own Luau files
     Then it exits with status 0
     And stdout is `false	table	not_found`
 
+  # untyped: its module deliberately fails, and it requires it again by name through `package.path`, which luau-lsp does not follow
   @ac-10
+  @untyped
   Scenario: A module that failed is not remembered as loaded, so asking again runs it again
     Given a file `broken_run.luau` containing:
       """

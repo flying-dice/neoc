@@ -116,7 +116,7 @@ Feature: Start a child VM from a module
       local ok, message = pcall(function()
       	return vm.create("lib\\child")
       end)
-      print(ok, (string.gsub(message, "\n", "|")))
+      print(ok, (string.gsub(tostring(message), "\n", "|")))
       """
     When I run neoc run --allow @lute/vm main.luau
     Then it exits with status 0

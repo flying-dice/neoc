@@ -2,7 +2,7 @@
 -- Luau syntax and types with the module declarations: type annotations, `local x: T`, type aliases that name a
 -- module's resource type (the declarations export them), `continue`, compound assignment, string interpolation,
 -- if-expressions and generic functions, and Luau's `buffer` library. Type-checked in strict mode against the
--- generated declarations (crates/neoc-vm/tests/it/strict_luau.rs) and RUN by `neoc run` in crates/neoc/tests/cli.rs
+-- generated declarations (tooling/neoc-types/tests/strict_luau.rs) and RUN by `neoc run` in crates/neoc/tests/cli.rs
 -- (`run_a_typed_luau_script_with_annotations_interpolation_and_continue`), which asserts its output: edit the two
 -- together.
 local json = require("@neoc/json")
@@ -11,10 +11,10 @@ local time = require("@neoc/time")
 local url = require("@neoc/url")
 
 -- a module's resource types are named `<ns>_<module>_<Type>`; an alias of one reads better in a script
-type Timeout = neoc_time_Duration
-type Parsed = neoc_url_Url
+type Timeout = time.Duration
+type Parsed = url.Url
 
-local function describe(version: neoc_semver_Version): string
+local function describe(version: semver.Version): string
   return `v{version.major}.{version.minor}.{version.patch}`
 end
 

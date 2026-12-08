@@ -73,7 +73,7 @@ Feature: Delay a thread until a time has passed
       """
       local task = require("@lute/task")
       local ran = 0
-      local function done(name)
+      local function done(name: string)
       	return function()
       		ran += 1
       		if ran == 3 then

@@ -1,1 +1,7 @@
-{ "languageMode": "strict" }
+{
+	"languageMode": "strict",
+	"aliases": {
+		"neoc": "./{{types_dir}}/neoc",
+		"lute": "./{{types_dir}}/lute"
+	}
+}

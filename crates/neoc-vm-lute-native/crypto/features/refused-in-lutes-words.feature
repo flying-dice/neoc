@@ -1,3 +1,5 @@
+# untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+@untyped
 Feature: A wrong call is refused in Lute's words
   As a script author
   I want a call with the wrong arguments to fail as it does under Lute

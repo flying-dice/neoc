@@ -31,8 +31,12 @@ neoc run example.luau          # 9555e8555c62dcfd   3   0.1.0
 
 ```lua
 package.cpath = "./target/release/lib?.dylib;./target/release/lib?.so;" .. package.cpath
-local fast_hash = require("fast_hash")
+local fast_hash = require("fast_hash") :: FastHash
 ```
+
+A native library brings no Luau types that luau-lsp can find, so the script declares the library's type (`type FastHash
+= { ... }`, as `src/lib.rs` has it) and gives it where it requires the library: the rest of the script then
+type-checks in strict mode.
 
 - `package.cpath` is Lua's list of templates where `?` is the module name; cargo writes `lib<name>.<ext>`, so
   `lib?.dylib` and `lib?.so` point straight at cargo's output and there is no copy step. `require("fast_hash")` tries

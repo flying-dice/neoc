@@ -28,7 +28,7 @@ Feature: Follow a redirect as curl does
       """
       local net = require("@lute/net")
       local seen = {}
-      local server
+      local server: net.Server
       server = net.server.serve({
       	port = 0,
       	handler = function(req)
@@ -96,7 +96,7 @@ Feature: Follow a redirect as curl does
       """
       local net = require("@lute/net")
       local count = 0
-      local server
+      local server: net.Server
       server = net.server.serve({
       	port = 0,
       	handler = function()
@@ -104,7 +104,7 @@ Feature: Follow a redirect as curl does
       		return { status = 302, headers = { Location = "/again" } }
       	end,
       })
-      print(pcall(net.client.request, `127.0.0.1:{server.port}/again`))
+      print(pcall(net.client.request :: (string) -> unknown, `127.0.0.1:{server.port}/again`))
       print(count)
       server.close()
       """
@@ -120,7 +120,7 @@ Feature: Follow a redirect as curl does
     Given a file `main.luau` containing:
       """
       local net = require("@lute/net")
-      local seenA, seenB
+      local seenA: net.ReceivedRequest, seenB: net.ReceivedRequest
       local b = net.server.serve({
       	port = 0,
       	handler = function(req)
@@ -140,8 +140,8 @@ Feature: Follow a redirect as curl does
       		return { status = 302, headers = { Location = `http://127.0.0.1:{b.port}/landed` } }
       	end,
       })
-      local function names(headers)
-      	local found = {}
+      local function names(headers: { [string]: string })
+      	local found: { string } = {}
       	for name in headers do
       		if name ~= "host" and name ~= "content-length" then
       			table.insert(found, name)
@@ -187,8 +187,8 @@ Feature: Follow a redirect as curl does
       	end,
       })
       for _, path in { "/ftp", "/broken", "/bytes" } do
-      	local ok, message = pcall(net.client.request, `127.0.0.1:{server.port}{path}`)
-      	print(ok, (string.gsub(message, "port %d+", "port <port>")))
+      	local ok, message = pcall(net.client.request :: (string) -> unknown, `127.0.0.1:{server.port}{path}`)
+      	print(ok, (string.gsub(tostring(message), "port %d+", "port <port>")))
       end
       server.close()
       """

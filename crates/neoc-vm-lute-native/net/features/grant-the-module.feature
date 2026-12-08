@@ -51,7 +51,9 @@ Feature: Grant @lute/net only to the scripts I trust
       false	permission denied for module "@lute/net/server"
       """
 
+  # untyped: it passes a tls table, which Lute's types describe differently, to see it refused
   @neoc-only
+  @untyped
   Scenario: A server refuses a TLS configuration that neoc does not build
     Lute's server takes a `tls` table of certificate files (uWebSockets' SSL app). neoc builds no TLS listener, and says
     so (story 030); the client's `https://` works. A server that listens in plain text is the only one this module

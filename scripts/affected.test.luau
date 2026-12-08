@@ -34,6 +34,7 @@ local METADATA = {
 		package("neoc-vm", "crates/neoc-vm", { "neoc-vm-lib-json", "neoc-vm-core" }),
 		package("neoc-module", "crates/neoc-module"),
 		package("neoc", "crates/neoc", { "neoc-vm" }, { "neoc-module" }),
+		package("neoc-types", "tooling/neoc-types", { "neoc-vm" }),
 		package("neocloud-domain", "crates/neocloud/crates/domain", { "neoc-vm-core" }),
 		package("neocloud", "crates/neocloud", { "neocloud-domain" }, nil, { "neoc-abi" }),
 		package("neoc-abi", "crates/neoc-abi"),
@@ -70,7 +71,7 @@ end
 test.suite("Selector", function(suite)
 	suite:case("leaf library runs itself and its dependents only", function(assert)
 		local r = run("crates/neoc-vm-lib/json/src/lib.rs")
-		same(assert, r.packages, { "neoc", "neoc-vm", "neoc-vm-lib-json" })
+		same(assert, r.packages, { "neoc", "neoc-types", "neoc-vm", "neoc-vm-lib-json" })
 		assert.that(r.neoc and not r.neocloud and not r.full)
 	end)
 
@@ -142,6 +143,22 @@ test.suite("Selector", function(suite)
 			local r = run(path)
 			assert.that(r.spec_neoc and r.spec_neocloud, path)
 		end
+	end)
+
+	suite:case("a feature file of the CLI also runs the strict type check of feature scripts", function(assert)
+		local r = run("crates/neoc/features/001-run-a-script.feature")
+		assert.that(table.find(r.packages, "neoc") ~= nil)
+		assert.that(table.find(r.packages, "neoc-types") ~= nil)
+	end)
+
+	suite:case("an example's script runs the strict type check", function(assert)
+		local r = run("examples/fast_hash/example.luau")
+		assert.that(table.find(r.packages, "neoc-types") ~= nil)
+	end)
+
+	suite:case("a source file of the CLI does not run the strict type check", function(assert)
+		local r = run("crates/neoc/src/main.rs")
+		assert.that(table.find(r.packages, "neoc-types") == nil)
 	end)
 
 	suite:case("native fixture runs both specs", function(assert)
@@ -225,7 +242,7 @@ test.suite("Selector", function(suite)
 
 	suite:case("cargo args", function(assert)
 		local r = run("crates/neoc-vm-lib/json/src/lib.rs")
-		assert.eq(r.cargo_args, "-p neoc -p neoc-vm -p neoc-vm-lib-json")
+		assert.eq(r.cargo_args, "-p neoc -p neoc-types -p neoc-vm -p neoc-vm-lib-json")
 		r = run("crates/neoc-vm-core/src/lib.rs")
 		assert.strContains(r.cargo_args, "-p neocloud-domain")
 		assert.strNotContains(r.cargo_args_no_neocloud, "neocloud")

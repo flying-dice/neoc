@@ -20,7 +20,7 @@ Feature: Ask what a path leads to
       put("f.txt", "12345")
       local stat = fs.stat("f.txt")
       local keys = {}
-      for key in stat do
+      for key in stat :: { [string]: unknown } do
           table.insert(keys, key)
       end
       table.sort(keys)

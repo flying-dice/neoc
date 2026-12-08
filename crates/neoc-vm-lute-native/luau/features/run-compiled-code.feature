@@ -49,6 +49,8 @@ Feature: Run compiled code in an environment of my own
       false	dir/file.luau:2: boom
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: Bytes that did not come from compile are not run
     Given a file `main.luau` containing:
       """
@@ -65,6 +67,8 @@ Feature: Run compiled code in an environment of my own
       false	invalid argument #1 to 'load' (CompileResult expected, got table)
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: load is refused in Lute's words
     Given a file `main.luau` containing:
       """
@@ -81,7 +85,9 @@ Feature: Run compiled code in an environment of my own
       false	missing argument #1 to 'load' (CompileResult expected)
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
   @lute-bug
+  @untyped
   Scenario: An environment that is not a table is refused, where Lute reads it as a table and crashes
     Lute v1.0.0 hands a number, a string or a boolean to Luau as the environment table: `load` returns a function
     and calling it ends the process (`.issues/lute/load-reads-a-non-table-environment-as-a-table.md`). neoc refuses
@@ -104,7 +110,9 @@ Feature: Run compiled code in an environment of my own
     And stdout contains `false	invalid argument #3 to 'load' (table expected, got function)`
     And stdout contains `false	invalid argument #3 to 'load' (table expected, got CompileResult)`
 
+  # untyped: it runs Lute's own checks of refusals, deliberately wrong calls included
   @linux @needs-docker
+  @untyped
   Scenario: On Linux compile and load answer as they do under Lute in its image
     Given the environment variable `NEOC_ALLOW` is `@lute/luau`
     And a file `main.luau` containing:

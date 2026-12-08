@@ -12,7 +12,7 @@ out.bytes = {
 
 local ints = {}
 for _ = 1, 200 do
-  local n = random.random_int(1, 6)
+  local n = assert(random.random_int(1, 6))
   ints[#ints + 1] = n >= 1 and n <= 6
 end
 local all_in_range = true
@@ -51,22 +51,21 @@ out.parse_forms = {
 }
 
 -- failures are `(nil, err)`
-for name, call in
-  {
-    min_over_max = function()
-      return random.random_int(10, 5)
-    end,
-    empty_alphabet = function()
-      return random.random_string(8, "")
-    end,
-    bad_uuid = function()
-      return random.uuid_parse("not-a-uuid")
-    end,
-    short_uuid = function()
-      return random.uuid_format("too short")
-    end,
-  } :: { [string]: () -> (unknown, unknown) }
-do
+local failing: { [string]: () -> (unknown, unknown) } = {
+  min_over_max = function()
+    return random.random_int(10, 5)
+  end,
+  empty_alphabet = function()
+    return random.random_string(8, "")
+  end,
+  bad_uuid = function()
+    return random.uuid_parse("not-a-uuid")
+  end,
+  short_uuid = function()
+    return random.uuid_format("too short")
+  end,
+}
+for name, call in failing do
   local value, why = call()
   out["fails_" .. name] = { value == nil, why ~= nil }
 end
