@@ -1,7 +1,7 @@
 name: Spec
 
-# The executable requirements (spec/: pytest) against the Docker images and Compose stacks, not local builds:
-# `pytest --target docker` runs neoc with `docker run` and every NeoCloud node as a container of a Compose stack
+# The executable requirements (spec/: Luau on Lute; the console's Playwright suite is pytest) against the Docker images and Compose stacks, not local builds:
+# `spec/run.luau --target docker` runs neoc with `docker run` and every NeoCloud node as a container of a Compose stack
 # of its own (unique project, ephemeral volumes, random ports), all removed at the end.
 # The images are built from the commit under test (amd64, layer cache shared with the Images workflow).
 # NeoCloud's Gherkin features (crates/neocloud/features and crates/neocloud/console/features: Karate v2, API and
@@ -149,7 +149,7 @@ jobs:
     # 24.04, not ubuntu-latest: Playwright's Chromium does not support ubuntu 26.04 yet (the console suite installs it)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    # an explicit `bash` runs steps with `-eo pipefail`: without it `pytest … | tee` takes tee's status and a failing
+    # an explicit `bash` runs steps with `-eo pipefail`: without it `… | tee` takes tee's status and a failing
     # spec leaves the step green
     defaults:
       run:
@@ -195,25 +195,32 @@ jobs:
           cache-from: type=gha,scope=neocloud-amd64
           cache-to: type=gha,mode=max,scope=neocloud-amd64
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: spec/requirements.txt
-      - run: pip install -r spec/requirements.txt
-
+      # the suites are Luau (spec/run.luau) on the pinned Lute (scripts/lute.sh); the one tool they use besides docker is curl
       - name: neoc (spec/neoc) and NeoCloud API (spec/neocloud)
-        working-directory: spec
         env:
           NEOC_IMAGE: neoc:spec-ci
           NEOCLOUD_IMAGE: neocloud:spec-ci
           NEOC_NATIVE_BUILDER_IMAGE: neoc-native-builder:spec-ci
         run: |
-          suites=()
-          if [ "${{ needs.changes.outputs.spec_neoc }}" = true ]; then suites+=(neoc); fi
-          if [ "${{ needs.changes.outputs.spec_neocloud }}" = true ]; then suites+=(neocloud --ignore=neocloud/ui); fi
-          pytest "${suites[@]}" --target docker --spec-report -p no:cacheprovider | tee ../spec-report.txt
+          status=0
+          : > spec-report.txt
+          # Lute can exit 0 after an uncaught error: a suite counts only with the record the runner writes after its verdict
+          run_suite() {
+            rm -f "spec-receipts-$1.json"
+            scripts/lute.sh run spec/run.luau "$1" --target docker --spec-report --receipts "spec-receipts-$1.json" | tee -a spec-report.txt || status=1
+            grep -q '"complete": true' "spec-receipts-$1.json" && grep -q '"exit": 0' "spec-receipts-$1.json" || { echo "::error::the $1 suite left no passing record"; status=1; }
+          }
+          if [ "${{ needs.changes.outputs.spec_neoc }}" = true ]; then run_suite neoc; fi
+          if [ "${{ needs.changes.outputs.spec_neocloud }}" = true ]; then run_suite neocloud; fi
+          exit $status
 
+      # the console's browser suite stays Python: Luau has no browser driver (crates/neoc/requirements/revisit.md)
+      - uses: actions/setup-python@v6
+        if: needs.changes.outputs.spec_neocloud == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: spec/requirements.txt
       - name: NeoCloud console (spec/neocloud/ui, Playwright)
         if: needs.changes.outputs.spec_neocloud == 'true'
         working-directory: spec
@@ -222,6 +229,7 @@ jobs:
           NEOCLOUD_IMAGE: neocloud:spec-ci
           NEOC_NATIVE_BUILDER_IMAGE: neoc-native-builder:spec-ci
         run: |
+          pip install -r requirements.txt
           playwright install --with-deps chromium
           pytest neocloud/ui --target docker --spec-report -p no:cacheprovider | tee ../spec-report-ui.txt
 
@@ -237,4 +245,5 @@ jobs:
           name: spec-report
           path: |
             spec-report.txt
+            spec-receipts-*.json
             spec-report-ui.txt
