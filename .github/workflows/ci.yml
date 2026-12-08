@@ -353,3 +353,66 @@ jobs:
             exit $status
           }
           if (-not $symlinks) { exit 1 }
+
+  # Story 034's sealed archive with a native library, on a real linux/arm64 host (A4): `neoc build` seals the app and the
+  # fixture's `libhello_native.so`, and `neoc run` runs it from nothing but the archive. Only this one test, only when
+  # `neoc` is affected. `cargo test -- --exact` passes silently when its filter matches nothing, so discovery is checked
+  # first and the result line after: exactly this test ran, 1 passed, none failed or ignored. The host is proved aarch64
+  # (kernel, rustc, and the ELF headers of the `neoc` and the library); the test itself asserts that the archive's label
+  # and file name are `linux_arm64`. The fixture is the repository's own (crates/neoc-module/tests/fixture): nothing else
+  # is installed.
+  test-native-linux-arm64:
+    name: test (native linux arm64)
+    needs: [lint, changes]
+    if: needs.changes.outputs.neoc == 'true' || contains(format('{0} ', needs.changes.outputs.cargo_args), '-p neoc-module ')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      CLEAN_ARGS: ""
+      TEST_NAME: a_sealed_app_with_a_native_library_is_the_same_bytes_and_runs_from_nothing_but_the_archive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Install pinned toolchain
+        run: rustup show
+      - name: Prove the host is linux/aarch64
+        run: |
+          arch=$(uname -m)
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          echo "kernel: $arch; rustc host: $host"
+          test "$arch" = aarch64
+          test "$host" = aarch64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-native-linux-arm64
+          key: ${{ github.ref }}
+          save-if: true
+      - name: Clean workspace crates
+        run: |
+          args=()
+          while read -r crate; do args+=(-p "$crate"); done < <(cargo tree --workspace --depth 0 --prefix none | awk 'NF {print $1}')
+          test "${#args[@]}" -gt 0
+          read -r -a extra <<< "$CLEAN_ARGS"
+          cargo clean "${args[@]}" "${extra[@]}"
+      - name: The test exists and is not filtered out
+        run: |
+          cargo test -p neoc --test modules --no-run
+          cargo test -p neoc --test modules -- --exact --list | tee "$RUNNER_TEMP/discovered.txt"
+          test "$(grep -Fxc "$TEST_NAME: test" "$RUNNER_TEMP/discovered.txt")" -eq 1
+      - name: Sealed archive with a native library (the compiled neoc and the local fixture)
+        run: |
+          cargo test -p neoc --test modules -- --exact "$TEST_NAME" 2>&1 | tee "$RUNNER_TEMP/sealed.txt"
+          # the pipe's status is cargo's (bash -o pipefail); these make a run that matched or ran nothing fail too
+          grep -Fx "running 1 test" "$RUNNER_TEMP/sealed.txt"
+          grep -Fx "test $TEST_NAME ... ok" "$RUNNER_TEMP/sealed.txt"
+          grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out;' "$RUNNER_TEMP/sealed.txt"
+      - name: What ran was aarch64
+        run: |
+          for file in target/debug/neoc target/native-fixture/ok/debug/libhello_native.so; do
+            test -f "$file"
+            readelf -h "$file" | grep -E 'Machine:[[:space:]]+AArch64'
+          done

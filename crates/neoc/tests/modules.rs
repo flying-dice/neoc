@@ -514,3 +514,136 @@ fn a_native_library_inside_a_zip_is_refused_with_what_to_do_instead() {
     assert!(!stdout(&refused).contains("ran"));
     assert!(!cache.path().join("neoc/native").exists());
 }
+
+// --- a sealed app that carries a native library (Alpha acceptance A4) ---
+
+/// A person's home for a sealed run: a cache, a config and a trust store of its own, and nothing from the machine's
+/// environment. A run never asks, whatever is attached to the test's terminal.
+struct SealedHome(tempfile::TempDir);
+
+impl SealedHome {
+    fn neoc(&self, cwd: &Path, args: &[&str]) -> Output {
+        let home = self.0.path();
+        let mut command = Command::new(BIN);
+        command
+            .current_dir(cwd)
+            .env_clear()
+            .stdin(Stdio::null())
+            .env("HOME", home)
+            .env("USERPROFILE", home)
+            .env("XDG_CACHE_HOME", home.join("cache"))
+            .env("XDG_CONFIG_HOME", home.join("config"));
+        for keep in ["SystemRoot", "PATH"] {
+            if let Some(value) = std::env::var_os(keep) {
+                command.env(keep, value);
+            }
+        }
+        match args.split_first() {
+            Some((&"run", rest)) => command.args(["run", "--no-prompt"]).args(rest),
+            _ => command.args(args),
+        };
+        command.output().unwrap()
+    }
+}
+
+/// A clean Loom project: the manifest, an empty lock, the relative alias and the fixture beside it as `hello_native.<ext>`.
+/// The entry prints `marker` first, so a refused run is shown to have run none of the app.
+fn sealed_native_project(marker: &str) -> tempfile::TempDir {
+    let dir = native_project("", &format!("print('{marker}')\n{USES_NATIVE}\n"));
+    write(
+        dir.path(),
+        "loom.config.luau",
+        &format!(
+            "return {{\n\tpackage = {{ name = \"hello-native-app\", version = \"1.0.0\", dependencies = {{}} }},\n\tneoc = {{ runtime = \"{}\", entry = \"main.luau\", allow = {{ \"hello_native\" }} }},\n}}\n",
+            env!("CARGO_PKG_VERSION")
+        ),
+    );
+    write(dir.path(), "loom.lock.luau", "return {}");
+    dir
+}
+
+/// The `built <file> (sha256 <digest>)` line of `neoc build`.
+fn built_file(out: &Output) -> (String, String) {
+    assert!(out.status.success(), "{}", stderr(out));
+    let text = stdout(out);
+    let line = text
+        .strip_prefix("built ")
+        .unwrap_or_else(|| panic!("{text}"));
+    let (file, digest) = line.rsplit_once(" (sha256 ").unwrap();
+    (file.to_owned(), digest.trim_end_matches(')').to_owned())
+}
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
+fn a_sealed_app_with_a_native_library_is_the_same_bytes_and_runs_from_nothing_but_the_archive() {
+    use neoc_package::ntar::{App, Target, sha256_hex};
+    const MARKER: &str = "THE NATIVE APP RAN";
+    let target = Target::current().expect("tests run on a target an app is built for");
+    let home = SealedHome(tempdir().unwrap());
+
+    // two projects of the same inputs, built separately, are one archive byte for byte
+    let (one, two) = (sealed_native_project(MARKER), sealed_native_project(MARKER));
+    let (first, digest) = built_file(&home.neoc(one.path(), &["build", "--out", "dist"]));
+    let (second, again) = built_file(&home.neoc(two.path(), &["build", "--out", "other"]));
+    assert!(
+        first.ends_with(&format!(
+            "hello-native-app-1.0.0-{}.app.ntar",
+            target.as_str()
+        )),
+        "{first}"
+    );
+    let bytes = fs::read(one.path().join(&first)).unwrap();
+    assert_eq!(bytes, fs::read(two.path().join(&second)).unwrap());
+    assert_eq!(
+        (digest.as_str(), digest.as_str()),
+        (again.as_str(), sha256_hex(&bytes).as_str())
+    );
+    let app = App::from_bytes(&bytes).unwrap();
+    assert_eq!(app.label().target, target);
+    assert!(
+        app.files()
+            .keys()
+            .any(|name| name.starts_with("hello_native.")),
+        "the library is carried: {:?}",
+        app.files().keys().collect::<Vec<_>>()
+    );
+
+    // all that is left is the archive, run from a folder that holds neither the sources nor the library
+    let shipped = tempdir().unwrap();
+    let file = shipped.path().join(Path::new(&first).file_name().unwrap());
+    fs::copy(one.path().join(&first), &file).unwrap();
+    drop((one, two));
+    let elsewhere = tempdir().unwrap();
+    let file = file.to_str().unwrap();
+
+    // a grant that is not given refuses the app before any of its code runs, whether none or another is given
+    let fresh = SealedHome(tempdir().unwrap());
+    for args in [
+        vec!["run", file],
+        vec!["run", "--allow", "@neoc/json", file],
+    ] {
+        let denied = fresh.neoc(elsewhere.path(), &args);
+        assert!(!denied.status.success(), "it ran: {}", stdout(&denied));
+        assert!(
+            !stdout(&denied).contains(MARKER),
+            "app code ran: {}",
+            stdout(&denied)
+        );
+        let err = stderr(&denied)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            err.contains("hello_native") && err.contains("--allow"),
+            "{err}"
+        );
+    }
+
+    // given, the real library answers
+    let ok = fresh.neoc(elsewhere.path(), &["run", "--allow", "hello_native", file]);
+    assert!(ok.status.success(), "{}", stderr(&ok));
+    assert_eq!(stdout(&ok), format!("{MARKER}\nhello, neoc\t5\ttrue"));
+}
