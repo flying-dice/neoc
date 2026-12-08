@@ -246,20 +246,58 @@ def natives(packages):
     return {k: p for k, p in packages.items() if "native" in p["manifest"]}
 
 
-def aliases(packages):
-    """A package's name points at its folder (its init.luau). A native package's binary gets its own alias; one with
-    no Luau of its own is its binary, under its own name. One root .luaurc serves the app and every package."""
+# The resolved layout, the same in development (under DEV) and in an archive (under Packages):
+#
+#   <base>/<key>/.luaurc          that package's aliases, from Loom's dependency edges for it
+#   <base>/<key>/<name>/...       the package (its init.luau, its other Luau, its types, native/<module>.<ext>)
+#
+# Luau looks up an init.luau's aliases from the folder above the package, and its other files' from the package's
+# folder upwards, so the one .luaurc at <base>/<key> serves every file of that package and no two packages share one.
+DEV = ".neoc/deps"
+
+
+def target_of(p, path):
+    """What an alias to package p points at: its folder (its init.luau), or, for a native package with no Luau of its
+    own, its binary (no extension)."""
+    native = p["manifest"].get("native")
+    if native and not (p["dir"] / "init.luau").exists():
+        return f"{path}/native/{native['module']}"
+    return path
+
+
+def root_aliases(manifest, packages, base):
+    """The app's own dependency aliases, as its loom.config.luau names them (an alias may differ from the package's
+    name), each pointing at the package Loom installed for it."""
     out = {}
-    for _, p in sorted(packages.items()):
-        native = p["manifest"].get("native")
-        binary = native and f"./{p['installPath']}/native/{native['module']}"
-        if native and not (p["dir"] / "init.luau").exists():
-            out[p["name"]] = binary
-        else:
-            out[p["name"]] = f"./{p['installPath']}"
-            if native:
-                out[native["alias"]] = binary
+    for alias, spec in manifest["package"].get("dependencies", {}).items():
+        key = f"{spec.get('name', alias)}@{spec['rev']}"
+        out[alias] = target_of(packages[key], f"./{base}/{key}/{packages[key]['name']}")
     return out
+
+
+def package_aliases(key, packages):
+    """One package's aliases, for <base>/<key>/.luaurc: each dependency under the alias that package chose (Loom's
+    edges), and its own binary under native.alias."""
+    p, out = packages[key], {}
+    for alias, dep in p.get("dependencies", {}).items():
+        out[alias] = target_of(packages[dep], f"../{dep}/{packages[dep]['name']}")
+    native = p["manifest"].get("native")
+    if native and (p["dir"] / "init.luau").exists():
+        out[native["alias"]] = f"./{p['name']}/native/{native['module']}"
+    return out
+
+
+def layout(packages, base, libs, ext):
+    """Every file of the resolved layout under base: each package's shipped files, its binary and its .luaurc."""
+    files = {}
+    for key, p in sorted(packages.items()):
+        for rel, f in shipped(p["dir"]):
+            files[f"{base}/{key}/{p['name']}/{rel}"] = f.read_bytes()
+        if key in libs:
+            files[f"{base}/{key}/{p['name']}/native/{p['manifest']['native']['module']}.{ext}"] = libs[key]
+        if mine := package_aliases(key, packages):
+            files[f"{base}/{key}/.luaurc"] = (json.dumps({"aliases": mine}, indent=2) + "\n").encode()
+    return files
 
 
 def luaurc(root: Path, generated):
@@ -274,8 +312,8 @@ def luaurc(root: Path, generated):
 
 def cmd_link(args):
     root = Path(args.project).resolve()
-    _, packages = project(root)
-    target, pins = host_target(), {}
+    manifest, packages = project(root)
+    target, pins, libs = host_target(), {}, {}
     for key, p in natives(packages).items():
         n = p["manifest"]["native"]
         pins[key] = {"module": n["module"], "abi": n["abi"], "binaries": n["binaries"]}
@@ -285,20 +323,26 @@ def cmd_link(args):
         artifact = fetch(b["url"])
         if sha256(artifact) != b["sha256"]:
             raise Refused(f"{key}: binary for {target} does not match its pinned checksum")
-        out = p["dir"] / "native" / f"{n['module']}.{TARGETS[target]['ext']}"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(library_of(artifact, b["url"]))
+        libs[key] = library_of(artifact, b["url"])
         print(f"linked {key}: {n['module']} for {target}")
-    generated = aliases(packages)
+    dev = root / DEV
+    if dev.exists():
+        import shutil
+        shutil.rmtree(dev)
+    for rel, data in layout(packages, DEV, libs, TARGETS[target]["ext"]).items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(data)
+    generated = root_aliases(manifest, packages, DEV)
     (root / ".luaurc").write_text(json.dumps(luaurc(root, generated), indent=2) + "\n")
     doc = {"version": 1, "natives": pins, "aliases": sorted(generated)}
     (root / "neoc.lock.json").write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
-    print(f"wrote .luaurc ({len(generated)} package alias(es)) and neoc.lock.json ({len(pins)} native package(s))")
+    print(f"wrote {DEV}/ (each package with its own .luaurc), .luaurc ({len(generated)} alias(es)) and neoc.lock.json")
 
 
 def scan_builtins(root: Path, packages):
     used = {}
-    sources = [("app", f) for f in root.rglob("*.luau") if "Packages" not in f.parts and f.name != "loom.config.luau"]
+    sources = [("app", f) for f in root.rglob("*.luau")
+               if not {"Packages", ".neoc", "dist"}.intersection(f.relative_to(root).parts) and f.name != "loom.config.luau"]
     for key, p in packages.items():
         sources += [(key, f) for _, f in shipped(p["dir"]) if f.name != "loom.config.luau"]
     for who, f in sources:
@@ -343,18 +387,13 @@ def build_one(root, manifest, packages, pins, target, compress):
             print(f"  warning: {name} is deprecated; used by {', '.join(users)}", file=sys.stderr)
 
     files = {}
-    skip = {"Packages", "loom.lock.luau", ".luaurc", "neoc.lock.json", "dist"}
+    skip = {"Packages", ".neoc", "loom.lock.luau", ".luaurc", "neoc.lock.json", "dist"}
     for f in sorted(root.rglob("*")):
         rel = f.relative_to(root)
         if f.is_file() and rel.parts[0] not in skip and not rel.name.startswith("."):
             files[str(rel)] = f.read_bytes()
-    for key, p in packages.items():
-        for rel, f in shipped(p["dir"]):
-            files[f"{p['installPath']}/{rel}"] = f.read_bytes()
-        if key in libs:
-            n = p["manifest"]["native"]
-            files[f"{p['installPath']}/native/{n['module']}.{spec['ext']}"] = libs[key]
-    files[".luaurc"] = (json.dumps({"aliases": luaurc(root, aliases(packages))["aliases"]}, indent=2) + "\n").encode()
+    files.update(layout(packages, "Packages", libs, spec["ext"]))
+    files[".luaurc"] = (json.dumps({"aliases": luaurc(root, root_aliases(manifest, packages, "Packages"))["aliases"]}, indent=2) + "\n").encode()
     label = {
         "format": 1,
         "name": manifest["package"]["name"],

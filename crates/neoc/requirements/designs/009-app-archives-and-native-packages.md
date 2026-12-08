@@ -35,23 +35,32 @@ native = {
 
 A binary's `url` is the library itself or the release archive NeoC's `native-module-release` workflow already writes (the library, its types and a `manifest.json` naming them). The published package holds only what users get: its Luau, its types and this manifest. Nothing is taken from the source repository.
 
+## Aliases
+
+A dependency is required by the alias its importer chose, which may differ from the package's name (`fh = { name = "fast_hash", ... }`, then `require("@fh")`). The mappings come from the installer's dependency edges, per importer: the project's own `dependencies` for the app, and the lock's edges for each package. One layout carries them, the same in development and in an archive:
+
+```
+.luaurc                      the app's aliases          { "hashes": "./<base>/hashkit@v1.0.0/hashkit" }
+<base>/<key>/.luaurc         one package's aliases      { "fh": "../fast_hash@v0.1.0/fast_hash" }
+<base>/<key>/<name>/...      the package                init.luau, other Luau, types, native/<module>.<ext>
+```
+
+Luau looks up an `init.luau`'s aliases from the folder above its package, and the package's other files' from their own folder upwards, so the one `.luaurc` at `<base>/<key>` serves every file of that package and no two packages share one. A native package's binary is under its own `alias` in its package's `.luaurc`; a native package with no Luau of its own is its binary, under whatever alias its importer chose.
+
 ## Developing
 
-Installing uses the pinned Lute's package workflow (Loom today). It does not write aliases or fetch binaries, so one NeoC step follows it (`link` in the proof of concept):
-
-- one root `.luaurc`: each package's name points at its folder; a native package's `alias` points at its binary, without an extension; a native package with no Luau of its own is its binary under its own name. The developer's own aliases are kept. Packages find the aliases through the nearest `.luaurc`, so one file serves the app and every package.
-- the binary for this machine, checked against its checksum, under the package's `native/` folder.
-- `neoc.lock.json` beside the installer's lockfile: every native package's binaries for every target, with checksums, so a build anywhere fetches exactly these bytes.
+Installing uses the pinned Lute's package workflow (Loom today). It neither writes aliases nor fetches binaries, so one NeoC step follows it (`link` in the proof of concept). It writes the layout above under `.neoc/deps` (`<base>`), with this machine's binary for each native package, checked against its checksum; the project's `.luaurc`, keeping the developer's own aliases; and `neoc.lock.json` beside the installer's lockfile, with every native package's binaries for every target and their checksums, so a build anywhere fetches exactly these bytes.
 
 ## The `.app.ntar`
 
 `<name>-<version>-<target>.app.ntar`, optionally `.gz` (`.zst` is reserved). An uncompressed tar, entries in name order with fixed times and owners, so a rebuild is byte-identical.
 
 ```
-.luaurc                                      the aliases, pointing inside the archive
+.luaurc                                      the app's aliases, pointing inside the archive
 main.luau, lib/…                             the app's files
-Packages/<name>@<rev>/…                      each package's Luau and types
-Packages/<name>@<rev>/native/<module>.<ext>  each native package's binary for this target
+Packages/<key>/.luaurc                       each package's aliases (see Aliases)
+Packages/<key>/<name>/…                      each package's Luau and types
+Packages/<key>/<name>/native/<module>.<ext>  each native package's binary for this target
 loom.config.luau                             the project manifest
 ntar.json                                    the label
 ```

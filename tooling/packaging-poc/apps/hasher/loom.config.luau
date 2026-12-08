@@ -4,7 +4,8 @@ return {
 		name = "hasher",
 		version = "1.0.0",
 		dependencies = {
-			hashkit = {
+			hashes = { -- the app's alias for hashkit: an alias may differ from the package's name
+				name = "hashkit",
 				rev = "v1.0.0",
 				source = "http://127.0.0.1:8765/artifacts/flying-dice/hashkit",
 				sourceKind = "github",

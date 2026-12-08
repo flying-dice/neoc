@@ -7,3 +7,4 @@ apps/*/loom.lock.luau
 apps/*/neoc.lock.json
 apps/*/.luaurc
 __pycache__/
+apps/*/.neoc/

@@ -16,7 +16,7 @@ step() { printf '\n== %s\n' "$*"; }
 show() { printf '$ %s\n' "$*"; "$@"; echo "(exit $?)"; }
 
 cd "$POC"
-rm -rf .cache forge apps/*/Packages apps/*/dist apps/*/loom.lock.luau apps/*/neoc.lock.json apps/*/.luaurc
+rm -rf .cache forge apps/*/.neoc apps/*/Packages apps/*/dist apps/*/loom.lock.luau apps/*/neoc.lock.json apps/*/.luaurc
 mkdir -p .cache
 
 # ---- the tools: pinned Lute, released neoc 0.3.0, fast_hash built twice (the second links the host's OpenSSL)
@@ -62,11 +62,13 @@ cd "$POC/apps/hasher"
 show "$LUTE" pkg install
 show $T link
 show cat .luaurc
+show cat '.neoc/deps/hashkit@v1.0.0/.luaurc' '.neoc/deps/fast_hash@v0.1.0/.luaurc'
 show "$NEOC" run --allow fast_hash main.luau
 
 step "2. Build: one .app.ntar per declared target (Windows refused: native module, decision 009)"
 show $T build
 show tar tf dist/hasher-1.0.0-linux_x64.app.ntar
+show tar xf dist/hasher-1.0.0-linux_x64.app.ntar -O Packages/hashkit@v1.0.0/.luaurc
 
 step "3. Run the Linux app as a server would: another folder, empty environment; the first run asks once"
 mkdir -p "$POC/.cache/node" && cd "$POC/.cache/node"
