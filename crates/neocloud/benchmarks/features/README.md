@@ -10,7 +10,7 @@ spec/.venv/bin/pip install -r spec/requirements.txt
 PATH="$PWD/spec/.venv/bin:$PATH" scripts/lute.sh run crates/neocloud/benchmarks/features/bench.luau validate --out .tmp/feature-inventory
 ```
 
-The runner is Luau on the pinned Lute (`scripts/lute.sh`). It starts the acceptance suite's pytest with `python3`, so put the spec environment's `bin` first on the `PATH` as above (the `with-*.sh` wrappers below pass the environment on).
+The runner is Luau on the pinned Lute (`scripts/lute.sh`). Each lane runs under the Luau spec runner (`spec/run.luau`, with `--receipts`); `spec/items.luau` lists the tests and the criteria they encode for `validate` (its source is [spec-items.luau](spec-items.luau)). Only the console's Playwright lane, `neocloud-ui`, is still pytest: it needs `python3` with the spec environment's `bin` first on the `PATH`, and the `feature_receipts.py` plugin.
 
 Open `coverage.csv` from the `performance-inventory-<attempt>` artifact for one row per acceptance criterion. Each row names its collected tests, matching OpenResty workload IDs and known coverage limits. Execution results are in the measurement artifacts. The output also includes the requirement text, acceptance status in the vault, the collected parametrized tests, comparison scope and documented coverage gaps. Validation exits nonzero on a stale story classification, uncovered criterion without a gap entry, gap entry with a new test, missing platform module, invalid named spec or missing comparison fixture.
 
@@ -29,7 +29,7 @@ scripts/lute.sh run "$feature_runner" run --suite neocloud-ui --out .tmp/cloud-u
   -- --target docker
 ```
 
-Pass pytest filters after `--` to repeat a smaller group of checks. A round uses a fresh pytest process with the same ordered test selection. Fixtures use their normal scopes within each round. The suite records a separate duration in nanoseconds for setup, call and teardown. The timing metric is the median call phase for each passing pytest node ID, including assertions and any wait explicitly in the test body. Fixture provisioning and session cleanup are visible in the raw phase receipts. These end-to-end timings describe the full acceptance operation for the selected target, including Docker transport when used.
+Pass `--target docker` or filter texts (a spec test whose `file::name` contains one) after `--` to repeat a smaller group of checks (`neocloud-ui` takes pytest arguments). A round uses a fresh spec-runner process with the same ordered test selection. Fixtures use their normal scopes within each round. The suite records a separate duration in nanoseconds for setup, call and teardown. The timing metric is the median call phase for each passing pytest node ID, including assertions and any wait explicitly in the test body. Fixture provisioning and session cleanup are visible in the raw phase receipts. These end-to-end timings describe the full acceptance operation for the selected target, including Docker transport when used.
 
 For a NeoCloud API calibration with the supported cache and queue adapters, run the Docker target through the service wrapper. It starts disposable Valkey and Kafka-compatible containers, exports endpoints for the specs and removes the containers after the run.
 
@@ -49,7 +49,7 @@ bash crates/neocloud/benchmarks/features/with-embedded-binary.sh neocloud:matrix
 
 For an existing Linux binary, set `NEOCLOUD_BIN` and pass the same suite and target. Set `NEOCLOUD_SPEC_COLD_EMBEDDED=1` to include a cold download in the measured selection.
 
-Each output directory contains `inventory.json`, the full collection selection and log, run provenance and individual `round-*/selection.json`, `round-*/receipts.jsonl` and `round-*/pytest.log` files. A receipt identifies the pytest node, phase, result, duration and reason if supplied by pytest. `baseline.json` records the selected criterion map, `PASSED`, `SKIPPED`, and `XFAIL` outcomes, and median timing for each passing check. `gate.json` records run validity and any regression failures.
+Each output directory contains `inventory.json`, the full collection selection and log, run provenance and individual `round-*/ids.txt`, `round-*/receipts.json` and `round-*/spec.log` files (the pytest lane: `selection.json`, `receipts.jsonl`, `pytest.log`). A receipt identifies the test (`<suite>/<file>::<name>`), its outcome and its seconds. `baseline.json` records the selected criterion map, `PASSED`, `SKIPPED`, and `XFAIL` outcomes, and median timing for each passing check. `gate.json` records run validity and any regression failures.
 
 ## Grade a feature baseline
 

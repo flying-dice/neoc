@@ -5,12 +5,18 @@
   "source": "9d6310380b2e803d9702660e4067aa0ce5fe9e76",
   "artifact_id": 15969634406,
   "artifact_digest": "sha256:1338d43522020556378254d5d00c383e569990d6fe26459d7d2b84526ffce9bb",
-  "snapshot_sha256": "a6cf7c0128a40a91e2517e9848894861f895a17cf950a0acbf053092c268be60",
+  "snapshot_sha256": "4ba47e21a19c6b058178460b7a5a10794007da37daf4d76fefc8515b53cb59d4",
   "runner_hardware": {
     "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
     "cpu_count": "4",
     "architecture": "x86_64",
     "kernel": "7.0.0-1020-azure"
   },
-  "raw_sha256": "07c57849b40a73fa551fd692e1a950b63eff06baec84db2ed5a8c5d67809bd0f"
+  "raw_sha256": "07c57849b40a73fa551fd692e1a950b63eff06baec84db2ed5a8c5d67809bd0f",
+  "id_migration": {
+    "id_map": "spec/pytest-ids.json",
+    "id_map_sha256": "97ff9064de8394a51d575fbe7a79a747862df265ed619625fbf3453581fafcbe",
+    "from_snapshot_sha256": "a6cf7c0128a40a91e2517e9848894861f895a17cf950a0acbf053092c268be60",
+    "renamed_ids": 16
+  }
 }

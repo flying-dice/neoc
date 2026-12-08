@@ -89,7 +89,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188847239
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_the_prompt_names_the_module_the_call_site_and_goes_to_stderr": {
+    "neoc/test_002_decide_at_a_permission_prompt::the prompt names the module the call site and goes to stderr": {
       "criteria": [
         [
           "neoc",
@@ -100,7 +100,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_no_enter_and_end_of_input_refuse[n]": {
+    "neoc/test_002_decide_at_a_permission_prompt::no enter and end of input refuse [n]": {
       "criteria": [
         [
           "neoc",
@@ -111,7 +111,7 @@
       "outcome": "PASSED",
       "median_call_ns": 337601326
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_no_enter_and_end_of_input_refuse[no]": {
+    "neoc/test_002_decide_at_a_permission_prompt::no enter and end of input refuse [no]": {
       "criteria": [
         [
           "neoc",
@@ -122,7 +122,7 @@
       "outcome": "PASSED",
       "median_call_ns": 348395229
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_no_enter_and_end_of_input_refuse[enter]": {
+    "neoc/test_002_decide_at_a_permission_prompt::no enter and end of input refuse [enter]": {
       "criteria": [
         [
           "neoc",
@@ -133,7 +133,7 @@
       "outcome": "PASSED",
       "median_call_ns": 338223023
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_no_enter_and_end_of_input_refuse[end-of-input]": {
+    "neoc/test_002_decide_at_a_permission_prompt::no enter and end of input refuse [end-of-input]": {
       "criteria": [
         [
           "neoc",
@@ -144,7 +144,7 @@
       "outcome": "PASSED",
       "median_call_ns": 299814598
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_allow_once_holds_for_the_run_from_any_call_site_and_the_next_run_asks_again": {
+    "neoc/test_002_decide_at_a_permission_prompt::allow once holds for the run from any call site and the next run asks again": {
       "criteria": [
         [
           "neoc",
@@ -155,7 +155,7 @@
       "outcome": "PASSED",
       "median_call_ns": 688207552
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_allow_always_is_remembered_in_neoc_json": {
+    "neoc/test_002_decide_at_a_permission_prompt::allow always is remembered in neoc.json": {
       "criteria": [
         [
           "neoc",
@@ -166,7 +166,7 @@
       "outcome": "PASSED",
       "median_call_ns": 548575303
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_allow_always_that_cannot_write_warns_and_allows_for_this_run_only": {
+    "neoc/test_002_decide_at_a_permission_prompt::allow always that cannot write warns and allows for this run only": {
       "criteria": [
         [
           "neoc",
@@ -177,7 +177,7 @@
       "outcome": "PASSED",
       "median_call_ns": 328826816
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[N-False]": {
+    "neoc/test_002_decide_at_a_permission_prompt::answers are case-insensitive and words work [N]": {
       "criteria": [
         [
           "neoc",
@@ -188,7 +188,7 @@
       "outcome": "PASSED",
       "median_call_ns": 327798849
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[NO-False]": {
+    "neoc/test_002_decide_at_a_permission_prompt::answers are case-insensitive and words work [NO]": {
       "criteria": [
         [
           "neoc",
@@ -199,7 +199,7 @@
       "outcome": "PASSED",
       "median_call_ns": 339726512
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[O-True]": {
+    "neoc/test_002_decide_at_a_permission_prompt::answers are case-insensitive and words work [O]": {
       "criteria": [
         [
           "neoc",
@@ -210,7 +210,7 @@
       "outcome": "PASSED",
       "median_call_ns": 348482252
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[ONCE-True]": {
+    "neoc/test_002_decide_at_a_permission_prompt::answers are case-insensitive and words work [ONCE]": {
       "criteria": [
         [
           "neoc",
@@ -221,7 +221,7 @@
       "outcome": "PASSED",
       "median_call_ns": 337914244
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[Once-True]": {
+    "neoc/test_002_decide_at_a_permission_prompt::answers are case-insensitive and words work [Once]": {
       "criteria": [
         [
           "neoc",
@@ -232,7 +232,7 @@
       "outcome": "PASSED",
       "median_call_ns": 355142908
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[A-True]": {
+    "neoc/test_002_decide_at_a_permission_prompt::answers are case-insensitive and words work [A]": {
       "criteria": [
         [
           "neoc",
@@ -243,7 +243,7 @@
       "outcome": "PASSED",
       "median_call_ns": 351034218
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[ALWAYS-True]": {
+    "neoc/test_002_decide_at_a_permission_prompt::answers are case-insensitive and words work [ALWAYS]": {
       "criteria": [
         [
           "neoc",
@@ -254,7 +254,7 @@
       "outcome": "PASSED",
       "median_call_ns": 337534104
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[always-True]": {
+    "neoc/test_002_decide_at_a_permission_prompt::answers are case-insensitive and words work [always]": {
       "criteria": [
         [
           "neoc",
@@ -265,7 +265,7 @@
       "outcome": "PASSED",
       "median_call_ns": 357170274
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_any_other_answer_asks_again": {
+    "neoc/test_002_decide_at_a_permission_prompt::any other answer asks again": {
       "criteria": [
         [
           "neoc",
@@ -276,7 +276,7 @@
       "outcome": "PASSED",
       "median_call_ns": 428696509
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_a_module_is_asked_about_once_and_a_refusal_holds_for_the_run": {
+    "neoc/test_002_decide_at_a_permission_prompt::a module is asked about once and a refusal holds for the run": {
       "criteria": [
         [
           "neoc",
@@ -287,7 +287,7 @@
       "outcome": "PASSED",
       "median_call_ns": 343714267
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_eval_asks_in_the_same_way_with_call_site_eval_1": {
+    "neoc/test_002_decide_at_a_permission_prompt::eval asks in the same way with call site eval 1": {
       "criteria": [
         [
           "neoc",
@@ -298,7 +298,7 @@
       "outcome": "PASSED",
       "median_call_ns": 338719979
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_the_prompt_names_the_file_an_always_answer_will_write": {
+    "neoc/test_002_decide_at_a_permission_prompt::the prompt names the file an always answer will write": {
       "criteria": [
         [
           "neoc",
@@ -309,7 +309,7 @@
       "outcome": "PASSED",
       "median_call_ns": 696927429
     },
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_a_script_reading_stdin_still_receives_what_was_typed_after_the_answer": {
+    "neoc/test_002_decide_at_a_permission_prompt::a script reading stdin still receives what was typed after the answer": {
       "criteria": [
         [
           "neoc",
@@ -320,7 +320,7 @@
       "outcome": "PASSED",
       "median_call_ns": 837260574
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_allow_allows_that_module_for_this_run_and_nothing_else": {
+    "neoc/test_003_grant_modules_with_flags::allow allows that module for this run and nothing else": {
       "criteria": [
         [
           "neoc",
@@ -331,7 +331,7 @@
       "outcome": "PASSED",
       "median_call_ns": 375931581
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_allow_can_be_repeated_or_comma_separated": {
+    "neoc/test_003_grant_modules_with_flags::allow can be repeated or comma separated": {
       "criteria": [
         [
           "neoc",
@@ -342,7 +342,7 @@
       "outcome": "PASSED",
       "median_call_ns": 398633300
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_allow_adds_to_neoc_json_and_flag_order_does_not_matter": {
+    "neoc/test_003_grant_modules_with_flags::allow adds to neoc json and flag order does not matter": {
       "criteria": [
         [
           "neoc",
@@ -353,7 +353,7 @@
       "outcome": "PASSED",
       "median_call_ns": 381797378
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_allow_all_allows_every_module_without_asking": {
+    "neoc/test_003_grant_modules_with_flags::allow all allows every module without asking": {
       "criteria": [
         [
           "neoc",
@@ -364,7 +364,7 @@
       "outcome": "PASSED",
       "median_call_ns": 679103772
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_no_prompt_refuses_even_at_a_terminal": {
+    "neoc/test_003_grant_modules_with_flags::no prompt refuses even at a terminal": {
       "criteria": [
         [
           "neoc",
@@ -375,7 +375,7 @@
       "outcome": "PASSED",
       "median_call_ns": 289098493
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_allow_all_wins_over_no_prompt[flags0]": {
+    "neoc/test_003_grant_modules_with_flags::allow all wins over no prompt [-A --no-prompt]": {
       "criteria": [
         [
           "neoc",
@@ -386,7 +386,7 @@
       "outcome": "PASSED",
       "median_call_ns": 184541010
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_allow_all_wins_over_no_prompt[flags1]": {
+    "neoc/test_003_grant_modules_with_flags::allow all wins over no prompt [--no-prompt -A]": {
       "criteria": [
         [
           "neoc",
@@ -397,7 +397,7 @@
       "outcome": "PASSED",
       "median_call_ns": 193933481
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_an_unknown_namespaced_name_in_a_flag_is_an_error_and_the_script_does_not_start": {
+    "neoc/test_003_grant_modules_with_flags::an unknown namespaced name in a flag is an error and the script does not start": {
       "criteria": [
         [
           "neoc",
@@ -408,7 +408,7 @@
       "outcome": "PASSED",
       "median_call_ns": 186553017
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_allow_by_bare_name_allows_a_native_library": {
+    "neoc/test_003_grant_modules_with_flags::allow by bare name allows a native library": {
       "criteria": [
         [
           "neoc",
@@ -419,7 +419,7 @@
       "outcome": "PASSED",
       "median_call_ns": 541932204
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag0-command0]": {
+    "neoc/test_003_grant_modules_with_flags::compile and bundle take none of these flags [compile --allow @neoc/json]": {
       "criteria": [
         [
           "neoc",
@@ -430,7 +430,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188332369
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag0-command1]": {
+    "neoc/test_003_grant_modules_with_flags::compile and bundle take none of these flags [compile -A]": {
       "criteria": [
         [
           "neoc",
@@ -441,7 +441,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198371018
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag1-command0]": {
+    "neoc/test_003_grant_modules_with_flags::compile and bundle take none of these flags [compile --no-prompt]": {
       "criteria": [
         [
           "neoc",
@@ -452,7 +452,7 @@
       "outcome": "PASSED",
       "median_call_ns": 210873508
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag1-command1]": {
+    "neoc/test_003_grant_modules_with_flags::compile and bundle take none of these flags [bundle --allow @neoc/json]": {
       "criteria": [
         [
           "neoc",
@@ -463,7 +463,7 @@
       "outcome": "PASSED",
       "median_call_ns": 178669953
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag2-command0]": {
+    "neoc/test_003_grant_modules_with_flags::compile and bundle take none of these flags [bundle -A]": {
       "criteria": [
         [
           "neoc",
@@ -474,7 +474,7 @@
       "outcome": "PASSED",
       "median_call_ns": 178132740
     },
-    "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag2-command1]": {
+    "neoc/test_003_grant_modules_with_flags::compile and bundle take none of these flags [bundle --no-prompt]": {
       "criteria": [
         [
           "neoc",
@@ -485,7 +485,7 @@
       "outcome": "PASSED",
       "median_call_ns": 190791525
     },
-    "neoc/test_004_refuse_clearly_without_a_terminal.py::test_with_no_terminal_an_unallowed_module_does_not_wait_for_input": {
+    "neoc/test_004_refuse_clearly_without_a_terminal::with no terminal an unallowed module does not wait for input": {
       "criteria": [
         [
           "neoc",
@@ -496,7 +496,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_004_refuse_clearly_without_a_terminal.py::test_the_same_refusal_happens_with_no_prompt_at_a_terminal": {
+    "neoc/test_004_refuse_clearly_without_a_terminal::the same refusal happens with no prompt at a terminal": {
       "criteria": [
         [
           "neoc",
@@ -507,7 +507,7 @@
       "outcome": "PASSED",
       "median_call_ns": 292223649
     },
-    "neoc/test_004_refuse_clearly_without_a_terminal.py::test_the_error_names_the_module_the_call_site_and_the_three_fixes": {
+    "neoc/test_004_refuse_clearly_without_a_terminal::the error names the module the call site and the three fixes": {
       "criteria": [
         [
           "neoc",
@@ -518,7 +518,7 @@
       "outcome": "PASSED",
       "median_call_ns": 187631324
     },
-    "neoc/test_004_refuse_clearly_without_a_terminal.py::test_the_framed_snippet_shows_the_file_that_made_the_require": {
+    "neoc/test_004_refuse_clearly_without_a_terminal::the framed snippet shows the file that made the require": {
       "criteria": [
         [
           "neoc",
@@ -529,7 +529,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188419665
     },
-    "neoc/test_004_refuse_clearly_without_a_terminal.py::test_the_process_exits_with_status_1": {
+    "neoc/test_004_refuse_clearly_without_a_terminal::the process exits with status 1": {
       "criteria": [
         [
           "neoc",
@@ -540,7 +540,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198374643
     },
-    "neoc/test_004_refuse_clearly_without_a_terminal.py::test_a_script_that_catches_the_error_with_pcall_reads_the_same_message": {
+    "neoc/test_004_refuse_clearly_without_a_terminal::a script that catches the error with pcall reads the same message": {
       "criteria": [
         [
           "neoc",
@@ -551,7 +551,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198020604
     },
-    "neoc/test_004_refuse_clearly_without_a_terminal.py::test_a_refusal_writes_nothing_to_disk": {
+    "neoc/test_004_refuse_clearly_without_a_terminal::a refusal writes nothing to disk": {
       "criteria": [
         [
           "neoc",
@@ -562,7 +562,7 @@
       "outcome": "PASSED",
       "median_call_ns": 189803264
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_neoc_json_allow_allows_a_module_with_no_prompt_and_no_flag": {
+    "neoc/test_005_remember_allowed_modules_in_config::neoc json allow allows a module with no prompt and no flag": {
       "criteria": [
         [
           "neoc",
@@ -573,7 +573,7 @@
       "outcome": "PASSED",
       "median_call_ns": 519912001
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_the_nearest_neoc_json_from_the_working_directory_upward_is_used": {
+    "neoc/test_005_remember_allowed_modules_in_config::the nearest neoc json from the working directory upward is used": {
       "criteria": [
         [
           "neoc",
@@ -584,7 +584,7 @@
       "outcome": "PASSED",
       "median_call_ns": 586085100
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_allow_always_updates_the_file_it_found": {
+    "neoc/test_005_remember_allowed_modules_in_config::allow always updates the file it found": {
       "criteria": [
         [
           "neoc",
@@ -595,7 +595,7 @@
       "outcome": "PASSED",
       "median_call_ns": 356714621
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_allow_always_creates_neoc_json_in_the_working_directory_when_there_is_none": {
+    "neoc/test_005_remember_allowed_modules_in_config::allow always creates neoc json in the working directory when there is none": {
       "criteria": [
         [
           "neoc",
@@ -606,7 +606,7 @@
       "outcome": "PASSED",
       "median_call_ns": 355634008
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_rewriting_keeps_other_keys_in_place_and_allow_sorted_one_per_line": {
+    "neoc/test_005_remember_allowed_modules_in_config::rewriting keeps other keys in place and allow sorted one per line": {
       "criteria": [
         [
           "neoc",
@@ -617,7 +617,7 @@
       "outcome": "PASSED",
       "median_call_ns": 350176620
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[syntax]": {
+    "neoc/test_005_remember_allowed_modules_in_config::an invalid neoc json stops the run naming the file [syntax]": {
       "criteria": [
         [
           "neoc",
@@ -628,7 +628,7 @@
       "outcome": "PASSED",
       "median_call_ns": 177401098
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[not-an-object]": {
+    "neoc/test_005_remember_allowed_modules_in_config::an invalid neoc json stops the run naming the file [not-an-object]": {
       "criteria": [
         [
           "neoc",
@@ -639,7 +639,7 @@
       "outcome": "PASSED",
       "median_call_ns": 196402126
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[allow-string]": {
+    "neoc/test_005_remember_allowed_modules_in_config::an invalid neoc json stops the run naming the file [allow-string]": {
       "criteria": [
         [
           "neoc",
@@ -650,7 +650,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199322483
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[allow-number-item]": {
+    "neoc/test_005_remember_allowed_modules_in_config::an invalid neoc json stops the run naming the file [allow-number-item]": {
       "criteria": [
         [
           "neoc",
@@ -661,7 +661,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188478449
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[allow-object]": {
+    "neoc/test_005_remember_allowed_modules_in_config::an invalid neoc json stops the run naming the file [allow-object]": {
       "criteria": [
         [
           "neoc",
@@ -672,7 +672,7 @@
       "outcome": "PASSED",
       "median_call_ns": 192607041
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_an_unknown_namespaced_name_in_the_file_names_the_file_and_the_closest_names": {
+    "neoc/test_005_remember_allowed_modules_in_config::an unknown namespaced name in the file names the file and the closest names": {
       "criteria": [
         [
           "neoc",
@@ -683,7 +683,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188177256
     },
-    "neoc/test_005_remember_allowed_modules_in_config.py::test_a_native_library_is_allowed_by_its_bare_name": {
+    "neoc/test_005_remember_allowed_modules_in_config::a native library is allowed by its bare name": {
       "criteria": [
         [
           "neoc",
@@ -694,7 +694,7 @@
       "outcome": "PASSED",
       "median_call_ns": 500264449
     },
-    "neoc/test_006_remember_answers_for_archives.py::test_allow_always_for_an_archive_is_written_to_a_trust_file_keyed_by_its_sha256[zip]": {
+    "neoc/test_006_remember_answers_for_archives::allow always for an archive is written to a trust file keyed by its sha256 [zip]": {
       "criteria": [
         [
           "neoc",
@@ -705,7 +705,7 @@
       "outcome": "PASSED",
       "median_call_ns": 353163199
     },
-    "neoc/test_006_remember_answers_for_archives.py::test_allow_always_for_an_archive_is_written_to_a_trust_file_keyed_by_its_sha256[targz]": {
+    "neoc/test_006_remember_answers_for_archives::allow always for an archive is written to a trust file keyed by its sha256 [targz]": {
       "criteria": [
         [
           "neoc",
@@ -716,7 +716,7 @@
       "outcome": "PASSED",
       "median_call_ns": 347718369
     },
-    "neoc/test_006_remember_answers_for_archives.py::test_the_trust_file_lives_under_xdg_config_home_when_set": {
+    "neoc/test_006_remember_answers_for_archives::the trust file lives under xdg config home when set": {
       "criteria": [
         [
           "neoc",
@@ -727,7 +727,7 @@
       "outcome": "PASSED",
       "median_call_ns": 345566799
     },
-    "neoc/test_006_remember_answers_for_archives.py::test_a_later_run_of_the_same_archive_does_not_ask": {
+    "neoc/test_006_remember_answers_for_archives::a later run of the same archive does not ask": {
       "criteria": [
         [
           "neoc",
@@ -738,7 +738,7 @@
       "outcome": "PASSED",
       "median_call_ns": 830921015
     },
-    "neoc/test_006_remember_answers_for_archives.py::test_a_changed_archive_asks_again": {
+    "neoc/test_006_remember_answers_for_archives::a changed archive asks again": {
       "criteria": [
         [
           "neoc",
@@ -749,7 +749,7 @@
       "outcome": "PASSED",
       "median_call_ns": 895065714
     },
-    "neoc/test_006_remember_answers_for_archives.py::test_the_archive_on_disk_is_never_modified": {
+    "neoc/test_006_remember_answers_for_archives::the archive on disk is never modified": {
       "criteria": [
         [
           "neoc",
@@ -760,7 +760,7 @@
       "outcome": "PASSED",
       "median_call_ns": 547373313
     },
-    "neoc/test_006_remember_answers_for_archives.py::test_the_prompt_names_the_trust_file_it_will_write": {
+    "neoc/test_006_remember_answers_for_archives::the prompt names the trust file it will write": {
       "criteria": [
         [
           "neoc",
@@ -771,7 +771,7 @@
       "outcome": "PASSED",
       "median_call_ns": 352377954
     },
-    "neoc/test_006_remember_answers_for_archives.py::test_an_invalid_trust_file_stops_the_run_naming_it": {
+    "neoc/test_006_remember_answers_for_archives::an invalid trust file stops the run naming it": {
       "criteria": [
         [
           "neoc",
@@ -782,7 +782,7 @@
       "outcome": "PASSED",
       "median_call_ns": 195953154
     },
-    "neoc/test_006_remember_answers_for_archives.py::test_an_archive_run_with_no_home_and_no_xdg_config_home_stops_saying_so": {
+    "neoc/test_006_remember_answers_for_archives::an archive run with no home and no xdg config home stops saying so": {
       "criteria": [
         [
           "neoc",
@@ -793,7 +793,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188829709
     },
-    "neoc/test_007_run_a_package.py::test_run_a_folder_runs_main_luau": {
+    "neoc/test_007_run_a_package::run a folder runs main luau": {
       "criteria": [
         [
           "neoc",
@@ -804,7 +804,7 @@
       "outcome": "PASSED",
       "median_call_ns": 193349755
     },
-    "neoc/test_007_run_a_package.py::test_run_a_folder_runs_the_main_or_entry_named_in_neoc_json[main]": {
+    "neoc/test_007_run_a_package::run a folder runs the main or entry named in neoc json [main]": {
       "criteria": [
         [
           "neoc",
@@ -815,7 +815,7 @@
       "outcome": "PASSED",
       "median_call_ns": 193208251
     },
-    "neoc/test_007_run_a_package.py::test_run_a_folder_runs_the_main_or_entry_named_in_neoc_json[entry]": {
+    "neoc/test_007_run_a_package::run a folder runs the main or entry named in neoc json [entry]": {
       "criteria": [
         [
           "neoc",
@@ -826,7 +826,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188600923
     },
-    "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[at-root-app.zip-zip]": {
+    "neoc/test_007_run_a_package::archives run the same entry from root or one folder [app.zip-at-root]": {
       "criteria": [
         [
           "neoc",
@@ -837,7 +837,7 @@
       "outcome": "PASSED",
       "median_call_ns": 195170946
     },
-    "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[at-root-app.tar.gz-targz]": {
+    "neoc/test_007_run_a_package::archives run the same entry from root or one folder [app.zip-under-one-folder]": {
       "criteria": [
         [
           "neoc",
@@ -848,7 +848,7 @@
       "outcome": "PASSED",
       "median_call_ns": 200982613
     },
-    "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[at-root-app.tgz-targz]": {
+    "neoc/test_007_run_a_package::archives run the same entry from root or one folder [app.tar.gz-at-root]": {
       "criteria": [
         [
           "neoc",
@@ -859,7 +859,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199759320
     },
-    "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[under-one-folder-app.zip-zip]": {
+    "neoc/test_007_run_a_package::archives run the same entry from root or one folder [app.tar.gz-under-one-folder]": {
       "criteria": [
         [
           "neoc",
@@ -870,7 +870,7 @@
       "outcome": "PASSED",
       "median_call_ns": 194202922
     },
-    "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[under-one-folder-app.tar.gz-targz]": {
+    "neoc/test_007_run_a_package::archives run the same entry from root or one folder [app.tgz-at-root]": {
       "criteria": [
         [
           "neoc",
@@ -881,7 +881,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197801049
     },
-    "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[under-one-folder-app.tgz-targz]": {
+    "neoc/test_007_run_a_package::archives run the same entry from root or one folder [app.tgz-under-one-folder]": {
       "criteria": [
         [
           "neoc",
@@ -892,7 +892,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188798460
     },
-    "neoc/test_007_run_a_package.py::test_inside_a_package_require_reads_only_the_packages_files[dir]": {
+    "neoc/test_007_run_a_package::inside a package require reads only the packages files [dir]": {
       "criteria": [
         [
           "neoc",
@@ -903,7 +903,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198107307
     },
-    "neoc/test_007_run_a_package.py::test_inside_a_package_require_reads_only_the_packages_files[zip]": {
+    "neoc/test_007_run_a_package::inside a package require reads only the packages files [zip]": {
       "criteria": [
         [
           "neoc",
@@ -914,7 +914,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198625155
     },
-    "neoc/test_007_run_a_package.py::test_a_native_library_in_a_package_is_extracted_to_the_cache_and_asks_permission": {
+    "neoc/test_007_run_a_package::a native library in a package is extracted to the cache and asks permission": {
       "criteria": [
         [
           "neoc",
@@ -925,7 +925,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1235618290
     },
-    "neoc/test_007_run_a_package.py::test_an_unallowed_native_library_in_a_package_is_refused_without_a_terminal": {
+    "neoc/test_007_run_a_package::an unallowed native library in a package is refused without a terminal": {
       "criteria": [
         [
           "neoc",
@@ -936,7 +936,7 @@
       "outcome": "PASSED",
       "median_call_ns": 725342729
     },
-    "neoc/test_007_run_a_package.py::test_over_32_mib_of_files_is_refused_with_the_limit[zip]": {
+    "neoc/test_007_run_a_package::over 32 MiB of files is refused with the limit [zip]": {
       "criteria": [
         [
           "neoc",
@@ -947,7 +947,7 @@
       "outcome": "PASSED",
       "median_call_ns": 295693249
     },
-    "neoc/test_007_run_a_package.py::test_over_32_mib_of_files_is_refused_with_the_limit[dir]": {
+    "neoc/test_007_run_a_package::over 32 MiB of files is refused with the limit [dir]": {
       "criteria": [
         [
           "neoc",
@@ -958,7 +958,7 @@
       "outcome": "PASSED",
       "median_call_ns": 370906123
     },
-    "neoc/test_007_run_a_package.py::test_over_32_mib_of_any_files_in_a_folder_is_refused": {
+    "neoc/test_007_run_a_package::over 32 MiB of any files in a folder is refused": {
       "criteria": [
         [
           "neoc",
@@ -969,7 +969,7 @@
       "outcome": "PASSED",
       "median_call_ns": 388958332
     },
-    "neoc/test_007_run_a_package.py::test_an_archive_over_64_mib_is_refused_with_the_limit": {
+    "neoc/test_007_run_a_package::an archive over 64 MiB is refused with the limit": {
       "criteria": [
         [
           "neoc",
@@ -980,7 +980,7 @@
       "outcome": "PASSED",
       "median_call_ns": 776296742
     },
-    "neoc/test_007_run_a_package.py::test_more_than_2000_entries_is_refused_with_the_limit[zip]": {
+    "neoc/test_007_run_a_package::more than 2000 entries is refused with the limit [zip]": {
       "criteria": [
         [
           "neoc",
@@ -991,7 +991,7 @@
       "outcome": "PASSED",
       "median_call_ns": 231187324
     },
-    "neoc/test_007_run_a_package.py::test_more_than_2000_entries_is_refused_with_the_limit[dir]": {
+    "neoc/test_007_run_a_package::more than 2000 entries is refused with the limit [dir]": {
       "criteria": [
         [
           "neoc",
@@ -1002,7 +1002,7 @@
       "outcome": "PASSED",
       "median_call_ns": 333759341
     },
-    "neoc/test_007_run_a_package.py::test_a_path_over_240_characters_is_refused_with_the_limit": {
+    "neoc/test_007_run_a_package::a path over 240 characters is refused with the limit": {
       "criteria": [
         [
           "neoc",
@@ -1013,7 +1013,7 @@
       "outcome": "PASSED",
       "median_call_ns": 191095680
     },
-    "neoc/test_007_run_a_package.py::test_hidden_entries_and_node_modules_and_macosx_are_skipped": {
+    "neoc/test_007_run_a_package::hidden entries and node modules and macosx are skipped": {
       "criteria": [
         [
           "neoc",
@@ -1024,7 +1024,7 @@
       "outcome": "PASSED",
       "median_call_ns": 384703260
     },
-    "neoc/test_007_run_a_package.py::test_links_in_an_archive_are_skipped": {
+    "neoc/test_007_run_a_package::links in an archive are skipped": {
       "criteria": [
         [
           "neoc",
@@ -1035,7 +1035,7 @@
       "outcome": "PASSED",
       "median_call_ns": 194368245
     },
-    "neoc/test_007_run_a_package.py::test_an_entry_with_an_absolute_path_or_dotdot_refuses_the_whole_package[../evil.luau]": {
+    "neoc/test_007_run_a_package::an entry with an absolute path or dotdot refuses the whole package [../evil.luau]": {
       "criteria": [
         [
           "neoc",
@@ -1046,7 +1046,7 @@
       "outcome": "PASSED",
       "median_call_ns": 192678089
     },
-    "neoc/test_007_run_a_package.py::test_an_entry_with_an_absolute_path_or_dotdot_refuses_the_whole_package[/abs.luau]": {
+    "neoc/test_007_run_a_package::an entry with an absolute path or dotdot refuses the whole package [/abs.luau]": {
       "criteria": [
         [
           "neoc",
@@ -1057,7 +1057,7 @@
       "outcome": "PASSED",
       "median_call_ns": 194598487
     },
-    "neoc/test_007_run_a_package.py::test_an_entry_with_an_absolute_path_or_dotdot_refuses_the_whole_package[ok/../../evil.luau]": {
+    "neoc/test_007_run_a_package::an entry with an absolute path or dotdot refuses the whole package [ok/../../evil.luau]": {
       "criteria": [
         [
           "neoc",
@@ -1068,7 +1068,7 @@
       "outcome": "PASSED",
       "median_call_ns": 231889967
     },
-    "neoc/test_007_run_a_package.py::test_a_packages_allow_list_is_one_prompt_listing_the_requested_modules": {
+    "neoc/test_007_run_a_package::a packages allow list is one prompt listing the requested modules": {
       "criteria": [
         [
           "neoc",
@@ -1079,7 +1079,7 @@
       "outcome": "PASSED",
       "median_call_ns": 340968924
     },
-    "neoc/test_007_run_a_package.py::test_the_answer_to_a_request_is_stored_in_the_trust_store_keyed_by_the_archives_content": {
+    "neoc/test_007_run_a_package::the answer to a request is stored in the trust store keyed by the archives content": {
       "criteria": [
         [
           "neoc",
@@ -1090,7 +1090,7 @@
       "outcome": "PASSED",
       "median_call_ns": 737039638
     },
-    "neoc/test_007_run_a_package.py::test_a_directory_packages_request_answer_is_stored_in_the_trust_store": {
+    "neoc/test_007_run_a_package::a directory packages request answer is stored in the trust store": {
       "criteria": [
         [
           "neoc",
@@ -1101,7 +1101,7 @@
       "outcome": "PASSED",
       "median_call_ns": 548359298
     },
-    "neoc/test_007_run_a_package.py::test_without_a_terminal_the_request_is_refused_before_it_runs": {
+    "neoc/test_007_run_a_package::without a terminal the request is refused before it runs": {
       "criteria": [
         [
           "neoc",
@@ -1112,7 +1112,7 @@
       "outcome": "PASSED",
       "median_call_ns": 405846081
     },
-    "neoc/test_007_run_a_package.py::test_the_working_directorys_neoc_json_plays_no_part": {
+    "neoc/test_007_run_a_package::the working directorys neoc json plays no part": {
       "criteria": [
         [
           "neoc",
@@ -1123,7 +1123,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199085929
     },
-    "neoc/test_007_run_a_package.py::test_a_package_with_no_entry_says_so_and_suggests_main[dir]": {
+    "neoc/test_007_run_a_package::a package with no entry says so and suggests main [dir]": {
       "criteria": [
         [
           "neoc",
@@ -1134,7 +1134,7 @@
       "outcome": "PASSED",
       "median_call_ns": 187460588
     },
-    "neoc/test_007_run_a_package.py::test_a_package_with_no_entry_says_so_and_suggests_main[zip]": {
+    "neoc/test_007_run_a_package::a package with no entry says so and suggests main [zip]": {
       "criteria": [
         [
           "neoc",
@@ -1167,7 +1167,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188097491
     },
-    "neoc/test_007_run_a_package.py::test_a_module_allowed_always_at_a_prompt_in_a_folder_is_not_asked_about_again_by_the_request": {
+    "neoc/test_007_run_a_package::a module allowed always at a prompt in a folder is not asked about again by the request": {
       "criteria": [
         [
           "neoc",
@@ -1178,7 +1178,7 @@
       "outcome": "PASSED",
       "median_call_ns": 645858132
     },
-    "neoc/test_007_run_a_package.py::test_a_folder_with_no_library_needs_no_home_folder": {
+    "neoc/test_007_run_a_package::a folder with no library needs no home folder": {
       "criteria": [
         [
           "neoc",
@@ -1310,7 +1310,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198130218
     },
-    "neoc/test_009_control_where_modules_are_found.py::test_package_path_starts_as_lua_path_with_double_semicolon_for_the_default_and_empty_is_empty": {
+    "neoc/test_009_control_where_modules_are_found::package path starts as lua path with double semicolon for the default and empty is empty": {
       "criteria": [
         [
           "neoc",
@@ -1321,7 +1321,7 @@
       "outcome": "PASSED",
       "median_call_ns": 798805651
     },
-    "neoc/test_009_control_where_modules_are_found.py::test_package_cpath_starts_as_lua_cpath_with_double_semicolon_for_the_default": {
+    "neoc/test_009_control_where_modules_are_found::package cpath starts as lua cpath with double semicolon for the default": {
       "criteria": [
         [
           "neoc",
@@ -1332,7 +1332,7 @@
       "outcome": "PASSED",
       "median_call_ns": 404271941
     },
-    "neoc/test_009_control_where_modules_are_found.py::test_with_neither_variable_set_the_defaults_apply": {
+    "neoc/test_009_control_where_modules_are_found::with neither variable set the defaults apply": {
       "criteria": [
         [
           "neoc",
@@ -1343,7 +1343,7 @@
       "outcome": "PASSED",
       "median_call_ns": 204245176
     },
-    "neoc/test_009_control_where_modules_are_found.py::test_assigning_package_path_changes_where_the_next_require_looks": {
+    "neoc/test_009_control_where_modules_are_found::assigning package path changes where the next require looks": {
       "criteria": [
         [
           "neoc",
@@ -1354,7 +1354,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199520647
     },
-    "neoc/test_009_control_where_modules_are_found.py::test_lua_path_can_point_at_a_sibling_folder_and_still_find_the_scripts_neighbours": {
+    "neoc/test_009_control_where_modules_are_found::lua path can point at a sibling folder and still find the scripts neighbours": {
       "criteria": [
         [
           "neoc",
@@ -1365,7 +1365,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198576559
     },
-    "neoc/test_009_control_where_modules_are_found.py::test_package_loaded_preload_loaders_loadlib_and_seeall_behave_as_in_lua_51": {
+    "neoc/test_009_control_where_modules_are_found::package loaded preload loaders loadlib and seeall behave as in lua 51": {
       "criteria": [
         [
           "neoc",
@@ -1376,7 +1376,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199244902
     },
-    "neoc/test_009_control_where_modules_are_found.py::test_neoc_json_and_neoc_environment_variables_do_not_change_search_paths": {
+    "neoc/test_009_control_where_modules_are_found::neoc json and neoc environment variables do not change search paths": {
       "criteria": [
         [
           "neoc",
@@ -1387,7 +1387,7 @@
       "outcome": "PASSED",
       "median_call_ns": 200277455
     },
-    "neoc/test_009_control_where_modules_are_found.py::test_in_a_package_the_extraction_folder_comes_first_on_package_cpath[zip]": {
+    "neoc/test_009_control_where_modules_are_found::in a package the extraction folder comes first on package cpath [zip]": {
       "criteria": [
         [
           "neoc",
@@ -1398,7 +1398,7 @@
       "outcome": "PASSED",
       "median_call_ns": 749415543
     },
-    "neoc/test_009_control_where_modules_are_found.py::test_in_a_package_the_extraction_folder_comes_first_on_package_cpath[dir]": {
+    "neoc/test_009_control_where_modules_are_found::in a package the extraction folder comes first on package cpath [dir]": {
       "criteria": [
         [
           "neoc",
@@ -1409,7 +1409,7 @@
       "outcome": "PASSED",
       "median_call_ns": 397585470
     },
-    "neoc/test_010_use_a_native_module.py::test_require_opens_cargos_own_output_through_package_cpath": {
+    "neoc/test_010_use_a_native_module::require opens cargos own output through package cpath": {
       "criteria": [
         [
           "neoc",
@@ -1420,7 +1420,7 @@
       "outcome": "PASSED",
       "median_call_ns": 298864729
     },
-    "neoc/test_010_use_a_native_module.py::test_require_a_dot_b_calls_luaopen_a_b_and_a_hyphen_drops_the_prefix": {
+    "neoc/test_010_use_a_native_module::require a dot b calls luaopen a b and a hyphen drops the prefix": {
       "criteria": [
         [
           "neoc",
@@ -1431,7 +1431,7 @@
       "outcome": "PASSED",
       "median_call_ns": 205938965
     },
-    "neoc/test_010_use_a_native_module.py::test_the_all_in_one_loader_opens_the_roots_library_and_asks_for_the_whole_name": {
+    "neoc/test_010_use_a_native_module::the all in one loader opens the roots library and asks for the whole name": {
       "criteria": [
         [
           "neoc",
@@ -1442,7 +1442,7 @@
       "outcome": "PASSED",
       "median_call_ns": 748930921
     },
-    "neoc/test_010_use_a_native_module.py::test_loadlib_opens_an_entry_directly_and_star_only_links": {
+    "neoc/test_010_use_a_native_module::loadlib opens an entry directly and star only links": {
       "criteria": [
         [
           "neoc",
@@ -1453,7 +1453,7 @@
       "outcome": "PASSED",
       "median_call_ns": 300929016
     },
-    "neoc/test_010_use_a_native_module.py::test_a_native_library_is_allowed_by_bare_name[flag]": {
+    "neoc/test_010_use_a_native_module::a native library is allowed by bare name [flag]": {
       "criteria": [
         [
           "neoc",
@@ -1464,7 +1464,7 @@
       "outcome": "PASSED",
       "median_call_ns": 298752445
     },
-    "neoc/test_010_use_a_native_module.py::test_a_native_library_is_allowed_by_bare_name[neoc.json]": {
+    "neoc/test_010_use_a_native_module::a native library is allowed by bare name [neoc.json]": {
       "criteria": [
         [
           "neoc",
@@ -1475,7 +1475,7 @@
       "outcome": "PASSED",
       "median_call_ns": 300693601
     },
-    "neoc/test_010_use_a_native_module.py::test_allow_always_at_the_native_prompt_records_the_bare_name": {
+    "neoc/test_010_use_a_native_module::allow always at the native prompt records the bare name": {
       "criteria": [
         [
           "neoc",
@@ -1486,7 +1486,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1088537058
     },
-    "neoc/test_010_use_a_native_module.py::test_permission_is_asked_before_the_library_is_opened_for_require_and_loadlib": {
+    "neoc/test_010_use_a_native_module::permission is asked before the library is opened for require and loadlib": {
       "criteria": [
         [
           "neoc",
@@ -1497,7 +1497,7 @@
       "outcome": "PASSED",
       "median_call_ns": 600984945
     },
-    "neoc/test_010_use_a_native_module.py::test_loadlib_asks_under_the_same_name_as_require": {
+    "neoc/test_010_use_a_native_module::loadlib asks under the same name as require": {
       "criteria": [
         [
           "neoc",
@@ -1508,7 +1508,7 @@
       "outcome": "PASSED",
       "median_call_ns": 287546860
     },
-    "neoc/test_010_use_a_native_module.py::test_a_rust_panic_is_a_lua_error_not_an_abort": {
+    "neoc/test_010_use_a_native_module::a rust panic is a lua error not an abort": {
       "criteria": [
         [
           "neoc",
@@ -1519,7 +1519,7 @@
       "outcome": "PASSED",
       "median_call_ns": 363167511
     },
-    "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_library_that_exports_the_abi_string_is_checked_before_its_entry_runs": {
+    "neoc/test_011_refuse_a_native_module_built_for_another_neoc::a library that exports the abi string is checked before its entry runs": {
       "criteria": [
         [
           "neoc",
@@ -1530,7 +1530,7 @@
       "outcome": "PASSED",
       "median_call_ns": 578369405
     },
-    "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_library_with_a_different_abi_string_is_refused_naming_both_strings": {
+    "neoc/test_011_refuse_a_native_module_built_for_another_neoc::a library with a different abi string is refused naming both strings": {
       "criteria": [
         [
           "neoc",
@@ -1541,7 +1541,7 @@
       "outcome": "PASSED",
       "median_call_ns": 288563242
     },
-    "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_the_error_says_to_rebuild_against_the_matching_neoc_module": {
+    "neoc/test_011_refuse_a_native_module_built_for_another_neoc::the error says to rebuild against the matching neoc module": {
       "criteria": [
         [
           "neoc",
@@ -1552,7 +1552,7 @@
       "outcome": "PASSED",
       "median_call_ns": 298376111
     },
-    "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_the_error_names_the_mlua_version_to_pin": {
+    "neoc/test_011_refuse_a_native_module_built_for_another_neoc::the error names the mlua version to pin": {
       "criteria": [
         [
           "neoc",
@@ -1563,7 +1563,7 @@
       "outcome": "PASSED",
       "median_call_ns": 298772888
     },
-    "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_library_without_the_abi_export_is_not_a_neoc_module": {
+    "neoc/test_011_refuse_a_native_module_built_for_another_neoc::a library without the abi export is not a neoc module": {
       "criteria": [
         [
           "neoc",
@@ -1574,7 +1574,7 @@
       "outcome": "PASSED",
       "median_call_ns": 295029443
     },
-    "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_refused_librarys_entry_never_runs": {
+    "neoc/test_011_refuse_a_native_module_built_for_another_neoc::a refused librarys entry never runs": {
       "criteria": [
         [
           "neoc",
@@ -1585,7 +1585,7 @@
       "outcome": "PASSED",
       "median_call_ns": 201738607
     },
-    "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_refused_librarys_load_time_initialisers_never_run_either": {
+    "neoc/test_011_refuse_a_native_module_built_for_another_neoc::a refused librarys load time initialisers never run either": {
       "criteria": [
         [
           "neoc",
@@ -1596,7 +1596,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188674060
     },
-    "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_library_that_cannot_be_opened_names_the_file_and_the_systems_reason": {
+    "neoc/test_011_refuse_a_native_module_built_for_another_neoc::a library that cannot be opened names the file and the systems reason": {
       "criteria": [
         [
           "neoc",
@@ -1607,7 +1607,7 @@
       "outcome": "PASSED",
       "median_call_ns": 209470174
     },
-    "neoc/test_012_start_a_project.py::test_init_app_creates_the_files_and_the_app_runs": {
+    "neoc/test_012_start_a_project::init app creates the files and the app runs": {
       "criteria": [
         [
           "neoc",
@@ -1618,7 +1618,7 @@
       "outcome": "PASSED",
       "median_call_ns": 387897663
     },
-    "neoc/test_012_start_a_project.py::test_the_generated_app_test_passes": {
+    "neoc/test_012_start_a_project::the generated app test passes": {
       "criteria": [
         [
           "neoc",
@@ -1629,7 +1629,7 @@
       "outcome": "PASSED",
       "median_call_ns": 416352905
     },
-    "neoc/test_012_start_a_project.py::test_init_luau_lib_creates_a_module_a_test_and_an_example_that_runs": {
+    "neoc/test_012_start_a_project::init luau-lib creates a module a test and an example that runs": {
       "criteria": [
         [
           "neoc",
@@ -1640,7 +1640,7 @@
       "outcome": "PASSED",
       "median_call_ns": 600218888
     },
-    "neoc/test_012_start_a_project.py::test_without_kind_at_a_terminal_it_lists_the_four_kinds_and_asks_again_on_anything_else[answers0-luau-lib]": {
+    "neoc/test_012_start_a_project::without kind at a terminal it lists the four kinds and asks again on anything else [2]": {
       "criteria": [
         [
           "neoc",
@@ -1651,7 +1651,7 @@
       "outcome": "PASSED",
       "median_call_ns": 347342160
     },
-    "neoc/test_012_start_a_project.py::test_without_kind_at_a_terminal_it_lists_the_four_kinds_and_asks_again_on_anything_else[answers1-luau-lib]": {
+    "neoc/test_012_start_a_project::without kind at a terminal it lists the four kinds and asks again on anything else [luau-lib]": {
       "criteria": [
         [
           "neoc",
@@ -1662,7 +1662,7 @@
       "outcome": "PASSED",
       "median_call_ns": 356571750
     },
-    "neoc/test_012_start_a_project.py::test_without_kind_at_a_terminal_it_lists_the_four_kinds_and_asks_again_on_anything_else[answers2-app]": {
+    "neoc/test_012_start_a_project::without kind at a terminal it lists the four kinds and asks again on anything else [9-nonsense-empty-1]": {
       "criteria": [
         [
           "neoc",
@@ -1673,7 +1673,7 @@
       "outcome": "PASSED",
       "median_call_ns": 501170427
     },
-    "neoc/test_012_start_a_project.py::test_without_kind_at_a_terminal_it_lists_the_four_kinds_and_asks_again_on_anything_else[answers3-app]": {
+    "neoc/test_012_start_a_project::without kind at a terminal it lists the four kinds and asks again on anything else [app]": {
       "criteria": [
         [
           "neoc",
@@ -1684,7 +1684,7 @@
       "outcome": "PASSED",
       "median_call_ns": 358497565
     },
-    "neoc/test_012_start_a_project.py::test_without_kind_and_without_a_terminal_it_stops_saying_what_to_pass": {
+    "neoc/test_012_start_a_project::without kind and without a terminal it stops saying what to pass": {
       "criteria": [
         [
           "neoc",
@@ -1695,7 +1695,7 @@
       "outcome": "PASSED",
       "median_call_ns": 190301542
     },
-    "neoc/test_012_start_a_project.py::test_the_name_is_the_folders_unless_name_says_otherwise_and_dashes_become_underscores": {
+    "neoc/test_012_start_a_project::the name is the folders unless name says otherwise and dashes become underscores": {
       "criteria": [
         [
           "neoc",
@@ -1706,7 +1706,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1008132329
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[empty-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-empty]": {
       "criteria": [
         [
           "neoc",
@@ -1717,7 +1717,7 @@
       "outcome": "PASSED",
       "median_call_ns": 187682477
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[empty-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-space]": {
       "criteria": [
         [
           "neoc",
@@ -1728,7 +1728,7 @@
       "outcome": "PASSED",
       "median_call_ns": 190432970
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[empty-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-dot]": {
       "criteria": [
         [
           "neoc",
@@ -1739,7 +1739,7 @@
       "outcome": "PASSED",
       "median_call_ns": 191076828
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[space-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-slash]": {
       "criteria": [
         [
           "neoc",
@@ -1750,7 +1750,7 @@
       "outcome": "PASSED",
       "median_call_ns": 200491621
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[space-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-digit-first]": {
       "criteria": [
         [
           "neoc",
@@ -1761,7 +1761,7 @@
       "outcome": "PASSED",
       "median_call_ns": 187945085
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[space-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-rust-keyword]": {
       "criteria": [
         [
           "neoc",
@@ -1772,7 +1772,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188389527
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[dot-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-rust-keyword-2]": {
       "criteria": [
         [
           "neoc",
@@ -1783,7 +1783,7 @@
       "outcome": "PASSED",
       "median_call_ns": 186136376
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[dot-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-luau-keyword]": {
       "criteria": [
         [
           "neoc",
@@ -1794,7 +1794,7 @@
       "outcome": "PASSED",
       "median_call_ns": 200193171
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[dot-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-luau-keyword-2]": {
       "criteria": [
         [
           "neoc",
@@ -1805,7 +1805,7 @@
       "outcome": "PASSED",
       "median_call_ns": 212561059
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[slash-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-crate-mlua]": {
       "criteria": [
         [
           "neoc",
@@ -1816,7 +1816,7 @@
       "outcome": "PASSED",
       "median_call_ns": 194314194
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[slash-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-crate-neoc-module]": {
       "criteria": [
         [
           "neoc",
@@ -1827,7 +1827,7 @@
       "outcome": "PASSED",
       "median_call_ns": 208919279
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[slash-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-crate-neoc-module-dash]": {
       "criteria": [
         [
           "neoc",
@@ -1838,7 +1838,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199173322
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[digit-first-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-crate-std]": {
       "criteria": [
         [
           "neoc",
@@ -1849,7 +1849,7 @@
       "outcome": "PASSED",
       "median_call_ns": 207292974
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[digit-first-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-crate-core]": {
       "criteria": [
         [
           "neoc",
@@ -1860,7 +1860,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197432041
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[digit-first-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [luau-lib-crate-alloc]": {
       "criteria": [
         [
           "neoc",
@@ -1871,7 +1871,7 @@
       "outcome": "PASSED",
       "median_call_ns": 196248101
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-empty]": {
       "criteria": [
         [
           "neoc",
@@ -1882,7 +1882,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188495660
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-space]": {
       "criteria": [
         [
           "neoc",
@@ -1893,7 +1893,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198289201
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-dot]": {
       "criteria": [
         [
           "neoc",
@@ -1904,7 +1904,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198767440
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-2-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-slash]": {
       "criteria": [
         [
           "neoc",
@@ -1915,7 +1915,7 @@
       "outcome": "PASSED",
       "median_call_ns": 203354700
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-2-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-digit-first]": {
       "criteria": [
         [
           "neoc",
@@ -1926,7 +1926,7 @@
       "outcome": "PASSED",
       "median_call_ns": 203545414
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-2-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-rust-keyword]": {
       "criteria": [
         [
           "neoc",
@@ -1937,7 +1937,7 @@
       "outcome": "PASSED",
       "median_call_ns": 196529294
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-rust-keyword-2]": {
       "criteria": [
         [
           "neoc",
@@ -1948,7 +1948,7 @@
       "outcome": "PASSED",
       "median_call_ns": 214950180
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-luau-keyword]": {
       "criteria": [
         [
           "neoc",
@@ -1959,7 +1959,7 @@
       "outcome": "PASSED",
       "median_call_ns": 187742821
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-luau-keyword-2]": {
       "criteria": [
         [
           "neoc",
@@ -1970,7 +1970,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197986720
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-2-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-crate-mlua]": {
       "criteria": [
         [
           "neoc",
@@ -1981,7 +1981,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199402959
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-2-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-crate-neoc-module]": {
       "criteria": [
         [
           "neoc",
@@ -1992,7 +1992,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199461350
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-2-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-crate-neoc-module-dash]": {
       "criteria": [
         [
           "neoc",
@@ -2003,7 +2003,7 @@
       "outcome": "PASSED",
       "median_call_ns": 207933731
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-mlua-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-crate-std]": {
       "criteria": [
         [
           "neoc",
@@ -2014,7 +2014,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199212234
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-mlua-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-crate-core]": {
       "criteria": [
         [
           "neoc",
@@ -2025,7 +2025,7 @@
       "outcome": "PASSED",
       "median_call_ns": 201498442
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-mlua-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [rust-lib-crate-alloc]": {
       "criteria": [
         [
           "neoc",
@@ -2036,7 +2036,7 @@
       "outcome": "PASSED",
       "median_call_ns": 201546395
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-empty]": {
       "criteria": [
         [
           "neoc",
@@ -2047,7 +2047,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197668783
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-space]": {
       "criteria": [
         [
           "neoc",
@@ -2058,7 +2058,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197259770
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-dot]": {
       "criteria": [
         [
           "neoc",
@@ -2069,7 +2069,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199249118
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-dash-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-slash]": {
       "criteria": [
         [
           "neoc",
@@ -2080,7 +2080,7 @@
       "outcome": "PASSED",
       "median_call_ns": 202421139
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-dash-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-digit-first]": {
       "criteria": [
         [
           "neoc",
@@ -2091,7 +2091,7 @@
       "outcome": "PASSED",
       "median_call_ns": 207918516
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-dash-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-rust-keyword]": {
       "criteria": [
         [
           "neoc",
@@ -2102,7 +2102,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197662042
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-std-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-rust-keyword-2]": {
       "criteria": [
         [
           "neoc",
@@ -2113,7 +2113,7 @@
       "outcome": "PASSED",
       "median_call_ns": 202658491
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-std-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-luau-keyword]": {
       "criteria": [
         [
           "neoc",
@@ -2124,7 +2124,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199638003
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-std-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-luau-keyword-2]": {
       "criteria": [
         [
           "neoc",
@@ -2135,7 +2135,7 @@
       "outcome": "PASSED",
       "median_call_ns": 207986518
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-core-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-crate-mlua]": {
       "criteria": [
         [
           "neoc",
@@ -2146,7 +2146,7 @@
       "outcome": "PASSED",
       "median_call_ns": 208383809
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-core-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-crate-neoc-module]": {
       "criteria": [
         [
           "neoc",
@@ -2157,7 +2157,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188396095
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-core-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-crate-neoc-module-dash]": {
       "criteria": [
         [
           "neoc",
@@ -2168,7 +2168,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197458625
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-alloc-luau-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-crate-std]": {
       "criteria": [
         [
           "neoc",
@@ -2179,7 +2179,7 @@
       "outcome": "PASSED",
       "median_call_ns": 194258588
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-alloc-rust-lib]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-crate-core]": {
       "criteria": [
         [
           "neoc",
@@ -2190,7 +2190,7 @@
       "outcome": "PASSED",
       "median_call_ns": 208493800
     },
-    "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-alloc-app-rust]": {
+    "neoc/test_012_start_a_project::a bad module name is refused with a message [app-rust-crate-alloc]": {
       "criteria": [
         [
           "neoc",
@@ -2201,7 +2201,7 @@
       "outcome": "PASSED",
       "median_call_ns": 207716227
     },
-    "neoc/test_012_start_a_project.py::test_the_app_kind_checks_no_name_because_nothing_is_named_after_it": {
+    "neoc/test_012_start_a_project::the app kind checks no name because nothing is named after it": {
       "criteria": [
         [
           "neoc",
@@ -2212,7 +2212,7 @@
       "outcome": "PASSED",
       "median_call_ns": 217986702
     },
-    "neoc/test_012_start_a_project.py::test_init_never_overwrites_a_file[app]": {
+    "neoc/test_012_start_a_project::init never overwrites a file [app]": {
       "criteria": [
         [
           "neoc",
@@ -2223,7 +2223,7 @@
       "outcome": "PASSED",
       "median_call_ns": 415837241
     },
-    "neoc/test_012_start_a_project.py::test_init_never_overwrites_a_file[luau-lib]": {
+    "neoc/test_012_start_a_project::init never overwrites a file [luau-lib]": {
       "criteria": [
         [
           "neoc",
@@ -2234,7 +2234,7 @@
       "outcome": "PASSED",
       "median_call_ns": 408170166
     },
-    "neoc/test_012_start_a_project.py::test_init_never_overwrites_a_file[rust-lib]": {
+    "neoc/test_012_start_a_project::init never overwrites a file [rust-lib]": {
       "criteria": [
         [
           "neoc",
@@ -2245,7 +2245,7 @@
       "outcome": "PASSED",
       "median_call_ns": 408756152
     },
-    "neoc/test_012_start_a_project.py::test_init_never_overwrites_a_file[app-rust]": {
+    "neoc/test_012_start_a_project::init never overwrites a file [app-rust]": {
       "criteria": [
         [
           "neoc",
@@ -2256,7 +2256,7 @@
       "outcome": "PASSED",
       "median_call_ns": 389743042
     },
-    "neoc/test_012_start_a_project.py::test_the_directory_is_created_when_it_does_not_exist": {
+    "neoc/test_012_start_a_project::the directory is created when it does not exist": {
       "criteria": [
         [
           "neoc",
@@ -2267,7 +2267,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198905820
     },
-    "neoc/test_012_start_a_project.py::test_it_prints_how_many_files_in_which_folder_and_lists_them[app]": {
+    "neoc/test_012_start_a_project::it prints how many files in which folder and lists them [app]": {
       "criteria": [
         [
           "neoc",
@@ -2278,7 +2278,7 @@
       "outcome": "PASSED",
       "median_call_ns": 207428353
     },
-    "neoc/test_012_start_a_project.py::test_it_prints_how_many_files_in_which_folder_and_lists_them[luau-lib]": {
+    "neoc/test_012_start_a_project::it prints how many files in which folder and lists them [luau-lib]": {
       "criteria": [
         [
           "neoc",
@@ -2289,7 +2289,7 @@
       "outcome": "PASSED",
       "median_call_ns": 196904237
     },
-    "neoc/test_012_start_a_project.py::test_it_prints_how_many_files_in_which_folder_and_lists_them[rust-lib]": {
+    "neoc/test_012_start_a_project::it prints how many files in which folder and lists them [rust-lib]": {
       "criteria": [
         [
           "neoc",
@@ -2300,7 +2300,7 @@
       "outcome": "PASSED",
       "median_call_ns": 214564787
     },
-    "neoc/test_012_start_a_project.py::test_it_prints_how_many_files_in_which_folder_and_lists_them[app-rust]": {
+    "neoc/test_012_start_a_project::it prints how many files in which folder and lists them [app-rust]": {
       "criteria": [
         [
           "neoc",
@@ -2311,7 +2311,7 @@
       "outcome": "PASSED",
       "median_call_ns": 222190633
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_init_rust_lib_writes_the_crate_files": {
+    "neoc/test_013_build_a_native_module_with_cargo::init rust-lib writes the crate files": {
       "criteria": [
         [
           "neoc",
@@ -2322,7 +2322,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198197957
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_package_lib_and_lua_module_name_are_one_identifier_and_the_crate_type_is_cdylib": {
+    "neoc/test_013_build_a_native_module_with_cargo::package lib and lua module name are one identifier and the crate type is cdylib": {
       "criteria": [
         [
           "neoc",
@@ -2333,7 +2333,7 @@
       "outcome": "PASSED",
       "median_call_ns": 208619425
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_is_the_one_pin_and_brings_mlua": {
+    "neoc/test_013_build_a_native_module_with_cargo::neoc module is the one pin and brings mlua": {
       "criteria": [
         [
           "neoc",
@@ -2344,7 +2344,7 @@
       "outcome": "PASSED",
       "median_call_ns": 397689318
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_lib_rs_is_an_mlua_ir_module_and_module_macro": {
+    "neoc/test_013_build_a_native_module_with_cargo::lib rs is an mlua ir module and module macro": {
       "criteria": [
         [
           "neoc",
@@ -2355,7 +2355,7 @@
       "outcome": "PASSED",
       "median_call_ns": 200883705
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_cargo_config_passes_undefined_dynamic_lookup_on_macos": {
+    "neoc/test_013_build_a_native_module_with_cargo::cargo config passes undefined dynamic lookup on macos": {
       "criteria": [
         [
           "neoc",
@@ -2366,7 +2366,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188037745
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it": {
+    "neoc/test_013_build_a_native_module_with_cargo::a scaffolded crate builds with cargo build release and neoc runs it": {
       "criteria": [
         [
           "neoc",
@@ -2377,7 +2377,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_the_generated_files_name_the_footguns": {
+    "neoc/test_013_build_a_native_module_with_cargo::the generated files name the footguns": {
       "criteria": [
         [
           "neoc",
@@ -2388,7 +2388,7 @@
       "outcome": "PASSED",
       "median_call_ns": 196368901
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_init_app_rust_writes_an_app_pointing_at_rust_target_release_and_the_crate_in_rust": {
+    "neoc/test_013_build_a_native_module_with_cargo::init app rust writes an app pointing at rust target release and the crate in rust": {
       "criteria": [
         [
           "neoc",
@@ -2399,7 +2399,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199986698
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_no_neoc_command_runs_cargo_builds_a_library_or_edits_a_cargo_lock": {
+    "neoc/test_013_build_a_native_module_with_cargo::no neoc command runs cargo builds a library or edits a cargo lock": {
       "criteria": [
         [
           "neoc",
@@ -2410,7 +2410,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1007802993
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_json_of_a_rust_kind_allows_the_new_module_by_name[rust-lib-neoc.json]": {
+    "neoc/test_013_build_a_native_module_with_cargo::neoc json of a rust kind allows the new module by name [rust-lib]": {
       "criteria": [
         [
           "neoc",
@@ -2421,7 +2421,7 @@
       "outcome": "PASSED",
       "median_call_ns": 207953118
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_json_of_a_rust_kind_allows_the_new_module_by_name[app-rust-neoc.json]": {
+    "neoc/test_013_build_a_native_module_with_cargo::neoc json of a rust kind allows the new module by name [app-rust]": {
       "criteria": [
         [
           "neoc",
@@ -2432,7 +2432,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188813814
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_dependency_is_a_relative_path_inside_a_checkout": {
+    "neoc/test_013_build_a_native_module_with_cargo::neoc module dependency is a relative path inside a checkout": {
       "criteria": [
         [
           "neoc",
@@ -2443,7 +2443,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_dependency_is_a_git_revision_elsewhere": {
+    "neoc/test_013_build_a_native_module_with_cargo::neoc module dependency is a git revision elsewhere": {
       "criteria": [
         [
           "neoc",
@@ -2454,7 +2454,7 @@
       "outcome": "PASSED",
       "median_call_ns": 202971191
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_bundle_writes_one_file_with_the_script_and_every_literally_required_file": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::bundle writes one file with the script and every literally required file": {
       "criteria": [
         [
           "neoc",
@@ -2465,7 +2465,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197852209
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_the_bundle_runs_alone_and_each_file_runs_once": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::the bundle runs alone and each file runs once": {
       "criteria": [
         [
           "neoc",
@@ -2476,7 +2476,7 @@
       "outcome": "PASSED",
       "median_call_ns": 397231211
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_requires_of_builtin_modules_inside_a_bundle_are_checked": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::requires of builtin modules inside a bundle are checked": {
       "criteria": [
         [
           "neoc",
@@ -2487,7 +2487,7 @@
       "outcome": "PASSED",
       "median_call_ns": 603223889
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_native_require_inside_a_bundle_is_checked_and_loaded_from_disk": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::a native require inside a bundle is checked and loaded from disk": {
       "criteria": [
         [
           "neoc",
@@ -2498,7 +2498,7 @@
       "outcome": "PASSED",
       "median_call_ns": 719123634
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_no_native_library_is_ever_written_into_a_bundle": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::no native library is ever written into a bundle": {
       "criteria": [
         [
           "neoc",
@@ -2509,7 +2509,7 @@
       "outcome": "PASSED",
       "median_call_ns": 283358438
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_the_header_carries_neoc_json_allow_and_neocloud_json_without_main_or_entry": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::the header carries neoc json allow and neocloud json without main or entry": {
       "criteria": [
         [
           "neoc",
@@ -2520,7 +2520,7 @@
       "outcome": "PASSED",
       "median_call_ns": 219965166
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_the_header_is_information_for_a_host_and_grants_nothing_to_neoc_run": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::the header is information for a host and grants nothing to neoc run": {
       "criteria": [
         [
           "neoc",
@@ -2531,7 +2531,7 @@
       "outcome": "PASSED",
       "median_call_ns": 808936484
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_missing_entry_stops_the_bundle_step_naming_it": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::a missing entry stops the bundle step naming it": {
       "criteria": [
         [
           "neoc",
@@ -2542,7 +2542,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197855946
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_required_file_that_is_not_utf8_stops_the_bundle_step_naming_it": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::a required file that is not utf8 stops the bundle step naming it": {
       "criteria": [
         [
           "neoc",
@@ -2553,7 +2553,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199448530
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_computed_require_is_not_bundled_and_the_bundle_step_says_so": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::a computed require is not bundled and the bundle step says so": {
       "criteria": [
         [
           "neoc",
@@ -2564,7 +2564,7 @@
       "outcome": "PASSED",
       "median_call_ns": 200071603
     },
-    "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_path_assigned_at_run_time_is_not_bundled_and_the_bundle_step_says_so": {
+    "neoc/test_014_ship_an_app_as_one_bundle_file::a path assigned at run time is not bundled and the bundle step says so": {
       "criteria": [
         [
           "neoc",
@@ -2575,7 +2575,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199128975
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_compile_writes_an_executable_named_for_the_folder_in_it_and_prints_built": {
+    "neoc/test_015_compile_an_app_to_one_executable::compile writes an executable named for the folder in it and prints built": {
       "criteria": [
         [
           "neoc",
@@ -2586,7 +2586,7 @@
       "outcome": "PASSED",
       "median_call_ns": 617354929
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_compile_takes_entry_and_output_and_works_from_the_current_folder": {
+    "neoc/test_015_compile_an_app_to_one_executable::compile takes entry and output and works from the current folder": {
       "criteria": [
         [
           "neoc",
@@ -2597,7 +2597,7 @@
       "outcome": "PASSED",
       "median_call_ns": 619332053
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_the_executable_is_a_copy_of_neoc_with_the_app_attached": {
+    "neoc/test_015_compile_an_app_to_one_executable::the executable is a copy of neoc with the app attached": {
       "criteria": [
         [
           "neoc",
@@ -2608,7 +2608,7 @@
       "outcome": "PASSED",
       "median_call_ns": 478930488
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_the_app_carries_the_entry_the_required_files_and_the_modules_neoc_json_allows": {
+    "neoc/test_015_compile_an_app_to_one_executable::the app carries the entry the required files and the modules neoc json allows": {
       "criteria": [
         [
           "neoc",
@@ -2619,7 +2619,7 @@
       "outcome": "PASSED",
       "median_call_ns": 787109339
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_a_native_library_on_package_cpath_is_carried": {
+    "neoc/test_015_compile_an_app_to_one_executable::a native library on package cpath is carried": {
       "criteria": [
         [
           "neoc",
@@ -2630,7 +2630,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1225340969
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_a_native_library_not_built_yet_names_the_places_and_says_to_build_it": {
+    "neoc/test_015_compile_an_app_to_one_executable::a native library not built yet names the places and says to build it": {
       "criteria": [
         [
           "neoc",
@@ -2641,7 +2641,7 @@
       "outcome": "PASSED",
       "median_call_ns": 182556293
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_a_library_built_for_another_neoc_is_refused_at_compile": {
+    "neoc/test_015_compile_an_app_to_one_executable::a library built for another neoc is refused at compile": {
       "criteria": [
         [
           "neoc",
@@ -2652,7 +2652,7 @@
       "outcome": "PASSED",
       "median_call_ns": 299053333
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_the_executable_runs_with_no_neoc_json_target_folder_luau_files_or_cargo": {
+    "neoc/test_015_compile_an_app_to_one_executable::the executable runs with no neoc json target folder luau files or cargo": {
       "criteria": [
         [
           "neoc",
@@ -2663,7 +2663,7 @@
       "outcome": "PASSED",
       "median_call_ns": 788508601
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_the_executable_needs_no_home_when_it_carries_no_native_library": {
+    "neoc/test_015_compile_an_app_to_one_executable::the executable needs no home when it carries no native library": {
       "criteria": [
         [
           "neoc",
@@ -2674,7 +2674,7 @@
       "outcome": "PASSED",
       "median_call_ns": 813162889
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_at_start_the_executable_extracts_its_libraries_and_puts_the_folder_first_on_cpath": {
+    "neoc/test_015_compile_an_app_to_one_executable::at start the executable extracts its libraries and puts the folder first on cpath": {
       "criteria": [
         [
           "neoc",
@@ -2685,7 +2685,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1217934750
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_the_extracted_libraries_abi_is_checked_at_start": {
+    "neoc/test_015_compile_an_app_to_one_executable::the extracted libraries abi is checked at start": {
       "criteria": [
         [
           "neoc",
@@ -2696,7 +2696,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_compile_runs_no_cargo_and_builds_no_library": {
+    "neoc/test_015_compile_an_app_to_one_executable::compile runs no cargo and builds no library": {
       "criteria": [
         [
           "neoc",
@@ -2707,7 +2707,7 @@
       "outcome": "PASSED",
       "median_call_ns": 407064480
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_a_missing_entry_stops_the_command_naming_the_entry": {
+    "neoc/test_015_compile_an_app_to_one_executable::a missing entry stops the command naming the entry": {
       "criteria": [
         [
           "neoc",
@@ -2718,7 +2718,7 @@
       "outcome": "PASSED",
       "median_call_ns": 387727662
     },
-    "neoc/test_015_compile_an_app_to_one_executable.py::test_the_executable_is_the_neoc_that_built_it_so_it_runs_where_that_neoc_runs": {
+    "neoc/test_015_compile_an_app_to_one_executable::the executable is the neoc that built it so it runs where that neoc runs": {
       "criteria": [
         [
           "neoc",
@@ -2729,7 +2729,7 @@
       "outcome": "PASSED",
       "median_call_ns": 645637660
     },
-    "neoc/test_016_run_a_compiled_executable_safely.py::test_neoc_compile_carries_the_modules_in_neoc_json": {
+    "neoc/test_016_run_a_compiled_executable_safely::neoc compile carries the modules in neoc json": {
       "criteria": [
         [
           "neoc",
@@ -2740,7 +2740,7 @@
       "outcome": "PASSED",
       "median_call_ns": 600826425
     },
-    "neoc/test_016_run_a_compiled_executable_safely.py::test_a_lib_compile_build_carries_the_allow_flags": {
+    "neoc/test_016_run_a_compiled_executable_safely::a lib compile build carries the allow flags": {
       "criteria": [
         [
           "neoc",
@@ -2751,7 +2751,7 @@
       "outcome": "PASSED",
       "median_call_ns": 615798737
     },
-    "neoc/test_016_run_a_compiled_executable_safely.py::test_a_lib_compile_build_carries_the_allow_always_answers": {
+    "neoc/test_016_run_a_compiled_executable_safely::a lib compile build carries the allow always answers": {
       "criteria": [
         [
           "neoc",
@@ -2762,7 +2762,7 @@
       "outcome": "PASSED",
       "median_call_ns": 769537287
     },
-    "neoc/test_016_run_a_compiled_executable_safely.py::test_the_executable_never_carries_an_allow_once_answer": {
+    "neoc/test_016_run_a_compiled_executable_safely::the executable never carries an allow once answer": {
       "criteria": [
         [
           "neoc",
@@ -2773,7 +2773,7 @@
       "outcome": "PASSED",
       "median_call_ns": 771629508
     },
-    "neoc/test_016_run_a_compiled_executable_safely.py::test_the_executable_never_prompts_even_at_a_terminal": {
+    "neoc/test_016_run_a_compiled_executable_safely::the executable never prompts even at a terminal": {
       "criteria": [
         [
           "neoc",
@@ -2784,7 +2784,7 @@
       "outcome": "PASSED",
       "median_call_ns": 721899481
     },
-    "neoc/test_016_run_a_compiled_executable_safely.py::test_a_module_outside_the_carried_set_is_refused_saying_it_was_built_without_it": {
+    "neoc/test_016_run_a_compiled_executable_safely::a module outside the carried set is refused saying it was built without it": {
       "criteria": [
         [
           "neoc",
@@ -2795,7 +2795,7 @@
       "outcome": "PASSED",
       "median_call_ns": 607352855
     },
-    "neoc/test_016_run_a_compiled_executable_safely.py::test_the_refusal_shows_the_call_site": {
+    "neoc/test_016_run_a_compiled_executable_safely::the refusal shows the call site": {
       "criteria": [
         [
           "neoc",
@@ -2806,7 +2806,7 @@
       "outcome": "PASSED",
       "median_call_ns": 598260704
     },
-    "neoc/test_016_run_a_compiled_executable_safely.py::test_flags_and_a_neoc_json_beside_it_cannot_widen_an_executable": {
+    "neoc/test_016_run_a_compiled_executable_safely::flags and a neoc json beside it cannot widen an executable": {
       "criteria": [
         [
           "neoc",
@@ -2817,7 +2817,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1037496747
     },
-    "neoc/test_017_understand_a_failure.py::test_a_denied_module_shows_the_module_the_call_site_and_the_three_fixes": {
+    "neoc/test_017_understand_a_failure::a denied module shows the module the call site and the three fixes": {
       "criteria": [
         [
           "neoc",
@@ -2828,7 +2828,7 @@
       "outcome": "PASSED",
       "median_call_ns": 187978763
     },
-    "neoc/test_017_understand_a_failure.py::test_a_module_that_cannot_be_found_lists_everything_tried_in_loader_order": {
+    "neoc/test_017_understand_a_failure::a module that cannot be found lists everything tried in loader order": {
       "criteria": [
         [
           "neoc",
@@ -2839,7 +2839,7 @@
       "outcome": "PASSED",
       "median_call_ns": 189238248
     },
-    "neoc/test_017_understand_a_failure.py::test_a_name_that_looks_like_a_builtin_gets_the_closest_names": {
+    "neoc/test_017_understand_a_failure::a name that looks like a builtin gets the closest names": {
       "criteria": [
         [
           "neoc",
@@ -2850,7 +2850,7 @@
       "outcome": "PASSED",
       "median_call_ns": 409426161
     },
-    "neoc/test_017_understand_a_failure.py::test_an_abi_mismatch_names_both_strings_and_what_to_rebuild": {
+    "neoc/test_017_understand_a_failure::an abi mismatch names both strings and what to rebuild": {
       "criteria": [
         [
           "neoc",
@@ -2861,7 +2861,7 @@
       "outcome": "PASSED",
       "median_call_ns": 311540392
     },
-    "neoc/test_017_understand_a_failure.py::test_a_library_not_built_yet_names_the_file_and_says_to_run_cargo_build_release_at_compile": {
+    "neoc/test_017_understand_a_failure::a library not built yet names the file and says to run cargo build release at compile": {
       "criteria": [
         [
           "neoc",
@@ -2872,7 +2872,7 @@
       "outcome": "PASSED",
       "median_call_ns": 195013053
     },
-    "neoc/test_017_understand_a_failure.py::test_a_library_not_built_yet_says_to_run_cargo_build_release_at_run_time_too": {
+    "neoc/test_017_understand_a_failure::a library not built yet says to run cargo build release at run time too": {
       "criteria": [
         [
           "neoc",
@@ -2883,7 +2883,7 @@
       "outcome": "PASSED",
       "median_call_ns": 196993355
     },
-    "neoc/test_017_understand_a_failure.py::test_an_invalid_neoc_json_names_the_file_what_is_wrong_and_the_expected_shape[{ nope-not valid JSON]": {
+    "neoc/test_017_understand_a_failure::an invalid neoc json names the file what is wrong and the expected shape [not-valid-json]": {
       "criteria": [
         [
           "neoc",
@@ -2905,7 +2905,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198490316
     },
-    "neoc/test_017_understand_a_failure.py::test_an_unknown_module_in_a_flag_or_neoc_json_names_where_it_was_written": {
+    "neoc/test_017_understand_a_failure::an unknown module in a flag or neoc json names where it was written": {
       "criteria": [
         [
           "neoc",
@@ -2916,7 +2916,7 @@
       "outcome": "PASSED",
       "median_call_ns": 408158133
     },
-    "neoc/test_017_understand_a_failure.py::test_an_archive_over_a_limit_names_the_limit": {
+    "neoc/test_017_understand_a_failure::an archive over a limit names the limit": {
       "criteria": [
         [
           "neoc",
@@ -2927,7 +2927,7 @@
       "outcome": "PASSED",
       "median_call_ns": 435725215
     },
-    "neoc/test_017_understand_a_failure.py::test_a_runtime_error_in_a_script_shows_the_file_and_line": {
+    "neoc/test_017_understand_a_failure::a runtime error in a script shows the file and line": {
       "criteria": [
         [
           "neoc",
@@ -2938,7 +2938,7 @@
       "outcome": "PASSED",
       "median_call_ns": 398020946
     },
-    "neoc/test_017_understand_a_failure.py::test_a_failure_of_the_command_line_itself_is_one_line_starting_error[run-missing-script]": {
+    "neoc/test_017_understand_a_failure::a failure of the command line itself is one line starting error [run-missing-script]": {
       "criteria": [
         [
           "neoc",
@@ -2949,7 +2949,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188121743
     },
-    "neoc/test_017_understand_a_failure.py::test_a_failure_of_the_command_line_itself_is_one_line_starting_error[bundle-missing-entry]": {
+    "neoc/test_017_understand_a_failure::a failure of the command line itself is one line starting error [bundle-missing-entry]": {
       "criteria": [
         [
           "neoc",
@@ -2960,7 +2960,7 @@
       "outcome": "PASSED",
       "median_call_ns": 208044287
     },
-    "neoc/test_017_understand_a_failure.py::test_a_failure_of_the_command_line_itself_is_one_line_starting_error[init-without-kind]": {
+    "neoc/test_017_understand_a_failure::a failure of the command line itself is one line starting error [init-without-kind]": {
       "criteria": [
         [
           "neoc",
@@ -2971,7 +2971,7 @@
       "outcome": "PASSED",
       "median_call_ns": 199284951
     },
-    "neoc/test_017_understand_a_failure.py::test_a_failure_of_the_command_line_itself_is_one_line_starting_error[compile-missing-folder]": {
+    "neoc/test_017_understand_a_failure::a failure of the command line itself is one line starting error [compile-missing-folder]": {
       "criteria": [
         [
           "neoc",
@@ -2982,7 +2982,7 @@
       "outcome": "PASSED",
       "median_call_ns": 202638626
     },
-    "neoc/test_017_understand_a_failure.py::test_module_permission_and_configuration_failures_carry_stable_codes": {
+    "neoc/test_017_understand_a_failure::module permission and configuration failures carry stable codes": {
       "criteria": [
         [
           "neoc",
@@ -2993,7 +2993,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1643922263
     },
-    "neoc/test_017_understand_a_failure.py::test_e0003_engine_start_up": {
+    "neoc/test_017_understand_a_failure::e0003 engine start up": {
       "criteria": [
         [
           "neoc",
@@ -3026,7 +3026,7 @@
       "outcome": "PASSED",
       "median_call_ns": 202681073
     },
-    "neoc/test_018_use_built_in_modules.py::test_every_module_of_the_catalogue_is_present_and_requirable_with_allow[std]": {
+    "neoc/test_018_use_built_in_modules::every module of the catalogue is present and requirable with allow [std]": {
       "criteria": [
         [
           "neoc",
@@ -3037,7 +3037,7 @@
       "outcome": "PASSED",
       "median_call_ns": 204892786
     },
-    "neoc/test_018_use_built_in_modules.py::test_every_module_of_the_catalogue_is_present_and_requirable_with_allow[lib]": {
+    "neoc/test_018_use_built_in_modules::every module of the catalogue is present and requirable with allow [lib]": {
       "criteria": [
         [
           "neoc",
@@ -3048,7 +3048,7 @@
       "outcome": "PASSED",
       "median_call_ns": 201066381
     },
-    "neoc/test_018_use_built_in_modules.py::test_a_builtin_module_needs_nothing_installed_beyond_neoc": {
+    "neoc/test_018_use_built_in_modules::a builtin module needs nothing installed beyond neoc": {
       "criteria": [
         [
           "neoc",
@@ -3059,7 +3059,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188837396
     },
-    "neoc/test_018_use_built_in_modules.py::test_a_builtin_that_does_not_exist_lists_the_closest_names": {
+    "neoc/test_018_use_built_in_modules::a builtin that does not exist lists the closest names": {
       "criteria": [
         [
           "neoc",
@@ -3070,7 +3070,7 @@
       "outcome": "PASSED",
       "median_call_ns": 581483837
     },
-    "neoc/test_019_embed_the_runtime.py::test_embedder_chooses_builtin_modules": {
+    "neoc/test_019_embed_the_runtime::embedder chooses builtin modules": {
       "criteria": [
         [
           "neoc",
@@ -3081,7 +3081,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_019_embed_the_runtime.py::test_embedder_supplies_a_policy": {
+    "neoc/test_019_embed_the_runtime::embedder supplies a policy": {
       "criteria": [
         [
           "neoc",
@@ -3092,7 +3092,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_019_embed_the_runtime.py::test_embedder_supplies_where_luau_files_are_read_from": {
+    "neoc/test_019_embed_the_runtime::embedder supplies where luau files are read from": {
       "criteria": [
         [
           "neoc",
@@ -3103,7 +3103,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_019_embed_the_runtime.py::test_with_no_source_no_luau_file_is_read": {
+    "neoc/test_019_embed_the_runtime::with no source no luau file is read": {
       "criteria": [
         [
           "neoc",
@@ -3114,7 +3114,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_019_embed_the_runtime.py::test_native_code_loads_only_with_a_native_loader": {
+    "neoc/test_019_embed_the_runtime::native code loads only with a native loader": {
       "criteria": [
         [
           "neoc",
@@ -3125,7 +3125,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_019_embed_the_runtime.py::test_embedder_can_supply_lua_path_values": {
+    "neoc/test_019_embed_the_runtime::embedder can supply lua path values": {
       "criteria": [
         [
           "neoc",
@@ -3136,7 +3136,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_019_embed_the_runtime.py::test_a_worker_is_built_with_the_same_choices": {
+    "neoc/test_019_embed_the_runtime::a worker is built with the same choices": {
       "criteria": [
         [
           "neoc",
@@ -3147,7 +3147,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_020_run_an_inline_snippet.py::test_eval_runs_the_snippet_and_prints[-e]": {
+    "neoc/test_020_run_an_inline_snippet::eval runs the snippet and prints [-e]": {
       "criteria": [
         [
           "neoc",
@@ -3158,7 +3158,7 @@
       "outcome": "PASSED",
       "median_call_ns": 185043210
     },
-    "neoc/test_020_run_an_inline_snippet.py::test_eval_runs_the_snippet_and_prints[--eval]": {
+    "neoc/test_020_run_an_inline_snippet::eval runs the snippet and prints [--eval]": {
       "criteria": [
         [
           "neoc",
@@ -3180,7 +3180,7 @@
       "outcome": "PASSED",
       "median_call_ns": 193037204
     },
-    "neoc/test_020_run_an_inline_snippet.py::test_a_fault_in_the_snippet_names_the_chunk_eval": {
+    "neoc/test_020_run_an_inline_snippet::a fault in the snippet names the chunk eval": {
       "criteria": [
         [
           "neoc",
@@ -3191,7 +3191,7 @@
       "outcome": "PASSED",
       "median_call_ns": 373743288
     },
-    "neoc/test_020_run_an_inline_snippet.py::test_permissions_work_as_for_a_script_with_call_site_eval_line": {
+    "neoc/test_020_run_an_inline_snippet::permissions work as for a script with call site eval line": {
       "criteria": [
         [
           "neoc",
@@ -3213,7 +3213,7 @@
       "outcome": "PASSED",
       "median_call_ns": 402184171
     },
-    "neoc/test_020_run_an_inline_snippet.py::test_require_finds_luau_files_from_the_working_directory": {
+    "neoc/test_020_run_an_inline_snippet::require finds luau files from the working directory": {
       "criteria": [
         [
           "neoc",
@@ -3378,7 +3378,7 @@
       "outcome": "PASSED",
       "median_call_ns": 987016962
     },
-    "neoc/test_023_run_tests.py::test_a_green_test_file_ends_with_n_passed_and_exits_0": {
+    "neoc/test_023_run_tests::a green test file ends with n passed and exits 0": {
       "criteria": [
         [
           "neoc",
@@ -3389,7 +3389,7 @@
       "outcome": "PASSED",
       "median_call_ns": 407907421
     },
-    "neoc/test_023_run_tests.py::test_a_red_test_file_ends_with_n_passed_m_failed_and_exits_1": {
+    "neoc/test_023_run_tests::a red test file ends with n passed m failed and exits 1": {
       "criteria": [
         [
           "neoc",
@@ -3411,7 +3411,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197426029
     },
-    "neoc/test_023_run_tests.py::test_a_test_that_does_not_end_is_reported_as_timed_out_and_exits_124": {
+    "neoc/test_023_run_tests::a test that does not end is reported as timed out and exits 124": {
       "criteria": [
         [
           "neoc",
@@ -3422,7 +3422,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1193171729
     },
-    "neoc/test_023_run_tests.py::test_a_file_with_any_other_name_is_run_but_not_summarised_and_does_not_fail_the_run": {
+    "neoc/test_023_run_tests::a file with any other name is run but not summarised and does not fail the run": {
       "criteria": [
         [
           "neoc",
@@ -3433,7 +3433,7 @@
       "outcome": "PASSED",
       "median_call_ns": 190284379
     },
-    "neoc/test_023_run_tests.py::test_the_test_file_needs_lib_test_allowed_and_the_luau_lib_template_allows_it": {
+    "neoc/test_023_run_tests::the test file needs lib test allowed and the luau-lib template allows it": {
       "criteria": [
         [
           "neoc",
@@ -3444,7 +3444,7 @@
       "outcome": "PASSED",
       "median_call_ns": 594029227
     },
-    "neoc/test_023_run_tests.py::test_the_summary_uses_colour_codes_whether_or_not_the_output_is_a_terminal": {
+    "neoc/test_023_run_tests::the summary uses colour codes whether or not the output is a terminal": {
       "criteria": [
         [
           "neoc",
@@ -3455,7 +3455,7 @@
       "outcome": "PASSED",
       "median_call_ns": 417847938
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_successful_run_exits_0": {
+    "neoc/test_024_rely_on_exit_status::a successful run exits 0": {
       "criteria": [
         [
           "neoc",
@@ -3466,7 +3466,7 @@
       "outcome": "PASSED",
       "median_call_ns": 418295670
     },
-    "neoc/test_024_rely_on_exit_status.py::test_every_failure_of_a_run_exits_1": {
+    "neoc/test_024_rely_on_exit_status::every failure of a run exits 1": {
       "criteria": [
         [
           "neoc",
@@ -3477,7 +3477,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1633328503
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[unknown-subcommand]": {
+    "neoc/test_024_rely_on_exit_status::a mistake in the command line exits 2 [unknown-subcommand]": {
       "criteria": [
         [
           "neoc",
@@ -3488,7 +3488,7 @@
       "outcome": "PASSED",
       "median_call_ns": 202383759
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[unknown-flag]": {
+    "neoc/test_024_rely_on_exit_status::a mistake in the command line exits 2 [unknown-flag]": {
       "criteria": [
         [
           "neoc",
@@ -3510,7 +3510,7 @@
       "outcome": "PASSED",
       "median_call_ns": 201575387
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-flag-lua]": {
+    "neoc/test_024_rely_on_exit_status::a mistake in the command line exits 2 [removed-flag-lua]": {
       "criteria": [
         [
           "neoc",
@@ -3521,7 +3521,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198589170
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-build]": {
+    "neoc/test_024_rely_on_exit_status::a mistake in the command line exits 2 [removed-build]": {
       "criteria": [
         [
           "neoc",
@@ -3532,7 +3532,7 @@
       "outcome": "PASSED",
       "median_call_ns": 206667756
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-check]": {
+    "neoc/test_024_rely_on_exit_status::a mistake in the command line exits 2 [removed-check]": {
       "criteria": [
         [
           "neoc",
@@ -3543,7 +3543,7 @@
       "outcome": "PASSED",
       "median_call_ns": 203585191
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-fmt]": {
+    "neoc/test_024_rely_on_exit_status::a mistake in the command line exits 2 [removed-fmt]": {
       "criteria": [
         [
           "neoc",
@@ -3554,7 +3554,7 @@
       "outcome": "PASSED",
       "median_call_ns": 194881834
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-lsp]": {
+    "neoc/test_024_rely_on_exit_status::a mistake in the command line exits 2 [removed-lsp]": {
       "criteria": [
         [
           "neoc",
@@ -3565,7 +3565,7 @@
       "outcome": "PASSED",
       "median_call_ns": 193011471
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-flag-neoc]": {
+    "neoc/test_024_rely_on_exit_status::a mistake in the command line exits 2 [removed-flag-neoc]": {
       "criteria": [
         [
           "neoc",
@@ -3576,7 +3576,7 @@
       "outcome": "PASSED",
       "median_call_ns": 213167329
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[no-paths]": {
+    "neoc/test_024_rely_on_exit_status::a mistake in the command line exits 2 [no-paths]": {
       "criteria": [
         [
           "neoc",
@@ -3587,7 +3587,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198359186
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_test_that_hangs_past_its_limit_exits_124": {
+    "neoc/test_024_rely_on_exit_status::a test that hangs past its limit exits 124": {
       "criteria": [
         [
           "neoc",
@@ -3598,7 +3598,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1208091609
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_process_the_script_started_does_not_outlive_the_run[success]": {
+    "neoc/test_024_rely_on_exit_status::a process the script started does not outlive the run [success]": {
       "criteria": [
         [
           "neoc",
@@ -3609,7 +3609,7 @@
       "outcome": "PASSED",
       "median_call_ns": 213243599
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_process_the_script_started_does_not_outlive_the_run[error]": {
+    "neoc/test_024_rely_on_exit_status::a process the script started does not outlive the run [error]": {
       "criteria": [
         [
           "neoc",
@@ -3620,7 +3620,7 @@
       "outcome": "PASSED",
       "median_call_ns": 219340209
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_process_the_script_started_does_not_outlive_the_run[failed-test]": {
+    "neoc/test_024_rely_on_exit_status::a process the script started does not outlive the run [failed-test]": {
       "criteria": [
         [
           "neoc",
@@ -3631,7 +3631,7 @@
       "outcome": "PASSED",
       "median_call_ns": 212204111
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_process_the_script_started_does_not_outlive_the_run[timeout]": {
+    "neoc/test_024_rely_on_exit_status::a process the script started does not outlive the run [timeout]": {
       "criteria": [
         [
           "neoc",
@@ -3642,7 +3642,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1219349370
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_signal_tells_the_script_to_shut_down_and_the_run_ends_when_it_has[sigterm]": {
+    "neoc/test_024_rely_on_exit_status::a signal tells the script to shut down and the run ends when it has [sigterm]": {
       "criteria": [
         [
           "neoc",
@@ -3653,7 +3653,7 @@
       "outcome": "PASSED",
       "median_call_ns": 315289377
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_signal_tells_the_script_to_shut_down_and_the_run_ends_when_it_has[ctrl-c]": {
+    "neoc/test_024_rely_on_exit_status::a signal tells the script to shut down and the run ends when it has [ctrl-c]": {
       "criteria": [
         [
           "neoc",
@@ -3664,7 +3664,7 @@
       "outcome": "PASSED",
       "median_call_ns": 315514680
     },
-    "neoc/test_024_rely_on_exit_status.py::test_a_script_that_never_waits_for_the_signal_is_still_interrupted": {
+    "neoc/test_024_rely_on_exit_status::a script that never waits for the signal is still interrupted": {
       "criteria": [
         [
           "neoc",
@@ -3675,7 +3675,7 @@
       "outcome": "XFAIL",
       "median_call_ns": null
     },
-    "neoc/test_024_trace_capture.py::test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_values[file]": {
+    "neoc/test_024_trace_capture::opt-in trace records execution phase duration and exit without script values [file]": {
       "criteria": [
         [
           "neoc",
@@ -3686,7 +3686,7 @@
       "outcome": "PASSED",
       "median_call_ns": 831223543
     },
-    "neoc/test_024_trace_capture.py::test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_values[eval]": {
+    "neoc/test_024_trace_capture::opt-in trace records execution phase duration and exit without script values [eval]": {
       "criteria": [
         [
           "neoc",
@@ -3697,7 +3697,7 @@
       "outcome": "PASSED",
       "median_call_ns": 837586069
     },
-    "neoc/test_024_trace_capture.py::test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_values[package]": {
+    "neoc/test_024_trace_capture::opt-in trace records execution phase duration and exit without script values [package]": {
       "criteria": [
         [
           "neoc",
@@ -3708,7 +3708,7 @@
       "outcome": "PASSED",
       "median_call_ns": 877458988
     },
-    "neoc/test_024_trace_capture.py::test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_values[compiled]": {
+    "neoc/test_024_trace_capture::opt-in trace records execution phase duration and exit without script values [compiled]": {
       "criteria": [
         [
           "neoc",
@@ -3719,7 +3719,7 @@
       "outcome": "PASSED",
       "median_call_ns": 825333253
     },
-    "neoc/test_025_workers_inherit_permissions.py::test_a_worker_can_load_exactly_the_modules_the_run_allowed": {
+    "neoc/test_025_workers_inherit_permissions::a worker can load exactly the modules the run allowed": {
       "criteria": [
         [
           "neoc",
@@ -3730,7 +3730,7 @@
       "outcome": "PASSED",
       "median_call_ns": 214501320
     },
-    "neoc/test_025_workers_inherit_permissions.py::test_a_module_a_worker_requires_unallowed_is_refused_with_the_call_site": {
+    "neoc/test_025_workers_inherit_permissions::a module a worker requires unallowed is refused with the call site": {
       "criteria": [
         [
           "neoc",
@@ -3741,7 +3741,7 @@
       "outcome": "PASSED",
       "median_call_ns": 571595831
     },
-    "neoc/test_025_workers_inherit_permissions.py::test_an_answer_given_for_a_worker_holds_for_the_script_and_other_workers[once]": {
+    "neoc/test_025_workers_inherit_permissions::an answer given for a worker holds for the script and other workers [once]": {
       "criteria": [
         [
           "neoc",
@@ -3752,7 +3752,7 @@
       "outcome": "PASSED",
       "median_call_ns": 363224993
     },
-    "neoc/test_025_workers_inherit_permissions.py::test_an_answer_given_for_a_worker_holds_for_the_script_and_other_workers[always]": {
+    "neoc/test_025_workers_inherit_permissions::an answer given for a worker holds for the script and other workers [always]": {
       "criteria": [
         [
           "neoc",
@@ -3763,7 +3763,7 @@
       "outcome": "PASSED",
       "median_call_ns": 350060257
     },
-    "neoc/test_025_workers_inherit_permissions.py::test_an_answer_given_for_a_worker_holds_for_the_script_and_other_workers[no]": {
+    "neoc/test_025_workers_inherit_permissions::an answer given for a worker holds for the script and other workers [no]": {
       "criteria": [
         [
           "neoc",
@@ -3774,7 +3774,7 @@
       "outcome": "PASSED",
       "median_call_ns": 369117433
     },
-    "neoc/test_025_workers_inherit_permissions.py::test_a_worker_finds_luau_files_as_its_parent_does_and_has_the_same_globals_removed": {
+    "neoc/test_025_workers_inherit_permissions::a worker finds luau files as its parent does and has the same globals removed": {
       "criteria": [
         [
           "neoc",
@@ -3785,7 +3785,7 @@
       "outcome": "PASSED",
       "median_call_ns": 209600121
     },
-    "neoc/test_025_workers_inherit_permissions.py::test_a_worker_finds_native_libraries_as_its_parent_does": {
+    "neoc/test_025_workers_inherit_permissions::a worker finds native libraries as its parent does": {
       "criteria": [
         [
           "neoc",
@@ -3796,7 +3796,7 @@
       "outcome": "PASSED",
       "median_call_ns": 301937801
     },
-    "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices": {
+    "neoc/test_025_workers_inherit_permissions::a worker of an embedder is built with the embedders choices": {
       "criteria": [
         [
           "neoc",
@@ -3807,7 +3807,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_a_shebang_or_bom_script_runs_and_keeps_its_line_numbers[shebang]": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::a shebang or bom script runs and keeps its line numbers [shebang]": {
       "criteria": [
         [
           "neoc",
@@ -3818,7 +3818,7 @@
       "outcome": "PASSED",
       "median_call_ns": 209010269
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_a_shebang_or_bom_script_runs_and_keeps_its_line_numbers[byte-order-mark]": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::a shebang or bom script runs and keeps its line numbers [byte-order-mark]": {
       "criteria": [
         [
           "neoc",
@@ -3829,7 +3829,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197522507
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_luau_types_interpolation_and_continue_are_accepted_and_types_unchecked": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::luau types interpolation and continue are accepted and types unchecked": {
       "criteria": [
         [
           "neoc",
@@ -3840,7 +3840,7 @@
       "outcome": "PASSED",
       "median_call_ns": 208153467
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_a_file_with_compiled_bytecode_is_refused_and_never_run": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::a file with compiled bytecode is refused and never run": {
       "criteria": [
         [
           "neoc",
@@ -3851,7 +3851,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198705866
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_a_neoc_path_is_refused_before_anything_runs": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::a neoc path is refused before anything runs": {
       "criteria": [
         [
           "neoc",
@@ -3862,7 +3862,7 @@
       "outcome": "PASSED",
       "median_call_ns": 209796838
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args0]": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::the retired languages commands and flags are usage errors [build]": {
       "criteria": [
         [
           "neoc",
@@ -3873,7 +3873,7 @@
       "outcome": "PASSED",
       "median_call_ns": 188473198
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args1]": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::the retired languages commands and flags are usage errors [check x.luau]": {
       "criteria": [
         [
           "neoc",
@@ -3884,7 +3884,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197779807
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args2]": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::the retired languages commands and flags are usage errors [fmt]": {
       "criteria": [
         [
           "neoc",
@@ -3895,7 +3895,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198549798
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args3]": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::the retired languages commands and flags are usage errors [lsp]": {
       "criteria": [
         [
           "neoc",
@@ -3906,7 +3906,7 @@
       "outcome": "PASSED",
       "median_call_ns": 200350760
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args4]": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::the retired languages commands and flags are usage errors [run --lua x.luau]": {
       "criteria": [
         [
           "neoc",
@@ -3917,7 +3917,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198797845
     },
-    "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args5]": {
+    "neoc/test_026_run_scripts_as_plain_luau_text::the retired languages commands and flags are usage errors [run --neoc x.luau]": {
       "criteria": [
         [
           "neoc",
@@ -3928,7 +3928,7 @@
       "outcome": "PASSED",
       "median_call_ns": 197730013
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_native_libraries_are_kept_under_the_cache_folder_by_hash[home]": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::native libraries are kept under the cache folder by hash [home]": {
       "criteria": [
         [
           "neoc",
@@ -3939,7 +3939,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1730428580
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_native_libraries_are_kept_under_the_cache_folder_by_hash[xdg]": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::native libraries are kept under the cache folder by hash [xdg]": {
       "criteria": [
         [
           "neoc",
@@ -3950,7 +3950,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1738336290
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_trust_answers_are_kept_under_the_config_folder_by_hash[home]": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::trust answers are kept under the config folder by hash [home]": {
       "criteria": [
         [
           "neoc",
@@ -3961,7 +3961,7 @@
       "outcome": "PASSED",
       "median_call_ns": 348672013
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_trust_answers_are_kept_under_the_config_folder_by_hash[xdg]": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::trust answers are kept under the config folder by hash [xdg]": {
       "criteria": [
         [
           "neoc",
@@ -3972,7 +3972,7 @@
       "outcome": "PASSED",
       "median_call_ns": 357245153
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_an_empty_xdg_variable_counts_as_not_set": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::an empty xdg variable counts as not set": {
       "criteria": [
         [
           "neoc",
@@ -3983,7 +3983,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1127308625
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_with_neither_the_xdg_variable_nor_home_neoc_stops_saying_what_to_set": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::with neither the xdg variable nor home neoc stops saying what to set": {
       "criteria": [
         [
           "neoc",
@@ -3994,7 +3994,7 @@
       "outcome": "PASSED",
       "median_call_ns": 198545483
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_the_cache_variable_is_named_when_the_cache_is_what_is_needed": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::the cache variable is named when the cache is what is needed": {
       "criteria": [
         [
           "neoc",
@@ -4005,7 +4005,7 @@
       "outcome": "PASSED",
       "median_call_ns": 837725007
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_a_library_is_written_once_per_hash_and_never_overwritten": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::a library is written once per hash and never overwritten": {
       "criteria": [
         [
           "neoc",
@@ -4016,7 +4016,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1307056746
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_two_runs_at_once_never_see_half_a_file": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::two runs at once never see half a file": {
       "criteria": [
         [
           "neoc",
@@ -4027,7 +4027,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1202962930
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_deleting_the_cache_is_safe": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::deleting the cache is safe": {
       "criteria": [
         [
           "neoc",
@@ -4038,7 +4038,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1095901062
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_deleting_a_trust_file_is_safe_and_the_archive_asks_again": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::deleting a trust file is safe and the archive asks again": {
       "criteria": [
         [
           "neoc",
@@ -4049,7 +4049,7 @@
       "outcome": "PASSED",
       "median_call_ns": 918649573
     },
-    "neoc/test_027_know_where_neoc_keeps_its_files.py::test_apart_from_those_two_folders_neoc_writes_only_what_was_asked": {
+    "neoc/test_027_know_where_neoc_keeps_its_files::apart from those two folders neoc writes only what was asked": {
       "criteria": [
         [
           "neoc",
@@ -4060,7 +4060,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1742648272
     },
-    "neoc/test_examples.py::test_text_utils_test_passes": {
+    "neoc/test_examples::text utils test passes": {
       "criteria": [
         [
           "neoc",
@@ -4071,7 +4071,7 @@
       "outcome": "PASSED",
       "median_call_ns": 213299185
     },
-    "neoc/test_examples.py::test_text_utils_example_requires_its_neighbour": {
+    "neoc/test_examples::text utils example requires its neighbour": {
       "criteria": [
         [
           "neoc",
@@ -4082,7 +4082,7 @@
       "outcome": "PASSED",
       "median_call_ns": 194550097
     },
-    "neoc/test_examples.py::test_greeter_app_uses_text_utils_through_lua_path": {
+    "neoc/test_examples::greeter app uses text utils through lua path": {
       "criteria": [
         [
           "neoc",
@@ -4093,7 +4093,7 @@
       "outcome": "PASSED",
       "median_call_ns": 423952072
     },
-    "neoc/test_examples.py::test_greeter_app_bundles_into_one_file_that_runs_without_lua_path": {
+    "neoc/test_examples::greeter app bundles into one file that runs without lua path": {
       "criteria": [
         [
           "neoc",
@@ -4109,7 +4109,7 @@
       "outcome": "PASSED",
       "median_call_ns": 432639831
     },
-    "neoc/test_examples.py::test_neocloud_demo_bundles_text_utils_in_through_lua_path": {
+    "neoc/test_examples::neocloud demo bundles text utils in through lua path": {
       "criteria": [
         [
           "neoc",
@@ -4120,7 +4120,7 @@
       "outcome": "PASSED",
       "median_call_ns": 212901765
     },
-    "neoc/test_examples.py::test_fast_hash_loads_from_its_cpath_line_and_is_refused_unless_allowed": {
+    "neoc/test_examples::fast hash loads from its cpath line and is refused unless allowed": {
       "criteria": [
         [
           "neoc",
@@ -4136,7 +4136,7 @@
       "outcome": "PASSED",
       "median_call_ns": 404740904
     },
-    "neoc/test_examples.py::test_hash_tool_runs_and_compiles_to_an_executable_that_needs_nothing_beside_it": {
+    "neoc/test_examples::hash tool runs and compiles to an executable that needs nothing beside it": {
       "criteria": [
         [
           "neoc",

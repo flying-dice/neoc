@@ -3,13 +3,15 @@
 --
 --   scripts/lute.sh run crates/neocloud/benchmarks/features/bench.luau validate [--out DIR]
 --   scripts/lute.sh run crates/neocloud/benchmarks/features/bench.luau run --suite S --out DIR [--rounds N] [--runner R]
---       [--baseline FILE] [--tolerance X] [--noise-floor-ms X] [-- pytest args]
+--       [--baseline FILE] [--tolerance X] [--noise-floor-ms X] [-- spec runner args (neocloud-ui: pytest args)]
 --   scripts/lute.sh run crates/neocloud/benchmarks/features/bench.luau compare --case C --out DIR [--rounds N]
 --       [--neoc-bin P] [--resty-bin P] [-- args]
 --
--- The acceptance tests this times are the spec's pytest suites (spec/), so `validate` and `run` start pytest with
--- `python3` (the spec's Python environment, with feature_receipts.py, the pytest plugin beside this file, which
--- stays Python). Everything else, the traceability read of the requirements vault included, is Luau.
+-- The acceptance tests this times are the spec's Luau suites (spec/run.luau): `run` starts the runner with `--receipts` and reads
+-- each test's outcome and seconds from the file it writes after the verdict; `validate` reads the tests and the criteria they
+-- encode from spec/items.luau (source: spec-items.luau beside this file). Only the console's Playwright lane
+-- (`neocloud-ui`, spec/neocloud/ui) is still pytest: it runs under `python3` with feature_receipts.py, the plugin beside
+-- this file, and is collected by reading its story markers. The requirements vault is read here, in Luau.
 -- `process` shows a command's output when it ends rather than line by line (Lute's `process.run` does not stream).
 
 local process_lib = require("@lute/process")
@@ -24,46 +26,60 @@ local OPENRESTY = pylib.dirname(HERE) .. "/openresty"
 
 local bench = {}
 
-local SUITES = {
+-- A lane is a selection of spec tests: `suite` is the spec runner's suite (`neoc` or `neocloud`), `entries` are exact test
+-- ids (`<suite>/<file>::<name>`) or a whole spec file (`<suite>/<file>`), or with `all` every test of the suite less the
+-- `exclude`d files. The `neocloud-ui` lane is the console's Playwright suite (spec/neocloud/ui, still pytest): it has no
+-- spec-runner ids, runs under pytest and the feature_receipts.py plugin, and is collected by reading its story markers.
+local LANES = {
 	{
 		"embedding",
 		{
-			"neoc/test_019_embed_the_runtime.py",
-			"neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices",
+			suite = "neoc",
+			entries = {
+				"neoc/test_019_embed_the_runtime",
+				"neoc/test_025_workers_inherit_permissions::a worker of an embedder is built with the embedders choices",
+			},
 		},
 	},
-	{ "neoc", { "neoc" } },
+	{ "neoc", { suite = "neoc", all = true } },
 	{
 		"neoc-host",
 		{
-			"neoc/test_002_decide_at_a_permission_prompt.py::test_the_prompt_names_the_module_the_call_site_and_goes_to_stderr",
-			"neoc/test_004_refuse_clearly_without_a_terminal.py::test_with_no_terminal_an_unallowed_module_does_not_wait_for_input",
-			"neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it",
-			"neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_dependency_is_a_relative_path_inside_a_checkout",
+			suite = "neoc",
+			entries = {
+				"neoc/test_002_decide_at_a_permission_prompt::the prompt names the module the call site and goes to stderr",
+				"neoc/test_004_refuse_clearly_without_a_terminal::with no terminal an unallowed module does not wait for input",
+				"neoc/test_013_build_a_native_module_with_cargo::a scaffolded crate builds with cargo build release and neoc runs it",
+				"neoc/test_013_build_a_native_module_with_cargo::neoc module dependency is a relative path inside a checkout",
+			},
 		},
 	},
-	{ "neocloud-api", { "neocloud", "--ignore=neocloud/ui", "--ignore=neocloud/test_001_bundled_offline.py" } },
-	{ "neocloud-ui", { "neocloud/ui" } },
-	{ "neocloud-offline", { "neocloud/test_001_bundled_offline.py" } },
+	{ "neocloud-api", { suite = "neocloud", all = true, exclude = { "neocloud/test_001_bundled_offline" } } },
+	{ "neocloud-ui", { pytest = { "neocloud/ui" } } },
+	{ "neocloud-offline", { suite = "neocloud", entries = { "neocloud/test_001_bundled_offline" } } },
 	{
 		"neocloud-embedded",
 		{
-			"neocloud/test_001_one_node.py::test_first_start_downloads_the_database_server_once",
-			"neocloud/test_001_one_node.py::test_node_answers_on_every_surface_within_the_start_bounds",
-			"neocloud/test_001_one_node.py::test_default_listen_address_is_loopback_8080",
-			"neocloud/test_001_one_node.py::test_state_survives_a_restart",
-			"neocloud/test_001_one_node.py::test_a_setting_is_a_flag_or_an_environment_variable_and_empty_means_unset",
-			"neocloud/test_001_one_node.py::test_an_empty_numeric_setting_means_unset",
-			"neocloud/test_001_one_node.py::test_a_node_stops_on_a_signal_and_stops_its_database",
-			"neocloud/test_008_dev.py",
-			"neocloud/test_015_add_from_releases.py::test_the_token_is_encrypted_even_without_a_cluster_key_on_a_single_node",
-			"neocloud/test_025_vars_secrets.py::test_a_single_node_with_no_cluster_key_makes_one_and_encrypts",
-			"neocloud/test_037_health_and_auth.py::test_a_loopback_node_does_not_warn",
+			suite = "neocloud",
+			entries = {
+				"neocloud/test_001_one_node::first start downloads the database server once",
+				"neocloud/test_001_one_node::node answers on every surface within the start bounds",
+				"neocloud/test_001_one_node::default listen address is loopback 8080",
+				"neocloud/test_001_one_node::state survives a restart",
+				"neocloud/test_001_one_node::a setting is a flag or an environment variable and empty means unset",
+				"neocloud/test_001_one_node::an empty numeric setting means unset",
+				"neocloud/test_001_one_node::a node stops on a signal and stops its database [15]",
+				"neocloud/test_001_one_node::a node stops on a signal and stops its database [2]",
+				"neocloud/test_008_dev",
+				"neocloud/test_015_add_from_releases::the token is encrypted even without a cluster key on a single node",
+				"neocloud/test_025_vars_secrets::a single node with no cluster key makes one and encrypts",
+				"neocloud/test_037_health_and_auth::a loopback node does not warn",
+			},
 		},
 	},
 }
 local SUITE_PATHS = {}
-for _, entry in SUITES do
+for _, entry in LANES do
 	SUITE_PATHS[entry[1]] = entry[2]
 end
 local FEATURES = HERE .. "/features.json"
@@ -74,7 +90,7 @@ local GHERKIN = {
 	neoc = { REPO .. "/crates/neoc/features" },
 	neocloud = { REPO .. "/crates/neocloud/console/features", REPO .. "/crates/neocloud/features" },
 }
-bench.SUITES = SUITES
+bench.LANES = LANES
 bench.GHERKIN = GHERKIN
 
 -- Python's repr of a str and of a list of str, for messages.
@@ -679,9 +695,15 @@ local function sorted_unique(values)
 end
 
 function bench.validate(out, manifest)
-	local code, selection = bench.pytest_run(out .. "/collection", nil, {}, true)
-	if code ~= 0 or selection == nil then
-		error(`Spec collection failed ({code}); see {out}/collection/pytest.log`, 0)
+	pylib.mkdirs(out)
+	local selection = { items = {} }
+	for _, suite in { "neoc", "neocloud" } do
+		for _, item in bench.spec_items(suite) do
+			table.insert(selection.items, item)
+		end
+	end
+	for _, item in bench.ui_items() do
+		table.insert(selection.items, item)
 	end
 	for _, project in { "neoc", "neocloud" } do
 		for _, item in bench.gherkin_items(project, GHERKIN[project]) do
@@ -703,7 +725,7 @@ function bench.validate(out, manifest)
 	end
 	bench.verify_evidence(HERE .. "/references")
 	local timings = {}
-	for _, entry in SUITES do
+	for _, entry in LANES do
 		local lane = entry[1]
 		local reference = HERE .. "/references/" .. lane .. ".json"
 		if pylib.isFile(reference) then
@@ -809,6 +831,240 @@ function bench.validate(out, manifest)
 		`Validated {story_count} stories, {criteria_count} criteria, {modules} platform modules and {#selection.items} collected tests with {gaps} documented coverage gaps.`
 	)
 	return inventory
+end
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- The spec runner (spec/run.luau) and its receipts
+
+local SPEC_ROOT = pylib.env("BENCH_SPEC_ROOT") or REPO
+
+local function lute_run(script: string, args, cwd: string, env, log: string?)
+	local command = { process_lib.execPath(), "run", script }
+	for _, a in args do
+		table.insert(command, a)
+	end
+	return command
+end
+
+--- The tests of a spec suite and the criteria each encodes ({ id, criteria } in registration order), read by
+--- spec/items.luau without running any (crates/neocloud/benchmarks/features/spec-items.luau is its source).
+function bench.spec_items(suite: string)
+	local script = SPEC_ROOT .. "/spec/items.luau"
+	if not pylib.isFile(script) then
+		error(`{script} is missing: copy features/spec-items.luau there`, 0)
+	end
+	local result = pylib.run(lute_run(script, { suite }), { cwd = SPEC_ROOT })
+	if result.code ~= 0 then
+		error(`Spec collection failed for {suite} ({result.code}): {string.sub(result.stdout .. result.stderr, 1, 600)}`, 0)
+	end
+	local items = {}
+	for _, item in pylib.loads(result.stdout).items do
+		local criteria = pylib.array()
+		for _, ref in item.criteria do
+			table.insert(criteria, pylib.array({ ref[1], ref[2], ref[3] }))
+		end
+		table.insert(items, { nodeid = item.id, criteria = criteria })
+	end
+	return items
+end
+
+--- A lane's selected tests, in the suite's registration order.
+function bench.lane_items(lane: string)
+	local spec = SUITE_PATHS[lane]
+	local items = bench.spec_items(spec.suite)
+	local selected = {}
+	local function in_file(id: string, prefix: string): boolean
+		return string.sub(id, 1, #prefix + 2) == prefix .. "::"
+	end
+	for _, item in items do
+		local keep = false
+		if spec.all then
+			keep = true
+			for _, file in spec.exclude or {} do
+				if in_file(item.nodeid, file) then
+					keep = false
+				end
+			end
+		else
+			for _, entry in spec.entries do
+				if item.nodeid == entry or in_file(item.nodeid, entry) then
+					keep = true
+				end
+			end
+		end
+		if keep then
+			table.insert(selected, item)
+		end
+	end
+	if not spec.all then
+		for _, entry in spec.entries do
+			local found = false
+			for _, item in selected do
+				if item.nodeid == entry or string.sub(item.nodeid, 1, #entry + 2) == entry .. "::" then
+					found = true
+				end
+			end
+			if not found then
+				error(`{lane}: {entry} names no spec test`, 0)
+			end
+		end
+	end
+	return selected
+end
+
+--- Runs a spec lane once under the Luau runner; returns the runner's exit code and the selection ({ target, items }) its
+--- receipts confirm, or nil when it wrote none. `extra` are the runner's own arguments (`--target docker`, filter text).
+function bench.spec_run(out: string, lane: string, extra)
+	pylib.mkdirs(out)
+	local spec = SUITE_PATHS[lane]
+	local items = bench.lane_items(lane)
+	-- `extra`: runner options (each takes a value, as `--target docker`) and filter texts; a filter narrows the lane to the
+	-- tests whose `<file>::<name>` contains it (the runner would add filters to --ids-file, not narrow it)
+	local options, filters = {}, {}
+	local index = 1
+	while index <= #extra do
+		if string.sub(extra[index], 1, 2) == "--" then
+			table.insert(options, extra[index])
+			if string.find(extra[index], "=", 1, true) == nil then
+				table.insert(options, extra[index + 1])
+				index += 1
+			end
+		else
+			table.insert(filters, extra[index])
+		end
+		index += 1
+	end
+	if #filters > 0 then
+		local narrowed = {}
+		for _, item in items do
+			for _, filter in filters do
+				if string.find(item.nodeid, filter, 1, true) then
+					table.insert(narrowed, item)
+					break
+				end
+			end
+		end
+		items = narrowed
+	end
+	local ids = {}
+	for _, item in items do
+		table.insert(ids, item.nodeid)
+	end
+	pylib.write(out .. "/ids.txt", table.concat(ids, "\n") .. "\n")
+	local env = environ()
+	if lane ~= "neocloud-embedded" then
+		env.GITHUB_TOKEN = nil
+	end
+	local args = { spec.suite, "--receipts", out .. "/receipts.json", "--ids-file", out .. "/ids.txt" }
+	for _, option in options do
+		table.insert(args, option)
+	end
+	local isolated_home = nil
+	if lane == "neocloud-embedded" then
+		isolated_home = pylib.mkdtemp("neocloud-embedded-")
+		env.HOME = isolated_home
+		env.NEOC_FEATURE_EMBEDDED_HOME_ISOLATED = "1"
+	end
+	local ok, code = pcall(process, lute_run(SPEC_ROOT .. "/spec/run.luau", args), SPEC_ROOT, env, out .. "/spec.log", true)
+	if isolated_home then
+		pylib.rmtree(isolated_home)
+	end
+	if not ok then
+		error(code, 0)
+	end
+	local path = out .. "/receipts.json"
+	if not pylib.isFile(path) then
+		return code, nil
+	end
+	local receipts = read(path)
+	if receipts.complete ~= true then
+		return code, nil
+	end
+	-- the selection is what the receipts name
+	local ran = {}
+	for _, test in receipts.tests do
+		ran[test.id] = true
+	end
+	local kept = {}
+	for _, item in items do
+		if ran[item.nodeid] then
+			table.insert(kept, item)
+		end
+	end
+	return code, { target = receipts.target, items = kept }
+end
+
+local OUTCOMES = { passed = "PASSED", failed = "FAILED", skipped = "SKIPPED" }
+
+--- The per-test records of one round from the runner's receipts, as `summarize` makes them from pytest's.
+function bench.summarize_spec(selection, out)
+	local receipts = read(out .. "/receipts.json")
+	if receipts.complete ~= true or receipts.exit ~= 0 then
+		error(`The spec run did not complete cleanly (exit {receipts.exit})`, 0)
+	end
+	local selected, order = {}, {}
+	for _, item in selection.items do
+		if selected[item.nodeid] == nil then
+			table.insert(order, item.nodeid)
+		end
+		selected[item.nodeid] = item.criteria
+	end
+	if #order == 0 then
+		error("No feature tests selected", 0)
+	end
+	local observed = {}
+	for _, test in receipts.tests do
+		if observed[test.id] ~= nil then
+			error(`Duplicate receipt for {test.id}`, 0)
+		end
+		observed[test.id] = test
+	end
+	verify_keys("Feature receipts", order, observed)
+	local records = {}
+	for _, nodeid in order do
+		local test = observed[nodeid]
+		local outcome = OUTCOMES[test.outcome]
+		if outcome == nil then
+			error(`Unknown outcome {test.outcome} for {nodeid}`, 0)
+		end
+		records[nodeid] = pylib.ordered({
+			criteria = selected[nodeid],
+			outcome = outcome,
+			call_ns = if outcome == "PASSED" then pylib.roundInt(test.seconds * 1e9) else pylib.null,
+		}, { "criteria", "outcome", "call_ns" })
+	end
+	return pylib.ordered(records, order)
+end
+
+--- The console's pytest tests as collected items, read from their story markers (no Python needed to collect them):
+--- `@pytest.mark.story("<project>", "<story id>", ac=<n or (n, m)>)` above a `def test_...`.
+function bench.ui_items()
+	local items = {}
+	local folder = SPEC .. "/neocloud/ui"
+	for _, file in pylib.glob(folder, "test_*.py") do
+		local pending = {}
+		local constant = nil -- STORY = "012" at the top of a file stands for the story id in its markers
+		for _, line in pylib.splitlines(pylib.read(folder .. "/" .. file)) do
+			constant = string.match(line, '^STORY = "(%d+)"') or constant
+			local project, story, ac = string.match(line, '^@pytest%.mark%.story%("([%w_]+)",%s*"(%d+)",%s*ac=([%d,%s%(%)]+)%)')
+			if not project then
+				project, ac = string.match(line, '^@pytest%.mark%.story%("([%w_]+)",%s*STORY,%s*ac=([%d,%s%(%)]+)%)')
+				story = constant
+			end
+			if project then
+				for number in string.gmatch(ac, "%d+") do
+					table.insert(pending, pylib.array({ project, story, tonumber(number) }))
+				end
+			else
+				local name = string.match(line, "^def (test_[%w_]+)%(")
+				if name then
+					table.insert(items, { nodeid = `neocloud/ui/{file}::{name}`, criteria = pylib.array(pending) })
+					pending = {}
+				end
+			end
+		end
+	end
+	return items
 end
 
 local function phases(path)
@@ -944,6 +1200,8 @@ end
 
 local function comparable_configuration(report)
 	local config = pylib.deepcopy(report.configuration)
+	-- the Python interpreter's version is not part of a spec-runner round (the references of a pytest round hold it)
+	config.python = nil
 	-- New optional fixtures are inactive on older lanes unless explicitly enabled.
 	local settings = config.dependency_settings or {}
 	config.dependency_settings = nil
@@ -1025,18 +1283,25 @@ function bench.workload_changes(control, candidate)
 	return added, removed
 end
 
-function bench.provenance()
+function bench.provenance(lane)
 	local revision = pylib.output({ "git", "rev-parse", "HEAD" }, { cwd = REPO })
 	local status = pylib.run({ "git", "status", "--porcelain" }, { cwd = REPO }).stdout
 	local worktree = pylib.array(pylib.splitlines(status))
-	local version, platform_name = python_facts()
-	return pylib.ordered({
+	local record = {
 		revision = revision,
 		worktree = worktree,
-		python = version,
-		system = platform_name,
+		system = pylib.strip(pylib.run({ "uname", "-sr" }).stdout),
 		machine = uname("-m"),
-	}, { "revision", "worktree", "python", "system", "machine" })
+	}
+	local order = { "revision", "worktree", "system", "machine" }
+	-- the Python interpreter matters only to the lane that still runs under pytest
+	if lane == "neocloud-ui" then
+		local version, platform_name = python_facts()
+		record.python = version
+		record.system = platform_name
+		table.insert(order, 3, "python")
+	end
+	return pylib.ordered(record, order)
 end
 
 local function truthy_env(key: string): boolean
@@ -1079,7 +1344,7 @@ function bench.run(args, manifest)
 			table.insert(extra, "local")
 		end
 	end
-	local host = bench.provenance()
+	local host = bench.provenance(args.suite)
 	local input_keys = {
 		"NEOC_BIN",
 		"NEOCLOUD_BIN",
@@ -1121,9 +1386,15 @@ function bench.run(args, manifest)
 	end
 	for number = 1, args.rounds do
 		local directory = out .. "/" .. string.format("round-%02d", number)
-		local code, selection = bench.pytest_run(directory, args.suite, extra)
+		local code, selection
+		local spec_lane = SUITE_PATHS[args.suite].suite ~= nil
+		if spec_lane then
+			code, selection = bench.spec_run(directory, args.suite, extra)
+		else
+			code, selection = bench.pytest_run(directory, args.suite, extra)
+		end
 		if code ~= 0 then
-			table.insert(failures, `Round {number}: pytest exited {code}, see {directory}/pytest.log`)
+			table.insert(failures, `Round {number}: {if spec_lane then "the spec run" else "pytest"} exited {code}, see {directory}/{if spec_lane then "spec" else "pytest"}.log`)
 		end
 		if not selection then
 			table.insert(failures, `Round {number}: no selection receipt`)
@@ -1136,7 +1407,7 @@ function bench.run(args, manifest)
 			table.insert(failures, `Round {number}: selected tests, order, criteria or target changed`)
 		end
 		local ok, record = pcall(function()
-			local rec = bench.summarize(selection, directory)
+			local rec = if spec_lane then bench.summarize_spec(selection, directory) else bench.summarize(selection, directory)
 			for _, test in rec do
 				for _, ref in test.criteria do
 					if not criteria[criterion_id(ref)] then
@@ -1172,9 +1443,8 @@ function bench.run(args, manifest)
 			runner = args.runner or pylib.null,
 			machine = host.machine,
 			platform = platform_name,
-			python = host.python,
 			dependency_settings = pylib.ordered(settings, settings_keys),
-		}, { "suite", "target", "runner", "machine", "platform", "python", "dependency_settings" })
+		}, { "suite", "target", "runner", "machine", "platform", "dependency_settings" })
 		local ok, failure = pcall(function()
 			local report = bench.aggregate(runs, configuration)
 			write(out .. "/baseline.json", report)

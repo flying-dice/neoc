@@ -21,7 +21,7 @@
     "PASSED": 8
   },
   "tests": {
-    "neoc/test_019_embed_the_runtime.py::test_embedder_chooses_builtin_modules": {
+    "neoc/test_019_embed_the_runtime::embedder chooses builtin modules": {
       "criteria": [
         [
           "neoc",
@@ -32,7 +32,7 @@
       "outcome": "PASSED",
       "median_call_ns": 4061883
     },
-    "neoc/test_019_embed_the_runtime.py::test_embedder_supplies_a_policy": {
+    "neoc/test_019_embed_the_runtime::embedder supplies a policy": {
       "criteria": [
         [
           "neoc",
@@ -43,7 +43,7 @@
       "outcome": "PASSED",
       "median_call_ns": 4026138
     },
-    "neoc/test_019_embed_the_runtime.py::test_embedder_supplies_where_luau_files_are_read_from": {
+    "neoc/test_019_embed_the_runtime::embedder supplies where luau files are read from": {
       "criteria": [
         [
           "neoc",
@@ -54,7 +54,7 @@
       "outcome": "PASSED",
       "median_call_ns": 3241333
     },
-    "neoc/test_019_embed_the_runtime.py::test_with_no_source_no_luau_file_is_read": {
+    "neoc/test_019_embed_the_runtime::with no source no luau file is read": {
       "criteria": [
         [
           "neoc",
@@ -65,7 +65,7 @@
       "outcome": "PASSED",
       "median_call_ns": 3835173
     },
-    "neoc/test_019_embed_the_runtime.py::test_native_code_loads_only_with_a_native_loader": {
+    "neoc/test_019_embed_the_runtime::native code loads only with a native loader": {
       "criteria": [
         [
           "neoc",
@@ -76,7 +76,7 @@
       "outcome": "PASSED",
       "median_call_ns": 3714867
     },
-    "neoc/test_019_embed_the_runtime.py::test_embedder_can_supply_lua_path_values": {
+    "neoc/test_019_embed_the_runtime::embedder can supply lua path values": {
       "criteria": [
         [
           "neoc",
@@ -87,7 +87,7 @@
       "outcome": "PASSED",
       "median_call_ns": 3039667
     },
-    "neoc/test_019_embed_the_runtime.py::test_a_worker_is_built_with_the_same_choices": {
+    "neoc/test_019_embed_the_runtime::a worker is built with the same choices": {
       "criteria": [
         [
           "neoc",
@@ -98,7 +98,7 @@
       "outcome": "PASSED",
       "median_call_ns": 3458322
     },
-    "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices": {
+    "neoc/test_025_workers_inherit_permissions::a worker of an embedder is built with the embedders choices": {
       "criteria": [
         [
           "neoc",
