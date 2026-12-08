@@ -18,13 +18,6 @@ struct Std;
 #[include = "*.luau"]
 struct Batteries;
 
-/// `definitions` of the pinned release: the luau-lsp type definitions of Lute's native modules (`@lute/<m>` is
-/// `<m>.luau`, or `<m>/init.luau`), which neoc's `@lute/*` implement.
-#[derive(Embed)]
-#[folder = "lute/definitions/"]
-#[include = "*.luau"]
-struct Definitions;
-
 /// The aliases this library answers to, as `require("@std/json")` names them.
 pub const MOUNTS: &[&str] = &["std", "batteries"];
 
@@ -45,21 +38,6 @@ pub fn file(mount: &str, path: &str) -> Option<String> {
     String::from_utf8(bytes.into_owned()).ok()
 }
 
-/// Lute's type definitions of its native modules, each as its path under `definitions` (`/`-separated, such as
-/// `fs.luau` or `net/init.luau`) and its text, in path order.
-#[must_use]
-pub fn definitions() -> Vec<(String, String)> {
-    let mut files: Vec<(String, String)> = Definitions::iter()
-        .filter_map(|path| {
-            let text = String::from_utf8(Definitions::get(&path)?.data.into_owned()).ok()?;
-            // a checkout on Windows may end the submodule's lines with `\r\n`: the set is the same on every host
-            Some((path.into_owned(), text.replace("\r\n", "\n")))
-        })
-        .collect();
-    files.sort();
-    files
-}
-
 /// Whether `path` (relative, `/`-separated, empty for the mount's root) is a folder of `mount`.
 #[must_use]
 pub fn is_dir(mount: &str, path: &str) -> bool {
@@ -74,18 +52,7 @@ pub fn is_dir(mount: &str, path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{definitions, file, is_dir};
-
-    #[test]
-    fn the_definitions_are_lutes_own_one_file_per_native_module() {
-        let files = definitions();
-        let names: Vec<&str> = files.iter().map(|(path, _)| path.as_str()).collect();
-        for module in ["fs.luau", "process.luau", "net/init.luau", "time.luau"] {
-            assert!(names.contains(&module), "{module} is embedded: {names:?}");
-        }
-        let fs = &files.iter().find(|(path, _)| path == "fs.luau").expect("fs").1;
-        assert!(fs.contains("function fs.exists(path: string): boolean"), "as Lute ships it");
-    }
+    use super::{file, is_dir};
 
     #[test]
     fn the_json_library_is_lutes_own() {

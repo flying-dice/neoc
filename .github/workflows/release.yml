@@ -177,10 +177,12 @@ jobs:
 
   # The type definitions as their own package (decision 040): a commit that holds only tooling/neoc-types/types, at its
   # root and with no parent, tagged types-<tag>. `neoc init` pins it at its own version and `lute pkg install` fetches
-  # the archive of that tag, so a project downloads the definitions and nothing else. Published with the binaries.
+  # the archive of that tag, so a project downloads the definitions and nothing else. The tag never moves: a re-run
+  # reuses one that holds the same files and fails on one that does not. The release job installs it from GitHub into
+  # a clean project before it publishes any binary.
   types:
     name: publish types package
-    needs: [build, build-windows-x86_64]
+    needs: [verify]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -195,22 +197,35 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
+          tag="types-$GITHUB_REF_NAME"
           tree="$(git rev-parse "$GITHUB_SHA:tooling/neoc-types/types")"
+          if git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag" 2>/dev/null; then
+            published="$(git rev-parse "refs/tags/$tag^{tree}")"
+            if [ "$published" != "$tree" ]; then
+              echo "::error::$tag already exists with other files ($published, not $tree); a published types tag never moves"
+              exit 1
+            fi
+            echo "$tag is already published with these files"
+            exit 0
+          fi
           commit="$(git commit-tree "$tree" -m "neoc-types ${GITHUB_REF_NAME#v}: the type definitions of neoc $GITHUB_REF_NAME ($GITHUB_SHA)")"
-          git tag "types-$GITHUB_REF_NAME" "$commit"
-          git push origin "refs/tags/types-$GITHUB_REF_NAME"
+          git tag "$tag" "$commit"
+          git push origin "refs/tags/$tag"
 
   release:
     name: publish release
-    needs: [build, build-windows-x86_64]
+    needs: [build, build-windows-x86_64, types]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: actions/download-artifact@v8
         with:
           pattern: neoc-*
@@ -230,6 +245,35 @@ jobs:
             exit 1
           fi
           cat artifacts/neoc-module-abi.txt
+      # The published types package, as a user gets it: a clean project from this release's neoc, the pinned Lute's
+      # `lute pkg install` from GitHub, then luau-lsp with the project's settings accepts a typed script and refuses a
+      # wrong one. A missing tag or a version that does not match fails here, before any binary is published.
+      - name: The types package installs and types a new project
+        run: |
+          neoc="$PWD/artifacts/neoc-x86_64-unknown-linux-gnu"
+          chmod +x "$neoc"
+          lute="$(scripts/lute.sh --path)"
+          lsp="$RUNNER_TEMP/luau-lsp"
+          mkdir -p "$lsp"
+          curl -sSfL -o "$lsp/luau-lsp.zip" "https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.70.1/luau-lsp-linux-x86_64.zip"
+          echo "1a2ea1ae4f98f8946cefd970a4b54853e11ab4775e6932faa7f60cf920346567  $lsp/luau-lsp.zip" | sha256sum -c -
+          unzip -q -o "$lsp/luau-lsp.zip" -d "$lsp"
+          project="$RUNNER_TEMP/types-check"
+          "$neoc" init "$project" --kind app
+          grep -qF "rev = \"types-$GITHUB_REF_NAME\"" "$project/loom.config.luau"
+          cd "$project"
+          "$lute" pkg install
+          printf -- '--!strict\nlocal fs = require("@neoc/fs")\nlocal _m: fs.Metadata? = nil\nlocal _e: boolean = require("@lute/fs").exists("x")\n' > typed.luau
+          printf -- '--!strict\nlocal _n: number = require("@lute/fs").exists("x")\n' > wrong.luau
+          check() {
+            "$lsp/luau-lsp" analyze --platform=standard --flag:LuauSolverV2=true \
+              --definitions:@neoc="Packages/neoc-types@types-$GITHUB_REF_NAME/globals.d.luau" "$1"
+          }
+          check typed.luau
+          if check wrong.luau; then
+            echo "::error::luau-lsp accepted a script the installed types should refuse"
+            exit 1
+          fi
       - name: Checksums
         working-directory: artifacts
         run: sha256sum neoc-* neocloud-* > SHA256SUMS && cat SHA256SUMS

@@ -14,7 +14,6 @@ path = "src/lib.rs"
 
 [dependencies]
 neoc-vm = { workspace = true }
-neoc-vm-lute = { workspace = true }
 mlua-ir = { workspace = true }
 mlua-ir-gen = { workspace = true }
 

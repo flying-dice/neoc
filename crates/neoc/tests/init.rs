@@ -224,19 +224,21 @@ fn scaffold_output(kind: &str) -> String {
 }
 
 #[test]
-fn a_rust_scaffold_says_a_development_builds_commit_must_be_pushed_and_a_luau_one_says_nothing() {
+fn a_development_builds_scaffold_says_the_commit_it_pins_must_be_pushed() {
     let development = env!("NEOC_RELEASE_TAG").is_empty() && !env!("NEOC_GIT_REV").is_empty();
-    for kind in ["rust-lib", "app-rust"] {
+    // a Rust crate pins neoc-module, and a Luau project the neoc-types package, to that commit
+    for (kind, pinned) in [
+        ("rust-lib", "neoc-module is pinned"),
+        ("app-rust", "neoc-module is pinned"),
+        ("app", "neoc-types is pinned"),
+        ("luau-lib", "neoc-types is pinned"),
+    ] {
         let out = scaffold_output(kind);
         assert_eq!(
-            out.contains("Push that commit"),
+            out.contains("Push that commit") && out.contains(pinned),
             development,
             "{kind}:\n{out}"
         );
-    }
-    for kind in ["app", "luau-lib"] {
-        let out = scaffold_output(kind);
-        assert!(!out.contains("Push that commit"), "{kind}:\n{out}");
     }
 }
 

@@ -18,7 +18,7 @@ As a script author or a coding agent, I want every runtime API typed, so that my
 **Status today:** met 1, 2 and 3. Criterion 4 is not met. What is checked today, in CI with luau-lsp installed and its new solver on (the settings `neoc init` writes):
 
 - the runtime's own typed scripts (`crates/neoc-vm/tests/scripts/*.luau` and the CLI's `tests/fixtures/syntax.luau`) and a project `neoc init` writes type-check in strict mode with no type error;
-- the pinned Lute's `lute pkg install` installs the dependency `neoc init` writes from a stand-in for GitHub that serves only the archive of `types-v<version>`, laid out as the release workflow tags it, and luau-lsp then checks the project with its own settings. Nothing resolves from GitHub until the first release carries a `types-v` tag;
+- the pinned Lute's `lute pkg install` installs the dependency `neoc init` writes from a stand-in for GitHub that serves only the archive of the revision it pins, and luau-lsp then checks the project with its own settings; a release does the same against GitHub with its own `types-v` tag before it publishes a binary (not yet run: the first release with it is the next one);
 - scripts that misuse an API (writing a read-only property, taking a result as the wrong type, a wrong argument, a missing function, a fallible result taken as certain, a `@lute/*` result taken as the wrong type) are refused, so a definition that goes loose fails the check.
 
 What is missing for criterion 4:

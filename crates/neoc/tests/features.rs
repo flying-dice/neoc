@@ -791,26 +791,8 @@ fn file_mentions(cli: &mut Cli, path: String, text: String) {
     );
 }
 
-/// Installs the `neoc-types` package the project's `loom.config.luau` names with the pinned Lute's `lute pkg install`,
-/// as a user does, from a stand-in for GitHub on this machine: it serves this checkout's `tooling/neoc-types/types` as
-/// the archive of the tag the release workflow adds (`/archive/<rev>.zip`, one top folder, as GitHub lays it out) and
-/// answers anything else with 404, so the install passes only when the project pins the revision this neoc's types are
-/// published at. Only the `source` the project names is pointed at it.
-#[given(regex = r"^the types package is installed in `([^`]+)` with the pinned Lute$")]
-fn types_installed_with_lute(cli: &mut Cli, folder: String) {
-    use std::io::{BufRead as _, BufReader};
-    let project = cli.work().join(folder);
-    let loom_path = project.join("loom.config.luau");
-    let loom = fs::read_to_string(&loom_path).unwrap();
-    let rev = loom
-        .split("rev = \"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("loom.config.luau pins a rev")
-        .to_owned();
-    let source = "https://github.com/flying-dice/neoc";
-    assert!(loom.contains(source), "{loom}");
-
+/// This checkout's `tooling/neoc-types/types` as a zip whose files are under `top`.
+fn types_archive(top: &str) -> Vec<u8> {
     let types = PathBuf::from(REPO).join("tooling/neoc-types/types");
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let mut pending = vec![types.clone()];
@@ -828,14 +810,48 @@ fn types_installed_with_lute(cli: &mut Cli, folder: String) {
                 .replace('\\', "/");
             writer
                 .start_file(
-                    format!("neoc-types-{rev}/{inside}"),
+                    format!("{top}/{inside}"),
                     zip::write::SimpleFileOptions::default(),
                 )
                 .unwrap();
             writer.write_all(&fs::read(&path).unwrap()).unwrap();
         }
     }
-    let archive = writer.finish().unwrap().into_inner();
+    writer.finish().unwrap().into_inner()
+}
+
+/// Installs the `neoc-types` package the project's `loom.config.luau` names with the pinned Lute's `lute pkg install`,
+/// as a user does, from a stand-in for GitHub on this machine: it serves this checkout's `tooling/neoc-types/types` as
+/// the archive of the revision the project pins (`/archive/<rev>.zip`, one top folder, as GitHub lays it out), with the
+/// definitions where that revision holds them, and answers anything else with 404. Only the `source` the project names is pointed at it.
+#[given(regex = r"^the types package is installed in `([^`]+)` with the pinned Lute$")]
+fn types_installed_with_lute(cli: &mut Cli, folder: String) {
+    use std::io::{BufRead as _, BufReader};
+    let project = cli.work().join(folder);
+    let loom_path = project.join("loom.config.luau");
+    let loom = fs::read_to_string(&loom_path).unwrap();
+    let rev = loom
+        .split("rev = \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("loom.config.luau pins a rev")
+        .to_owned();
+    let source = "https://github.com/flying-dice/neoc";
+    assert!(loom.contains(source), "{loom}");
+    // where the definitions are inside the package: its root for a release's types tag, `tooling/neoc-types/types`
+    // for a development build's commit, as the project's .luaurc says
+    let luaurc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(project.join(".luaurc")).unwrap()).unwrap();
+    let alias = luaurc["aliases"]["neoc"]
+        .as_str()
+        .expect("the .luaurc aliases neoc");
+    let folder = alias
+        .strip_prefix(&format!("./Packages/neoc-types@{rev}"))
+        .and_then(|rest| rest.strip_suffix("/neoc"))
+        .unwrap_or_else(|| panic!("the neoc alias {alias} is not in the package at {rev}"));
+    let top = format!("neoc-types-{rev}{folder}");
+
+    let archive = types_archive(&top);
 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();

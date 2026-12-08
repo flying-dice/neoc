@@ -6,7 +6,8 @@
 //! - `neoc/<m>.luau`, one per `@neoc/<m>`, generated from the schema mlua-ir reads from the modules' Rust. Each is a
 //!   Luau module, as Lute's own definitions are: its types are exported under their short names (`fs.Metadata`),
 //!   then the module's table is typed and returned. A type of another module comes in through `require("./<m>")`.
-//! - `lute/<m>.luau`, Lute's own definitions of its native modules, embedded unchanged from the pinned release.
+//! - `lute/<m>.luau`, Lute's own definitions of its native modules, copied unchanged from the pinned release, with
+//!   Lute's licence notice beside them (`lute/LICENSE`).
 //! - `globals.d.luau`, a definitions file (`--definitions`) of the globals neoc adds to Luau's own, and of `assert` as
 //!   neoc's raises a message of any type (an error a call returned, a table).
 //!
@@ -79,9 +80,53 @@ pub fn tree() -> Vec<(String, String)> {
             Some((format!("{NEOC}/{}.luau", local_name(&module.name)?), module_file(&ir, module)))
         })
         .collect();
-    files
-        .extend(neoc_vm_lute::definitions().into_iter().map(|(path, text)| (format!("{LUTE}/{path}"), text)));
+    files.extend(lute_definitions().into_iter().map(|(path, text)| (format!("{LUTE}/{path}"), text)));
+    files.push((format!("{LUTE}/LICENSE"), lute_file("LICENSE")));
     files.push((GLOBALS.to_owned(), GLOBALS_FILE.to_owned()));
+    files.sort();
+    files
+}
+
+/// The checkout of the Lute release neoc pins (the `lute` submodule of `neoc-vm-lute`). Read from here, at generation
+/// time, so the runtime carries none of it.
+const LUTE_CHECKOUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/neoc-vm-lute/lute");
+
+/// The text of `path` in the pinned Lute checkout, with `\n` line endings: a checkout on Windows may end the
+/// submodule's lines with `\r\n`, and the set is the same on every host.
+#[allow(clippy::panic, reason = "a generator without the pinned Lute checkout has nothing to generate from")]
+fn lute_file(path: &str) -> String {
+    let file = std::path::Path::new(LUTE_CHECKOUT).join(path);
+    std::fs::read_to_string(&file)
+        .unwrap_or_else(|why| {
+            panic!("{} cannot be read (is the lute submodule checked out?): {why}", file.display())
+        })
+        .replace("\r\n", "\n")
+}
+
+/// Lute's own type definitions of its native modules (`definitions/` of the pinned release, unchanged), each as its
+/// path under that folder (`/`-separated, such as `fs.luau` or `net/init.luau`) and its text, in path order.
+#[allow(clippy::panic, reason = "a generator without the pinned Lute checkout has nothing to generate from")]
+fn lute_definitions() -> Vec<(String, String)> {
+    let root = std::path::Path::new(LUTE_CHECKOUT).join("definitions");
+    let mut pending = vec![root.clone()];
+    let mut files = Vec::new();
+    while let Some(dir) = pending.pop() {
+        let entries = std::fs::read_dir(&dir).unwrap_or_else(|why| {
+            panic!("{} cannot be read (is the lute submodule checked out?): {why}", dir.display())
+        });
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "luau") {
+                let inside = path.strip_prefix(&root).unwrap_or(&path);
+                let name: Vec<_> =
+                    inside.components().map(|part| part.as_os_str().to_string_lossy()).collect();
+                let name = name.join("/");
+                files.push((name.clone(), lute_file(&format!("definitions/{name}"))));
+            }
+        }
+    }
     files.sort();
     files
 }
@@ -383,9 +428,15 @@ mod tests {
             let name = module.name.strip_prefix("@neoc/").expect("a @neoc module");
             assert!(has(&format!("neoc/{name}.luau")), "{name} has a file");
         }
-        for path in ["lute/fs.luau", "lute/net/init.luau", "globals.d.luau"] {
+        for path in ["lute/fs.luau", "lute/net/init.luau", "lute/LICENSE", "globals.d.luau"] {
             assert!(has(path), "{path}");
         }
+        let text = |path: &str| files.iter().find(|(p, _)| p == path).map_or_default(|(_, t)| t.as_str());
+        assert!(
+            text("lute/fs.luau").contains("function fs.exists(path: string): boolean"),
+            "as Lute ships it"
+        );
+        assert!(text("lute/LICENSE").contains("MIT"), "Lute's licence notice goes with its definitions");
     }
 
     #[test]

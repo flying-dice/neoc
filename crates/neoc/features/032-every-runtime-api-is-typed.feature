@@ -8,8 +8,8 @@ Feature: Every runtime API is typed in my editor
 
   The type definitions ship outside the runtime, as the `neoc-types` package a project installs with `lute pkg install`
   (decision 040). Here the pinned Lute's `lute pkg install` installs it in a project `neoc init` wrote, from a stand-in
-  for GitHub that serves this checkout's types as the archive of the `types-v<version>` tag a release adds, and nothing
-  else. luau-lsp checks the way an editor opened on the project does: the `.luaurc` the project holds, and the platform,
+  for GitHub that serves this checkout's types as the archive of the revision the project pins, and nothing else (a
+  development build pins its commit; the release workflow installs a release's `types-v` tag from GitHub itself). luau-lsp checks the way an editor opened on the project does: the `.luaurc` the project holds, and the platform,
   solver and definitions files its `.vscode/settings.json` names.
 
   @ac-1 @ac-3
@@ -53,8 +53,7 @@ Feature: Every runtime API is typed in my editor
     And stdout contains `run `lute pkg install` in proj`
     And the file `proj/loom.config.luau` mentions `name = "neoc-types"`
     And the file `proj/loom.config.luau` mentions `source = "https://github.com/flying-dice/neoc"`
-    And the file `proj/loom.config.luau` mentions `rev = "types-v`
-    And the file `proj/.luaurc` mentions `"./Packages/neoc-types@types-v`
+    And the file `proj/.luaurc` mentions `"./Packages/neoc-types@`
 
   @ac-3
   Scenario: A task body and a fallible call check as the runtime has them

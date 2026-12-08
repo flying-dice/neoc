@@ -2615,7 +2615,6 @@ dependencies = [
  "mlua-ir",
  "mlua-ir-gen",
  "neoc-vm",
- "neoc-vm-lute",
  "serde_json",
  "tempfile",
 ]

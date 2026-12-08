@@ -194,8 +194,11 @@ return function(spec)
 			spec.has(loom, 'source = "https://github.com/flying-dice/neoc"')
 			spec.has(loom, 'sourceKind = "github"')
 			local rev = string.match(loom, 'rev = "([^"]+)"')
-			spec.ok(rev ~= nil and string.match(rev, "^types%-v%d+%.%d+%.%d+") ~= nil, loom)
-			local types = `Packages/neoc-types@{rev}`
+			spec.ok(rev ~= nil and rev ~= "", loom)
+			-- a release's types tag holds the definitions at its root; a development build's commit, in its tooling
+			local types = if string.match(rev, "^types%-v")
+				then `Packages/neoc-types@{rev}`
+				else `Packages/neoc-types@{rev}/tooling/neoc-types/types`
 			local rc = spec.json.deserialize(proc.read(root .. "/.luaurc"))
 			spec.eq(rc.languageMode, "strict")
 			spec.eq(rc.aliases, { neoc = `./{types}/neoc`, lute = `./{types}/lute` })

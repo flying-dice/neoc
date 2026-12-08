@@ -333,13 +333,18 @@ pub fn run(args: &Init) -> Result<(), String> {
         Some(dir) => format!("{dir}/"),
     };
     let dependency = neoc_module_dependency(&args.dir.join(&crate_dir));
-    let types_rev = types_rev(env!("CARGO_PKG_VERSION"));
+    let (types_rev, types_dir) = types_pin(
+        env!("NEOC_RELEASE_TAG"),
+        env!("NEOC_GIT_REV"),
+        env!("CARGO_PKG_VERSION"),
+    );
     let vars = [
         ("name", name.as_str()),
         ("module", module.as_str()),
         ("neoc_module_dependency", dependency.as_str()),
         ("crate_dir", crate_dir.as_str()),
         ("types_rev", types_rev.as_str()),
+        ("types_dir", types_dir.as_str()),
         ("repository", env!("CARGO_PKG_REPOSITORY")),
     ];
     let written = write(&args.dir, kind, &vars)?;
@@ -353,6 +358,13 @@ pub fn run(args: &Init) -> Result<(), String> {
              as loom.config.luau says)",
             args.dir.display()
         );
+        if env!("NEOC_RELEASE_TAG").is_empty() && !env!("NEOC_GIT_REV").is_empty() {
+            println!(
+                "note: this neoc is a development build, so neoc-types is pinned to its commit {types_rev}. Push that \
+                 commit to the repository first: until it is there, `lute pkg install` cannot fetch it. A release \
+                 neoc pins its types-v tag instead."
+            );
+        }
     }
     // only a kind with a crate has a manifest the pin is in
     if kind.crate_dir().is_some()
@@ -396,11 +408,25 @@ fn neoc_module_dependency(crate_dir: &Path) -> String {
     )
 }
 
-/// The revision of the `neoc-types` package that matches a neoc of `version`: the tag each release adds beside its
-/// own, `types-v<version>`, on a commit that holds only the type definitions (decision 040). It never moves, and a
-/// development build pins the version it will be released as.
-fn types_rev(version: &str) -> String {
-    format!("types-v{version}")
+/// The revision of the `neoc-types` package that matches this neoc, and the folder of the project that holds its
+/// definitions once `lute pkg install` has put it in `Packages/` (decision 040). A release (`tag`, `v0.4.0`) pins the
+/// tag it publishes beside its own, `types-v0.4.0`, a commit holding only the definitions. A development build pins
+/// the commit it was built from (`rev`), whose definitions are in `tooling/neoc-types/types`; that commit must be on
+/// GitHub for `lute pkg install` to fetch it. Both never move. A build with neither pins the tag of its version.
+fn types_pin(tag: &str, rev: &str, version: &str) -> (String, String) {
+    if tag.is_empty() && !rev.is_empty() {
+        return (
+            rev.to_owned(),
+            format!("Packages/neoc-types@{rev}/tooling/neoc-types/types"),
+        );
+    }
+    let tag = if tag.is_empty() {
+        format!("types-v{version}")
+    } else {
+        format!("types-{tag}")
+    };
+    let dir = format!("Packages/neoc-types@{tag}");
+    (tag, dir)
 }
 
 /// The git dependency a build of neoc outside the checkout pins: its release tag (`v0.3.0`, published, so a fresh
@@ -659,8 +685,28 @@ mod tests {
     }
 
     #[test]
-    fn the_types_are_pinned_to_the_types_tag_of_this_neocs_version() {
-        assert_eq!(types_rev("0.4.0"), "types-v0.4.0");
+    fn the_types_are_pinned_to_the_release_types_tag_else_the_commit_whose_tooling_holds_them() {
+        assert_eq!(
+            types_pin("v0.4.0", "abc123", "0.4.0"),
+            (
+                "types-v0.4.0".into(),
+                "Packages/neoc-types@types-v0.4.0".into()
+            )
+        );
+        assert_eq!(
+            types_pin("", "abc123", "0.4.0"),
+            (
+                "abc123".into(),
+                "Packages/neoc-types@abc123/tooling/neoc-types/types".into()
+            )
+        );
+        assert_eq!(
+            types_pin("", "", "0.4.0"),
+            (
+                "types-v0.4.0".into(),
+                "Packages/neoc-types@types-v0.4.0".into()
+            )
+        );
     }
 
     #[test]
@@ -669,6 +715,7 @@ mod tests {
         let vars = [
             ("name", "x"),
             ("types_rev", "types-v9.9.9"),
+            ("types_dir", "Packages/neoc-types@types-v9.9.9"),
             ("repository", "https://github.com/o/r"),
         ];
         write(dir.path(), Kind::App, &vars).unwrap();
