@@ -21,7 +21,7 @@
     "PASSED": 16
   },
   "tests": {
-    "neocloud/test_001_one_node.py::test_first_start_downloads_the_database_server_once": {
+    "neocloud/test_001_one_node::first start downloads the database server once": {
       "criteria": [
         [
           "neocloud",
@@ -32,7 +32,7 @@
       "outcome": "PASSED",
       "median_call_ns": 19991046454
     },
-    "neocloud/test_001_one_node.py::test_node_answers_on_every_surface_within_the_start_bounds": {
+    "neocloud/test_001_one_node::node answers on every surface within the start bounds": {
       "criteria": [
         [
           "neocloud",
@@ -43,7 +43,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1337093790
     },
-    "neocloud/test_001_one_node.py::test_default_listen_address_is_loopback_8080": {
+    "neocloud/test_001_one_node::default listen address is loopback 8080": {
       "criteria": [
         [
           "neocloud",
@@ -54,7 +54,7 @@
       "outcome": "PASSED",
       "median_call_ns": 4074820
     },
-    "neocloud/test_001_one_node.py::test_state_survives_a_restart": {
+    "neocloud/test_001_one_node::state survives a restart": {
       "criteria": [
         [
           "neocloud",
@@ -65,7 +65,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1375865017
     },
-    "neocloud/test_001_one_node.py::test_a_setting_is_a_flag_or_an_environment_variable_and_empty_means_unset": {
+    "neocloud/test_001_one_node::a setting is a flag or an environment variable and empty means unset": {
       "criteria": [
         [
           "neocloud",
@@ -76,7 +76,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1023330486
     },
-    "neocloud/test_001_one_node.py::test_an_empty_numeric_setting_means_unset": {
+    "neocloud/test_001_one_node::an empty numeric setting means unset": {
       "criteria": [
         [
           "neocloud",
@@ -87,7 +87,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1023752774
     },
-    "neocloud/test_001_one_node.py::test_a_node_stops_on_a_signal_and_stops_its_database[15]": {
+    "neocloud/test_001_one_node::a node stops on a signal and stops its database [15]": {
       "criteria": [
         [
           "neocloud",
@@ -98,7 +98,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1022815977
     },
-    "neocloud/test_001_one_node.py::test_a_node_stops_on_a_signal_and_stops_its_database[2]": {
+    "neocloud/test_001_one_node::a node stops on a signal and stops its database [2]": {
       "criteria": [
         [
           "neocloud",
@@ -109,7 +109,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1023821006
     },
-    "neocloud/test_008_dev.py::test_dev_starts_a_node_with_a_local_database_deploys_the_folder_and_prints_the_url": {
+    "neocloud/test_008_dev::dev starts a node with a local database deploys the folder and prints the url": {
       "criteria": [
         [
           "neocloud",
@@ -120,7 +120,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1487762
     },
-    "neocloud/test_008_dev.py::test_saving_a_file_redeploys_within_two_seconds": {
+    "neocloud/test_008_dev::saving a file redeploys within two seconds": {
       "criteria": [
         [
           "neocloud",
@@ -131,7 +131,7 @@
       "outcome": "PASSED",
       "median_call_ns": 205374109
     },
-    "neocloud/test_008_dev.py::test_the_apps_logs_stream_into_the_terminal": {
+    "neocloud/test_008_dev::the apps logs stream into the terminal": {
       "criteria": [
         [
           "neocloud",
@@ -142,7 +142,7 @@
       "outcome": "PASSED",
       "median_call_ns": 801964457
     },
-    "neocloud/test_008_dev.py::test_everything_the_app_declares_is_granted_and_recorded_as_dev": {
+    "neocloud/test_008_dev::everything the app declares is granted and recorded as dev": {
       "criteria": [
         [
           "neocloud",
@@ -153,7 +153,7 @@
       "outcome": "PASSED",
       "median_call_ns": 5047255
     },
-    "neocloud/test_008_dev.py::test_the_output_says_everything_is_granted": {
+    "neocloud/test_008_dev::the output says everything is granted": {
       "criteria": [
         [
           "neocloud",
@@ -164,7 +164,7 @@
       "outcome": "PASSED",
       "median_call_ns": 95663
     },
-    "neocloud/test_015_add_from_releases.py::test_the_token_is_encrypted_even_without_a_cluster_key_on_a_single_node": {
+    "neocloud/test_015_add_from_releases::the token is encrypted even without a cluster key on a single node": {
       "criteria": [
         [
           "neocloud",
@@ -175,7 +175,7 @@
       "outcome": "PASSED",
       "median_call_ns": 906305447
     },
-    "neocloud/test_025_vars_secrets.py::test_a_single_node_with_no_cluster_key_makes_one_and_encrypts": {
+    "neocloud/test_025_vars_secrets::a single node with no cluster key makes one and encrypts": {
       "criteria": [
         [
           "neocloud",
@@ -186,7 +186,7 @@
       "outcome": "PASSED",
       "median_call_ns": 1347117791
     },
-    "neocloud/test_037_health_and_auth.py::test_a_loopback_node_does_not_warn": {
+    "neocloud/test_037_health_and_auth::a loopback node does not warn": {
       "criteria": [
         [
           "neocloud",

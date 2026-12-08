@@ -21,7 +21,7 @@
     "PASSED": 2
   },
   "tests": {
-    "neocloud/test_001_bundled_offline.py::test_the_bundled_build_runs_without_a_network[cold]": {
+    "neocloud/test_001_bundled_offline::the bundled build runs without a network [cold]": {
       "criteria": [
         [
           "neocloud",
@@ -32,7 +32,7 @@
       "outcome": "PASSED",
       "median_call_ns": 2079735979
     },
-    "neocloud/test_001_bundled_offline.py::test_the_bundled_build_runs_without_a_network[warm]": {
+    "neocloud/test_001_bundled_offline::the bundled build runs without a network [warm]": {
       "criteria": [
         [
           "neocloud",

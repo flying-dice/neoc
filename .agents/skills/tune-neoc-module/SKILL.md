@@ -5,25 +5,25 @@ description: Profile and tune an assigned neoc module through its Luau API. Use 
 
 # Tune a neoc module
 
-One worker owns one namespaced module on an isolated branch. The dispatcher assigns the module and starting SHA. In a fresh checkout, switch to the assigned SHA. This skill tunes the modules built into neoc (`std:` and `lib:`); a native module, which lives in its own repository, is tuned with the module kit instead (see the [neoc-module-dev skill](https://github.com/flying-dice/neoc-module-dev-skill)). List the in-tree modules with `python3 crates/neoc/benchmarks/modules/run.py list --pending`. Archive one result directory per assignment so workers can merge independently.
+One worker owns one namespaced module on an isolated branch. The dispatcher assigns the module and starting SHA. In a fresh checkout, switch to the assigned SHA. This skill tunes the modules built into neoc (`std:` and `lib:`); a native module, which lives in its own repository, is tuned with the module kit instead (see the [neoc-module-dev skill](https://github.com/flying-dice/neoc-module-dev-skill)). List the in-tree modules with `scripts/lute.sh run crates/neoc/benchmarks/modules/run.luau list --pending`. Archive one result directory per assignment so workers can merge independently.
 
 ## Prepare a measurable case
 
 1. Read the neoc requirements index, story 018, the module’s entry in design 006, its Rust implementation and its Luau contract tests. Name the operation, input size and unit of work. Identify its limits, errors and observable side effects.
 2. Add `crates/neoc/benchmarks/modules/cases/<namespace>-<name>.luau`. Follow an existing case file. Return at least two ordered triples of a name, a callable and its exact expected result. The first is the target. The others guard a different path, such as dense input, a cache miss, Unicode composition or mutation. Construct input outside the callable. For changing results return a checked invariant. Assert relevant error and edge cases during setup. Use deterministic local services for I/O and validate the same responses on both sides.
    If a fixture holds a process or connection across operations, put `-- benchmark-cleanup` on its first line and return a cleanup function as the second value. The driver calls cleanup after discovery or measurement, outside timing, including after a failed workload.
-3. Commit the fixtures locally while the module still has its original implementation. Use an empty directory **outside the checkout** for binaries and reports. Build both versions on the same worker with the same toolchain, flags and resource limits. The runner requires clean commits and verifies binary digests. A fresh cloud checkout needs the project Rust toolchain, Cargo dependencies, git and Python 3.
+3. Commit the fixtures locally while the module still has its original implementation. Use an empty directory **outside the checkout** for binaries and reports. Build both versions on the same worker with the same toolchain, flags and resource limits. The runner requires clean commits and verifies binary digests. A fresh cloud checkout needs the project Rust toolchain, Cargo dependencies, git and network access to fetch the pinned Lute (`scripts/lute.sh`).
 
 ## Measure, diagnose, change
 
 From the repository root, substitute the assigned module and use the same shell for the commands below.
 
 ```sh
-r=crates/neoc/benchmarks/modules/run.py
+r=crates/neoc/benchmarks/modules/run.luau
 module=@neoc/hex
 work=$(mktemp -d)
-python3 "$r" build "$work/base"
-python3 "$r" compare --module "$module" --baseline "$work/base" --candidate "$work/base" --out "$work/control.json"
+scripts/lute.sh run "$r" build "$work/base"
+scripts/lute.sh run "$r" compare --module "$module" --baseline "$work/base" --candidate "$work/base" --out "$work/control.json"
 ```
 
 The control runs the same binary on both sides. Every workload must stay within 5% median paired difference. A noisy control exits nonzero. Remove competing work or move to an isolated runner, preserve the failed report, and start a new control file. Run measured workloads sequentially. Only parallelize jobs across independent CPU allocations.
@@ -31,14 +31,14 @@ The control runs the same binary on both sides. Every workload must stay within 
 Profile the baseline target separately. Set iterations to roughly one second of work using the control’s iteration count and elapsed nanoseconds. `profile` accepts a one-based `--case`. It uses the repository’s Samply wrapper. Open the saved CPU profile with `samply load`. For time spent waiting use the shared CLI trace capture and inspect active versus wall time. On a worker without perf access, use that trace or an isolated diagnostic counter to establish the cost. Record the limitation. [Profiling tools](../../../crates/neocloud/benchmarks/diagnostics/README.md)
 
 ```sh
-python3 "$r" profile "$work/base" "$module" "$work/cpu" --iterations 30000
+scripts/lute.sh run "$r" profile "$work/base" "$module" "$work/cpu" --iterations 30000
 ```
 
 Record a specific observation, its suspected cause and one candidate change. Preserve public API, resource caps, errors and cancellation. Add the regression check first if the change introduces a new failure mode. Commit the candidate locally. Then run:
 
 ```sh
-python3 "$r" build "$work/candidate"
-python3 "$r" compare --module "$module" --baseline "$work/base" --candidate "$work/candidate" \
+scripts/lute.sh run "$r" build "$work/candidate"
+scripts/lute.sh run "$r" compare --module "$module" --baseline "$work/base" --candidate "$work/candidate" \
   --control "$work/control.json" --out "$work/comparison.json"
 ```
 

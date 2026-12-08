@@ -62,5 +62,5 @@ cargo test -p neoc --test features -- --input "$PWD/crates/neoc-vm-lute-native/l
 
 # both coverage gates for this crate (white box: the unit tests; black box: the instrumented neoc driven by these
 # features alone), each 100% of the lines of src/
-scripts/lute-coverage.sh target/coverage-luau both neoc-vm-lute-luau
+scripts/lute.sh run scripts/lute-coverage.luau target/coverage-luau both neoc-vm-lute-luau
 ```

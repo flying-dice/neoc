@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Run the paired neoc-vs-Lute workloads locally in Docker:
 #
-#   crates/neoc/benchmarks/lute/bench.sh [OUT.json] [paired.py run options, e.g. --pairs 5 --case startup-empty]
+#   crates/neoc/benchmarks/lute/bench.sh [OUT.json] [paired.luau run options, e.g. --pairs 5 --case startup-empty]
 #
 # Builds the bench image (Lute v1.0.0 built Release from its tag + the pinned Rust toolchain), builds neoc from this checkout in a
-# container of it (cargo's target and home in named volumes, not on the host disk), then runs paired.py in another
+# container of it (cargo's target and home in named volumes, not on the host disk), then runs paired.luau (on the image's release Lute) in another
 # container of the same image, pinned to two CPUs with 2 GiB, fixtures on a tmpfs. Containers are removed as they
 # exit and the volumes at the end (NEOC_LUTE_BENCH_KEEP_VOLUMES=1 keeps them for another run); the image stays.
 set -euo pipefail
@@ -52,10 +52,10 @@ docker run --rm \
 echo "running paired trials on CPUs $cpus" >&2
 docker run --rm \
     --cpuset-cpus "$cpus" --memory 2g --tmpfs /work:exec,size=512m \
-    --volume "$target:/target:ro" --volume "$here/..:/benchmarks:ro" --env PYTHONDONTWRITEBYTECODE=1 --volume "$out_dir:/out" \
+    --volume "$target:/target:ro" --volume "$here/..:/benchmarks:ro" --volume "$out_dir:/out" \
     --env NEOC_GIT_REV="$rev" --env NEOC_LUTE_BENCH_VARIANT="mlua features: $variant" \
     --env NEOC_LUTE_BENCH_LUTE_IMAGE="$lute_image" --env NEOC_LUTE_BENCH_RUST_IMAGE="$rust_image" \
     --env NEOC_LUTE_BENCH_PROFILE="local-docker-cpuset-$cpus" \
     "$image" \
-    python3 /benchmarks/lute/paired.py run --neoc /target/release/neoc --lute /usr/local/bin/lute \
+    lute run /benchmarks/lute/paired.luau run --neoc /target/release/neoc --lute /usr/local/bin/lute \
     --out "/out/$(basename "$out")" --scratch /work "$@"

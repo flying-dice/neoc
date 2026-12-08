@@ -48,6 +48,33 @@ ARG GUNGRAUN_VERSION=0.20.1
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo install --locked --root /out "gungraun-runner@$GUNGRAUN_VERSION"
 
+# The Lute that runs the kit itself (neoc-kit is Luau): Lute v1.0.0's own release binary for this architecture, the only
+# thing fetched, checked against the digests of the release asset and of the binary in it (the pins of scripts/lute.sh,
+# which `scripts/lute.sh` keeps in step with these), and nothing else is unpacked from the archive. It is /opt/kit/lute,
+# not /usr/local/bin/lute: the Lute the `lute` references are measured against is the optimised build a run names (LUTE).
+FROM debian:bookworm-slim AS lute
+ARG TARGETARCH
+RUN apt-get update -q \
+ && apt-get install -yq --no-install-recommends ca-certificates curl unzip \
+ && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) asset=lute-linux-x86_64.zip; \
+             sha=de7a6dab06b21df572c49257ec24a4cf1ecd54fb854de856aa377a1188255c95; \
+             binsha=93a37a76e9419079c65f2f5934537520041b201c934ad386eb4087311e32bf57 ;; \
+      arm64) asset=lute-linux-aarch64.zip; \
+             sha=78638a2013f38e365b31272b60853eb74dc0e0e425a71d806c4930ebd004b318; \
+             binsha=c234850e8a27354607267eb256507db54cd79457f3b7f97d374b2c1d9ca0d088 ;; \
+      *) echo "no pinned Lute for $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    mkdir -p /out /tmp/lute; \
+    curl --retry 3 -fsSL "https://github.com/luau-lang/lute/releases/download/v1.0.0/$asset" -o /tmp/lute/lute.zip; \
+    echo "$sha  /tmp/lute/lute.zip" | sha256sum -c -; \
+    unzip -q -j /tmp/lute/lute.zip lute -d /tmp/lute/unpacked; \
+    echo "$binsha  /tmp/lute/unpacked/lute" | sha256sum -c -; \
+    install -m 755 /tmp/lute/unpacked/lute /out/lute; \
+    /out/lute --version
+
 FROM ${OPENRESTY_IMAGE}
 ARG VERSION
 ARG REVISION
@@ -60,7 +87,7 @@ LABEL org.opencontainers.image.title="neoc-module-kit" \
       org.opencontainers.image.revision="${REVISION}"
 RUN apt-get update -q \
  && apt-get install -yq --no-install-recommends \
-      build-essential ca-certificates git python3 python3-yaml util-linux valgrind linux-perf \
+      build-essential ca-certificates git util-linux valgrind linux-perf \
  && rm -rf /var/lib/apt/lists/*
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/cache/cargo \
@@ -73,7 +100,10 @@ COPY --from=tools /usr/local/rustup /usr/local/rustup
 COPY --from=tools /usr/local/cargo/bin /usr/local/cargo/bin
 COPY --from=tools /out/bin/ /usr/local/bin/
 COPY --from=neoc /usr/local/bin/neoc /usr/local/bin/neoc
-COPY tooling/module-kit/harness.lua tooling/module-kit/neoc-kit /opt/kit/
+COPY --from=lute /out/lute /opt/kit/lute
+COPY tooling/module-kit/harness.lua tooling/module-kit/neoc-kit tooling/module-kit/neoc-kit.luau tooling/module-kit/kit.luau /opt/kit/
+COPY tooling/module-kit/lib /opt/kit/lib
+COPY tooling/module-kit/parts /opt/kit/parts
 RUN ln -s /opt/kit/neoc-kit /usr/local/bin/neoc-kit \
  && neoc --version && neoc-kit --help > /dev/null
 WORKDIR /work

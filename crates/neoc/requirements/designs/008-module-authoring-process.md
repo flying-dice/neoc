@@ -5,7 +5,7 @@ type: design
 # neoc module authoring after the Lute pivot
 
 State at 6 December 2026. This reads branch `lute` (decisions 025-032, story 030, the lute-compat skill),
-`lute-pr/6-net-vm-luau` (every native `@lute/*` crate), `lute-pr/5-standards` (feature 030, `scripts/lute-coverage.sh`,
+`lute-pr/6-net-vm-luau` (every native `@lute/*` crate), `lute-pr/5-standards` (feature 030, `scripts/lute.sh run scripts/lute-coverage.luau`,
 the Lute benchmark harness) and the OpenResty/Go operation matrix in `lute-pr/8` (since set aside: benchmarks are Lute only, question 5). It measures
 `the sibling checkout neoc-module-dev-skill` (HEAD `827afa2`) and `the sibling checkout mlua-ir` (HEAD `c5ff8c7`, the rev neoc pins)
 against that process. Nothing was changed in any repository.
@@ -88,7 +88,7 @@ exception: one documented line); no `unwrap`/`expect`/`panic` (workspace clippy)
 | Requirements first | all | story + verifiable criteria (fd-plan vault; module repos: the story heads each `.feature`), decisions to Jira as NEOC Decision issues | **decided** (CLAUDE.md, memory) |
 | Gherkin, black box | all | features against the built artifact: `cargo test -p neoc --test features` in-tree; `kit spec` in module repos | **decided** (fd-build) |
 | Lute's own tests | `@lute/*` | `scripts/lute.sh run scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"` (the pinned Lute runs it), floor only rises; feature 030 compares stdout/stderr with Lute's image | **decided** (026, lute-compat) |
-| Coverage, two gates at 100% lines | all | in-tree Lute: `scripts/lute-coverage.sh` (white + black); module repos: `kit coverage-units`, `kit spec --coverage` | **decided** (fd-build); `lute-coverage.sh` lists only 8 packages (no `task`, `net`, `vm`, `luau`) |
+| Coverage, two gates at 100% lines | all | in-tree Lute: `scripts/lute.sh run scripts/lute-coverage.luau` (white + black); module repos: `kit coverage-units`, `kit spec --coverage` | **decided** (fd-build); `lute-coverage.luau` lists only 8 packages (no `task`, `net`, `vm`, `luau`) |
 | Performance, fail >1.5x, warn >1.1x | all | reference by kind, below | partly **decided** |
 | Rust | all | `cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>`, `cargo deny check`; targeted tests only | **decided** |
 | Docs and journal | user-visible change | `_docs/<concept>/neoc.md`, `neocloud.md`, journal entry for findings | **decided** (CLAUDE.md) |
@@ -189,7 +189,7 @@ Alignment of existing modules:
 - **`@lute/*` crates** (process, system, fs, io, time, task, crypto, net, vm, luau): stay plain mlua (story 030, E8).
   Move the 21 hand-written `invalid argument` messages into one `neoc_vm_core::lute::check_*` helper set; add a check
   that each crate exports what Lute's `definitions/<m>.luau` declares, and nothing unbuilt; add `task`, `net`, `vm`,
-  `luau` to `lute-coverage.sh`'s packages; slice 3's shadowing regression covers them.
+  `luau` to `lute-coverage.luau`'s packages; slice 3's shadowing regression covers them.
 - **`@neoc/*` (neoc-vm-std, neoc-vm-lib)**: slice 5. Where `@std` overlaps (json, fs, process, crypto, net), add a
   criterion against release Lute and the exact conversion (029).
 - **neoc-module-template**: slice 9.

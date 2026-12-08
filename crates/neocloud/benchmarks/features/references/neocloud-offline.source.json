@@ -5,12 +5,18 @@
   "source": "9d6310380b2e803d9702660e4067aa0ce5fe9e76",
   "artifact_id": 15970205925,
   "artifact_digest": "sha256:c343a0e081dcd6ad2e3590c8daef56e8cbfb1c8cbc3f1b7e7ed4c6966a5bd1ac",
-  "snapshot_sha256": "76f800e714c449a175769b37f8271217c094e1bfca690a89372ee2f53d7d10ba",
+  "snapshot_sha256": "e75ad94bb77d75eaa856eafd114ce55ac002d005890bcc005a575c9f1a06c229",
   "runner_hardware": {
     "cpu_model": "AMD EPYC 7763 64-Core Processor",
     "cpu_count": "4",
     "architecture": "x86_64",
     "kernel": "7.0.0-1020-azure"
   },
-  "raw_sha256": "4c94e85323c02e4402abe4eef3bb68e3f35b2cfa2d9e42d9c74bfdadf510a8a0"
+  "raw_sha256": "4c94e85323c02e4402abe4eef3bb68e3f35b2cfa2d9e42d9c74bfdadf510a8a0",
+  "id_migration": {
+    "id_map": "spec/pytest-ids.json",
+    "id_map_sha256": "97ff9064de8394a51d575fbe7a79a747862df265ed619625fbf3453581fafcbe",
+    "from_snapshot_sha256": "76f800e714c449a175769b37f8271217c094e1bfca690a89372ee2f53d7d10ba",
+    "renamed_ids": 2
+  }
 }

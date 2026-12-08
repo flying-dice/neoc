@@ -43,7 +43,7 @@ env:
 # cargo's mtime fingerprints accepting another branch's rlibs).
 
 jobs:
-  # What can this change affect? One selector (scripts/affected.py) answers for every workflow; the jobs below run only
+  # What can this change affect? One selector (scripts/affected.luau) answers for every workflow; the jobs below run only
   # what its outputs name. A job that is skipped still reports success, so required checks keep their names. A new job
   # or suite plugs in by `needs: [changes]` and one condition (AGENTS.md, "CI: only what a change can affect").
   changes:
@@ -90,23 +90,25 @@ jobs:
         with:
           submodules: true
       - name: Check toolchain pin sites agree
-        run: scripts/check-toolchain-pin.sh
+        run: scripts/lute.sh run scripts/check-toolchain-pin.luau
       # the selector decides what every other job runs: its own tests run on every change
       - name: Test the change selector
-        run: python3 -m unittest discover -s scripts
+        run: scripts/lute.sh run scripts/affected.test.luau
+      - name: Test the lockfile check
+        run: scripts/lute.sh run scripts/lockfiles.test.luau
       # the coverage script's own rules (marker test names, its out-dir), on fixtures: no Cargo, no Rust build
       - name: Check the coverage script's rules
-        run: scripts/lute-coverage.check.sh
+        run: scripts/lute.sh run scripts/lute-coverage.check.luau
       # the launcher's completion check on a stand-in Lute: a run cut short does not pass, whatever its exit status
       - name: Check the launcher's completion check
         run: scripts/lute.check.sh
       # every Cargo.lock outside the workspace that records a workspace crate (found by search) records its version and
       # resolves unchanged: a version bump that leaves one behind fails here, naming the file (NEOC-731)
       - name: Check out-of-workspace lockfiles record the workspace version
-        run: scripts/lockfiles.py check
-      # the selector's black-box spec (Gherkin, run by behave as fd-build names for a Python CLI): it drives the entry point on temporary Git repositories
-      - name: Spec the change selector (behave)
-        run: pipx run --spec behave==1.3.3 behave scripts/features
+        run: scripts/lute.sh run scripts/lockfiles.luau check
+      # the black-box specs of the selector and the lockfile check (Gherkin, run by scripts/gherkin.luau on Lute): they drive each entry point on temporary Git repositories
+      - name: Spec the change selector and the lockfile check
+        run: scripts/lute.sh run scripts/gherkin.luau
       # pyflakes rules over the executable spec: unused imports, dead locals, undefined names
       - name: Lint spec (ruff)
         run: pipx run ruff==0.17.6 check --select F spec
@@ -232,7 +234,7 @@ jobs:
           LUTE_ARCHIVE=$(scripts/lute.sh --archive)
           export LUTE_ARCHIVE
           scripts/lute.sh --version
-          scripts/lute-tests.cache-check.sh
+          scripts/lute.sh run scripts/lute-tests.cache-check.luau
       # luau-lsp (pinned, sha256-verified) for the strict-mode type checks: the runtime's scripts against the generated
       # type definitions (crates/neoc-vm/tests/it/strict_luau.rs) and a project `neoc init` writes
       # (crates/neoc/tests/init.rs). The Linux lane installs it and sets NEOC_REQUIRE_LUAU_LSP, so a missing luau-lsp

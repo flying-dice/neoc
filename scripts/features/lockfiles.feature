@@ -1,7 +1,7 @@
 Feature: Check that the lockfiles outside the workspace record the workspace version
   The examples, the module kit's example and the native fixture are Cargo projects of their own, whose committed
   Cargo.lock records workspace crates by path. A version bump that leaves one behind breaks `cargo build --locked` in
-  it. The lint job runs `scripts/lockfiles.py check`, which finds those lockfiles by searching the tracked files. Each
+  it. The lint job runs `scripts/lockfiles.luau check`, which finds those lockfiles by searching the tracked files. Each
   scenario builds a small Git repository with a workspace crate and a project outside the workspace that depends on it
   by path, and runs the script on it as CI does.
 
