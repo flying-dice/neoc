@@ -2600,8 +2600,12 @@ version = "0.3.0"
 dependencies = [
  "flate2",
  "mlua",
+ "neoc-abi",
  "neoc-vm-core",
+ "object 0.40.0",
+ "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
