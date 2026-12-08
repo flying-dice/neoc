@@ -24,7 +24,7 @@ Modules                                               [ Add module ]
 | [ search modules... "ha" ]                             |
 | Platform   neocloud:cache  neocloud:cron  ...          |
 | neoc       @neoc/hash  @neoc/time                      |
-| Native     fast_hash   (installed on this node)        |
+| Native     fast_hash   (from the app's .app.ntar)      |
 |                              [ Cancel ]                |
 +--------------------------------------------------------+
 ```

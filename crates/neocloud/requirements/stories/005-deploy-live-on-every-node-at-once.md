@@ -20,7 +20,7 @@ As an app developer, I want a deploy to take effect everywhere in moments, so th
 
 From the code:
 
-- A load runs the app's entry module once per VM, under the call budget, and builds 2 VMs per app per node by default. A load failure (an entry that raises, a module the app is not granted, a native module not installed on this node) is written to the app's log as `<revision> failed to load: …`.
+- A load runs the app's entry module once per VM, under the call budget, and builds 2 VMs per app per node by default. A load failure (an entry that raises, a module the app is not granted, a native module the node does not offer) is written to the app's log as `<revision> failed to load: …`.
 - A node that has never loaded the app has nothing to keep serving: a first revision that fails to load answers 502 on every node and says why in the app's log (`<revision> failed to load: …`); the next good deploy serves at once (`test_005_hot_deploy.py`). Falling back to the last revision that loaded is open to the user's decision ([open question 3](../index.md#open-questions)).
 - A cluster-wide deploy is not reported as partly failed: the deploy call answers success once the revision is stored and active, and each node loads it on its own. This answers the former question about a node that cannot load.
 - A deploy, rollback, secret change or grant change rebuilds the pool of every node that has the app loaded; requests in flight finish on the old pool.
