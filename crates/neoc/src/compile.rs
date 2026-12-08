@@ -198,15 +198,21 @@ fn resolve_literal(
             configs.insert(config.clone(), bytes);
         }
         if let Some(bytes) = configs.get(&config) {
-            let value = serde_json::from_slice::<serde_json::Value>(bytes)
-                .ok()
-                .and_then(|json| {
-                    json.get("aliases")?
-                        .as_object()?
-                        .iter()
-                        .find(|(name, _)| name.to_ascii_lowercase() == alias)
-                        .and_then(|(_, value)| value.as_str().map(str::to_owned))
-                });
+            // a `.luaurc` compile cannot read would carry no library its aliases lead to, and the executable would
+            // then not find it: refuse, naming the file, rather than fall back to `package.cpath` without a word
+            let json = serde_json::from_slice::<serde_json::Value>(bytes).map_err(|e| {
+                format!(
+                    "{config}: neoc compile reads aliases as strict JSON and cannot read this file ({e}); \
+                     remove any trailing comma or comment"
+                )
+            })?;
+            let value = Some(json).and_then(|json| {
+                json.get("aliases")?
+                    .as_object()?
+                    .iter()
+                    .find(|(name, _)| name.to_ascii_lowercase() == alias)
+                    .and_then(|(_, value)| value.as_str().map(str::to_owned))
+            });
             if let Some(value) = value {
                 let base = if value.starts_with('/') {
                     normalize(&value)
@@ -584,6 +590,23 @@ mod tests {
         }
         let root = std::fs::canonicalize(dir.path()).unwrap();
         (dir, root)
+    }
+
+    #[test]
+    fn a_luaurc_compile_cannot_read_is_refused_by_name() {
+        let (_dir, root) = app(&[("src/.luaurc", r#"{"aliases": {"libs": "./native",},}"#)]);
+        let refused = resolve_literal(
+            &root,
+            "@libs/my_lib",
+            "src",
+            &mut BTreeMap::new(),
+            &mut Budget::default(),
+        )
+        .unwrap_err();
+        assert!(
+            refused.starts_with("src/.luaurc: neoc compile reads aliases as strict JSON"),
+            "{refused}"
+        );
     }
 
     #[test]
