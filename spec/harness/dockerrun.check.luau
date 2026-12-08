@@ -28,7 +28,8 @@ local function main()
 	-- the fake docker: prints its arguments, then the stdin it got, then an address on stderr; exits 7
 	proc.write(
 		dir .. "/bin/docker",
-		'#!/bin/sh\necho "args: $*"\nprintf "stdin: "; cat\necho "err: http://n1:8080" >&2\nexit 7\n',
+		'#!/bin/sh\nif [ -n "$FAKE_FOLLOW" ]; then echo "line from http://n1:8080"; exec sleep 30; fi\n'
+			.. 'echo "args: $*"\nprintf "stdin: "; cat\necho "err: http://n1:8080" >&2\nexit 7\n',
 		"755"
 	)
 	local env = proc.getenv("PATH") :: string
@@ -47,6 +48,18 @@ local function main()
 			check(string.find(r.stderr, "http://127.0.0.1:99", 1, true) ~= nil and string.find(r.stderr, "n1:8080", 1, true) == nil, "rewrite: stderr is mapped back", r.stderr)
 		end
 		check(#proc.list(tmpdir) == 0, `{shape}: no temporary folder is left`, #proc.list(tmpdir))
+
+		-- a program that keeps running (`logs -f`): each line reaches the caller while it runs, not when it exits
+		local followEnv = table.clone(runEnv)
+		followEnv.FAKE_FOLLOW = "1"
+		local bg = proc.spawn({ wrapper, "logs", "-f" }, { env = followEnv })
+		local want = if shape == "rewrite" then "line from http://127.0.0.1:99" else "line from http://n1:8080"
+		local seen = proc.until_(function()
+			return string.find(proc.stdout(bg), want, 1, true) ~= nil
+		end, 5)
+		check(seen == true, `{shape}: a line is passed on while the program still runs`, proc.stdout(bg))
+		proc.signal(bg, "TERM")
+		check(proc.wait(bg, 10) ~= nil, `{shape}: TERM stops it`)
 	end
 end
 

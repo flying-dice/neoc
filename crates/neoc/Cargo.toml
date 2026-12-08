@@ -26,6 +26,8 @@ serde_json = { version = "1", features = ["raw_value"] }
 # public error types crossing into the bin.
 mlua = { workspace = true, features = ["async", "send", "macros"] }
 miette = { version = "7", features = ["fancy"] }
+# miette's wrapper: the bin picks where a diagnostic may wrap (spaces only, `host::install_report_style`)
+textwrap = { version = "0.16", default-features = false }
 
 # The bin owns the tokio runtime the engine paths drive on, the clap tree, and
 # glob expansion for `run`.

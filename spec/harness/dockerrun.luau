@@ -134,11 +134,16 @@ set -- $(cat "$tmp/args")
 if [ -t 0 ] || [ -z "$FROM" ]; then rm -rf "$tmp"; trap - EXIT; exec docker "$@"; fi
 # the output goes back through a rewrite, so docker cannot be exec'd: it runs in the background, TERM, INT and HUP are
 # passed on to it, and this script waits for it and for the rewriting seds
+# sed must pass each line on as it comes (`logs -f`): -u is GNU's switch, -l the BSD one
+if sed -u '' </dev/null >/dev/null 2>&1; then lines=-u; else lines=-l; fi
 mkfifo "$tmp/out" "$tmp/err"
-sed "s|$TO|$FROM|g" < "$tmp/err" >&2 &
-sed "s|$TO|$FROM|g" < "$tmp/out" &
-# a background command gets /dev/null as stdin from the shell: pass ours on explicitly
-docker "$@" > "$tmp/out" 2> "$tmp/err" <&0 &
+sed $lines "s|$TO|$FROM|g" < "$tmp/err" >&2 &
+sed $lines "s|$TO|$FROM|g" < "$tmp/out" &
+# a background command gets /dev/null as stdin before its own redirections (dash applies it first, so `<&0` would hand
+# docker /dev/null): keep ours on fd 3 and give docker that
+exec 3<&0
+docker "$@" > "$tmp/out" 2> "$tmp/err" <&3 3<&- &
+exec 3<&-
 dp=$!
 trap 'kill -TERM $dp 2>/dev/null' TERM INT HUP
 wait $dp
