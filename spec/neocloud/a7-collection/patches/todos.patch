@@ -1,0 +1,23 @@
+diff -ruN a/todos/main.luau b/todos/main.luau
+--- a/todos/main.luau
++++ b/todos/main.luau
+@@ -1,6 +1,6 @@
+ local http = require("neocloud:http")
+ local sql = require("neocloud:sql")
+-local unicode = require("lib:unicode")
++local unicode = require("@neoc/unicode")
+ 
+ local colours = { blue = true, red = true, orange = true, yellow = true, green = true, purple = true, brown = true }
+ local list_lock = "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':todo-lists'))"
+diff -ruN a/todos/neocloud.json b/todos/neocloud.json
+--- a/todos/neocloud.json
++++ b/todos/neocloud.json
+@@ -7,7 +7,7 @@
+   "apis": [
+     "neocloud:http",
+     "neocloud:sql",
+-    "lib:unicode"
++    "@neoc/unicode"
+   ],
+   "resource_allowlist": [
+     "kv://apps/registry"

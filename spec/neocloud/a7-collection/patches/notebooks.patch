@@ -1,0 +1,34 @@
+diff -ruN a/notebooks/main.luau b/notebooks/main.luau
+--- a/notebooks/main.luau
++++ b/notebooks/main.luau
+@@ -1,6 +1,6 @@
+ local http = require("neocloud:http")
+ local sql = require("neocloud:sql")
+-local json = require("lib:json")
++local json = require("@neoc/json")
+ local text = require("text")
+ 
+ local SCHEMA = [[
+diff -ruN a/notebooks/neocloud.json b/notebooks/neocloud.json
+--- a/notebooks/neocloud.json
++++ b/notebooks/neocloud.json
+@@ -6,8 +6,8 @@
+   "apis": [
+     "neocloud:http",
+     "neocloud:sql",
+-    "lib:json",
+-    "lib:unicode"
++    "@neoc/json",
++    "@neoc/unicode"
+   ],
+   "resource_allowlist": [
+     "kv://apps/registry"
+diff -ruN a/notebooks/text.luau b/notebooks/text.luau
+--- a/notebooks/text.luau
++++ b/notebooks/text.luau
+@@ -1,4 +1,4 @@
+-local unicode = require("lib:unicode")
++local unicode = require("@neoc/unicode")
+ local backtick = string.char(96)
+ 
+ local text = { fold = unicode.fold }

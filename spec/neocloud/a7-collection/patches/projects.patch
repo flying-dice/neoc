@@ -1,0 +1,23 @@
+diff -ruN a/projects/main.luau b/projects/main.luau
+--- a/projects/main.luau
++++ b/projects/main.luau
+@@ -1,6 +1,6 @@
+ local http = require("neocloud:http")
+ local sql = require("neocloud:sql")
+-local unicode = require("lib:unicode")
++local unicode = require("@neoc/unicode")
+ 
+ local SCHEMA = [[
+ CREATE TABLE IF NOT EXISTS projects (
+diff -ruN a/projects/neocloud.json b/projects/neocloud.json
+--- a/projects/neocloud.json
++++ b/projects/neocloud.json
+@@ -6,7 +6,7 @@
+   "apis": [
+     "neocloud:http",
+     "neocloud:sql",
+-    "lib:unicode"
++    "@neoc/unicode"
+   ],
+   "resource_allowlist": [
+     "kv://apps/registry"

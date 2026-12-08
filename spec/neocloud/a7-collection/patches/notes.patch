@@ -1,0 +1,34 @@
+diff -ruN a/notes/main.luau b/notes/main.luau
+--- a/notes/main.luau
++++ b/notes/main.luau
+@@ -6,13 +6,13 @@
+ edit, pin, move or delete.
+ 
+ Reference first: Postgres builds every response document (json_build_object / json_agg) and the handler hands the
+-lib:json handle straight back, so no row ever becomes a Lua table.
++@neoc/json handle straight back, so no row ever becomes a Lua table.
+ ]]
+ 
+ local http = require("neocloud:http")
+ local sql = require("neocloud:sql")
+-local json = require("lib:json")
+-local unicode = require("lib:unicode")
++local json = require("@neoc/json")
++local unicode = require("@neoc/unicode")
+ 
+ -- Show up on the desktop (flying-dice/neocloud-apps): it owns the `registry` KV namespace and shares it with every app,
+ -- and this app allowlists its URI in neocloud.json. The entry updates whenever the app loads.
+diff -ruN a/notes/neocloud.json b/notes/neocloud.json
+--- a/notes/neocloud.json
++++ b/notes/neocloud.json
+@@ -5,8 +5,8 @@
+   "apis": [
+     "neocloud:http",
+     "neocloud:sql",
+-    "lib:json",
+-    "lib:unicode"
++    "@neoc/json",
++    "@neoc/unicode"
+   ],
+   "resource_allowlist": [
+     "kv://apps/registry"
