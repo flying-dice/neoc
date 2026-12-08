@@ -35,6 +35,8 @@ Feature: Add, subtract, scale and compare durations
       1s - 5ns 0.999999995
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
+  @untyped
   Scenario: A duration scales by a number
     Given a file `main.luau` containing:
       """
@@ -49,7 +51,7 @@ Feature: Add, subtract, scale and compare durations
       show("/ 2", span / 2)
       show("* 0.5", span * 0.5)
       show("* 0", span * 0)
-      show("text as the factor", span * ("0x2" :: any))
+      show("text as the factor", span * ("0x2"))
       """
     When I run neoc run --allow @lute/time main.luau
     Then it exits with status 0

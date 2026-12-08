@@ -50,6 +50,8 @@ Feature: Store and check a password
     And both print the same stderr
     And stdout is `false	hash: hit memory limit for password hashing`
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
+  @untyped
   Scenario: A wrong password does not verify, and a number is taken as its string form
     A hash made by libsodium for "correct horse" at 8 MiB (a cost that checks in milliseconds).
 
@@ -58,7 +60,7 @@ Feature: Store and check a password
       local crypto = require("@lute/crypto")
       local stored = buffer.fromstring("$argon2id$v=19$m=8192,t=3,p=1$NnuVI9labHhy6MSZ0b4CuQ$jCLlvW5OpqYu0KPhP2GPbI+qwF/mgeh476HwgajtOo0")
       print(crypto.password.verify(stored, "correct horse"), crypto.password.verify(stored, "correct horsf"))
-      print(crypto.password.verify(stored, 7 :: any))
+      print(crypto.password.verify(stored, 7))
       local padded = buffer.create(128)
       buffer.copy(padded, 0, stored)
       print(crypto.password.verify(padded, "correct horse"))

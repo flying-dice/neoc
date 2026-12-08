@@ -24,6 +24,8 @@ Feature: Listen on a port and close the server
     Given the environment variable `no_proxy` is ``
     Given the environment variable `NO_PROXY` is ``
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
+  @untyped
   Scenario: A server listens at once on the host and port it was given, and answers
     Given a file `main.luau` containing:
       """
@@ -39,7 +41,7 @@ Feature: Listen on a port and close the server
       print(net.client.request(`127.0.0.1:{server.port}/`).body)
       local named = net.server.serve({
       	hostname = "localhost",
-      	port = "0" :: any,
+      	port = "0",
       	handler = function()
       		return "named"
       	end,

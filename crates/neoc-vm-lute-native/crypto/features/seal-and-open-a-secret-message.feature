@@ -37,6 +37,8 @@ Feature: Seal and open a secret message
       attack at dawn
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
+  @untyped
   Scenario: A message sealed with my key keeps it, and every seal differs
     Given a file `main.luau` containing:
       """
@@ -50,7 +52,7 @@ Feature: Seal and open a secret message
       print(buffer.tostring(crypto.secretbox.open(first)), buffer.tostring(crypto.secretbox.open(second)))
       local rebuilt = { ciphertext = first.ciphertext, nonce = first.nonce, key = key }
       print(buffer.tostring(crypto.secretbox.open(rebuilt)))
-      print(buffer.tostring(crypto.secretbox.open(crypto.secretbox.seal(12 :: any))))
+      print(buffer.tostring(crypto.secretbox.open(crypto.secretbox.seal(12))))
       """
     When I run neoc run --allow @lute/crypto main.luau
     Then it exits with status 0

@@ -20,6 +20,8 @@ Feature: Read and change the environment
     Then it exits with status 0
     And stdout is `given	nil`
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
+  @untyped
   Scenario: A script sets and unsets variables, and lists them as they now are
     Given the environment variable `PROBE_GIVEN` is `given`
     And the environment variable `PROBE_KEPT` is `kept`
@@ -27,7 +29,7 @@ Feature: Read and change the environment
       """
       local process = require("@lute/process")
       process.env.PROBE_SET = "set here"
-      process.env.PROBE_NUMBER = 42 :: any
+      process.env.PROBE_NUMBER = 42
       process.env.PROBE_KEPT = "changed"
       process.env.PROBE_GIVEN = nil
       print(process.env.PROBE_SET, process.env.PROBE_NUMBER, typeof(process.env.PROBE_NUMBER), process.env.PROBE_GIVEN)

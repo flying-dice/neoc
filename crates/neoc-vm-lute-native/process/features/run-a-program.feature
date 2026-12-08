@@ -27,12 +27,14 @@ Feature: Run a program and read what it wrote
       true	0	nil	[]	[]
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
   @unix
+  @untyped
   Scenario: The arguments reach the program as they are, with no shell between
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
-      print(process.run({ "printf", "[%s]", "two words", "$HOME", "*", 42 :: any, 1.5 :: any }).stdout)
+      print(process.run({ "printf", "[%s]", "two words", "$HOME", "*", 42, 1.5 }).stdout)
       """
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0

@@ -68,6 +68,8 @@ Feature: Send a request and read the response
       /broken	body,headers,ok,status	500	false	oops	nil	table
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
+  @untyped
   Scenario: What the script sets is what the server reads, with the defaults curl adds
     Given a file `main.luau` containing:
       """
@@ -103,9 +105,9 @@ Feature: Send a request and read the response
       sent("custom", base .. "/custom", { method = "PUT", headers = { ["X-One"] = "1", ["X-Two"] = 2 } })
       sent("number header value", base .. "/number", { headers = { ["X-Three"] = 3 } })
       sent("empty body", base .. "/empty", { method = "POST", body = "" })
-      sent("number body", base .. "/numbody", { body = 12 } :: any)
-      sent("metadata that is no table", base .. "/notable", "text" :: any)
-      sent("fields of the wrong type", base .. "/wrong", { method = {}, body = {}, headers = "x" } :: any)
+      sent("number body", base .. "/numbody", { body = 12 })
+      sent("metadata that is no table", base .. "/notable", "text")
+      sent("fields of the wrong type", base .. "/wrong", { method = {}, body = {}, headers = "x" })
       server.close()
       """
     When I run neoc run --allow @lute/net main.luau

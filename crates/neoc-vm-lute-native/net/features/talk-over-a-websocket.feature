@@ -259,6 +259,8 @@ Feature: Talk over a WebSocket, from the client and from the server
       server close 1005 []
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
+  @untyped
   Scenario: What a server's send answers, and what its close does
     Given a file `main.luau` containing:
       """
@@ -289,7 +291,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       			if message == "empty" then
       				table.insert(log, `empty sent {ws:send("")}`)
       			elseif message == "number" then
-      				table.insert(log, `number sent {ws:send(12345 :: any)}`)
+      				table.insert(log, `number sent {ws:send(12345)}`)
       			elseif message == "text" then
       				table.insert(log, `text sent {ws:send("hello")}`)
       			elseif message == "close" then

@@ -638,86 +638,100 @@ fn every_feature_script_type_checks_in_strict_mode() {
     );
 }
 
-/// The lines of `script` that use `any`, each with its number (from 1) and code, so that no call in a checked script goes
-/// unchecked: an `any` value takes any call and any argument. One use is let through: a literal cast to `any` (`12 ::
-/// any`, `"text" :: any`, `{ body = 12 } :: any`), the one wrong value a scenario hands a call on purpose to see the
-/// runtime refuse it, which leaves the call itself checked against the rest of its arguments. Comments and the text in
-/// strings do not count.
+/// The lines of `script` whose code uses `any`, each with its number (from 1) and text: a value of type `any` takes
+/// any call and any argument unchecked, so a checked script may not make one. A scenario that hands a call a wrong
+/// value on purpose is `@untyped`, not checked here. What is not code does not count: comments and the text of strings.
+/// The expressions interpolated into a backtick string are code, and count.
 fn unchecked(script: &str) -> Vec<(usize, String)> {
-    let mut found = Vec::new();
-    for (n, line) in script.lines().enumerate() {
-        // the code, its strings emptied and its comment dropped
-        let mut code = String::new();
-        let mut quote: Option<char> = None;
-        let mut chars = line.chars().peekable();
-        while let Some(c) = chars.next() {
-            match quote {
-                Some(q) if c == '\\' => {
-                    let _ = (q, chars.next());
-                }
-                Some(q) if c == q => {
-                    quote = None;
-                    code.push(c);
-                }
-                Some(_) => {}
-                None if c == '"' || c == '\'' || c == '`' => {
-                    quote = Some(c);
-                    code.push(c);
-                }
-                None if c == '-' && chars.peek() == Some(&'-') => break,
-                None => code.push(c),
-            }
-        }
-        let mut rest = code.as_str();
-        let mut loose = false;
-        while let Some(at) = find_word(rest, "any") {
-            let before = rest[..at].trim_end();
-            let literal = before.strip_suffix("::").map(str::trim_end).is_some_and(ends_with_literal);
-            loose |= !literal;
-            rest = &rest[at + 3..];
-        }
-        if loose {
-            found.push((n + 1, line.trim().to_owned()));
-        }
+    // where the lexer is: code (with the braces it opened, to find the `}` that ends an interpolation) or a string
+    enum At {
+        Code(usize),
+        Quoted(char),
     }
-    found
-}
-
-/// Whether `code` (its strings emptied) ends with a whole literal expression: a string (`""`), a table constructor
-/// (`{ ... }`), a number, `true`, `false` or `nil`. A name that ends like one (`handler2`), a call on a string or a table
-/// (`f""`, `f{}`) and an indexed or called value do not count.
-fn ends_with_literal(code: &str) -> bool {
-    let name = |c: char| c.is_alphanumeric() || c == '_';
-    // what stands before the literal must end the expression there: not a name, a call or an index it belongs to
-    let stands_alone = |before: &str| {
-        !before.trim_end().ends_with(|c: char| name(c) || c == ')' || c == ']' || c == '.' || c == ':')
+    let lines: Vec<&str> = script.lines().collect();
+    let mut code = vec![String::new(); lines.len().max(1)];
+    let mut stack = vec![At::Code(0)];
+    let chars: Vec<char> = script.chars().collect();
+    let (mut i, mut line) = (0, 0);
+    // the end of a long bracket (`[[`, `[==[`) opened at `from`, if one is: the index after its close
+    let long_bracket = |from: usize| -> Option<(usize, usize)> {
+        let level = chars[from + 1..].iter().take_while(|&&c| c == '=').count();
+        (chars.get(from + 1 + level) == Some(&'[')).then(|| {
+            let close: Vec<char> = std::iter::once(']')
+                .chain(std::iter::repeat_n('=', level))
+                .chain(std::iter::once(']'))
+                .collect();
+            let body = from + 2 + level;
+            let end = (body..chars.len())
+                .find(|&j| chars[j..].starts_with(&close))
+                .map_or(chars.len(), |j| j + close.len());
+            (end, chars[from..end].iter().filter(|&&c| c == '\n').count())
+        })
     };
-    for quote in ["\"\"", "''", "``"] {
-        if let Some(before) = code.strip_suffix(quote) {
-            return stands_alone(before);
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\n' {
+            line += 1;
+            i += 1;
+            continue;
         }
-    }
-    if code.ends_with('}') {
-        let mut depth = 0usize;
-        for (i, c) in code.char_indices().rev() {
-            match c {
-                '}' => depth += 1,
-                '{' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return stands_alone(&code[..i]);
+        let nested = stack.len() > 1;
+        match stack.last_mut() {
+            Some(At::Code(depth)) => {
+                if c == '-' && chars.get(i + 1) == Some(&'-') {
+                    if chars.get(i + 2) == Some(&'[')
+                        && let Some((end, breaks)) = long_bracket(i + 2)
+                    {
+                        (i, line) = (end, line + breaks);
+                    } else {
+                        while i < chars.len() && chars[i] != '\n' {
+                            i += 1;
+                        }
                     }
+                    continue;
                 }
-                _ => {}
+                if c == '['
+                    && let Some((end, breaks)) = long_bracket(i)
+                {
+                    code[line].push_str("\"\"");
+                    (i, line) = (end, line + breaks);
+                    continue;
+                }
+                match c {
+                    '"' | '\'' | '`' => stack.push(At::Quoted(c)),
+                    '{' => *depth += 1,
+                    '}' if *depth == 0 && nested => {
+                        // the end of an interpolation: back in its backtick string
+                        stack.pop();
+                    }
+                    '}' => *depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+                code[line].push(c);
             }
+            Some(At::Quoted(quote)) => {
+                let quote = *quote;
+                if c == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if c == quote {
+                    stack.pop();
+                    code[line].push(c);
+                } else if quote == '`' && c == '{' {
+                    stack.push(At::Code(0));
+                    code[line].push(c);
+                }
+            }
+            None => break,
         }
-        return false;
+        i += 1;
     }
-    let start = code.rfind(|c: char| !(name(c) || c == '.')).map_or(0, |i| i + 1);
-    let token = &code[start..];
-    let number = token.starts_with(|c: char| c.is_ascii_digit())
-        || (token.starts_with('.') && token[1..].starts_with(|c: char| c.is_ascii_digit()));
-    (number || token == "true" || token == "false" || token == "nil") && stands_alone(&code[..start])
+    code.iter()
+        .enumerate()
+        .filter(|(_, text)| find_word(text, "any").is_some())
+        .map(|(n, _)| (n + 1, lines.get(n).map_or_else(String::new, |line| line.trim().to_owned())))
+        .collect()
 }
 
 /// Where `word` first stands on its own in `text` (not inside a longer name).
@@ -839,20 +853,17 @@ fn typed_where_required(root: &Path, error: &str) -> bool {
 }
 
 #[test]
-fn only_a_literal_cast_to_any_is_let_through() {
+fn any_in_the_code_of_a_checked_script_is_found_and_nowhere_else() {
     let script = "f(12 :: any)\n\
-                  f(\"text\" :: any, { body = 12 } :: any, true :: any)\n\
-                  print(\"any\") -- any here is prose\n\
-                  local g = f :: any\n\
-                  local h = f :: (...any) -> ...any\n\
+                  local g = f :: (...any) -> ...any\n\
                   local function k(x: any) end\n\
+                  print(`sent {ws:send(1 :: any)} and {\"any\"}`)\n\
+                  print(\"any\", 'any', `any {1}`) -- any here is prose\n\
                   local many, anything = 1, 2\n\
-                  f(handler2 :: any, x.y1 :: any, f\"s\" :: any, f{} :: any, t[1] :: any)\n\
-                  f(-1.5 :: any, 0x1F :: any, nil :: any, (12) :: any)\n";
+                  --[[ any\n\
+                  any ]] local s = [[\n\
+                  any ]]\n\
+                  print(`{ { a = 1 } } then {nested :: any}`)\n";
     let found: Vec<usize> = unchecked(script).into_iter().map(|(line, _)| line).collect();
-    assert_eq!(found, vec![4, 5, 6, 8, 9]);
-    // each of line 8's casts is refused on its own
-    for cast in ["handler2 :: any", "x.y1 :: any", "f\"s\" :: any", "f{} :: any", "t[1] :: any"] {
-        assert_eq!(unchecked(&format!("f({cast})\n")).len(), 1, "{cast} was let through");
-    }
+    assert_eq!(found, vec![1, 2, 3, 4, 10]);
 }

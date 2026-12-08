@@ -150,12 +150,14 @@ Feature: Write and read a file through a handle
       false	Error writing file: bad file descriptor
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
+  @untyped
   Scenario: A number is written as its text, and a number is a path
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      local handle = fs.open(12 :: any, "w")
-      fs.write(handle, 12 :: any)
+      local handle = fs.open(12, "w")
+      fs.write(handle, 12)
       fs.close(handle)
       print(fs.read(fs.open("12")))
       """
@@ -184,6 +186,8 @@ Feature: Write and read a file through a handle
       false	Error opening file none: no such file or directory
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
+  @untyped
   Scenario: A mode is read one letter at a time
     Lute reads each letter of the mode in turn and sets its flags as it goes: a repeated letter changes nothing, an `r`
     adds nothing, and an `x` anywhere makes the creation exclusive. (A `+` before the `w` leaves the handle both ways
@@ -192,9 +196,9 @@ Feature: Write and read a file through a handle
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      fs.close(fs.open("m.txt", "ww" :: any))
-      fs.close(fs.open("m.txt", "rw" :: any))
-      print(pcall(fs.open, "m.txt", "w+x" :: any))
+      fs.close(fs.open("m.txt", "ww"))
+      fs.close(fs.open("m.txt", "rw"))
+      print(pcall(fs.open, "m.txt", "w+x"))
       print(fs.exists("m.txt"))
       """
     When I run neoc run --allow @lute/fs main.luau
@@ -205,14 +209,16 @@ Feature: Write and read a file through a handle
       true
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
   @macos
+  @untyped
   Scenario: On macOS a plus before the w is refused and creates nothing
     The flags come out as both read-write and write-only, which macOS's `open` refuses.
 
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      print(pcall(fs.open, "m.txt", "+w" :: any))
+      print(pcall(fs.open, "m.txt", "+w"))
       print(fs.exists("m.txt"))
       """
     When I run neoc run --allow @lute/fs main.luau
@@ -223,14 +229,16 @@ Feature: Write and read a file through a handle
       false
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
   @linux
+  @untyped
   Scenario: On Linux a plus before the w is accepted and creates the file
     Linux takes both access bits together as a mode of its own (check the access, transfer nothing).
 
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      print((pcall(fs.open, "m.txt", "+w" :: any)))
+      print((pcall(fs.open, "m.txt", "+w")))
       print(fs.exists("m.txt"))
       """
     When I run neoc run --allow @lute/fs main.luau
@@ -241,12 +249,14 @@ Feature: Write and read a file through a handle
       true
       """
 
+  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
   @windows
+  @untyped
   Scenario: On Windows a plus before the w asks for read and write access and creates the file
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      print((pcall(fs.open, "m.txt", "+w" :: any)))
+      print((pcall(fs.open, "m.txt", "+w")))
       print(fs.exists("m.txt"))
       """
     When I run neoc run --allow @lute/fs main.luau
