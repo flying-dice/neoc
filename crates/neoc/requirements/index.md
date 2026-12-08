@@ -59,9 +59,9 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 
 ### Packages and apps for each target
 
-- [Ship an app for each target](stories/032-ship-an-app-for-each-target.md)
-- [Run an app archive](stories/033-run-an-app-archive.md)
-- [Publish a native package](stories/034-publish-a-native-package.md)
+- [Ship an app for each target](stories/033-ship-an-app-for-each-target.md)
+- [Run an app archive](stories/034-run-an-app-archive.md)
+- [Publish a native package](stories/035-publish-a-native-package.md)
 
 ## Designs
 
@@ -117,7 +117,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Every argument after the script is the script's, and NeoCloud keeps full frames](decisions/037-arguments-after-the-script-are-the-scripts.md) (decided by the coordinator, approved by the overnight supervisor, 2026-12-07)
 - [`collectgarbage` is offered beyond Lute, with Luau's own options](decisions/038-collectgarbage-is-offered-beyond-lute.md) (decided by the user, 2026-12-07)
 - [Intel Macs are not supported](decisions/039-intel-macs-are-not-supported.md) (decided by the user, 2026-12-08)
-- [An app ships as one `.app.ntar` per target, carrying its native dependencies](decisions/040-an-app-ships-as-one-ntar-per-target.md) (decided by the product owner, 2026-12-08; amends 012, 014, 023 and 033)
+- [An app ships as one `.app.ntar` per target, carrying its native dependencies](decisions/041-an-app-ships-as-one-ntar-per-target.md) (decided by the product owner, 2026-12-08; amends 012, 014, 023 and 033)
 
 ## Scope
 

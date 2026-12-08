@@ -4,7 +4,7 @@ type: design
 
 # App archives and native packages
 
-How [decision 040](../decisions/040-an-app-ships-as-one-ntar-per-target.md) works. [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) implements every part here except where marked.
+How [decision 041](../decisions/041-an-app-ships-as-one-ntar-per-target.md) works. [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md), a Python prototype, demonstrates the parts here except those listed at the end.
 
 ## The project manifest
 
@@ -75,6 +75,8 @@ ntar.json                                    the label
 | no binary | `fast_hash@v0.1.1 has no binary for macos_arm64 (it has: linux_x64)` |
 | Windows | `simd_json@v0.1.0: native modules are not supported on Windows (decision 009)` |
 | checksum | `fast_hash@v0.1.0 linux_x64: checksum does not match neoc.lock.json` |
+| architecture | `linux_x64: binary is built for arm64, linux_x64 needs x64` |
+| ABI | `fast_hash@v0.1.4 linux_x64: built for 'neoc-module/1 luau/741 mlua/0.12.2', NeoC 0.3.0 is 'neoc-module/1 luau/740 mlua/0.12.2'` |
 | self-contained | `fast_hash@v0.1.1 linux_x64: not self-contained, links libssl.so.3` |
 | wrong target | `this is a macos_arm64 app; this machine is linux_x64` |
 | built-in module | `this app needs @neocloud/http (used by app), which only neocloud provides` |
@@ -86,4 +88,4 @@ The runtime reads `ntar.json`, makes the one check, asks once for `allow` (keyed
 
 ## Not in the proof of concept
 
-The Mach-O and PE link checks (only ELF's is written); NeoCloud deploying an `.app.ntar` (its label check only); `neoc compile` from an `.app.ntar`; editor types.
+The Mach-O and PE linkage checks (only ELF's is written); a registry of each runtime's built-in modules (the prototype compares namespace prefixes); NeoCloud deploying or admitting an `.app.ntar`; `neoc compile` from an `.app.ntar`; editor types; the real publisher (NeoC's `native-module-release` workflow is unchanged) and installing from a revision the pinned installer fetches: the prototype serves its own artifact host.

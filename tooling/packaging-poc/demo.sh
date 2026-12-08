@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end proof of concept of decision 040 (NEOC-748). Run from anywhere: tooling/packaging-poc/demo.sh
+# End-to-end proof of concept of decision 041 (NEOC-748). Run from anywhere: tooling/packaging-poc/demo.sh
 #
 # Real: Lute v1.0.0's Loom (scripts/lute.sh), released neoc 0.3.0 (downloaded and checked against SHA256SUMS),
 #       fast_hash built from examples/fast_hash, and simd_json's published v0.1.0 release from GitHub.
@@ -34,7 +34,13 @@ RUSTFLAGS="-C link-arg=-Wl,--no-as-needed -C link-arg=-lssl" \
   "${CARGO[@]}" build -q --release --manifest-path "$REPO/examples/fast_hash/Cargo.toml" --target-dir .cache/fast_hash_ssl || exit 1
 FAST=.cache/fast_hash/release/libfast_hash.so
 FAST_SSL=.cache/fast_hash_ssl/release/libfast_hash.so
-python3 -c "open('.cache/stub-macos.dylib','wb').write(b'\xcf\xfa\xed\xfe'+b'\0'*60+b'STUB neoc-module/1 luau/740 mlua/0.12.2\0')"
+# fast_hash for macOS: a stub (Mach-O header for arm64 and the ABI string); simd_json's macOS binary below is real
+python3 -c "open('.cache/stub-macos.dylib','wb').write(b'\xcf\xfa\xed\xfe'+(0x0100000C).to_bytes(4,'little')+b'\0'*56+b'STUB neoc-module/1 luau/740 mlua/0.12.2\0')"
+# an arm64 Linux library, to give where x64 is wanted: simd_json's real linux arm64 build
+curl -fsSL https://github.com/flying-dice/neoc-vnd-simd-json/releases/download/v0.1.0/neoc-simd_json-0.1.0-aarch64-unknown-linux-gnu.tar.gz \
+  | tar xzf - -O neoc-simd_json.so > .cache/arm64-linux.so || exit 1
+# fast_hash claiming another Luau release in its ABI (same length, so the library is otherwise unchanged)
+python3 -c "p='$FAST';d=open(p,'rb').read();open('.cache/fast_hash-luau741.so','wb').write(d.replace(b'luau/740',b'luau/741'))"
 
 pkill -f "http.server 8765" 2>/dev/null; sleep 0.3
 mkdir -p forge && python3 -m http.server 8765 --directory forge >/dev/null 2>&1 & FORGE_PID=$!
@@ -47,6 +53,8 @@ show $T release packages/fast_hash --name fast_hash --version 0.1.1 --binary lin
 echo "(publishing 0.1.1 anyway, as tooling without these checks would, for step 8)"
 $T release packages/fast_hash --name fast_hash --version 0.1.1 --binary linux_x64=$FAST_SSL --unchecked >/dev/null
 show $T release packages/fast_hash --name fast_hash --version 0.1.2 --binary linux_x64=.cache/stub-macos.dylib
+show $T release packages/fast_hash --name fast_hash --version 0.1.3 --binary linux_x64=.cache/arm64-linux.so
+show $T release packages/fast_hash --name fast_hash --version 0.1.4 --binary linux_x64=.cache/fast_hash-luau741.so
 show $T release packages/hashkit --name hashkit
 
 step "1. Develop: install with Loom, link, run in the project folder with plain neoc"
@@ -98,6 +106,12 @@ step "8. Works on my machine: fast_hash 0.1.1 links OpenSSL and has no macOS bin
 cd "$POC/apps/badnative"
 show "$LUTE" pkg install
 show $T link
+show "$NEOC" run --allow fast_hash main.luau
+show $T build
+
+step "8b. A native package built for another ABI than the NeoC the app targets"
+cd "$POC/apps/oldabi"
+"$LUTE" pkg install >/dev/null && $T link >/dev/null
 show "$NEOC" run --allow fast_hash main.luau
 show $T build
 

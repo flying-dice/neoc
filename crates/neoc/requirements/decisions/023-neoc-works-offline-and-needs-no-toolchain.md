@@ -11,9 +11,9 @@ Decided by the user. `neoc run`, `bundle`, running a zip or tar.gz, `compile` fr
 
 neoc stays small and predictable; a toolchain and its network needs belong to the person who chose to write Rust.
 
-## Amended by decision 040 (proposed, awaiting the product owner)
+## Amended by decision 041 (proposed, awaiting the product owner)
 
-`neoc run`, `compile` and running an `.app.ntar` work offline. `neoc build` ([decision 040](040-an-app-ships-as-one-ntar-per-target.md)) may fetch the native binaries the lock names, and nothing else; it never runs cargo.
+`neoc run`, `compile` and running an `.app.ntar` work offline. `neoc build` ([decision 041](041-an-app-ships-as-one-ntar-per-target.md)) may fetch the native binaries the lock names, and nothing else; it never runs cargo.
 
 ## Related
 

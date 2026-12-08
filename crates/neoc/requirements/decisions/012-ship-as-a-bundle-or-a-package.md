@@ -11,9 +11,9 @@ An app or library ships as one bundle file or as a folder, zip or tar.gz of file
 
 Different recipients need different things: one file to paste, a folder to read, an archive to send, a binary to copy. All are the same app.
 
-## Amended by decision 040 (8 December 2026)
+## Amended by decision 041 (8 December 2026)
 
-An app built for a target ships as one `.app.ntar` ([decision 040](040-an-app-ships-as-one-ntar-per-target.md)), the only form that carries native libraries. **Open, for the product owner:** whether `neoc bundle` (one `.luau` file) and running a folder, zip or tar.gz stay alongside it for pure-Luau apps.
+An app built for a target ships as one `.app.ntar` ([decision 041](041-an-app-ships-as-one-ntar-per-target.md)), the only form that carries native libraries. **Open, for the product owner:** whether `neoc bundle` (one `.luau` file) and running a folder, zip or tar.gz stay alongside it for pure-Luau apps.
 
 ## Related
 

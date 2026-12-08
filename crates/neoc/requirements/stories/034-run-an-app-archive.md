@@ -16,9 +16,9 @@ As an app developer or operator, I want an app that cannot run here to be refuse
 5. `neoc run` refuses a `.lib.ntar`, and installing refuses an `.app.ntar`.
 6. Nothing is resolved, fetched or re-verified when an app runs.
 
-**Status today:** not met in neoc. The proof of concept meets 1, 3, 4, 5 and 6 for `neoc run` on released neoc 0.3.0 (steps 3, 4 and 7); 2 is its label check only. Jira: [NEOC-754](https://flying-dice.atlassian.net/browse/NEOC-754), [NEOC-729](https://flying-dice.atlassian.net/browse/NEOC-729).
+**Status today:** not met by either runtime. Two kinds of evidence, kept apart: released neoc 0.3.0, unchanged, runs an unpacked app folder whose native libraries load through `.luaurc` aliases (criterion 4's loading; transcript steps 1, 3 and 11). The admission checks of criteria 1, 3, 5 and 6 are the Python prototype's, not neoc's: its built-in module check compares namespace prefixes (`@neoc/`, `@neocloud/`, ...), not a registry of the modules a runtime provides, and it does not drive NeoCloud, so criterion 2 has no evidence. Jira: [NEOC-754](https://flying-dice.atlassian.net/browse/NEOC-754), [NEOC-729](https://flying-dice.atlassian.net/browse/NEOC-729).
 
 ## Related
 
-- Decision: [An app ships as one `.app.ntar` per target](../decisions/040-an-app-ships-as-one-ntar-per-target.md)
+- Decision: [An app ships as one `.app.ntar` per target](../decisions/041-an-app-ships-as-one-ntar-per-target.md)
 - Design: [App archives and native packages](../designs/009-app-archives-and-native-packages.md)

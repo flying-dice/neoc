@@ -13,6 +13,14 @@ $ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py release packages/fast_h
 error: not releasing:
   - linux_x64: binary is macho, linux_x64 needs elf
 (exit 1)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py release packages/fast_hash --name fast_hash --version 0.1.3 --binary linux_x64=.cache/arm64-linux.so
+error: not releasing:
+  - linux_x64: binary is built for arm64, linux_x64 needs x64
+(exit 1)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py release packages/fast_hash --name fast_hash --version 0.1.4 --binary linux_x64=.cache/fast_hash-luau741.so
+released flying-dice/fast_hash@v0.1.4: loom.config.luau, init.luau
+  depend on it with: source = "http://127.0.0.1:8765/artifacts/flying-dice/fast_hash", rev = "v0.1.4"
+(exit 0)
 $ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py release packages/hashkit --name hashkit
 released flying-dice/hashkit@v1.0.0: loom.config.luau, init.luau
   depend on it with: source = "http://127.0.0.1:8765/artifacts/flying-dice/hashkit", rev = "v1.0.0"
@@ -43,8 +51,8 @@ $ <repo>/tooling/packaging-poc/.cache/neoc run --allow fast_hash main.luau
 
 == 2. Build: one .app.ntar per declared target (Windows refused: native module, decision 009)
 $ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build
-[linux_x64] dist/hasher-1.0.0-linux_x64.app.ntar  sha256 23430a2925030629…
-[macos_arm64] dist/hasher-1.0.0-macos_arm64.app.ntar  sha256 22379a1fd257fbc6…
+[linux_x64] dist/hasher-1.0.0-linux_x64.app.ntar  sha256 74c48d8c2c540228…
+[macos_arm64] dist/hasher-1.0.0-macos_arm64.app.ntar  sha256 162b762cc2680811…
 [windows_x64] not writing an app for windows_x64:
   - fast_hash@v0.1.0: native modules are not supported on Windows (decision 009)
 (exit 1)
@@ -83,17 +91,17 @@ $ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run <repo>/tooling/pack
 error: hasher-1.0.0.lib.ntar is a package to install, not an app to run
 (exit 1)
 $ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build --target linux_x64 --compress gz
-[linux_x64] dist/hasher-1.0.0-linux_x64.app.ntar.gz  sha256 ee3162cee46fa3ae…
+[linux_x64] dist/hasher-1.0.0-linux_x64.app.ntar.gz  sha256 e49fdb3bd36a77a5…
 (exit 0)
 $ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run dist/hasher-1.0.0-linux_x64.app.ntar.gz
 [hasher]	{ "fingerprint": "fp:9555e8555c62dcfd",  "shard": 3}
 (exit 0)
-rebuild is byte-identical: 23430a29250306290926988b6782c5e53adc9edf30b2084dbfd137268ec70aa9
+rebuild is byte-identical: 74c48d8c2c540228463a764f1145724ac579a75af6866da68d188d0071d1d324
 
 == 5. A deprecated built-in module is reported with the package that uses it
 $ env NEOC_DEPRECATED=@std/json python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build --target linux_x64
   warning: @std/json is deprecated; used by app
-[linux_x64] dist/hasher-1.0.0-linux_x64.app.ntar  sha256 23430a2925030629…
+[linux_x64] dist/hasher-1.0.0-linux_x64.app.ntar  sha256 74c48d8c2c540228…
 (exit 0)
 
 == 6. A pure-Luau app builds for every target, Windows included
@@ -135,6 +143,21 @@ $ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build
   - fast_hash@v0.1.1 linux_x64: not self-contained, links libssl.so.3
 [macos_arm64] not writing an app for macos_arm64:
   - fast_hash@v0.1.1 has no binary for macos_arm64 (it has: linux_x64)
+(exit 1)
+
+== 8b. A native package built for another ABI than the NeoC the app targets
+$ <repo>/tooling/packaging-poc/.cache/neoc run --allow fast_hash main.luau
+require: native module fast_hash (Packages/fast_hash@v0.1.4/native/fast_hash.so) was built for `neoc-module/1 luau/741 mlua/0.12.2`, but this neoc is `neoc-module/1 luau/740 mlua/0.12.2`. Rebuild it against the neoc-module crate that matches this neoc and pin `mlua = "=0.12.2"` in its Cargo.toml
+stacktrace:
+[C] function require
+./Packages/fast_hash@v0.1.4/init.luau:3
+[C] function require
+./main.luau:1
+
+(exit 1)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build
+[linux_x64] not writing an app for linux_x64:
+  - fast_hash@v0.1.4 linux_x64: built for 'neoc-module/1 luau/741 mlua/0.12.2', NeoC 0.3.0 is 'neoc-module/1 luau/740 mlua/0.12.2'
 (exit 1)
 
 == 9. A tampered pin is refused

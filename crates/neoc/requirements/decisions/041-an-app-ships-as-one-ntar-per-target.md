@@ -13,7 +13,7 @@ Decided by the product owner, 8 December 2026 ([NEOC-748](https://flying-dice.at
 - A **native package** is a package whose manifest also lists a prebuilt binary per target, each with its checksum, published as release artifacts. Its native module is built against the Luau and mlua binding ABI only, never against NeoC's built-in modules, and is republished when that ABI changes.
 - A **bundled package** is an app built for one target: `<name>-<version>-<target>.app.ntar`, an uncompressed tar of the app's Luau, its packages and their binaries for that target, with no runtime inside, like a Java JAR. It is run, never depended on. `neoc compile` wraps NeoC around one to make an executable.
 
-**The build is the only gate.** The project names the NeoC release it targets and its targets (`linux_x64`, `linux_arm64`, `macos_arm64`, `windows_x64`). For each target the build writes one `.app.ntar` or none: it refuses a package with no binary for the target (there is no building from source), a binary whose checksum differs from its pin, one of the wrong format, one built for another ABI than the targeted NeoC's, and one that links a library outside the target's system base. It records every built-in module the app and its packages require, warns when one is deprecated, and writes the same bytes for the same inputs. A written app is sealed.
+**The build is the only gate.** The project names the NeoC release it targets and its targets (`linux_x64`, `linux_arm64`, `macos_arm64`, `windows_x64`). For each target the build writes one `.app.ntar` or none: it refuses a package with no binary for the target (there is no building from source), a binary whose checksum differs from its pin, one of the wrong format or architecture, one built for another ABI than the targeted NeoC's, and one that links a library outside the target's system base. It records every built-in module the app and its packages require, warns when one is deprecated, and writes the same bytes for the same inputs. A written app is sealed.
 
 **One check before running.** The app's manifest records its target, ABI, entry, grants and the built-in modules it requires, with the package that requires each. There is no host flag. Any runtime that starts an app (`neoc run`, a NeoCloud node, a later host) checks the target, the ABI and that it provides every listed built-in module, and refuses with a plain message otherwise. Under `neoc run` the grants are a request confirmed once ([decision 019](019-a-packages-allow-list-is-a-request.md)); NeoCloud applies its per-app grants.
 
@@ -29,10 +29,10 @@ What ran on the developer's machine is what runs everywhere: one sealed file per
 
 ## Evidence
 
-[`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) runs the workflow end to end on Lute v1.0.0's Loom and released neoc 0.3.0 unchanged, with `fast_hash` and simd_json's published v0.1.0 release ([transcript](../../../../tooling/packaging-poc/transcript.txt)).
+Released neoc 0.3.0, unchanged, runs an unpacked app folder whose packages and native libraries resolve through one root `.luaurc`, with `fast_hash` and simd_json's published v0.1.0 release. The build, release and admission checks are demonstrated by a Python prototype, not by neoc or NeoCloud: [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) ([transcript](../../../../tooling/packaging-poc/transcript.txt)).
 
 ## Related
 
 - Amends: [012](012-ship-as-a-bundle-or-a-package.md), [014](014-read-packages-into-memory-under-limits.md), [023](023-neoc-works-offline-and-needs-no-toolchain.md), [033](033-native-modules-are-required-through-luau-aliases.md)
 - Design: [App archives and native packages](../designs/009-app-archives-and-native-packages.md)
-- Stories: [Ship an app for each target](../stories/032-ship-an-app-for-each-target.md), [Run an app archive](../stories/033-run-an-app-archive.md), [Publish a native package](../stories/034-publish-a-native-package.md)
+- Stories: [Ship an app for each target](../stories/033-ship-an-app-for-each-target.md), [Run an app archive](../stories/034-run-an-app-archive.md), [Publish a native package](../stories/035-publish-a-native-package.md)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Proof of concept of decision 040 (NEOC-748): packages, native packages and one .app.ntar per target.
+"""Proof of concept of decision 041 (NEOC-748): packages, native packages and one .app.ntar per target.
 
 Not product code: it stands in for neoc subcommands so the workflow can be run end to end before it is built.
 
@@ -26,13 +26,13 @@ RUNTIME_ABI = {"0.3.0": "neoc-module/1 luau/740 mlua/0.12.2"}
 
 LINUX_BASE = {"libc.so.6", "libm.so.6", "libgcc_s.so.1", "libpthread.so.0", "libdl.so.2", "librt.so.1"}
 TARGETS = {
-    "linux_x64": {"ext": "so", "format": "elf", "triple": "x86_64-unknown-linux-gnu",
+    "linux_x64": {"ext": "so", "format": "elf", "arch": "x64", "triple": "x86_64-unknown-linux-gnu",
                   "base": LINUX_BASE | {"ld-linux-x86-64.so.2"}},
-    "linux_arm64": {"ext": "so", "format": "elf", "triple": "aarch64-unknown-linux-gnu",
+    "linux_arm64": {"ext": "so", "format": "elf", "arch": "arm64", "triple": "aarch64-unknown-linux-gnu",
                     "base": LINUX_BASE | {"ld-linux-aarch64.so.1"}},
-    "macos_arm64": {"ext": "dylib", "format": "macho", "triple": "aarch64-apple-darwin",
+    "macos_arm64": {"ext": "dylib", "format": "macho", "arch": "arm64", "triple": "aarch64-apple-darwin",
                     "base": None},  # POC: the Mach-O load-command check is not written
-    "windows_x64": {"ext": "dll", "format": "pe", "triple": "x86_64-pc-windows-msvc",
+    "windows_x64": {"ext": "dll", "format": "pe", "arch": "x64", "triple": "x86_64-pc-windows-msvc",
                     "base": None, "native": False},  # decision 009: no native modules on Windows
 }
 BY_TRIPLE = {t["triple"]: name for name, t in TARGETS.items()}
@@ -86,6 +86,15 @@ def binary_format(data):
     return "pe" if data[:2] == b"MZ" else "unknown"
 
 
+def binary_arch(data):
+    """The machine a library was built for: ELF's e_machine, or a thin 64-bit Mach-O's cputype."""
+    if data[:4] == b"\x7fELF":
+        return {0x3E: "x64", 0xB7: "arm64"}.get(int.from_bytes(data[18:20], "little"), "other")
+    if data[:4] == b"\xcf\xfa\xed\xfe":
+        return {0x01000007: "x64", 0x0100000C: "arm64"}.get(int.from_bytes(data[4:8], "little"), "other")
+    return "other"  # a fat Mach-O or anything else: refused, a target takes one architecture
+
+
 def abi_of(data):
     m = re.search(rb"neoc-module/\d+ luau/\d+ mlua/[0-9.]+", data)
     return m.group(0).decode() if m else None
@@ -115,6 +124,8 @@ def binary_problem(target, lib):
         return "native modules are not supported on Windows (decision 009)"
     if binary_format(lib) != spec["format"]:
         return f"binary is {binary_format(lib)}, {target} needs {spec['format']}"
+    if binary_arch(lib) != spec["arch"]:
+        return f"binary is built for {binary_arch(lib)}, {target} needs {spec['arch']}"
     if abi_of(lib) is None:
         return "binary carries no neoc module ABI (is it built on neoc-module?)"
     if spec["base"] is not None and (extra := [l for l in elf_needed(lib) if l not in spec["base"]]):
