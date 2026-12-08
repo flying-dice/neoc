@@ -61,6 +61,9 @@ local LANES = {
 		"neocloud-embedded",
 		{
 			suite = "neocloud",
+			-- runs as an invocation of its own before the rest: the runner runs tests in registration order, and a startup test
+			-- would warm the PostgreSQL cache this one checks is absent
+			first = "neocloud/test_001_one_node::first start downloads the database server once",
 			entries = {
 				"neocloud/test_001_one_node::first start downloads the database server once",
 				"neocloud/test_001_one_node::node answers on every surface within the start bounds",
@@ -198,16 +201,15 @@ local function uname(flag: string): string
 	return pylib.strip(pylib.run({ "uname", flag }).stdout)
 end
 
-function bench.pytest_run(out, suite, extra, collect)
-	pylib.mkdirs(out)
-	local env = environ()
-	if suite ~= "neocloud-embedded" then
-		env.GITHUB_TOKEN = nil
+--- The pytest command of a pytest lane (only `neocloud-ui` is one) or, with no lane, of the whole spec.
+function bench.pytest_command(suite, extra, collect)
+	local paths = { "neoc", "neocloud" }
+	if suite then
+		paths = SUITE_PATHS[suite].pytest
+		if paths == nil then
+			error(`{suite} runs under the Luau spec runner, not pytest`, 0)
+		end
 	end
-	env.NEOC_FEATURE_RECEIPTS = out
-	local existing = env.PYTHONPATH
-	env.PYTHONPATH = if existing and existing ~= "" then HERE .. ":" .. existing else HERE
-	local paths = if suite then SUITE_PATHS[suite] else { "neoc", "neocloud" }
 	local command = { "python3", "-B", "-m", "pytest", "-p", "feature_receipts", "-p", "no:cacheprovider", "-q" }
 	for _, path in paths do
 		table.insert(command, path)
@@ -218,6 +220,19 @@ function bench.pytest_run(out, suite, extra, collect)
 	for _, option in extra do
 		table.insert(command, option)
 	end
+	return command
+end
+
+function bench.pytest_run(out, suite, extra, collect)
+	pylib.mkdirs(out)
+	local env = environ()
+	if suite ~= "neocloud-embedded" then
+		env.GITHUB_TOKEN = nil
+	end
+	env.NEOC_FEATURE_RECEIPTS = out
+	local existing = env.PYTHONPATH
+	env.PYTHONPATH = if existing and existing ~= "" then HERE .. ":" .. existing else HERE
+	local command = bench.pytest_command(suite, extra, collect)
 	local isolated_home = nil
 	if suite == "neocloud-embedded" then
 		isolated_home = pylib.mkdtemp("neocloud-embedded-")
@@ -858,6 +873,11 @@ function bench.spec_items(suite: string)
 		if copied.code ~= 0 then
 			error(`could not copy spec/: {copied.stderr}`, 0)
 		end
+		-- a copied `spec/items.luau` may be a link; remove whatever is there and write a fresh file, never through a link
+		pylib.run({ "rm", "-f", root .. "/spec/items.luau" })
+		if pylib.run({ "test", "-e", root .. "/spec/items.luau" }).code == 0 or pylib.run({ "test", "-L", root .. "/spec/items.luau" }).code == 0 then
+			error("could not clear spec/items.luau in the scratch root", 0)
+		end
 		pylib.write(root .. "/spec/items.luau", pylib.read(script))
 		for _, name in { "crates", "scripts", "examples", "tooling" } do
 			if pylib.exists(SPEC_ROOT .. "/" .. name) then
@@ -932,28 +952,69 @@ function bench.lane_items(lane: string)
 	return selected
 end
 
---- Runs a spec lane once under the Luau runner; returns the runner's exit code and the selection ({ target, items }) its
---- receipts confirm, or nil when it wrote none. `extra` are the runner's own arguments (`--target docker`, filter text).
-function bench.spec_run(out: string, lane: string, extra)
-	pylib.mkdirs(out)
-	local spec = SUITE_PATHS[lane]
-	local items = bench.lane_items(lane)
-	-- `extra`: runner options (each takes a value, as `--target docker`) and filter texts; a filter narrows the lane to the
-	-- tests whose `<file>::<name>` contains it (the runner would add filters to --ids-file, not narrow it)
+--- The runner options a caller may forward (each takes a value). `--receipts` and `--ids-file` are the benchmark's own and
+--- reserved: so is every option that changes what runs (`--id`, `--file`, `--list`, `--spec-report`).
+local RUNNER_OPTIONS = { ["--target"] = true, ["--image-tag"] = true, ["--neoc-image"] = true, ["--neocloud-image"] = true, ["--native-builder-image"] = true }
+
+--- Splits what follows `--` into forwarded runner options (as `{ name, value }` pairs) and filter texts.
+function bench.runner_options(extra)
 	local options, filters = {}, {}
 	local index = 1
 	while index <= #extra do
-		if string.sub(extra[index], 1, 2) == "--" then
-			table.insert(options, extra[index])
-			if string.find(extra[index], "=", 1, true) == nil then
-				table.insert(options, extra[index + 1])
-				index += 1
+		local argument = extra[index]
+		if string.sub(argument, 1, 2) == "--" then
+			local name, value = string.match(argument, "^(%-%-[^=]+)=(.*)$")
+			name = name or argument
+			if not RUNNER_OPTIONS[name] then
+				error(`{name} is not a spec runner option the benchmark forwards (it forwards {table.concat(pylib.sortedKeys(RUNNER_OPTIONS), ", ")})`, 0)
 			end
+			if value == nil then
+				index += 1
+				value = extra[index]
+				if value == nil then
+					error(`{name} needs a value`, 0)
+				end
+			end
+			table.insert(options, { name, value })
 		else
-			table.insert(filters, extra[index])
+			table.insert(filters, argument)
 		end
 		index += 1
 	end
+	return options, filters
+end
+
+local function run_stage(out: string, number: number, suite: string, ids, options, env)
+	local ids_file = `{out}/stage-{number}.ids.txt`
+	local receipts_file = `{out}/receipts-{number}.json`
+	pylib.write(ids_file, table.concat(ids, "\n") .. "\n")
+	local args = { suite, "--receipts", receipts_file, "--ids-file", ids_file }
+	for _, option in options do
+		table.insert(args, option[1])
+		table.insert(args, option[2])
+	end
+	local code = process(lute_run(SPEC_ROOT .. "/spec/run.luau", args), SPEC_ROOT, env, `{out}/spec-{number}.log`, true)
+	if not pylib.isFile(receipts_file) then
+		return code, nil
+	end
+	local receipts = read(receipts_file)
+	if receipts.complete ~= true then
+		return code, nil
+	end
+	return code, receipts
+end
+
+--- Runs a spec lane under the Luau runner (in two invocations for a lane with a `first` test); returns the runner's exit
+--- code and the selection ({ target, items }): every test the benchmark asked for, whether or not it has a receipt, so a
+--- test that never reported fails the round. The merged receipts are `<out>/receipts.json`, the requested ids `<out>/ids.txt`.
+--- `extra` are forwarded runner options (`--target docker`, see RUNNER_OPTIONS) and filter texts.
+function bench.spec_run(out: string, lane: string, extra)
+	pylib.mkdirs(out)
+	local spec = SUITE_PATHS[lane]
+	local options, filters = bench.runner_options(extra)
+	local items = bench.lane_items(lane)
+	-- a filter narrows the lane to the tests whose `<file>::<name>` contains it (the runner would add filters to
+	-- --ids-file, not narrow it)
 	if #filters > 0 then
 		local narrowed = {}
 		for _, item in items do
@@ -966,18 +1027,19 @@ function bench.spec_run(out: string, lane: string, extra)
 		end
 		items = narrowed
 	end
-	local ids = {}
+	if #items == 0 then
+		error(`No feature tests selected for {lane}`, 0)
+	end
+	local ids, first, rest = {}, {}, {}
 	for _, item in items do
 		table.insert(ids, item.nodeid)
+		table.insert(if item.nodeid == spec.first then first else rest, item.nodeid)
 	end
 	pylib.write(out .. "/ids.txt", table.concat(ids, "\n") .. "\n")
+	local stages = if #first > 0 and #rest > 0 then { first, rest } else { ids }
 	local env = environ()
 	if lane ~= "neocloud-embedded" then
 		env.GITHUB_TOKEN = nil
-	end
-	local args = { spec.suite, "--receipts", out .. "/receipts.json", "--ids-file", out .. "/ids.txt" }
-	for _, option in options do
-		table.insert(args, option)
 	end
 	local isolated_home = nil
 	if lane == "neocloud-embedded" then
@@ -985,33 +1047,48 @@ function bench.spec_run(out: string, lane: string, extra)
 		env.HOME = isolated_home
 		env.NEOC_FEATURE_EMBEDDED_HOME_ISOLATED = "1"
 	end
-	local ok, code = pcall(process, lute_run(SPEC_ROOT .. "/spec/run.luau", args), SPEC_ROOT, env, out .. "/spec.log", true)
+	local code = 0
+	local merged = nil
+	local ok, failure = pcall(function()
+		for number, stage in stages do
+			local stage_code, receipts = run_stage(out, number, spec.suite, stage, options, env)
+			if stage_code ~= 0 and code == 0 then
+				code = stage_code
+			end
+			if receipts == nil then
+				merged = nil
+				return
+			end
+			if merged == nil then
+				merged = { suite = receipts.suite, target = receipts.target, exit = 0, complete = true, passed = 0, failed = 0, skipped = 0, tests = pylib.array() }
+			end
+			merged.passed += receipts.passed
+			merged.failed += receipts.failed
+			merged.skipped += receipts.skipped
+			if receipts.exit ~= 0 then
+				merged.exit = receipts.exit
+			end
+			for _, test in receipts.tests do
+				table.insert(merged.tests, test)
+			end
+		end
+	end)
 	if isolated_home then
 		pylib.rmtree(isolated_home)
 	end
 	if not ok then
-		error(code, 0)
+		error(failure, 0)
 	end
-	local path = out .. "/receipts.json"
-	if not pylib.isFile(path) then
+	local log = {}
+	for number in stages do
+		table.insert(log, pylib.read(`{out}/spec-{number}.log`))
+	end
+	pylib.write(out .. "/spec.log", table.concat(log))
+	if merged == nil then
 		return code, nil
 	end
-	local receipts = read(path)
-	if receipts.complete ~= true then
-		return code, nil
-	end
-	-- the selection is what the receipts name
-	local ran = {}
-	for _, test in receipts.tests do
-		ran[test.id] = true
-	end
-	local kept = {}
-	for _, item in items do
-		if ran[item.nodeid] then
-			table.insert(kept, item)
-		end
-	end
-	return code, { target = receipts.target, items = kept }
+	write(out .. "/receipts.json", pylib.ordered(merged, { "suite", "target", "exit", "complete", "passed", "failed", "skipped", "tests" }))
+	return code, { target = merged.target, items = items }
 end
 
 local OUTCOMES = { passed = "PASSED", failed = "FAILED", skipped = "SKIPPED" }
@@ -1233,6 +1310,25 @@ local function comparable_configuration(report)
 	end
 	table.sort(enabled)
 	return config, pylib.array(enabled)
+end
+
+--- Whether a spec lane's reference predates the Luau spec port: its tests carry pytest node ids, or its receipt records the
+--- id migration. Luau receipts time a test's whole run (fixture setup and cleanup included) where the accepted pytest values
+--- are the call phase alone, so the two are not graded against each other.
+function bench.predates_spec_port(lane: string, baseline_path: string, control): boolean
+	if SUITE_PATHS[lane] == nil or SUITE_PATHS[lane].suite == nil then
+		return false
+	end
+	for id in control.tests or {} do
+		if string.find(id, ".py::", 1, true) then
+			return true
+		end
+	end
+	local receipt = string.gsub(baseline_path, "%.json$", ".source.json")
+	if receipt ~= baseline_path and pylib.isFile(receipt) then
+		return pylib.get(read(receipt), "id_migration") ~= nil
+	end
+	return false
 end
 
 function bench.grade(control, candidate, tolerance, floor_ns)
@@ -1470,8 +1566,12 @@ function bench.run(args, manifest)
 			write(out .. "/baseline.json", report)
 			if args.baseline then
 				local control = read(args.baseline)
-				for _, problem in bench.grade(control, report, args.tolerance, args.noise_floor_ms * 1000000) do
-					table.insert(failures, problem)
+				if bench.predates_spec_port(args.suite, args.baseline, control) then
+					table.insert(failures, "reference predates the Luau spec port: recalibrate (its timings are pytest call phases, these are whole test runs)")
+				else
+					for _, problem in bench.grade(control, report, args.tolerance, args.noise_floor_ms * 1000000) do
+						table.insert(failures, problem)
+					end
 				end
 				local added, removed = bench.workload_changes(control, report)
 				changes = pylib.ordered({ new_untimed = added, retired = removed }, { "new_untimed", "retired" })
@@ -1579,7 +1679,7 @@ function bench.compare(args, manifest)
 		if #args.pytest_args > 0 then
 			error("Configure the neighbours benchmark with its NEIGHBOR_* environment variables", 0)
 		end
-		command = { "bash", OPENRESTY .. "/neighbors/run.sh" }
+		command = { "bash", OPENRESTY .. "/neighbors/measure.sh" }
 	else
 		env.BENCH_WORKLOAD = args.case
 		command = { "bash", OPENRESTY .. "/run.sh" }

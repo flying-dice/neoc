@@ -203,4 +203,74 @@ t.test("an ungated comparison without a report is not graded", function()
 	t.assertEqual(run_case("platform-cron"), { 0, false })
 end)
 
+t.test("the neocloud-ui lane builds a pytest command from its paths, and a Luau lane refuses to", function()
+	local command = bench.pytest_command("neocloud-ui", { "-k", "x" }, false)
+	t.assertEqual(table.concat(command, " "), "python3 -B -m pytest -p feature_receipts -p no:cacheprovider -q neocloud/ui -k x")
+	t.assertRaises(function()
+		bench.pytest_command("neoc", {}, false)
+	end, "Luau spec runner")
+end)
+
+t.test("only the allowed runner options are forwarded, and --receipts and --ids-file are the benchmark's", function()
+	local options, filters = bench.runner_options({ "--target", "docker", "--image-tag=edge", "some text" })
+	t.assertEqual(options, { { "--target", "docker" }, { "--image-tag", "edge" } })
+	t.assertEqual(filters, { "some text" })
+	for _, reserved in { "--receipts", "--ids-file", "--id", "--file", "--list", "--spec-report", "--bogus" } do
+		t.assertRaises(function()
+			bench.runner_options({ reserved, "x" })
+		end, "not a spec runner option", reserved)
+	end
+end)
+
+t.test("a requested test with no receipt fails the round", function()
+	pylib.withTempDir(function(out)
+		pylib.write(out .. "/receipts.json", pylib.dumps({ suite = "neoc", target = "local", exit = 0, complete = true, tests = { { id = "neoc/a::one", outcome = "passed", seconds = 0.5 } } }))
+		local selection = {
+			target = "local",
+			items = {
+				{ nodeid = "neoc/a::one", criteria = pylib.array() },
+				{ nodeid = "neoc/a::two", criteria = pylib.array() },
+			},
+		}
+		t.assertRaises(function()
+			bench.summarize_spec(selection, out)
+		end, "Feature receipts")
+	end)
+end)
+
+t.test("a selection that matches no test is refused before the runner starts", function()
+	pylib.withTempDir(function(out)
+		t.assertRaises(function()
+			bench.spec_run(out, "neoc", { "no test has this text in its name 8f3a" })
+		end, "No feature tests selected")
+		t.assertFalse(pylib.exists(out .. "/ids.txt"))
+	end)
+end)
+
+t.test("the cold-install test runs first, in an invocation of its own", function()
+	for _, entry in bench.LANES do
+		if entry[1] == "neocloud-embedded" then
+			t.assertEqual(entry[2].first, "neocloud/test_001_one_node::first start downloads the database server once")
+			local listed = false
+			for _, id in entry[2].entries do
+				listed = listed or id == entry[2].first
+			end
+			t.assertTrue(listed)
+		end
+	end
+end)
+
+t.test("a reference from before the Luau spec port is not graded against Luau receipts", function()
+	pylib.withTempDir(function(directory)
+		local path = directory .. "/neoc.json"
+		pylib.write(path, "{}")
+		t.assertTrue(bench.predates_spec_port("neoc", path, { tests = { ["neoc/test_001_x.py::test_a"] = {} } }))
+		t.assertFalse(bench.predates_spec_port("neoc", path, { tests = { ["neoc/test_001_x::a"] = {} } }))
+		pylib.write(directory .. "/neoc.source.json", pylib.dumps({ id_migration = { id_map = "spec/pytest-ids.json" } }))
+		t.assertTrue(bench.predates_spec_port("neoc", path, { tests = { ["neoc/test_001_x::a"] = {} } }))
+		-- the pytest lane's references are still comparable with a pytest run
+		t.assertFalse(bench.predates_spec_port("neocloud-ui", path, { tests = { ["neocloud/ui/test_x.py::test_a"] = {} } }))
+	end)
+end)
+
 t.run()

@@ -17,6 +17,15 @@ local HERE = pylib.dirname(pylib.resolve((debug.info(1, "s"))))
 local accept = {}
 
 accept.REPO = "flying-dice/neoc"
+--- The files a feature round leaves that a calibration keeps as its raw trials: the spec runner's requested ids and merged
+--- receipts for the Luau lanes, pytest's selection and receipt rows for the one pytest lane (`neocloud-ui`).
+function accept.round_files(suite: string): { string }
+	if suite == "neocloud-ui" then
+		return { "selection.json", "receipts.jsonl" }
+	end
+	return { "ids.txt", "receipts.json" }
+end
+
 accept.SUITES = {
 	"modules",
 	"cli",
@@ -241,14 +250,14 @@ function accept.import_run(run_id, suite, output, attempt)
 				local prefix = suite .. "/round-"
 				if pylib.startsWith(item, prefix) then
 					local round, file = string.match(string.sub(item, #prefix + 1), "^(%d+)/(.*)$")
-					if round and (file == "receipts.jsonl" or file == "selection.json") then
+					if round and table.find(accept.round_files(suite), file) then
 						raw[item] = member(item)
 						has_raw = true
 					end
 				end
 			end
 			for number = 1, reference.rounds do
-				for _, file in { "selection.json", "receipts.jsonl" } do
+				for _, file in accept.round_files(suite) do
 					local text = raw[`{suite}/round-{string.format("%02d", number)}/{file}`]
 					if text == nil or text == "" then
 						error("missing feature execution receipts", 0)

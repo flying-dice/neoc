@@ -26,8 +26,8 @@ local function fresh()
 		["neoc/baseline.json"] = '{"configuration":{"suite":"neoc"},"rounds":3,"tests":{"example":{}}}',
 	}
 	for number = 1, 3 do
-		files[string.format("neoc/round-%02d/selection.json", number)] = '{"items":["example"]}'
-		files[string.format("neoc/round-%02d/receipts.jsonl", number)] = '{"nodeid":"example"}\n'
+		files[string.format("neoc/round-%02d/ids.txt", number)] = "neoc/test_001_x::example\n"
+		files[string.format("neoc/round-%02d/receipts.json", number)] = '{"complete":true,"exit":0,"tests":[]}'
 	end
 	return { run = run, job = job, artifact = artifact, files = files }
 end
@@ -93,10 +93,16 @@ end)
 
 t.test("missing round is rejected", function()
 	local state = fresh()
-	state.files["neoc/round-02/receipts.jsonl"] = nil
+	state.files["neoc/round-02/receipts.json"] = nil
 	t.assertRaises(function()
 		import_fixture(state, false)
 	end, "receipts")
+end)
+
+t.test("a Luau lane keeps ids.txt and receipts.json; the pytest ui lane keeps selection.json and receipts.jsonl", function()
+	t.assertEqual(accept.round_files("neoc"), { "ids.txt", "receipts.json" })
+	t.assertEqual(accept.round_files("neocloud-api"), { "ids.txt", "receipts.json" })
+	t.assertEqual(accept.round_files("neocloud-ui"), { "selection.json", "receipts.jsonl" })
 end)
 
 t.test("check run is rejected", function()

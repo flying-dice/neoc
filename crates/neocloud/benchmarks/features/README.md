@@ -49,7 +49,7 @@ bash crates/neocloud/benchmarks/features/with-embedded-binary.sh neocloud:matrix
 
 For an existing Linux binary, set `NEOCLOUD_BIN` and pass the same suite and target. Set `NEOCLOUD_SPEC_COLD_EMBEDDED=1` to include a cold download in the measured selection.
 
-Each output directory contains `inventory.json`, the full collection selection and log, run provenance and individual `round-*/ids.txt`, `round-*/receipts.json` and `round-*/spec.log` files (the pytest lane: `selection.json`, `receipts.jsonl`, `pytest.log`). A receipt identifies the test (`<suite>/<file>::<name>`), its outcome and its seconds. `baseline.json` records the selected criterion map, `PASSED`, `SKIPPED`, and `XFAIL` outcomes, and median timing for each passing check. `gate.json` records run validity and any regression failures.
+Each output directory contains `inventory.json`, the full collection selection and log, run provenance and individual `round-*/ids.txt`, `round-*/receipts.json` (merged from `receipts-<n>.json`, one per runner invocation) and `round-*/spec.log` files (the pytest lane: `selection.json`, `receipts.jsonl`, `pytest.log`). A receipt identifies the test (`<suite>/<file>::<name>`), its outcome and its seconds. `baseline.json` records the selected criterion map, `PASSED`, `SKIPPED`, and `XFAIL` outcomes, and median timing for each passing check. `gate.json` records run validity and any regression failures.
 
 ## Grade a feature baseline
 
