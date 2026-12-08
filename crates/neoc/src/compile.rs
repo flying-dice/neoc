@@ -103,6 +103,67 @@ impl Budget {
     }
 }
 
+/// The most `require`s compile asks the resolver to find the app's libraries: each literal `require` of a path or an
+/// alias in a file it reads, and the one alias it asks from each file ([`NO_ALIAS`]).
+const MAX_REQUIRES: usize = 10 * MAX_ENTRIES;
+
+/// What compile reads to find the app's libraries, besides what it carries: the Luau files the resolver reaches,
+/// followed to find their own `require`s (never run, never carried). Bounded on its own, so an app cannot make compile
+/// read or resolve without end: at most [`MAX_ENTRIES`] files followed, [`MAX_FILES`] bytes of their source in all
+/// (each counted by the size the file system gives before it is read, and read no further), and [`MAX_REQUIRES`]
+/// `require`s asked.
+#[derive(Debug, Default)]
+struct Discovery {
+    followed: usize,
+    read: usize,
+    asked: usize,
+}
+
+impl Discovery {
+    /// Counts `count` more `require`s to ask, from `file`.
+    fn ask(&mut self, file: &str, count: usize) -> Result<(), String> {
+        self.asked = self.asked.saturating_add(count);
+        if self.asked > MAX_REQUIRES {
+            return Err(format!(
+                "{file}: neoc compile would resolve more than {MAX_REQUIRES} requires to find the app's libraries"
+            ));
+        }
+        Ok(())
+    }
+
+    /// The source of the Luau file `file` (named `shown`), counted first, by the size the file system gives, and read
+    /// no further than that; `None` when it cannot be opened (the executable cannot read it either).
+    fn read(&mut self, file: &Path, shown: &str) -> Result<Option<Vec<u8>>, String> {
+        self.followed += 1;
+        if self.followed > MAX_ENTRIES {
+            return Err(format!(
+                "{shown}: neoc compile would follow more than {MAX_ENTRIES} Luau files to find the app's libraries"
+            ));
+        }
+        let Ok(opened) = std::fs::File::open(file) else {
+            return Ok(None);
+        };
+        let Ok(size) = opened.metadata().map(|metadata| metadata.len()) else {
+            return Ok(None);
+        };
+        let size = usize::try_from(size).unwrap_or(usize::MAX);
+        self.read = self.read.saturating_add(size);
+        if self.read > MAX_FILES {
+            return Err(format!(
+                "{shown}: the Luau files neoc compile reads to find the app's libraries would be over {} MiB",
+                MAX_FILES / 1024 / 1024
+            ));
+        }
+        let mut bytes = Vec::with_capacity(size);
+        let limit = u64::try_from(size).unwrap_or(u64::MAX);
+        Ok(opened
+            .take(limit)
+            .read_to_end(&mut bytes)
+            .ok()
+            .map(|_| bytes))
+    }
+}
+
 /// Where the native module `name` is found on `cpath`: the first file there, or every file looked for.
 fn on_cpath(cpath: &str, name: &str) -> Result<String, Vec<String>> {
     let files: Vec<String> = templates(cpath)
@@ -164,11 +225,16 @@ fn inside(root: &Path, path: &str) -> Option<PathBuf> {
 }
 
 /// What the runtime's own resolver touched while it resolved the `require`s it was asked for: the libraries it would
-/// open, the configuration files it read, and the Luau files it would run. Paths are normalised.
+/// open, the configuration files it read (with the bytes it was given, which are the bytes carried), and the Luau files
+/// it would run. Paths are normalised.
 #[derive(Debug, Default)]
 struct Touched {
     libraries: BTreeSet<String>,
-    configs: BTreeSet<String>,
+    configs: BTreeMap<String, Vec<u8>>,
+    /// What the configuration files are counted against, before each is read ([`Budget::read`]).
+    budget: Budget,
+    /// Why a configuration file could not be read under [`Budget`]: compile stops with it.
+    refused: Option<String>,
     /// The configuration file read last: the one a `require` that fails reading configuration could not read.
     last_config: Option<String>,
     modules: BTreeSet<String>,
@@ -182,9 +248,11 @@ fn note(record: &Record, note: impl FnOnce(&mut Touched)) {
 }
 
 /// The app's files as the runtime's resolver reads them where `neoc run` runs (the file system, the app's folder
-/// `root` being the working directory), with this difference: a Luau file it would run is not read (it is noted, and its
-/// `require` fails), so no app code runs at compile time. A configuration file is read, and noted, as the runtime reads
-/// it.
+/// `root` being the working directory), with these differences: a Luau file it would run is not read (it is noted, and
+/// its `require` fails), so no app code runs at compile time; and a configuration file is there only inside the app's
+/// folder ([`inside`]), as in the executable, which carries no other. One inside is counted against the [`Budget`]
+/// before it is read, read once, and the bytes the resolver is given are the ones carried: one over the limits is
+/// refused (noted, and compile stops with why).
 struct Probe {
     root: PathBuf,
     record: Record,
@@ -195,23 +263,46 @@ impl Probe {
     fn at(&self, path: &str) -> PathBuf {
         self.root.join(path)
     }
+
+    /// The bytes of the configuration file at `path` (normalised): the ones read before, or read now under the
+    /// [`Budget`]; `None` outside the app's folder, or once a configuration file has been refused.
+    fn config(&self, path: String) -> Option<Vec<u8>> {
+        let mut touched = self.record.lock().unwrap_or_else(PoisonError::into_inner);
+        let bytes = match touched.configs.get(&path) {
+            Some(bytes) => bytes.clone(),
+            None if touched.refused.is_some() => return None,
+            None => {
+                let file = inside(&self.root, &path)?;
+                match touched.budget.read(&file, &path) {
+                    Ok(bytes) => {
+                        touched.configs.insert(path.clone(), bytes.clone());
+                        bytes
+                    }
+                    Err(why) => {
+                        touched.refused = Some(why);
+                        return None;
+                    }
+                }
+            }
+        };
+        touched.last_config = Some(path);
+        Some(bytes)
+    }
 }
 
 impl ModuleSource for Probe {
     fn read(&self, path: &str) -> Option<Vec<u8>> {
         let path = normalize(path);
-        if !crate::native::is_luau_config(&path) {
-            return None;
-        }
-        let bytes = std::fs::read(self.at(&path)).ok()?;
-        note(&self.record, |touched| {
-            touched.last_config = Some(path.clone());
-            touched.configs.insert(path);
-        });
-        Some(bytes)
+        crate::native::is_luau_config(&path)
+            .then(|| self.config(path))
+            .flatten()
     }
 
     fn exists(&self, path: &str) -> bool {
+        let normalized = normalize(path);
+        if crate::native::is_luau_config(&normalized) {
+            return inside(&self.root, &normalized).is_some();
+        }
         self.at(path).is_file()
     }
 
@@ -293,7 +384,9 @@ fn why_unreadable<'a>(spec: &str, error: &'a str) -> Option<&'a str> {
 /// the executable will, and never with a grammar of its own. Each literal `require` of a path or an alias in a bundled
 /// file is asked from a chunk named as the executable names that file, and so is an alias no file defines ([`NO_ALIAS`]),
 /// so the configuration on each file's way is carried for an alias it computes where it runs too. A Luau file inside
-/// the app the resolver reaches is followed the same way, since the executable reads it from disk. A configuration
+/// the app the resolver reaches is followed the same way, since the executable reads it from disk, within the bounds of
+/// [`Discovery`]. A configuration file is read once, inside the app's folder and under `budget`, before the resolver
+/// is given it, and those bytes are what is carried ([`Probe`]); one over the limits stops compile. A configuration
 /// file the runtime cannot read is carried as it is, so the executable's `require` that reads it fails as `neoc run`'s
 /// does, and nothing is reached through it.
 fn reached(
@@ -316,6 +409,9 @@ fn reached(
     };
     let lua =
         neoc_vm::package::make_engine(neoc_vm::Life::new(), &config).map_err(|e| e.to_string())?;
+    // the configuration files are counted as the resolver reads them, against what the bundle left
+    note(&record, |touched| touched.budget = std::mem::take(budget));
+    let mut discovery = Discovery::default();
     let mut reached = Reached::default();
     let mut unreadable = BTreeMap::new();
     let mut files: Vec<(String, String, String)> = bundle::chunks(source)
@@ -331,15 +427,17 @@ fn reached(
     let mut seen: BTreeSet<String> = files.iter().map(|(_, file, _)| file.clone()).collect();
     while let Some((chunk, file, text)) = files.pop() {
         note(&record, |touched| touched.last_config = None);
+        discovery.ask(&file, 1)?;
         let failed = ask(&lua, &chunk, vec![NO_ALIAS.to_owned()])?;
-        let last = record
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .last_config
-            .take();
+        let last = {
+            let mut touched = record.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(why) = touched.refused.take() {
+                return Err(why);
+            }
+            touched.last_config.take()
+        };
         if let (Some(error), Some(config)) = (failed.get(NO_ALIAS), last)
             && let Some(why) = why_unreadable(NO_ALIAS, error)
-            && inside(root, &config).is_some()
         {
             unreadable.entry(config.clone()).or_insert_with(|| {
                 format!(
@@ -356,18 +454,20 @@ fn reached(
                 reached.bare.insert(spec);
             }
         }
+        discovery.ask(&file, specs.len())?;
         // each fails here (a Luau file is not run, a library not opened, or it is not there): what it touched is noted
         ask(&lua, &chunk, specs)?;
-        let modules = std::mem::take(
-            &mut record
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .modules,
-        );
+        let modules = {
+            let mut touched = record.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(why) = touched.refused.take() {
+                return Err(why);
+            }
+            std::mem::take(&mut touched.modules)
+        };
         for module in modules {
             if let Some(path) = inside(root, &module)
                 && seen.insert(module.clone())
-                && let Ok(bytes) = std::fs::read(path)
+                && let Some(bytes) = discovery.read(&path, &module)?
             {
                 let text = String::from_utf8_lossy(&bytes).into_owned();
                 files.push((format!("@{}", lute_path(&module)), module, text));
@@ -375,17 +475,14 @@ fn reached(
         }
     }
     let touched = std::mem::take(&mut *record.lock().unwrap_or_else(PoisonError::into_inner));
+    *budget = touched.budget;
     for library in touched.libraries {
         if let Some(file) = inside(root, &library) {
             reached.libraries.insert(library, file);
         }
     }
-    for config in touched.configs {
-        if let Some(file) = inside(root, &config) {
-            let bytes = budget.read(&file, &config)?;
-            reached.configs.insert(config, bytes);
-        }
-    }
+    // the bytes the resolver was given, read once under the limits, inside the app's folder ([`Probe::config`])
+    reached.configs = touched.configs;
     Ok((reached, unreadable.into_values().collect()))
 }
 
@@ -955,6 +1052,102 @@ mod tests {
             Budget::default()
                 .read(&root.join("missing"), "missing")
                 .is_err()
+        );
+    }
+
+    /// A configuration file outside the app's folder is not there for the resolver (the executable carries none), so
+    /// it is neither read nor carried; one inside is read once, and the bytes the resolver is given are the ones
+    /// carried, whatever the file holds later.
+    #[test]
+    fn a_configuration_file_is_read_once_inside_the_app_and_its_bytes_carried() {
+        let (_outer, outer) = app(&[(".luaurc", r#"{"aliases": {"above": "./app"}}"#)]);
+        let root = outer.join("app");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join(".luaurc"), "{}").unwrap();
+        let record = Record::default();
+        let probe = Probe {
+            root: root.clone(),
+            record: record.clone(),
+        };
+        assert!(!probe.exists("../.luaurc"));
+        assert_eq!(probe.read("../.luaurc"), None);
+        assert!(probe.exists(".luaurc"));
+        assert_eq!(probe.read(".luaurc").as_deref(), Some(&b"{}"[..]));
+        std::fs::write(root.join(".luaurc"), r#"{"aliases": {}}"#).unwrap();
+        assert_eq!(probe.read("./.luaurc").as_deref(), Some(&b"{}"[..]));
+        let touched = record.lock().unwrap();
+        assert_eq!(
+            touched.configs,
+            BTreeMap::from([(".luaurc".to_owned(), b"{}".to_vec())])
+        );
+        assert_eq!(touched.budget.entries, 1);
+        assert!(touched.refused.is_none());
+    }
+
+    /// A configuration file is counted against the package's limits before it is read: one over them stops compile
+    /// with the limit, rather than being read, used and dropped.
+    #[test]
+    fn a_configuration_file_over_the_limits_stops_compile() {
+        let (_dir, root) = app(&[]);
+        std::fs::File::create(root.join(".luaurc"))
+            .unwrap()
+            .set_len(u64::try_from(MAX_FILES).unwrap() + 1)
+            .unwrap();
+        let source = "--[[neoc-chunk main.luau]]\nrequire(\"@x/y\")\n";
+        let over = reached(&root, source, &mut Budget::default()).unwrap_err();
+        assert!(
+            over.starts_with(".luaurc: ") && over.contains("over 32 MiB"),
+            "{over}"
+        );
+        let (_dir, root) = app(&[(".luaurc", "{}")]);
+        let mut full = Budget::default();
+        for _ in 0..MAX_ENTRIES {
+            full.bundle(0).unwrap();
+        }
+        let over = reached(&root, source, &mut full).unwrap_err();
+        assert!(over.contains("more than 2000 files"), "{over}");
+        // what was counted stays counted for what is carried next
+        let mut budget = Budget::default();
+        reached(&root, source, &mut budget).unwrap();
+        assert_eq!(budget.entries, 1);
+    }
+
+    /// Finding the libraries has bounds of its own: the Luau files followed, the bytes of their source (counted before
+    /// each is read) and the `require`s asked.
+    #[test]
+    fn finding_the_libraries_is_bounded() {
+        let (_dir, root) = app(&[("small.luau", "return 1")]);
+        let big = root.join("big.luau");
+        std::fs::File::create(&big)
+            .unwrap()
+            .set_len(u64::try_from(MAX_FILES).unwrap() + 1)
+            .unwrap();
+        let source = "--[[neoc-chunk main.luau]]\nrequire(\"./small\") require(\"./big\")\n";
+        let over = reached(&root, source, &mut Budget::default()).unwrap_err();
+        assert_eq!(
+            over,
+            "big.luau: the Luau files neoc compile reads to find the app's libraries would be over 32 MiB"
+        );
+        let mut discovery = Discovery::default();
+        assert_eq!(
+            discovery.read(&root.join("small.luau"), "small.luau"),
+            Ok(Some(b"return 1".to_vec()))
+        );
+        assert_eq!(
+            discovery.read(&root.join("missing.luau"), "missing.luau"),
+            Ok(None)
+        );
+        discovery.followed = MAX_ENTRIES;
+        let over = discovery
+            .read(&root.join("small.luau"), "small.luau")
+            .unwrap_err();
+        assert!(over.contains("more than 2000 Luau files"), "{over}");
+        let mut discovery = Discovery::default();
+        discovery.ask("main.luau", MAX_REQUIRES).unwrap();
+        let over = discovery.ask("main.luau", 1).unwrap_err();
+        assert!(
+            over.starts_with("main.luau: ") && over.contains("more than 20000 requires"),
+            "{over}"
         );
     }
 

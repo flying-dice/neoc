@@ -503,6 +503,47 @@ Feature: Use a native module
     And the file `app/app` does not exist
 
   @ac-14
+  Scenario: neoc compile stops at the bound on the Luau files it reads to find libraries
+    Given a file `app/lib/big.luau` of 33 MiB
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": [] }
+      """
+    And a file `app/main.luau` containing:
+      """
+      if false then require("./lib/big") end
+      print("ran")
+      """
+    When I run neoc compile app
+    Then it exits with status 1
+    And stderr says `lib/big.luau: the Luau files neoc compile reads to find the app's libraries would be over 32 MiB`
+    And the file `app/app` does not exist
+
+  @ac-14
+  Scenario: neoc compile reads no .luaurc above the app's folder, as neoc run in the app reads none
+    Given the native fixture module is at `app/native/hello_native.LIB`
+    And a file `.luaurc` containing:
+      """
+      { "aliases": { "libs": "./app/native" } }
+      """
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/main.luau` containing:
+      """
+      print(require("@libs/hello_native").add(20, 22))
+      """
+    When I run neoc compile app
+    Then it exits with status 1
+    And stderr says `native module `hello_native` is allowed in neoc.json but is not built`
+    And the file `app/app` does not exist
+    Given I am in the folder `app`
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 1
+    And stderr says `@libs is not a valid alias`
+
+  @ac-14
   Scenario: An executable a script built before carried files reaches a library where it runs, as before
     Given the native fixture module is at `native/hello_native.LIB`
     And a file `.luaurc` containing:
