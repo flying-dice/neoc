@@ -1,0 +1,204 @@
+diff -ruN a/containers/main.luau b/containers/main.luau
+--- a/containers/main.luau
++++ b/containers/main.luau
+@@ -1,6 +1,28 @@
+-local http = require("neocloud:http")
+-local sql = require("neocloud:sql")
+-local image_reference = require("image_reference")
++-- Containers: image recipes, plus a read-only window onto the containers of one operator-approved scope.
++--
++-- A sealed app (.app.ntar) that carries its own native HTTP client, `hyper`, at native/hyper.so and reaches it as `@hyper`.
++-- The library loads only where the operator granted this app the native module `hyper`; without the grant the app still
++-- loads, keeps recipes and answers, and every route that needs the provider says so.
++--
++-- The app holds no Docker socket, command line, host path or filesystem power. Containers belong to the operator's
++-- Docker provider (spec/neocloud/a7-containers-provider/provider.py), which lists and inspects the containers that carry
++-- one scope label and nothing else. This app forwards two read operations to the one origin the node admin configured and
++-- never invents a path, flag, command, image or URL. Building, starting, stopping, removing, logs and exec are not supported
++-- and say so (501).
++--
++-- Node-admin configuration (app secrets, `PUT /api/apps/<app>/secrets/<NAME>`; secrets keep the sealed bytes the same):
++--   CONTAINERS_ACCESS_SHA256   SHA-256 (hex) of the bearer a caller must send to /api/docker and /api/containers.
++--                              Unset: those routes answer 503 access-not-configured.
++--   CONTAINERS_PROVIDER_URL    exactly http://127.0.0.1:<port>: the provider's origin. Any other URL is refused here.
++--   CONTAINERS_PROVIDER_TOKEN  the provider's bearer. Never logged, never returned.
++local http = require("@neocloud/http")
++local sql = require("@neocloud/sql")
++local env = require("@neocloud/env")
++local hash = require("@neoc/hash")
++local hex = require("@neoc/hex")
++local hmac = require("@neoc/hmac")
++local tracing = require("@neoc/tracing")
++local image_reference = require("./image_reference")
+ 
+ -- Show up on the NeoCloud desktop (flying-dice/neocloud-apps owns the shared `registry` namespace and this app
+ -- allowlists its URI in neocloud.json). The entry updates whenever the app loads.
+@@ -70,12 +92,127 @@
+ 	return row and row:get("doc")
+ end
+ 
+-local function unavailable()
+-	return http.response(503, {
+-		status = "unavailable",
+-		code = "docker-provider-unavailable",
+-		error = "This NeoCloud node has no Docker provider. You can still keep image recipes here.",
++local NO_STORE = { ["cache-control"] = "no-store" }
++local JSON_STORE = { ["cache-control"] = "no-store", ["content-type"] = "application/json" }
++local NOT_GRANTED = "The native HTTP capability (hyper) has not been granted to this app."
++
++local function refuse(status, code, text, extra)
++	local body = { error = text, code = code }
++	if extra then
++		for k, v in pairs(extra) do
++			body[k] = v
++		end
++	end
++	return http.response(status, body, NO_STORE)
++end
++
++-- Who may use the Docker routes: a caller that holds the bearer whose digest the operator configured.
++local function authorize(req)
++	local digest = env.get("CONTAINERS_ACCESS_SHA256")
++	if type(digest) ~= "string" or #digest ~= 64 or not digest:match("^%x+$") then
++		return refuse(503, "access-not-configured", "This deployment is waiting for the operator to configure access.")
++	end
++	local token = (req:header("authorization") or ""):match("^Bearer (%x+)$")
++	if not token or #token ~= 64 or not hmac.verify(hex.encode(hash.hash("sha256", token)), digest:lower()) then
++		return refuse(401, "unauthorized", "Enter the application access code.")
++	end
++	return nil
++end
++
++-- The provider: configured, and exactly a loopback origin. `nil, reason` otherwise.
++local function provider()
++	local url, token = env.get("CONTAINERS_PROVIDER_URL"), env.get("CONTAINERS_PROVIDER_TOKEN")
++	if type(url) ~= "string" or type(token) ~= "string" or token == "" then
++		return nil, "not-configured"
++	end
++	if not url:match("^http://127%.0%.0%.1:%d+$") then
++		return nil, "not-loopback"
++	end
++	return { url = url, token = token }, nil
++end
++
++local PROVIDER_PROBLEM = {
++	["not-configured"] = "This NeoCloud node has no Docker provider. You can still keep image recipes here.",
++	["not-loopback"] = "The Docker provider address must be on this machine (http://127.0.0.1:<port>).",
++	["unreachable"] = "The Docker provider is not answering.",
++}
++
++-- Required on first use, not at load: an app that was not granted `hyper` still loads; what fails is the call that needs it.
++local function load_hyper()
++	local ok, found = pcall(require, "@hyper")
++	if ok then
++		return found
++	end
++	return nil
++end
++
++-- One GET to the provider through the app's own hyper, on a fixed route written in this app. Returns the response, or a
++-- ready answer for the caller when there is nothing to relay.
++local function ask(path, operation)
++	local p, why = provider()
++	if not p then
++		return nil, refuse(503, "docker-provider-unavailable", PROVIDER_PROBLEM[why], { reason = why })
++	end
++	local hyper = load_hyper()
++	if hyper == nil then
++		tracing.warn("the native hyper module is not granted", { operation = operation })
++		return nil, refuse(403, "native-http-not-granted", NOT_GRANTED)
++	end
++	local res, err = hyper.get(p.url .. path, {
++		headers = { authorization = "Bearer " .. p.token, accept = "application/json" },
++		timeout = 8,
++		connect_timeout = 3,
++		follow_redirects = false,
++		max_body = 1048576,
+ 	})
++	if res == nil then
++		tracing.warn("could not reach the Docker provider", { error = tostring(err.message), kind = err.kind, operation = operation })
++		return nil, refuse(503, "docker-provider-unavailable", PROVIDER_PROBLEM["unreachable"], { reason = "unreachable" })
++	end
++	if res.status == 401 then
++		tracing.warn("the Docker provider refused the app's credential", { operation = operation })
++		return nil, refuse(502, "docker-provider-rejected-credential", "The Docker provider refused this app's credential.")
++	end
++	return res, nil
++end
++
++-- The provider's answer, passed on as the text it is.
++local function relay(res)
++	return http.response(res.status, res.body, JSON_STORE)
++end
++
++local function not_supported(what)
++	return refuse(501, "docker-operation-not-supported",
++		what .. " is not supported: this Docker provider only lists and inspects the containers of its scope.")
++end
++
++-- /api/docker and /api/containers...: authorized callers only, read-only, two operations.
++local function docker_route(req)
++	local denied = authorize(req)
++	if denied then
++		return denied
++	end
++	local path = req.path
++	local read_only = req.method == "GET"
++	if path == "/api/docker" or path == "/api/containers" or path:match("^/api/containers/%x+$") then
++		if not read_only then
++			return http.response(405, { error = "Read-only: use GET.", code = "read-only" }, { allow = "GET", ["cache-control"] = "no-store" })
++		end
++		if path == "/api/docker" then
++			local res, answer = ask("/v1/health", "health")
++			return res and relay(res) or answer
++		elseif path == "/api/containers" then
++			local res, answer = ask("/v1/containers", "list_containers")
++			return res and relay(res) or answer
++		end
++		local id = path:match("^/api/containers/(%x+)$")
++		if #id < 12 or #id > 64 or id ~= id:lower() then
++			return refuse(404, "not-found", "No such container in this scope.")
++		end
++		local res, answer = ask("/v1/containers/" .. id, "inspect_container")
++		return res and relay(res) or answer
++	end
++	return not_supported("This Docker operation")
+ end
+ 
+ local function save(req, id)
+@@ -116,8 +253,14 @@
+ 	if req.method == "GET" and req.path == "/api/health" then
+ 		return { status = "ok" }
+ 	end
+-	if req.path == "/api/docker" or req.path:match("^/api/recipes/%d+/build$") then
+-		return unavailable()
++	if req.path:match("^/api/recipes/%d+/build$") then
++		return not_supported("Building an image from a recipe")
++	end
++	if req.path == "/api/docker" or req.path == "/api/containers" or req.path:match("^/api/containers/")
++		or req.path == "/api/images" or req.path:match("^/api/images/") or req.path == "/api/networks"
++		or req.path == "/api/volumes" or req.path == "/api/exec"
++	then
++		return docker_route(req)
+ 	end
+ 	if req.path == "/api/recipes" then
+ 		setup()
+diff -ruN a/containers/neocloud.json b/containers/neocloud.json
+--- a/containers/neocloud.json
++++ b/containers/neocloud.json
+@@ -5,8 +5,13 @@
+   "version": "0.1.0-recipe-preview.1",
+   "entry": "main.luau",
+   "apis": [
+-    "neocloud:http",
+-    "neocloud:sql"
++    "@neocloud/http",
++    "@neocloud/sql",
++    "@neocloud/env",
++    "@neoc/hash",
++    "@neoc/hex",
++    "@neoc/hmac",
++    "@neoc/tracing"
+   ],
+   "resource_allowlist": [
+     "kv://apps/registry"
