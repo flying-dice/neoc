@@ -151,9 +151,11 @@ jobs:
     env:
       TARGET: x86_64-pc-windows-gnu
       CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
-      # Link MinGW's C++ runtime (libstdc++, libgcc, winpthreads) into neoc.exe. Luau is C++; without -static the
-      # binary imports libstdc++-6.dll, which a Windows machine doesn't have, and neoc 0.3.0 failed to start there.
-      RUSTFLAGS: "-D warnings -C link-arg=-static"
+      # Link MinGW's libstdc++ into neoc.exe. Luau is C++, and the cc crate asks for -lstdc++ after rustc's
+      # -Wl,-Bdynamic, so -static has no effect and the binary imports libstdc++-6.dll, which Windows doesn't have
+      # (neoc 0.3.0 didn't start there). A folder holding only libstdc++.a, searched first, makes -lstdc++ the
+      # static archive. The win32 thread model needs no winpthreads; the import check below holds either way.
+      RUSTFLAGS: "-D warnings -L native=${{ github.workspace }}/target/static-cxx"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -165,6 +167,10 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64
       - name: Install pinned toolchain
         run: rustup show && rustup target add "$TARGET"
+      - name: Static libstdc++ only
+        run: |
+          mkdir -p target/static-cxx
+          cp "$(x86_64-w64-mingw32-g++ -print-file-name=libstdc++.a)" target/static-cxx/
       - run: cargo build --release -p neoc --target "$TARGET"
       - name: Imports only Windows' own DLLs
         run: |
