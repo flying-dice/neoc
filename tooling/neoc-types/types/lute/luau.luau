@@ -820,7 +820,7 @@ function luau.compile(source: string): Bytecode
 end
 
 --- Loads `bytecode` into a callable function. `chunkname` names the chunk for error messages. An optional `env` table can override the global environment.
-function luau.load(bytecode: Bytecode, chunkname: string, env: { [any]: any }?): (...any) -> ...any
+function luau.load(bytecode: Bytecode, chunkname: string, env: { [any]: any }?): (...unknown) -> ...unknown
 	error("not implemented")
 end
 

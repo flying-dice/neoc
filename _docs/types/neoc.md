@@ -106,6 +106,15 @@ A function you hand to the runtime whose result it passes on as it is, such as a
 
 Data whose shape is only known at run time, such as a value a worker sends or a decoded JSON value, is `unknown`, never `any`: check its type (`if type(v) == "string" then`) or cast it once you know (`v :: string`) before you use it ([journal](log/2026-12-08-runtime-data-is-unknown.md)).
 
+A `@lute/vm` child's exports are `unknown` as well: say what you call on it where you create it (`local child = vm.create("./child") :: { [string]: (...any) -> ...any }`).
+
+A native library (a Rust module you `require` by name) or a NeoCloud module brings no definitions that luau-lsp can find. luau-lsp reports `Unknown require` on that line, and in strict mode the rest of the script stays checked only if you give the module its type where you require it:
+
+```luau
+type FastHash = { xxh3: (data: string | buffer, seed: number?) -> string }
+local fast_hash = require("fast_hash") :: FastHash
+```
+
 `globals.d.luau` also declares the globals Luau has at run time and luau-lsp's standard platform leaves out: `_NEOC_ARGS`, `collectgarbage` and `package`.
 
 ## Not covered yet

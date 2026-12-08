@@ -43,7 +43,9 @@ Feature: Understand a failure from its message
       | "./lib/broken"   |
       | "lib.broken"     |
 
+  # untyped: it indexes nil on purpose, to see how the failure is reported
   @ac-8
+  @untyped
   Scenario: An error in an inline snippet names <eval> and its line
     When I run neoc run -e 'local t = nil; print(t.field)'
     Then it exits with status 1

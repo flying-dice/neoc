@@ -109,18 +109,10 @@ fn luau_lsp_or_skip(what_was_not_done: &str) -> Option<PathBuf> {
 }
 
 /// luau-lsp's analysis of `files` from `folder`, the way an editor set up as `neoc init` sets it up: the globals
-/// file as definitions, the new solver, modules through the nearest `.luaurc`. Its status and its whole output.
-fn analyze(tool: &Path, folder: &Path, files: &[PathBuf]) -> (std::process::Output, String) {
-    let definitions = Path::new(env!("CARGO_MANIFEST_DIR")).join("types").join(neoc_types::GLOBALS);
-    let run = Command::new(tool)
-        .current_dir(folder)
-        .args(["analyze", "--formatter=plain", "--platform=standard", "--flag:LuauSolverV2=true"])
-        .arg(format!("--definitions:@neoc={}", definitions.display()))
-        .args(files)
-        .output()
-        .unwrap_or_else(|error| panic!("{} did not start: {error}", tool.display()));
-    let output = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
-    (run, output)
+/// file as definitions, the new solver, modules through the nearest `.luaurc`. Its exit code and its findings; it fails
+/// when the analyzer is unwell (see [`analyze_within`]).
+fn analyze(tool: &Path, folder: &Path, files: &[PathBuf]) -> (i32, String) {
+    analyze_within(tool, folder, files, std::time::Duration::from_secs(300))
 }
 
 /// Scripts that misuse an API, each with the line the checker must refuse. Every one would type-check if the
@@ -141,6 +133,8 @@ const REFUSED: &[(&str, &str, u32)] = &[
         2,
     ),
     ("lute.luau", "local fs = require(\"@lute/fs\")\nlocal n: number = fs.exists(\"x\")\n", 2),
+    // `package.loadlib(path, "*")` only links the library: its result is `true`, never a function to call
+    ("loadlib.luau", "local linked = package.loadlib(\"lib.so\", \"*\")\nif linked then linked() end\n", 2),
     ("assert.luau", "local s: string = assert(tonumber(\"1\"))\n", 1),
 ];
 
@@ -165,6 +159,15 @@ end)
 local first: number, last: number? = assert(string.find(\"abc\", \"b\"))
 local _ = base64.encode(assert(decoded))
 local _ = { first, last }
+-- package.loadlib links with \"*\" and answers true, or opens a function; a failure names its stage
+local linked: true? = package.loadlib(\"lib.so\", \"*\")
+local open, why, stage = package.loadlib(\"lib.so\", \"luaopen_lib\")
+if open then
+\topen()
+elseif stage == \"absent\" or stage == \"open\" or stage == \"init\" then
+\tlocal _: string? = why
+end
+local _ = linked
 ";
 
 #[test]
@@ -217,7 +220,7 @@ fn every_script_type_checks_in_strict_mode() {
     let Some(tool) = luau_lsp_or_skip("the scripts were not type-checked") else {
         return;
     };
-    let (run, output) = analyze(&tool, &scripts_dir(), &scripts());
+    let (code, output) = analyze(&tool, &scripts_dir(), &scripts());
     let found = errors(&output);
     assert!(
         found.is_empty(),
@@ -226,7 +229,7 @@ fn every_script_type_checks_in_strict_mode() {
         found.join("\n")
     );
     // luau-lsp ends with 0 when it found nothing; anything else with no finding is luau-lsp itself failing
-    assert!(run.status.success() || output.contains(": ("), "luau-lsp failed ({}):\n{output}", run.status);
+    assert!(code == 0 || output.contains(": ("), "luau-lsp failed (exit code {code}):\n{output}");
 }
 
 #[test]
@@ -307,8 +310,35 @@ fn feature_files() -> Vec<PathBuf> {
     found
 }
 
-/// One run of a scenario (one row of its examples): where it is, and the Luau files and `.luaurc`s it writes with
-/// `a file `<path>` containing:`, the background's first.
+/// The script a step hands the runtime, as the path it is checked at and its text (before an outline's row fills
+/// them in): a file it writes (`a file `<path>` containing:`), a file in a zip archive it writes (`a zip archive
+/// `<archive>` holding the file `<path>` containing:`, checked at `<archive>/<path>`, so that what the file requires
+/// beside it is beside it), or an inline snippet it runs (`I run neoc ... -e '<source>' ...`, checked as
+/// `eval-<n>.luau` in the folder it runs from, `n` the step's place in the scenario).
+fn written(step: &gherkin::Step, n: usize) -> Option<(String, String)> {
+    // written as the suite writes it: the parser keeps the line breaks that open and close the doc string
+    let doc = || step.docstring.as_deref().map(|text| format!("{}\n", text.trim_matches('\n')));
+    let value = step.value.as_str();
+    if let Some(path) = value.strip_prefix("a file `").and_then(|rest| rest.strip_suffix("` containing:")) {
+        return Some((path.to_owned(), doc()?));
+    }
+    if let Some((archive, path)) = value
+        .strip_prefix("a zip archive `")
+        .and_then(|rest| rest.strip_suffix("` containing:"))
+        .and_then(|rest| rest.split_once("` holding the file `"))
+    {
+        return Some((format!("{archive}/{path}"), doc()?));
+    }
+    if value.starts_with("I run neoc ") {
+        let (_, after) = value.split_once(" -e '")?;
+        let (source, _) = after.split_once('\'')?;
+        return Some((format!("eval-{n}.luau"), format!("{source}\n")));
+    }
+    None
+}
+
+/// One run of a scenario (one row of its examples): where it is, and the Luau files and `.luaurc`s it writes or runs
+/// (see [`written`]), the background's first.
 struct Case {
     origin: String,
     files: Vec<(String, String)>,
@@ -329,12 +359,7 @@ fn cases(feature: &Path) -> (Vec<Case>, usize) {
         for scenario in scenarios {
             let steps: Vec<&gherkin::Step> =
                 background.into_iter().flat_map(|b| &b.steps).chain(&scenario.steps).collect();
-            let writes = |step: &gherkin::Step| {
-                step.value.starts_with("a file `")
-                    && step.value.ends_with("` containing:")
-                    && step.docstring.is_some()
-            };
-            if !steps.iter().any(|step| writes(step)) {
+            if !steps.iter().enumerate().any(|(n, step)| written(step, n).is_some()) {
                 continue;
             }
             if untyped(&parsed.tags) || untyped(group_tags) || untyped(&scenario.tags) {
@@ -357,16 +382,14 @@ fn cases(feature: &Path) -> (Vec<Case>, usize) {
                 let fill =
                     |text: &str| row.iter().fold(text.to_owned(), |text, (from, to)| text.replace(from, to));
                 let mut files: Vec<(String, String)> = Vec::new();
-                for step in steps.iter().filter(|step| writes(step)) {
-                    let path = fill(&step.value["a file `".len()..step.value.len() - "` containing:".len()]);
+                for (path, text) in steps.iter().enumerate().filter_map(|(n, step)| written(step, n)) {
+                    let path = fill(&path);
                     let name = path.rsplit('/').next().unwrap_or(&path);
                     // `.config.luau` is a Luau configuration file, not a script
                     let script = is_luau(&path) && name != ".config.luau";
                     if script || name == ".luaurc" {
                         files.retain(|(p, _)| *p != path);
-                        // written as the suite writes it: the parser keeps the line breaks that open and close the doc string
-                        let text = step.docstring.as_deref().unwrap_or_default().trim_matches('\n');
-                        files.push((path, fill(&format!("{text}\n"))));
+                        files.push((path, fill(&text)));
                     }
                 }
                 if files.iter().any(|(path, _)| is_luau(path)) {
@@ -401,8 +424,15 @@ fn luaurc(own: Option<&str>) -> String {
 }
 
 /// luau-lsp's analysis, as [`analyze`] runs it, given at most `limit` to finish: a script that sends the checker into
-/// a loop fails the check instead of hanging it.
-fn analyze_within(tool: &Path, folder: &Path, files: &[PathBuf], limit: std::time::Duration) -> String {
+/// a loop fails the check instead of hanging it. It fails too when the analyzer itself is unwell, so that a run that
+/// checked nothing cannot pass: it crashed or was killed (no exit code, or one other than 0 or 1), it named a file it
+/// could not read, or it said anything but `[INFO]` on its own (a definitions file it could not load, for one).
+fn analyze_within(
+    tool: &Path,
+    folder: &Path,
+    files: &[PathBuf],
+    limit: std::time::Duration,
+) -> (i32, String) {
     let definitions = Path::new(env!("CARGO_MANIFEST_DIR")).join("types").join(neoc_types::GLOBALS);
     // the findings and luau-lsp's own notes apart, so that the two streams never cut into each other's lines
     let out = tempfile::NamedTempFile::new().expect("a temporary file");
@@ -417,18 +447,56 @@ fn analyze_within(tool: &Path, folder: &Path, files: &[PathBuf], limit: std::tim
         .spawn()
         .unwrap_or_else(|error| panic!("{} did not start: {error}", tool.display()));
     let deadline = std::time::Instant::now() + limit;
-    while child.try_wait().expect("luau-lsp is waited for").is_none() {
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("luau-lsp is waited for") {
+            break status;
+        }
         if std::time::Instant::now() > deadline {
             let _ = child.kill();
             let _ = child.wait();
             panic!("luau-lsp did not finish within {limit:?}: a script sends it into a loop");
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    };
+    let output = std::fs::read_to_string(out.path()).unwrap_or_default();
     let notes = std::fs::read_to_string(notes.path()).unwrap_or_default();
-    let notes: Vec<&str> = notes.lines().filter(|line| !line.starts_with("[INFO]")).collect();
-    format!("{}{}", std::fs::read_to_string(out.path()).unwrap_or_default(), notes.join("\n"))
+    let unwell: Vec<&str> = notes
+        .lines()
+        .chain(output.lines())
+        .filter(|line| {
+            (line.starts_with('[') && !line.starts_with("[INFO]")) || line.starts_with("Cannot get ")
+        })
+        .collect();
+    let code =
+        status.code().unwrap_or_else(|| panic!("luau-lsp ended without an exit code ({status}): it crashed"));
+    assert!(code == 0 || code == 1, "luau-lsp failed with exit code {code}:\n{notes}");
+    assert!(unwell.is_empty(), "luau-lsp did not check cleanly:\n{}", unwell.join("\n"));
+    (code, output)
 }
+
+/// The type and syntax errors in `files` under `root`, checked in one luau-lsp run with [`SENTINEL`] among them: it
+/// fails when the sentinel's error is missing, since the analyzer then checked nothing.
+fn checked(tool: &Path, root: &Path, mut files: Vec<PathBuf>) -> Vec<String> {
+    let sentinel = root.join(SENTINEL.0);
+    std::fs::create_dir_all(sentinel.parent().expect("a folder")).expect("the sentinel's folder is made");
+    std::fs::write(&sentinel, SENTINEL.1).expect("the sentinel is written");
+    // strict through its `.luaurc`, as every case is: luau-lsp reports nothing in it outside strict mode
+    std::fs::write(sentinel.with_file_name(".luaurc"), luaurc(None))
+        .expect("the sentinel's .luaurc is written");
+    files.push(PathBuf::from(SENTINEL.0));
+    let (code, output) = analyze_within(tool, root, &files, std::time::Duration::from_secs(300));
+    let (sentinel, errors): (Vec<String>, Vec<String>) =
+        errors(&output).into_iter().partition(|error| error.starts_with(SENTINEL.0));
+    assert!(
+        sentinel.len() == 1 && sentinel[0].contains("TypeError"),
+        "luau-lsp did not report the sentinel's one error (exit code {code}), so it checked nothing:\n{output}"
+    );
+    errors
+}
+
+/// A script with one known error, checked with the rest under a strict `.luaurc`: when its error is missing, the
+/// analyzer checked nothing, or not in strict mode.
+const SENTINEL: (&str, &str) = ("sentinel/sentinel.luau", "local _: number = \"a string\"\n");
 
 /// Criterion 4 of story 032: every script a feature runs type-checks in strict mode against the definitions, so no
 /// runtime call in them is unknown (a missing function, a wrong argument) or hands back `any` (no result is: see the
@@ -467,8 +535,8 @@ fn every_feature_script_type_checks_in_strict_mode() {
             }
         }
     }
-    let output = analyze_within(&tool, root.path(), &files, std::time::Duration::from_secs(300));
-    let found: Vec<String> = errors(&output)
+    let errors = checked(&tool, root.path(), files);
+    let found: Vec<String> = errors
         .into_iter()
         .map(|error| {
             let case = error.get(..4).and_then(|n| n.parse::<usize>().ok()).and_then(|n| all.get(n));
@@ -492,4 +560,92 @@ fn every_feature_script_type_checks_in_strict_mode() {
 /// A Luau script, by its extension as the runtime reads it (`.luau`, in lower case).
 fn is_luau(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|ext| ext == "luau")
+}
+
+/// Criterion 4 of story 032, for the example projects under `examples/`: every script in each (`*.luau`, `*.lua`)
+/// type-checks in strict mode against the definitions. A library the example's README loads through `package.path`
+/// (`LUA_PATH="../text_utils/?.luau;;"`) is put beside the scripts, as copying it there would, so that luau-lsp finds it
+/// where `require` does. A module luau-lsp cannot find at all (a native library, a `NeoCloud` module) must be given its
+/// type where it is required (`require("fast_hash") :: FastHash`): luau-lsp's "Unknown require" is let through on such a
+/// line only, so no call on what it returns goes unchecked.
+#[test]
+fn every_example_script_type_checks_in_strict_mode() {
+    let Some(tool) = luau_lsp_or_skip("the examples were not type-checked") else {
+        return;
+    };
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let mut projects: Vec<PathBuf> = std::fs::read_dir(repository().join("examples"))
+        .expect("the examples folder")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    projects.sort();
+    let mut files = Vec::new();
+    let mut checked_projects = 0;
+    for project in &projects {
+        let name = project.file_name().expect("a project folder").to_string_lossy().into_owned();
+        let into = root.path().join(&name);
+        let scripts = scripts_beside(project);
+        if scripts.is_empty() {
+            continue;
+        }
+        std::fs::create_dir_all(&into).expect("the project's folder is made");
+        std::fs::write(into.join(".luaurc"), luaurc(None)).expect("the .luaurc is written");
+        for script in &scripts {
+            let file = script.file_name().expect("a script");
+            std::fs::copy(script, into.join(file)).expect("the script is copied");
+            files.push(PathBuf::from(&name).join(file));
+        }
+        let readme = std::fs::read_to_string(project.join("README.md")).unwrap_or_default();
+        for path in
+            readme.split("LUA_PATH=\"").skip(1).filter_map(|rest| rest.split_once('"')).map(|(path, _)| path)
+        {
+            for folder in path.split(';').filter_map(|template| template.strip_suffix("/?.luau")) {
+                for library in scripts_beside(&project.join(folder)) {
+                    let beside = into.join(library.file_name().expect("a library"));
+                    if !beside.exists() {
+                        std::fs::copy(&library, beside).expect("the library is copied");
+                    }
+                }
+            }
+        }
+        checked_projects += 1;
+    }
+    assert!(checked_projects >= 5, "only {checked_projects} example projects with scripts were found");
+    let found: Vec<String> = checked(&tool, root.path(), files)
+        .into_iter()
+        .filter(|error| {
+            !(error.contains("TypeError: Unknown require") && typed_where_required(root.path(), error))
+        })
+        .collect();
+    let said = format!("strict check of examples: {checked_projects} projects checked\n");
+    std::io::Write::write_all(&mut std::io::stderr(), said.as_bytes()).expect("stderr is written");
+    assert!(
+        found.is_empty(),
+        "{} error(s) in the example scripts in strict mode against the generated type definitions:\n{}",
+        found.len(),
+        found.join("\n")
+    );
+}
+
+/// The Luau and Lua scripts directly in `folder`, in name order.
+fn scripts_beside(folder: &Path) -> Vec<PathBuf> {
+    let mut scripts: Vec<PathBuf> = std::fs::read_dir(folder)
+        .map_or_else(|_| Vec::new(), |entries| entries.flatten().map(|entry| entry.path()).collect());
+    scripts
+        .retain(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "luau" || ext == "lua"));
+    scripts.sort();
+    scripts
+}
+
+/// Whether the line an error (`<file>:<line>:...`) is on gives the `require` there its type (`require("x") :: T`).
+fn typed_where_required(root: &Path, error: &str) -> bool {
+    let mut parts = error.splitn(3, ':');
+    let (Some(file), Some(line)) = (parts.next(), parts.next().and_then(|line| line.parse::<usize>().ok()))
+    else {
+        return false;
+    };
+    let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    text.lines().nth(line.saturating_sub(1)).is_some_and(|line| line.contains("\") :: "))
 }

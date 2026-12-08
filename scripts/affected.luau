@@ -117,7 +117,8 @@ local LUTE_SCOREBOARD = { "scripts/lute-tests", "scripts/lute.sh", "scripts/lute
 -- is not reliably derivable. A new such input is one line here (and a scenario in scripts/features).
 local SPEC_FIXTURES = { { "crates/neoc-module/tests/fixture/", { "spec_neoc", "spec_neocloud" } } }
 -- Feature files the strict type check reads by path (tooling/neoc-types/tests/strict_luau.rs, story 032): a runtime
--- crate's reach `neoc-types` through the dependency graph, but the CLI's (`crates/neoc/features/`) do not.
+-- crate's reach `neoc-types` through the dependency graph, but the CLI's (`crates/neoc/features/`) do not. It reads
+-- the examples' scripts too (see EXAMPLES).
 local FEATURE_SCRIPTS = { "crates/*/features/*.feature" }
 local FEATURE_SCRIPT_CHECK = "neoc-types"
 
@@ -427,6 +428,9 @@ function affected.select(ws: Workspace, files: { string }, fullReasonArg: string
 			flags.lute_path = true
 		elseif tooling.startsWith(path, EXAMPLES) then
 			changed.neoc = true -- neoc's module tests build the Rust examples
+			if contains(ws.names, FEATURE_SCRIPT_CHECK) then
+				changed[FEATURE_SCRIPT_CHECK] = true -- the strict type check reads the examples' scripts
+			end
 			flags.spec_neoc = true
 			flags.spec_neocloud = true -- both specs bundle, build or deploy them (incl. hash-tool via `example_libs`)
 		else

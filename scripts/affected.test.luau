@@ -151,6 +151,11 @@ test.suite("Selector", function(suite)
 		assert.that(table.find(r.packages, "neoc-types") ~= nil)
 	end)
 
+	suite:case("an example's script runs the strict type check", function(assert)
+		local r = run("examples/fast_hash/example.luau")
+		assert.that(table.find(r.packages, "neoc-types") ~= nil)
+	end)
+
 	suite:case("a source file of the CLI does not run the strict type check", function(assert)
 		local r = run("crates/neoc/src/main.rs")
 		assert.that(table.find(r.packages, "neoc-types") == nil)

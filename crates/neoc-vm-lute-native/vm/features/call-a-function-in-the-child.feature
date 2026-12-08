@@ -29,7 +29,7 @@ Feature: Call a function of a child VM
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
       print(child.add(2, 3))
       print(select("#", child.none(7, 8)), select("#", child.none()))
       """
@@ -57,7 +57,7 @@ Feature: Call a function of a child VM
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
       local t = setmetatable({ n = 1 }, { __index = { kind = "mine" } })
       local same, said, inside = child.bump(t)
       print(rawequal(same, t), same.kind, t.n, said, inside)
@@ -86,8 +86,8 @@ Feature: Call a function of a child VM
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local first = vm.create("./child")
-      local second = vm.create("./child")
+      local first = vm.create("./child") :: { [string]: (...any) -> ...any }
+      local second = vm.create("./child") :: { [string]: (...any) -> ...any }
       print(first.bump(), first.bump(), second.bump())
       print(first.bump())
       """
@@ -123,7 +123,7 @@ Feature: Call a function of a child VM
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
       child.swap()
       print(child.get(), child.other())
       """

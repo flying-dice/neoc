@@ -41,7 +41,7 @@ Feature: Send values between a script and a child VM
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
       local sent = { inner = { false, 2.5 }, label = "x" }
       local answer = table.pack(child.echo(nil, true, 7, sent))
       local copy = answer[8]
@@ -63,7 +63,7 @@ Feature: Send values between a script and a child VM
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
       local t = setmetatable({ 1, 2, 3 }, { __index = { kind = "mine" } })
       print(select(2, child.kind(t)))
       local _, text = child.echo("a\0b\xff")
@@ -89,7 +89,7 @@ Feature: Send values between a script and a child VM
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
       print(pcall(child.echo, function() end))
       print(pcall(child.echo, { fn = function() end }))
       print(pcall(child.echo, { [function() end] = 1 }))
@@ -121,7 +121,7 @@ Feature: Send values between a script and a child VM
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
       local function nested(depth)
       	local top = {}
       	local at = top
@@ -165,7 +165,7 @@ Feature: Send values between a script and a child VM
     Given a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
       print(pcall(child.function_back))
       print(pcall(child.table_back))
       """

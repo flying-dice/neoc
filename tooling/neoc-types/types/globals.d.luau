@@ -21,8 +21,11 @@ declare package: {
 	preload: { [string]: (name: string) -> ...any },
 	--- The searchers `require(name)` tries in turn.
 	loaders: { (name: string) -> ...any },
-	--- The function `symbol` of the native library at `path`; `nil`, why, and `"open"` or `"init"` when it cannot.
-	loadlib: (path: string, symbol: string) -> (((...any) -> ...any)?, string?, string?),
+	--- The function `symbol` of the native library at `path`, or with `"*"` only links the library and returns `true`.
+	--- When it cannot: `nil`, why, and the stage that failed: `"absent"` (no native libraries here), `"open"` (the
+	--- library) or `"init"` (the symbol).
+	loadlib: ((path: string, symbol: "*") -> (true?, string?, ("absent" | "open")?))
+		& ((path: string, symbol: string) -> (((...any) -> ...any)?, string?, ("absent" | "open" | "init")?)),
 	--- Gives `module` the globals for what it does not hold itself.
 	seeall: (module: { [any]: any }) -> (),
 }

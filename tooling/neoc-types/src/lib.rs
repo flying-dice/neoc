@@ -60,8 +60,11 @@ declare package: {
 	preload: { [string]: (name: string) -> ...any },
 	--- The searchers `require(name)` tries in turn.
 	loaders: { (name: string) -> ...any },
-	--- The function `symbol` of the native library at `path`; `nil`, why, and `\"open\"` or `\"init\"` when it cannot.
-	loadlib: (path: string, symbol: string) -> (((...any) -> ...any)?, string?, string?),
+	--- The function `symbol` of the native library at `path`, or with `\"*\"` only links the library and returns `true`.
+	--- When it cannot: `nil`, why, and the stage that failed: `\"absent\"` (no native libraries here), `\"open\"` (the
+	--- library) or `\"init\"` (the symbol).
+	loadlib: ((path: string, symbol: \"*\") -> (true?, string?, (\"absent\" | \"open\")?))
+		& ((path: string, symbol: string) -> (((...any) -> ...any)?, string?, (\"absent\" | \"open\" | \"init\")?)),
 	--- Gives `module` the globals for what it does not hold itself.
 	seeall: (module: { [any]: any }) -> (),
 }
@@ -145,12 +148,50 @@ fn lute_definitions() -> Vec<(String, String)> {
                 let name: Vec<_> =
                     inside.components().map(|part| part.as_os_str().to_string_lossy()).collect();
                 let name = name.join("/");
-                files.push((name.clone(), lute_file(&format!("definitions/{name}"))));
+                files.push((name.clone(), lute_results_unknown(&lute_file(&format!("definitions/{name}")))));
             }
         }
     }
     files.sort();
     files
+}
+
+/// Lute's definitions with what a function hands back to the script typed `unknown` where Lute wrote `any` (a `@lute/vm`
+/// child's exports, the function `luau.load` returns), as the `@neoc/*` results are (see [`unknown_out`]). Nothing else
+/// changes: the parameters, the types and the comments stay as Lute wrote them.
+fn lute_results_unknown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        match line.strip_prefix("function ").and_then(|_| results_at(line)) {
+            Some(at) => {
+                out.push_str(&line[..at]);
+                out.push_str(&unknown_out(&line[at..]));
+            }
+            None => out.push_str(line),
+        }
+    }
+    out
+}
+
+/// Where the results begin in a one-line `function name(parameters): results` declaration: just after the `)` that
+/// closes its parameters. `None` when the line declares none.
+fn results_at(line: &str) -> Option<usize> {
+    let open = line.find('(')?;
+    let mut depth = 0usize;
+    for (i, c) in line[open..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    let after = open + i + 1;
+                    return line[after..].starts_with(':').then_some(after);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The name of `@neoc/<m>`'s file and of the local that holds it in another module's file: `<m>`. `None` for a module
@@ -470,7 +511,9 @@ mod tests {
         fn words(text: &str) -> Vec<&str> {
             text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect()
         }
-        for (path, text) in tree().iter().filter(|(path, _)| path.starts_with("neoc/")) {
+        for (path, text) in tree().iter().filter(|(path, _)| {
+            std::path::Path::new(path).extension().is_some_and(|ext| ext == "luau") && path != GLOBALS
+        }) {
             // the code, without comments, string literals (`"any"` is a glob entry type) and the table stub
             let lines: Vec<String> = text
                 .lines()
@@ -489,7 +532,11 @@ mod tests {
             let handed: Vec<&str> = lines
                 .iter()
                 .filter(|line| !line.trim_start().starts_with("export type"))
-                .map(|line| line.rsplit_once(") -> ").map_or(line.as_str(), |(_, results)| results))
+                .map(|line| match line.strip_prefix("function ").and_then(|_| results_at(line)) {
+                    // Lute's `function name(parameters): results`
+                    Some(at) => &line[at..],
+                    None => line.rsplit_once(") -> ").map_or(line.as_str(), |(_, results)| results),
+                })
                 .collect();
             let aliases_with_any: Vec<&str> = lines
                 .iter()
