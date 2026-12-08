@@ -182,7 +182,9 @@ do
     local ok, refused = pcall(chrono.Duration.of, units)
     assert(not ok and tostring(refused):find("@neoc/chrono.Duration.of: argument #1 'units'", 1, true))
   end
-  local ok, raised = pcall(chrono.Duration.of, { years = 1000000 })
+  local ok, raised = pcall(function()
+    return chrono.Duration.of({ years = 1000000 })
+  end)
   assert(not ok and tostring(raised):find("@neoc/chrono.Duration.of: out_of_range: years: ", 1, true))
 
   -- durations compare by their units

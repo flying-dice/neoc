@@ -46,17 +46,17 @@ export type TimeLimit = "connect_timeout" | "system"
 
 --- An open WebSocket. Copies of the handle are the same socket; when the last one goes, the socket closes.
 export type WebSocket = {
-	--- The URL connected to. Read-only.
-	url: string,
-	--- The subprotocol the server chose; `nil` when it chose none. Read-only.
-	protocol: string?,
-	--- The IP address of this end of the connection: the address this machine has on the way to the peer. Read-only.
-	local_address: string,
+	--- The URL connected to.
+	read url: string,
+	--- The subprotocol the server chose; `nil` when it chose none.
+	read protocol: string?,
+	--- The IP address of this end of the connection: the address this machine has on the way to the peer.
+	read local_address: string,
 	--- The close code the peer sent (1000 for a normal close, 1005 when its close frame had none); `nil` while
-	--- the socket is open. Read-only.
-	close_code: number?,
-	--- The reason the peer gave with its close; `nil` while the socket is open. Read-only.
-	close_reason: string?,
+	--- the socket is open.
+	read close_code: number?,
+	--- The reason the peer gave with its close; `nil` while the socket is open.
+	read close_reason: string?,
 	--- Send `text` as a text message. Waits while the peer is not reading.
 	---
 	--- Yields the calling coroutine while it waits.

@@ -27,7 +27,7 @@ local misaligned, misaligned_err =
   diff.apply_changes("alpha\n", { { op = "equal", value = "wrong\n" }, { op = "insert", value = "x\n" } })
 out.misaligned = { misaligned == nil, misaligned_err ~= nil }
 
-local hunks_of = function(patch)
+local hunks_of = function(patch: diff.Patch)
   local rows = {}
   for i, h in ipairs(patch.hunks) do
     rows[i] = { h.old_start, h.old_count, h.new_start, h.new_count, #h.lines }
@@ -179,13 +179,17 @@ do
 
   -- unions and counts are refused as arguments
   -- deliberate refusal tests: an algorithm and an op that do not exist
-  local ok, refused = pcall(diff.lines, "a", "b", { algorithm = "wagner" :: any })
+  local ok, refused = pcall(function()
+    diff.lines("a", "b", { algorithm = "wagner" :: any })
+  end)
   assert(not ok and tostring(refused):find("@neoc/diff.lines: argument #3 'opts'", 1, true))
   local ok2, refused2 = pcall(function()
     diff.apply_changes("x", { { op = "swap" :: any, value = "x" } })
   end)
   assert(not ok2 and tostring(refused2):find("argument #2 'changes'", 1, true))
-  local ok3, refused3 = pcall(diff.unified, "a", "b", { context = -1 })
+  local ok3, refused3 = pcall(function()
+    diff.unified("a", "b", { context = -1 })
+  end)
   assert(not ok3 and tostring(refused3):find("argument #3 'opts'", 1, true))
 end
 

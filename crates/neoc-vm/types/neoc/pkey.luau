@@ -18,8 +18,8 @@ export type Algorithm = "ed25519" | "ecdsa-p256" | "rsa-pss-sha256" | "rsa-pkcs1
 --- assert(pair:public_key():verify("message", signature))
 --- ```
 export type KeyPair = {
-	--- The algorithm this key is for. Read-only.
-	algorithm: Algorithm,
+	--- The algorithm this key is for.
+	read algorithm: Algorithm,
 	--- The public half.
 	public_key: (self: KeyPair) -> PublicKey,
 	--- Sign `message`; the raw signature bytes.
@@ -57,8 +57,8 @@ export type PkeyError =
 
 --- A public key, which verifies. Clones share one key.
 export type PublicKey = {
-	--- The algorithm this key is for. Read-only.
-	algorithm: Algorithm,
+	--- The algorithm this key is for.
+	read algorithm: Algorithm,
 	--- Whether `signature` is a valid signature over `message`: `false` for a wrong message, another key's
 	--- signature, or one that is malformed.
 	verify: (self: PublicKey, message: string | buffer, signature: string | buffer) -> boolean,

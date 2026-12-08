@@ -40,8 +40,10 @@ out.order = order
 out.returned = returned
 
 -- what a suite's body raises outside a test is raised by describe; a suite after it runs
-local ok = pcall(test.describe, "broken", function()
-  error("outside a test")
+local ok = pcall(function()
+  test.describe("broken", function()
+    error("outside a test")
+  end)
 end)
 local after = false
 test.describe("after", function()

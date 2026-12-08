@@ -236,7 +236,8 @@ jobs:
       # luau-lsp (pinned, sha256-verified) for the strict-mode type checks: the runtime's scripts against the generated
       # type definitions (crates/neoc-vm/tests/it/strict_luau.rs) and a project `neoc init` writes
       # (crates/neoc/tests/init.rs). The Linux lane installs it and sets NEOC_REQUIRE_LUAU_LSP, so a missing luau-lsp
-      # fails those checks there instead of skipping them; the other lanes skip them, saying so.
+      # fails those checks there instead of skipping them; the other lanes skip them, saying so. The `@needs-luau-lsp`
+      # features (story 032) fail without it, so the other lanes leave them out by tag (below).
       - name: Install luau-lsp (pinned, sha256-verified)
         if: env.ARGS != '' && matrix.os == 'ubuntu-latest'
         run: |
@@ -255,7 +256,8 @@ jobs:
       # Add a step with `if: env.ARGS != ''` for anything that is not a cargo test target.
       # The Linux lane owns the features that need Docker (Lute's image) and fails them when it is missing (macOS runners
       # have no Docker). Linux and macOS run the `@needs-lute` features, which fail when the pinned Lute cannot be
-      # fetched or run; the Windows lane leaves them out by tag (above).
+      # fetched or run; the Windows lane leaves them out by tag (above). Only Linux installs luau-lsp, so the other lanes
+      # leave out the `@needs-luau-lsp` features.
       # NEOC_FEATURES_SELFCHECK makes the feature runner's `--input` probe (a plain path or a glob selecting the wrong
       # feature, or none) fail the run on every lane; run by hand, the probe only warns.
       - name: cargo test (affected packages)
@@ -265,8 +267,8 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Linux) ;;
-            Windows) export CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-lute' ;;
-            *) export CUCUMBER_FILTER_TAGS='not @needs-docker' ;;
+            Windows) export CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-lute and not @needs-luau-lsp' ;;
+            *) export CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-luau-lsp' ;;
           esac
           # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
           cargo test --no-fail-fast $ARGS

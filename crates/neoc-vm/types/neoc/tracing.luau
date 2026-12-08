@@ -37,7 +37,7 @@ export type Span = {
 	--- ```
 	---
 	--- Yields the calling coroutine while it waits.
-	in_scope: (self: Span, body: () -> any) -> any,
+	in_scope: (self: Span, body: () -> ...any) -> any,
 }
 
 --- How a span is opened.

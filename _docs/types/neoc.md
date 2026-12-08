@@ -72,15 +72,20 @@ local fs = require("@neoc/fs")
 local meta: fs.Metadata? = nil
 ```
 
-A handle such as a `@neoc/json` array or a `@neoc/fs` watcher is typed as a table with methods. `typeof(value) == "neoc_json_Array"` still works at run time, but the checker does not narrow on it, so cast once you have checked:
+A handle such as a `@neoc/json` array or a `@neoc/fs` watcher is typed as a table with methods. `typeof(value) == "neoc_json_Array"` still works at run time, but the checker does not narrow on it, and the new solver warns that it does not know the name, so compare through a `string` and cast once you have checked:
 
 ```luau
 local json = require("@neoc/json")
 local o = json.object()
 o:set("list", json.array())
-assert(typeof(o:get("list")) == "neoc_json_Array")
+local kind: string = typeof(o:get("list"))
+assert(kind == "neoc_json_Array")
 local list = o:get("list") :: json.Array
 ```
+
+A property you can read but not set, such as a parsed `@neoc/url` URL's `scheme`, is `read`: assigning it is a type error, as it is an error at run time.
+
+A function you hand to the runtime whose result it passes on as it is, such as a `@neoc/task` body, may return nothing, one value or several (`(...any) -> ...any`).
 
 Data whose shape is only known at run time, such as a value a worker sends, is `any`. Check it before you use it.
 

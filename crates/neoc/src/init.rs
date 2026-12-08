@@ -450,9 +450,20 @@ fn write(dir: &Path, kind: Kind, vars: &Vars<'_>) -> Result<Vec<PathBuf>, String
             )
         })
         .collect();
+    // a folder on the way to a file (`.vscode`, `src`) that is a link could lead the file outside the project
+    for (path, _) in &targets {
+        let mut folder = dir.to_path_buf();
+        for part in path.parent().into_iter().flat_map(Path::components) {
+            folder.push(part);
+            if std::fs::symlink_metadata(&folder).is_ok() {
+                crate::types::own_folder(&folder)?;
+            }
+        }
+    }
+    // a link at a file's own place, even one to nothing, is taken: it is never written through
     let mut taken: Vec<String> = targets
         .iter()
-        .filter(|(path, _)| dir.join(path).exists())
+        .filter(|(path, _)| std::fs::symlink_metadata(dir.join(path)).is_ok())
         .map(|(path, _)| path.display().to_string())
         .collect();
     // the type definitions are written after the files, whole, into a folder of their own
@@ -593,6 +604,31 @@ mod tests {
         assert!(!dir.path().join("main.luau").exists());
         // a Rust project has no `.luaurc`, and so no definitions
         assert!(write(dir.path(), Kind::RustLib, &[("name", "x"), ("module", "x")]).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nothing_is_written_through_a_folder_or_a_file_that_is_a_link() {
+        let elsewhere = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), dir.path().join(".vscode")).unwrap();
+        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
+        assert!(
+            err.contains(".vscode") && err.contains("is a link"),
+            "{err}"
+        );
+        assert_eq!(std::fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+        assert!(!dir.path().join("main.luau").exists());
+
+        let dir = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(
+            elsewhere.path().join("nothing-yet"),
+            dir.path().join("README.md"),
+        )
+        .unwrap();
+        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
+        assert!(err.contains("README.md"), "a dangling link is taken: {err}");
+        assert!(!elsewhere.path().join("nothing-yet").exists());
     }
 
     #[test]

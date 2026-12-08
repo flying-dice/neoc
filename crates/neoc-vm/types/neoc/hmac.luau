@@ -18,8 +18,8 @@ export type Algorithm = "sha256" | "sha384" | "sha512"
 --- assert(hmac.verify(m:digest(), hmac.hmac("sha256", "secret", "hello world")))
 --- ```
 export type Hmac = {
-	--- The algorithm this MAC runs. Read-only.
-	algorithm: Algorithm,
+	--- The algorithm this MAC runs.
+	read algorithm: Algorithm,
 	--- Feed `data` into the MAC; the MAC itself, to chain calls.
 	update: (self: Hmac, data: string | buffer) -> Hmac,
 	--- The tag of everything fed so far, as raw bytes.

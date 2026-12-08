@@ -15,18 +15,18 @@ export type ArithmeticError =
 
 --- A calendar date, in no zone. `tostring` gives ISO 8601 (`2026-05-20`).
 export type Date = {
-	--- `"date"`: what tells this from the other values `parse` gives. Read-only.
-	kind: DateKind,
-	--- The calendar year. Read-only.
-	year: number,
-	--- The month of the year (1-12). Read-only.
-	month: number,
-	--- The day of the month (1-31). Read-only.
-	day: number,
-	--- The day of the week: Monday is 1, Sunday 7. Read-only.
-	weekday: number,
-	--- The day of the year (1-366). Read-only.
-	ordinal: number,
+	--- `"date"`: what tells this from the other values `parse` gives.
+	read kind: DateKind,
+	--- The calendar year.
+	read year: number,
+	--- The month of the year (1-12).
+	read month: number,
+	--- The day of the month (1-31).
+	read day: number,
+	--- The day of the week: Monday is 1, Sunday 7.
+	read weekday: number,
+	--- The day of the year (1-366).
+	read ordinal: number,
 	--- This date in another year.
 	with_year: (self: Date, year: number) -> (Date?, ValueError?),
 	--- This date in another month.
@@ -77,22 +77,22 @@ export type DateKind = "date"
 
 --- A date and a time of day, in no zone. `tostring` gives ISO 8601 (`2026-05-20T13:45:30`).
 export type DateTime = {
-	--- `"date_time"`: what tells this from the other values `parse` gives. Read-only.
-	kind: DateTimeKind,
-	--- The calendar year. Read-only.
-	year: number,
-	--- The month of the year (1-12). Read-only.
-	month: number,
-	--- The day of the month (1-31). Read-only.
-	day: number,
-	--- The hour of the day (0-23). Read-only.
-	hour: number,
-	--- The minute of the hour (0-59). Read-only.
-	minute: number,
-	--- The second of the minute (0-59). Read-only.
-	second: number,
-	--- The nanoseconds past the second. Read-only.
-	nanosecond: number,
+	--- `"date_time"`: what tells this from the other values `parse` gives.
+	read kind: DateTimeKind,
+	--- The calendar year.
+	read year: number,
+	--- The month of the year (1-12).
+	read month: number,
+	--- The day of the month (1-31).
+	read day: number,
+	--- The hour of the day (0-23).
+	read hour: number,
+	--- The minute of the hour (0-59).
+	read minute: number,
+	--- The second of the minute (0-59).
+	read second: number,
+	--- The nanoseconds past the second.
+	read nanosecond: number,
 	--- The date.
 	date: (self: DateTime) -> Date,
 	--- The time of day.
@@ -138,26 +138,26 @@ export type DateTimeKind = "date_time"
 --- month until it is added to a date. `tostring` gives ISO 8601 (`PT1H30M`).
 export type Duration = {
 	--- The years as given: units are not folded into each other (36 hours is `hours == 36`, not a day and a
-	--- half). Read-only.
-	years: number,
-	--- The months as given. Read-only.
-	months: number,
-	--- The weeks as given. Read-only.
-	weeks: number,
-	--- The days as given. Read-only.
-	days: number,
-	--- The hours as given. Read-only.
-	hours: number,
-	--- The minutes as given. Read-only.
-	minutes: number,
-	--- The seconds as given. Read-only.
-	seconds: number,
-	--- The milliseconds as given. Read-only.
-	milliseconds: number,
-	--- The microseconds as given. Read-only.
-	microseconds: number,
-	--- The nanoseconds as given. Read-only.
-	nanoseconds: number,
+	--- half).
+	read years: number,
+	--- The months as given.
+	read months: number,
+	--- The weeks as given.
+	read weeks: number,
+	--- The days as given.
+	read days: number,
+	--- The hours as given.
+	read hours: number,
+	--- The minutes as given.
+	read minutes: number,
+	--- The seconds as given.
+	read seconds: number,
+	--- The milliseconds as given.
+	read milliseconds: number,
+	--- The microseconds as given.
+	read microseconds: number,
+	--- The nanoseconds as given.
+	read nanoseconds: number,
 	--- The whole duration in seconds. A duration with years or months has none: their length depends on the
 	--- date they are counted from.
 	total_seconds: (self: Duration) -> (number?, TotalError?),
@@ -240,16 +240,16 @@ export type Temporal = Date | Time | DateTime | ZonedDateTime
 
 --- A time of day, in no zone. `tostring` gives ISO 8601 (`13:45:30`).
 export type Time = {
-	--- `"time"`: what tells this from the other values `parse` gives. Read-only.
-	kind: TimeKind,
-	--- The hour of the day (0-23). Read-only.
-	hour: number,
-	--- The minute of the hour (0-59). Read-only.
-	minute: number,
-	--- The second of the minute (0-59). Read-only.
-	second: number,
-	--- The nanoseconds past the second. Read-only.
-	nanosecond: number,
+	--- `"time"`: what tells this from the other values `parse` gives.
+	read kind: TimeKind,
+	--- The hour of the day (0-23).
+	read hour: number,
+	--- The minute of the hour (0-59).
+	read minute: number,
+	--- The second of the minute (0-59).
+	read second: number,
+	--- The nanoseconds past the second.
+	read nanosecond: number,
 	--- This time on a date.
 	on: (self: Time, date: Date) -> DateTime,
 	--- How this orders against `other`.
@@ -301,28 +301,28 @@ export type ZoneError =
 --- An instant as the clocks of an IANA zone show it. `tostring` gives RFC 9557
 --- (`2026-01-20T16:30:00-05:00[America/New_York]`).
 export type ZonedDateTime = {
-	--- `"zoned_date_time"`: what tells this from the other values `parse` gives. Read-only.
-	kind: ZonedDateTimeKind,
-	--- The calendar year. Read-only.
-	year: number,
-	--- The month of the year (1-12). Read-only.
-	month: number,
-	--- The day of the month (1-31). Read-only.
-	day: number,
-	--- The hour of the day (0-23). Read-only.
-	hour: number,
-	--- The minute of the hour (0-59). Read-only.
-	minute: number,
-	--- The second of the minute (0-59). Read-only.
-	second: number,
-	--- The nanoseconds past the second. Read-only.
-	nanosecond: number,
-	--- The zone's IANA name; `nil` for a zone that is only an offset. Read-only.
-	timezone: string?,
-	--- The zone's offset from UTC at this instant, in seconds. Read-only.
-	offset_seconds: number,
-	--- Seconds since the Unix epoch. Read-only.
-	epoch_seconds: number,
+	--- `"zoned_date_time"`: what tells this from the other values `parse` gives.
+	read kind: ZonedDateTimeKind,
+	--- The calendar year.
+	read year: number,
+	--- The month of the year (1-12).
+	read month: number,
+	--- The day of the month (1-31).
+	read day: number,
+	--- The hour of the day (0-23).
+	read hour: number,
+	--- The minute of the hour (0-59).
+	read minute: number,
+	--- The second of the minute (0-59).
+	read second: number,
+	--- The nanoseconds past the second.
+	read nanosecond: number,
+	--- The zone's IANA name; `nil` for a zone that is only an offset.
+	read timezone: string?,
+	--- The zone's offset from UTC at this instant, in seconds.
+	read offset_seconds: number,
+	--- Seconds since the Unix epoch.
+	read epoch_seconds: number,
 	--- The date the zone's clocks show.
 	date: (self: ZonedDateTime) -> Date,
 	--- The time of day the zone's clocks show.

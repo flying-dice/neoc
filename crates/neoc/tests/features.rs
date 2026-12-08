@@ -782,6 +782,116 @@ fn process_has_ended(cli: &mut Cli, path: String) {
     }
 }
 
+#[then(regex = r"^the file `([^`]+)` exists$")]
+fn file_exists(cli: &mut Cli, path: String) {
+    assert!(cli.work().join(&path).is_file(), "{path} is not a file");
+}
+
+/// luau-lsp: on `PATH`, else `~/.local/bin/luau-lsp`. `@needs-luau-lsp` scenarios fail without it, never skip; a lane
+/// that does not install it leaves them out by tag.
+fn luau_lsp() -> PathBuf {
+    let in_folder = |folder: &std::path::Path| {
+        ["", ".exe"]
+            .iter()
+            .map(|ending| folder.join(format!("luau-lsp{ending}")))
+            .find(|candidate| candidate.is_file())
+    };
+    std::env::var_os("PATH")
+        .and_then(|path| std::env::split_paths(&path).find_map(|folder| in_folder(&folder)))
+        .or_else(|| {
+            let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+            in_folder(&PathBuf::from(home).join(".local").join("bin"))
+        })
+        .unwrap_or_else(|| {
+            panic!("this scenario is tagged @needs-luau-lsp and luau-lsp is not installed (looked on PATH and at ~/.local/bin)")
+        })
+}
+
+/// Runs `luau-lsp analyze` on the `.luau` and `.lua` files of `folder` (and below, `.neoc` left out), from that folder,
+/// with what its `.vscode/settings.json` sets: the platform, the new solver and the definitions files. The project's
+/// `.luaurc` is found by luau-lsp itself.
+#[when(regex = r"^luau-lsp checks every script in `([^`]+)` with the project's editor settings$")]
+fn luau_lsp_checks(cli: &mut Cli, folder: String) {
+    let project = cli.work().join(&folder);
+    let settings: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(project.join(".vscode").join("settings.json")).unwrap(),
+    )
+    .unwrap();
+    let mut args = vec!["analyze".to_owned(), "--formatter=plain".to_owned()];
+    if let Some(platform) = settings["luau-lsp.platform.type"].as_str() {
+        args.push(format!("--platform={platform}"));
+    }
+    if settings["luau-lsp.fflags.enableNewSolver"] == serde_json::Value::Bool(true) {
+        args.push("--flag:LuauSolverV2=true".to_owned());
+    }
+    for (name, file) in settings["luau-lsp.types.definitionFiles"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        args.push(format!("--definitions:@{name}={}", file.as_str().unwrap()));
+    }
+    let mut scripts = Vec::new();
+    let mut folders = vec![project.clone()];
+    while let Some(dir) = folders.pop() {
+        for entry in fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+                {
+                    folders.push(path);
+                }
+            } else if path
+                .extension()
+                .is_some_and(|ending| ending == "luau" || ending == "lua")
+            {
+                scripts.push(
+                    path.strip_prefix(&project)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
+            }
+        }
+    }
+    scripts.sort();
+    assert!(!scripts.is_empty(), "no script in {folder}");
+    args.extend(scripts);
+    let saved = cli.cwd.replace(project);
+    cli.run_path(luau_lsp(), &args);
+    cli.cwd = saved;
+}
+
+/// The `file:line` of every type or syntax error luau-lsp's plain output reports, in order.
+fn type_errors(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter(|line| line.contains("TypeError") || line.contains("SyntaxError"))
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, ':');
+            Some(format!("{}:{}", parts.next()?, parts.next()?))
+        })
+        .collect()
+}
+
+#[then(regex = r"^luau-lsp finds type errors at these lines, and no others:$")]
+fn luau_lsp_finds(cli: &mut Cli, step: &Step) {
+    let expected: Vec<String> = step
+        .table
+        .as_ref()
+        .expect("a table of file:line")
+        .rows
+        .iter()
+        .map(|row| row[0].clone())
+        .collect();
+    let output = format!("{}{}", cli.last().stdout, cli.last().stderr);
+    let mut found = type_errors(&output);
+    found.dedup();
+    assert_eq!(found, expected, "luau-lsp said:\n{output}");
+}
+
 #[then(regex = r"^the file `([^`]+)` does not exist$")]
 fn file_missing(cli: &mut Cli, path: String) {
     assert!(!cli.work().join(&path).exists(), "{path} exists");
@@ -1811,9 +1921,9 @@ fn runs_on_this_platform(
 fn run_the_suite() -> usize {
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name).
     // `@needs-docker` scenarios run Lute's Linux image, so they run where Docker runs Linux containers: Unix hosts.
-    // They and the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) fail when their tool is missing;
-    // a lane without it leaves them out by tag (`CUCUMBER_FILTER_TAGS='not @needs-docker'` in CI's macOS lane,
-    // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos`, `@linux` and `@windows` scenarios check what only
+    // They, the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) and the `@needs-luau-lsp` ones (story
+    // 032's type checks) fail when their tool is missing; a lane without it leaves them out by tag
+    // (`'not @needs-docker and not @needs-luau-lsp'` in CI's macOS lane, and `not @needs-lute` as well in its Windows lane). `@macos`, `@linux` and `@windows` scenarios check what only
     // that system answers (how it names a program deleted while it runs), and run on it alone. A tag on the Feature or
     // the Rule counts for each scenario under it, as it does in a `--tags` expression.
     let (ran, failed) = run_features(None, move |feature, rule, scenario| {

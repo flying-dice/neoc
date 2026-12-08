@@ -25,8 +25,8 @@ export type Algorithm = "sha256" | "sha384" | "sha512" | "sha3_256" | "sha3_512"
 --- assert(h:digest() == hash.hash("sha256", "hello world"))
 --- ```
 export type Hasher = {
-	--- The algorithm this hasher runs. Read-only.
-	algorithm: Algorithm,
+	--- The algorithm this hasher runs.
+	read algorithm: Algorithm,
 	--- Feed `data` into the digest; the hasher itself, to chain calls.
 	update: (self: Hasher, data: string) -> Hasher,
 	--- The digest of everything fed so far, as raw bytes.

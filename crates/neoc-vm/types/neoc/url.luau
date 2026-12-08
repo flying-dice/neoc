@@ -24,26 +24,26 @@ export type Set = "component" | "path" | "query" | "fragment"
 --- An absolute URL, immutable: the `with_*` methods return a changed copy. `tostring` gives the canonical
 --- form.
 export type Url = {
-	--- The scheme, lower-cased (`https`). Read-only.
-	scheme: string,
-	--- The username, or an empty string. Read-only.
-	username: string,
-	--- The password, or `nil`. Read-only.
-	password: string?,
-	--- The host, or `nil` for a URL without one. Read-only.
-	host: string?,
-	--- The explicit port, or `nil` when it is the scheme's default. Read-only.
-	port: number?,
-	--- The percent-encoded path. Read-only.
-	path: string,
-	--- The query string without the `?`, or `nil`. Read-only.
-	query: string?,
-	--- The fragment without the `#`, or `nil`. Read-only.
-	fragment: string?,
-	--- The serialised origin (`https://example.com:8443`), or `"null"` for an opaque one. Read-only.
-	origin: string,
-	--- The whole URL as text. Read-only.
-	href: string,
+	--- The scheme, lower-cased (`https`).
+	read scheme: string,
+	--- The username, or an empty string.
+	read username: string,
+	--- The password, or `nil`.
+	read password: string?,
+	--- The host, or `nil` for a URL without one.
+	read host: string?,
+	--- The explicit port, or `nil` when it is the scheme's default.
+	read port: number?,
+	--- The percent-encoded path.
+	read path: string,
+	--- The query string without the `?`, or `nil`.
+	read query: string?,
+	--- The fragment without the `#`, or `nil`.
+	read fragment: string?,
+	--- The serialised origin (`https://example.com:8443`), or `"null"` for an opaque one.
+	read origin: string,
+	--- The whole URL as text.
+	read href: string,
 	--- `true` when `other` is the same URL.
 	equals: (self: Url, other: Url) -> boolean,
 	--- Resolve `reference` against this URL by the RFC 3986 section 5 rules.

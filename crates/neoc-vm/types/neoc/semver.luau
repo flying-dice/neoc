@@ -37,16 +37,16 @@ export type ParseError =
 
 --- A `SemVer` 2.0.0 version. `tostring` gives its canonical text.
 export type Version = {
-	--- The major number. Read-only.
-	major: number,
-	--- The minor number. Read-only.
-	minor: number,
-	--- The patch number. Read-only.
-	patch: number,
-	--- The pre-release identifiers (`beta.1`); `nil` for a release. Read-only.
-	pre: string?,
-	--- The build metadata (`build.42`); `nil` when there is none. Read-only.
-	build: string?,
+	--- The major number.
+	read major: number,
+	--- The minor number.
+	read minor: number,
+	--- The patch number.
+	read patch: number,
+	--- The pre-release identifiers (`beta.1`); `nil` for a release.
+	read pre: string?,
+	--- The build metadata (`build.42`); `nil` when there is none.
+	read build: string?,
 	--- How this orders against `other`, by precedence: build metadata takes no part.
 	---
 	--- ```luau

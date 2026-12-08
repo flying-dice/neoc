@@ -91,6 +91,115 @@ fn errors(output: &str) -> Vec<String> {
     found
 }
 
+/// luau-lsp, or `None` once the skip is said; with `NEOC_REQUIRE_LUAU_LSP` set a missing luau-lsp fails the test.
+fn luau_lsp_or_skip(what_was_not_done: &str) -> Option<PathBuf> {
+    let tool = luau_lsp();
+    if tool.is_none() {
+        let message = "luau-lsp is not installed (looked on PATH and at ~/.local/bin/luau-lsp)";
+        assert!(
+            std::env::var_os("NEOC_REQUIRE_LUAU_LSP").is_none(),
+            "{message}, and NEOC_REQUIRE_LUAU_LSP is set: a skipped check is not a pass"
+        );
+        // written to the stream itself: the harness captures `println!` of a test that passes, and a skip is said
+        let said = format!("strict_luau SKIPPED: {message}; {what_was_not_done}\n");
+        std::io::Write::write_all(&mut std::io::stderr(), said.as_bytes()).expect("stderr is written");
+    }
+    tool
+}
+
+/// luau-lsp's analysis of `files` from `folder`, the way an editor set up as `neoc init` sets it up: the globals
+/// file as definitions, the new solver, modules through the nearest `.luaurc`. Its status and its whole output.
+fn analyze(tool: &Path, folder: &Path, files: &[PathBuf]) -> (std::process::Output, String) {
+    let definitions = Path::new(env!("CARGO_MANIFEST_DIR")).join("types").join(neoc_vm::types::GLOBALS);
+    let run = Command::new(tool)
+        .current_dir(folder)
+        .args(["analyze", "--formatter=plain", "--platform=standard", "--flag:LuauSolverV2=true"])
+        .arg(format!("--definitions:@neoc={}", definitions.display()))
+        .args(files)
+        .output()
+        .unwrap_or_else(|error| panic!("{} did not start: {error}", tool.display()));
+    let output = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+    (run, output)
+}
+
+/// Scripts that misuse an API, each with the line the checker must refuse. Every one would type-check if the
+/// definitions it uses went loose (a return became `any`, a read-only property writable, a fallible result
+/// non-optional), so this fails when a definition stops checking what it promises.
+const REFUSED: &[(&str, &str, u32)] = &[
+    (
+        "readonly.luau",
+        "local url = require(\"@neoc/url\")\nlocal u = assert(url.parse(\"https://example.com\"))\nu.scheme = \"http\"\n",
+        3,
+    ),
+    ("returns.luau", "local base64 = require(\"@neoc/base64\")\nlocal n: number = base64.encode(\"x\")\n", 2),
+    ("arguments.luau", "local base64 = require(\"@neoc/base64\")\nlocal _ = base64.encode(1)\n", 2),
+    ("members.luau", "local base64 = require(\"@neoc/base64\")\nlocal _ = base64.no_such_function()\n", 2),
+    (
+        "fallible.luau",
+        "local base64 = require(\"@neoc/base64\")\nlocal s: string = base64.decode(\"aGk=\")\n",
+        2,
+    ),
+    ("lute.luau", "local fs = require(\"@lute/fs\")\nlocal n: number = fs.exists(\"x\")\n", 2),
+];
+
+/// The same APIs used as they are meant to be: no error.
+const ACCEPTED: &str = "\
+local url = require(\"@neoc/url\")
+local base64 = require(\"@neoc/base64\")
+local task = require(\"@neoc/task\")
+local u = assert(url.parse(\"https://example.com\"))
+local scheme: string = u.scheme
+local encoded: string = base64.encode(scheme)
+local decoded: string? = base64.decode(encoded)
+-- a task's body may return nothing, one value or several
+local _ = task.spawn(function() end)
+local _ = task.spawn(function()
+\treturn decoded
+end)
+local _ = task.spawn(function()
+\treturn 1, 2
+end)
+";
+
+#[test]
+fn the_definitions_refuse_misuse_and_accept_use() {
+    let Some(tool) = luau_lsp_or_skip("the definitions were not checked against misuse") else {
+        return;
+    };
+    let types = Path::new(env!("CARGO_MANIFEST_DIR")).join("types");
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let luaurc = serde_json::json!({
+        "languageMode": "strict",
+        "aliases": {
+            "neoc": types.join("neoc").display().to_string(),
+            "lute": types.join("lute").display().to_string(),
+        },
+    });
+    std::fs::write(folder.path().join(".luaurc"), luaurc.to_string()).expect("the .luaurc is written");
+    let mut files = Vec::new();
+    for (name, text, _) in REFUSED {
+        let path = folder.path().join(name);
+        std::fs::write(&path, format!("{STRICT}\n{text}")).expect("a script is written");
+        files.push(path);
+    }
+    let accepted = folder.path().join("accepted.luau");
+    std::fs::write(&accepted, format!("{STRICT}\n{ACCEPTED}")).expect("a script is written");
+    files.push(accepted);
+
+    let (_, output) = analyze(&tool, folder.path(), &files);
+    let found = errors(&output);
+    for (name, text, line) in REFUSED {
+        // the script's first line is `--!strict`, so its line `n` is the file's line `n + 1`
+        let at = format!("{name}:{}:", line + 1);
+        assert!(
+            found.iter().any(|error| error.contains(&at)),
+            "{name} type-checked, but the definitions should refuse its line {line}:\n{text}\nluau-lsp said:\n{output}"
+        );
+    }
+    let in_accepted: Vec<&String> = found.iter().filter(|error| error.contains("accepted.luau:")).collect();
+    assert!(in_accepted.is_empty(), "correct use was refused:\n{in_accepted:#?}");
+}
+
 #[test]
 fn every_script_starts_with_strict() {
     let loose = not_strict(&scripts());
@@ -99,29 +208,10 @@ fn every_script_starts_with_strict() {
 
 #[test]
 fn every_script_type_checks_in_strict_mode() {
-    let Some(tool) = luau_lsp() else {
-        let message = "luau-lsp is not installed (looked on PATH and at ~/.local/bin/luau-lsp)";
-        assert!(
-            std::env::var_os("NEOC_REQUIRE_LUAU_LSP").is_none(),
-            "{message}, and NEOC_REQUIRE_LUAU_LSP is set: a skipped check is not a pass"
-        );
-        // written to the stream itself: the harness captures `println!` of a test that passes, and a skip is said
-        let said = format!("strict_luau SKIPPED: {message}; the scripts were not type-checked\n");
-        std::io::Write::write_all(&mut std::io::stderr(), said.as_bytes()).expect("stderr is written");
+    let Some(tool) = luau_lsp_or_skip("the scripts were not type-checked") else {
         return;
     };
-
-    // the globals; the modules are found through the repository's `.luaurc`
-    let definitions = Path::new(env!("CARGO_MANIFEST_DIR")).join("types").join(neoc_vm::types::GLOBALS);
-
-    let run = Command::new(&tool)
-        .current_dir(scripts_dir())
-        .args(["analyze", "--formatter=plain", "--platform=standard"])
-        .arg(format!("--definitions:@neoc={}", definitions.display()))
-        .args(scripts())
-        .output()
-        .unwrap_or_else(|error| panic!("{} did not start: {error}", tool.display()));
-    let output = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+    let (run, output) = analyze(&tool, &scripts_dir(), &scripts());
     let found = errors(&output);
     assert!(
         found.is_empty(),

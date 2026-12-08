@@ -155,17 +155,17 @@ export type RequestOptions = {
 
 --- A response: its status and headers, and its body, read once. Copies of the handle are the same response.
 export type Response = {
-	--- The status code. Read-only.
-	status: number,
-	--- The status is 2xx. Read-only.
-	ok: boolean,
+	--- The status code.
+	read status: number,
+	--- The status is 2xx.
+	read ok: boolean,
 	--- One value under each lower-case name. A header sent more than once is joined with `", "`, `set-cookie`
-	--- with `"\n"`, and bytes that are not UTF-8 become U+FFFD. Built on every read. Read-only.
-	headers: { [string]: string },
-	--- The URL the response came from: the last one of the redirect chain. Read-only.
-	url: string,
-	--- A redirect was followed on the way. Read-only.
-	redirected: boolean,
+	--- with `"\n"`, and bytes that are not UTF-8 become U+FFFD. Built on every read.
+	read headers: { [string]: string },
+	--- The URL the response came from: the last one of the redirect chain.
+	read url: string,
+	--- A redirect was followed on the way.
+	read redirected: boolean,
 	--- A header by name, in any case; `nil` when the response has none.
 	header: (self: Response, name: string) -> string?,
 	--- The next piece of the body as it arrived: `(chunk, nil)`, `(nil, nil)` at the end, or `(nil, err)`.

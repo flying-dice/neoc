@@ -103,7 +103,8 @@ do
   o:set("list", items)
   -- what a read gives is told apart at run time by its type's name (`typeof`); the checker types a handle as a
   -- table, which `typeof` does not narrow, so the script says what it checked
-  assert(typeof(o:get("list")) == "neoc_json_Array")
+  local list_type: string = typeof(o:get("list"))
+  assert(list_type == "neoc_json_Array")
   local list = o:get("list") :: json.Array
   list:push(nil)
   assert(list:len() == 5 and list:get(5) == nil and list:kind(5) == "null" and list:kind(6) == nil)
@@ -148,7 +149,8 @@ do
   local cursor = json.array()
   local levels = 1
   while pcall(cursor.push, cursor, json.array()) do
-    assert(typeof(cursor:get(1)) == "neoc_json_Array")
+    local item_type: string = typeof(cursor:get(1))
+    assert(item_type == "neoc_json_Array")
     cursor = cursor:get(1) :: json.Array
     levels += 1
   end

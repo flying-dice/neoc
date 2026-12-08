@@ -45,11 +45,11 @@ local task: {
 	--- table.insert(order, "caller")
 	--- assert(t:await() == "done" and order[1] == "task")
 	--- ```
-	spawn: (body: (...any) -> (), ...any) -> Task,
+	spawn: (body: (...any) -> ...any, ...any) -> Task,
 	--- Queue `body`, called with `args`, to run after the code that is running now reaches a wait or ends.
 	--- Deferred tasks start in the order they were queued, and take turns at their waits: one that waits lets the
 	--- next one run, as Lute's `task.defer` does.
-	defer: (body: (...any) -> (), ...any) -> Task,
+	defer: (body: (...any) -> ...any, ...any) -> Task,
 	--- Run `body`, called with `args`, once `secs` seconds have passed. `secs` is read as `wait` reads it: not a
 	--- number and negative are no delay, and more than 100 years is 100 years.
 	---
@@ -57,7 +57,7 @@ local task: {
 	--- local late = task.delay(60, function() end)
 	--- assert(late:cancel() and late:is_finished())
 	--- ```
-	delay: (secs: number, body: (...any) -> (), ...any) -> Task,
+	delay: (secs: number, body: (...any) -> ...any, ...any) -> Task,
 	--- Wait `secs` seconds without blocking other tasks; the seconds that actually passed. Not a number and
 	--- negative are no wait at all (the task still gives the others a turn), and more than 100 years is 100 years.
 	--- The wait is a timer of the scheduler's, as `@lute/task`'s is: it always yields, even when its time has passed

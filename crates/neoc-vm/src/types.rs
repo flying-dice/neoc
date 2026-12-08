@@ -7,7 +7,11 @@
 //!   Luau module, as Lute's own definitions are: its types are exported under their short names (`fs.Metadata`),
 //!   then the module's table is typed and returned. A type of another module comes in through `require("./<m>")`.
 //! - `lute/<m>.luau`, Lute's own definitions of its native modules, embedded unchanged from the pinned release.
-//! - `globals.d.luau`, a definitions file (`--definitions`) of the globals neoc adds to Luau's own.
+//! - `globals.d.luau`, a definitions file (`--definitions`) of the globals neoc adds to Luau's own, and of `assert` as
+//!   neoc's raises a message of any type (an error a call returned, a table).
+//!
+//! The files are written for luau-lsp's new solver, which Lute's own definitions need too: a getter-only field of a
+//! userdata is `read`.
 //!
 //! A project points `.luaurc` aliases at `neoc` and `lute` (the runtime mounts `@neoc` and `@lute` whatever the project's
 //! aliases say, so the aliases only reach the editor) and its editor's definition files at `globals.d.luau`. The tree
@@ -26,7 +30,8 @@ pub const LUTE: &str = "lute";
 /// The definitions file of the globals.
 pub const GLOBALS: &str = "globals.d.luau";
 
-/// The globals neoc adds to Luau's own (luau-lsp's standard platform types those, `collectgarbage` included).
+/// The globals neoc adds to Luau's own (luau-lsp's standard platform types those, `collectgarbage` included), and
+/// `assert` as neoc has it.
 const GLOBALS_FILE: &str = "\
 -- The globals neoc adds to Luau's own. A definitions file: point luau-lsp at it with `--definitions` or the
 -- editor's `luau-lsp.types.definitionFiles`.
@@ -34,6 +39,11 @@ const GLOBALS_FILE: &str = "\
 --- The script's arguments, every argument after the script as written, counted from 1; `nil` when none were given.
 --- `@lute/process.args` holds the same, after what was run.
 declare _NEOC_ARGS: { string }?
+
+--- Returns its arguments when `value` is neither `nil` nor `false`; otherwise raises `message`, whatever it is. A
+--- message that is not a string is raised as it is, so `assert(fs.read(path))` raises the error the call returned.
+--- (luau-lsp's own `assert` takes only a string message.)
+declare function assert<T>(value: T?, message: any?, ...: any): T
 ";
 
 /// What a stream is, declared in each module that uses one (`mlua_ir::Stream<T, E>`).
@@ -159,13 +169,10 @@ fn object(def: &TypeDef, fields: &[Field], methods: &[Function], statics: &[Func
     doc(&mut out, def.doc.as_deref(), "");
     let _ = writeln!(out, "export type {name} = {{");
     for f in fields {
-        let text = match &f.doc {
-            Some(d) if f.readonly => format!("{d} Read-only."),
-            None if f.readonly => "Read-only.".to_owned(),
-            other => other.clone().unwrap_or_default(),
-        };
-        doc(&mut out, Some(text.as_str()).filter(|t| !t.is_empty()), "\t");
-        let _ = writeln!(out, "\t{}: {},", key(&f.name), ty(&f.ty));
+        doc(&mut out, f.doc.as_deref(), "\t");
+        // a getter-only field cannot be assigned: `read` says so to luau-lsp's new solver
+        let access = if f.readonly { "read " } else { "" };
+        let _ = writeln!(out, "\t{access}{}: {},", key(&f.name), ty(&f.ty));
     }
     for m in methods {
         doc(&mut out, function_doc(m).as_deref(), "\t");
@@ -210,7 +217,7 @@ fn function_type(params: &[Param], r: &Returns, self_ty: Option<&str>) -> String
 }
 
 fn param(p: &Param) -> String {
-    let t = ty(&p.ty);
+    let t = callback(&p.ty).unwrap_or_else(|| ty(&p.ty));
     if p.variadic {
         return format!("...{t}");
     }
@@ -220,6 +227,19 @@ fn param(p: &Param) -> String {
         format!("{}: {t}?", p.name)
     } else {
         format!("{}: {t}", p.name)
+    }
+}
+
+/// A callback the script passes whose result the runtime takes as it is (`Live<T>`, unknown to the IR) returns
+/// whatever the script likes, nothing included: `...any`, which a function returning nothing or several values
+/// satisfies (a single `any` would refuse one that returns nothing).
+fn callback(t: &Ty) -> Option<String> {
+    match t {
+        Ty::Function { params, returns } if matches!(**returns, Returns::One { ty: Ty::Unknown { .. } }) => {
+            let params: Vec<String> = params.iter().map(param).collect();
+            Some(format!("({}) -> ...any", params.join(", ")))
+        }
+        _ => None,
     }
 }
 
@@ -391,5 +411,13 @@ mod tests {
         );
         assert_eq!(key("end"), "[\"end\"]");
         assert_eq!(key("ok"), "ok");
+    }
+
+    #[test]
+    fn a_passed_on_callback_returns_anything_and_a_getter_only_field_is_read_only() {
+        let files = tree();
+        let file = |path: &str| &files.iter().find(|(p, _)| p == path).expect(path).1;
+        assert!(file("neoc/task.luau").contains("spawn: (body: (...any) -> ...any, ...any) -> Task,"));
+        assert!(file("neoc/url.luau").contains("\tread scheme: string,"));
     }
 }

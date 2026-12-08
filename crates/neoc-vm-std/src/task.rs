@@ -42,7 +42,7 @@ pub mod task {
 
     /// A task's body: a function of the script's, run as a coroutine of its own. It is called with the arguments
     /// given after it; what it returns first is what `Task:await` gives.
-    pub type Body = Callback<fn(args: Variadic<Live<TaskArgument>>)>;
+    pub type Body = Callback<fn(args: Variadic<Live<TaskArgument>>) -> Variadic<Live<TaskResult>>>;
 
     /// The arguments for a task's body, as they are (a table is that table, a `nil` is kept).
     fn passed_on(args: Vec<Live<TaskArgument>>) -> MultiValue {

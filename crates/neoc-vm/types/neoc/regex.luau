@@ -39,8 +39,8 @@ export type Match = {
 
 --- A compiled pattern, reusable. `tostring` gives its source.
 export type Pattern = {
-	--- The pattern as it was written. Read-only.
-	source: string,
+	--- The pattern as it was written.
+	read source: string,
 	--- `true` when `text` contains at least one match.
 	is_match: (self: Pattern, text: string) -> boolean,
 	--- The first match in `text`, or `nil` when there is none.

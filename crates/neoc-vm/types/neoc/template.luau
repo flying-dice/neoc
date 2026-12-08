@@ -86,7 +86,7 @@ local template: {
 	--- end)
 	--- assert(template.render("{{ s | shout }}", { s = "loud" }) == "LOUD")
 	--- ```
-	add_filter: (name: string, filter: (value: any, args: { [string]: any }) -> any) -> (boolean?, FilterError?),
+	add_filter: (name: string, filter: (value: any, args: { [string]: any }) -> ...any) -> (boolean?, FilterError?),
 } = nil :: any
 
 return template

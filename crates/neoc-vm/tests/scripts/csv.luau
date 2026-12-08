@@ -144,8 +144,8 @@ do
   local mixed: { csv.Cell } = { "x", true }
   assert(csv.stringify({ mixed }, { "a", "b" }, { delimiter = "\t" }) == "a\tb\nx\ttrue\n")
   local w = assert(csv.writer { "test", "status" })
-  assert(w:row { "login", "PASS" } == true and w:row { test = "signup" } == true)
-  local _, short = w:row { "only one" }
+  assert(w:row({ "login", "PASS" } :: { csv.Cell }) == true and w:row({ test = "signup" } :: { [string]: csv.Cell }) == true)
+  local _, short = w:row({ "only one" } :: { csv.Cell })
   assert(
     short ~= nil
       and short.kind == "wrong_length"
@@ -155,7 +155,7 @@ do
   )
   assert(w:finish() == "test,status\nlogin,PASS\nsignup,\n")
   local _, finished = w:finish()
-  local _, late = w:row { "a", "b" }
+  local _, late = w:row({ "a", "b" } :: { csv.Cell })
   assert(finished ~= nil and late ~= nil)
   assert(finished.kind == "finished" and late.kind == "finished")
   local _, none = csv.writer {}
