@@ -440,9 +440,32 @@ fn stale_native_fixture_at(cli: &mut Cli, path: String) {
     place_native_fixture(cli, "stale-abi", &path);
 }
 
+#[given(regex = r"^the native fixture module's build b is at `([^`]+)`$")]
+fn build_b_native_fixture_at(cli: &mut Cli, path: String) {
+    place_native_fixture(cli, "build-b", &path);
+}
+
 #[given(regex = r"^the native fixture module with no ABI is at `([^`]+)`$")]
 fn bare_native_fixture_at(cli: &mut Cli, path: String) {
     place_native_fixture(cli, "no-abi", &path);
+}
+
+/// A file of `size` MiB of zeros, made without writing them (it is sparse where the system allows).
+#[given(regex = r"^a file `([^`]+)` of (\d+) MiB$")]
+fn a_file_of_size(cli: &mut Cli, path: String, size: u64) {
+    let file = cli.work().join(path.replace(
+        "LIB",
+        if cfg!(target_os = "macos") {
+            "dylib"
+        } else {
+            "so"
+        },
+    ));
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::File::create(file)
+        .unwrap()
+        .set_len(size * 1024 * 1024)
+        .unwrap();
 }
 
 #[given(regex = r"^the file `([^`]+)` cannot be read$")]
@@ -525,6 +548,8 @@ fn standard_input(cli: &mut Cli, step: &Step) {
 
 #[given(regex = r"^I am in the folder `([^`]+)`$")]
 fn in_folder(cli: &mut Cli, folder: String) {
+    let path = cli.work().join(&folder);
+    fs::create_dir_all(path).unwrap();
     cli.folder = PathBuf::from(folder);
 }
 

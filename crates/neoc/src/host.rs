@@ -7,7 +7,7 @@ use tracing::Instrument as _;
 
 use neoc_native::DynamicLoader;
 use neoc_vm::PackageConfig;
-use neoc_vm::modules::lib::compile::{Embedded, TrailerError, detect_embedded_from};
+use neoc_vm::modules::lib::compile::{Carried, TrailerError, detect_carried_from};
 use neoc_vm::resolve::{FsSource, ModuleSource};
 
 use neoc_package::bundle;
@@ -156,9 +156,9 @@ pub async fn drain_scheduler(engine: &mlua::Lua) {
 
 /// Check for an embedded payload in the current executable. If found, run it
 /// directly and skip the normal filesystem-based entry path.
-fn detect_embedded_payload() -> Option<Embedded> {
+fn detect_embedded_payload() -> Option<Carried> {
     let exe = std::env::current_exe().ok()?;
-    match detect_embedded_from(&exe) {
+    match detect_carried_from(&exe) {
         Ok(payload) => payload,
         Err(TrailerError::UnknownVersion(version)) => {
             report_error(NeocError::CorruptPayload {
@@ -184,10 +184,12 @@ fn detect_embedded_payload() -> Option<Embedded> {
 
 /// Runs the in-memory payload bundled into a self-contained executable. It loads the modules it was built with and
 /// never asks for more; an executable built before permissions existed carries no list and loads any module. The
-/// native libraries it carries are extracted to the cache and put first on `package.cpath`. The bundled Luau is in
+/// native libraries it carries are extracted to the cache, reached at their paths in the app (with the `.luaurc` files
+/// it carries) and put first on `package.cpath`. The bundled Luau is in
 /// `package.preload`; any other file is found as for any script, so a script that is not a bundle (`@neoc/compile`'s)
 /// finds the files it requires where it runs.
-async fn run_embedded(embedded: &Embedded) {
+async fn run_embedded(carried: &Carried) {
+    let embedded = &carried.embedded;
     install_shutdown_handler();
 
     // Lute hands a bundled executable its whole command line, its own name first (`argv[0]`)
@@ -211,10 +213,23 @@ async fn run_embedded(embedded: &Embedded) {
         .natives
         .iter()
         .map(|native| (native.file.as_str(), native.bytes.as_slice()));
-    let cpath = native::extract(libraries).unwrap_or_else(|e| report_error(NeocError::Runtime(e)));
+    let extracted =
+        native::extract(libraries).unwrap_or_else(|e| report_error(NeocError::Runtime(e)));
+    // a library it carries is reached at its path in the app, by the aliases of the `.luaurc` files it carries; any
+    // other file is the file system's, where it runs
+    let mut source = native::CarriedSource::new(Arc::new(FsSource), extracted.files);
+    // an executable `neoc compile` wrote reads its configuration only from what it carries; one built before, or by a
+    // script, reads it where it runs, as it always did
+    if let Some(files) = &carried.files {
+        source = source.with_files(
+            files
+                .iter()
+                .map(|file| (file.file.clone(), file.bytes.clone())),
+        );
+    }
     let config = PackageConfig {
-        cpath_first: cpath,
-        ..fs_package_config(policy)
+        cpath_first: extracted.templates,
+        ..package_config(Arc::new(source), policy)
     };
     let engine = engine_with_args(&program, &user_args, &config);
 

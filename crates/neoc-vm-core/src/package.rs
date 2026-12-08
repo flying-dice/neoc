@@ -382,11 +382,18 @@ impl Natives {
         self.native.as_ref().is_some_and(|native| native.exists(file))
     }
 
-    /// The loader of the library `file` that require-by-string found by a path or an alias: the permission for the
-    /// library's name ([`module_of_file`]) and the native loader's opening (the ABI check) come first, then the
-    /// module's own `luaopen_<name>` is called with that name. What it returns is the value of the `require`.
-    pub(crate) fn library_loader(self: &Arc<Self>, lua: &Lua, file: &str) -> mlua::Result<Function> {
-        let (natives, file) = (self.clone(), file.to_owned());
+    /// The loader of the library `file` that require-by-string found by a path or an alias, at `opened` on the file
+    /// system (the path itself, or where a package's library was extracted): the permission for the library's name
+    /// ([`module_of_file`], shown with `file` as the script reached it) and the native loader's opening of `opened`
+    /// (the ABI check) come first, then the module's own `luaopen_<name>` is called with that name. What it returns is
+    /// the value of the `require`.
+    pub(crate) fn library_loader(
+        self: &Arc<Self>,
+        lua: &Lua,
+        file: &str,
+        opened: &str,
+    ) -> mlua::Result<Function> {
+        let (natives, file, opened) = (self.clone(), file.to_owned(), opened.to_owned());
         lua.create_function(move |lua, _: MultiValue| {
             let name = module_of_file(&file);
             natives.permit(lua, name, &file)?;
@@ -394,7 +401,7 @@ impl Natives {
                 .native
                 .as_ref()
                 .ok_or_else(|| mlua::Error::runtime("native libraries are not available here"))?;
-            match native.open(lua, &file, &luaopen_symbol(name))? {
+            match native.open(lua, &opened, &luaopen_symbol(name))? {
                 Some(entry) => entry.call::<Value>(name),
                 None => Err(mlua::Error::runtime(format!("no module '{name}' in file '{file}'"))),
             }
@@ -470,7 +477,7 @@ fn all_in_one_loader(lua: &Lua, package: &Table, natives: &Arc<Natives>) -> mlua
 /// The module a library file is named for: its name up to the first dot, without the `lib` cargo puts in front
 /// (`libmy_lib.dylib` is `my_lib`, as `require("my_lib")` finds it through `lib?.dylib`). What is allowed for `require` covers
 /// `loadlib` of the same library.
-fn module_of_file(file: &str) -> &str {
+pub fn module_of_file(file: &str) -> &str {
     let name = file.rsplit('/').next().unwrap_or(file);
     let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
     stem.strip_prefix("lib").filter(|module| !module.is_empty()).unwrap_or(stem)
@@ -1923,8 +1930,8 @@ mod tests {
             self.0.is_dir(path)
         }
 
-        fn finds_libraries(&self) -> bool {
-            true
+        fn library_file(&self, path: &str) -> Option<String> {
+            Some(path.to_owned())
         }
     }
 

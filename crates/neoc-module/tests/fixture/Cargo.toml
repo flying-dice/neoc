@@ -13,6 +13,8 @@ crate-type = ["cdylib"]
 # variants the loader must refuse
 stale-abi = []
 no-abi = []
+# a loadable copy that tells itself apart (`build` is "b")
+build-b = []
 
 [dependencies]
 mlua = { version = "=0.12.2", features = ["luau", "module", "macros"] }
@@ -20,3 +22,9 @@ neoc-module = { path = "../.." }
 
 # Not a member of the repo workspace: module mode must not be unified with the host's mlua features.
 [workspace]
+
+# The tests carry copies of it inside packages and executables, which are held to a package's limits (32 MiB):
+# without debug information it is a few MiB, not seventeen.
+[profile.dev]
+debug = false
+strip = "debuginfo"

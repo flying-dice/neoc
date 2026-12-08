@@ -259,7 +259,7 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
             .get(file)
             .map(|bytes| (file, bytes.as_slice()))
     });
-    let cpath = native::extract(libraries).map_err(runtime_error)?;
+    let cpath = native::extract(libraries).map_err(runtime_error)?.templates;
     let dir = std::env::current_dir()
         .map_err(|e| runtime_error(format!("cannot read the working directory: {e}")))?;
     let allow = trusted
