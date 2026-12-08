@@ -264,6 +264,9 @@ test.suite("Selector", function(suite)
 	suite:case("inert script runs nothing", function(assert)
 		for _, path in {
 			"scripts/install.sh",
+			"scripts/install.check.luau",
+			"scripts/stamp-version.luau",
+			"scripts/stamp-version.test.luau",
 			"scripts/lute-coverage.luau",
 			"scripts/lute-coverage.check.luau",
 			"scripts/lute.check.sh",
