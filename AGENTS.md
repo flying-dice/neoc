@@ -44,7 +44,7 @@ workspace:
 - While iterating: `cargo check -p <crate> --all-targets`, then `cargo test -p <crate> <test name>` for the one test.
 - Before calling it done: `cargo clippy -p <crate> --all-targets -- -D warnings` and `cargo test -p <crate>`.
 - Once, at the end, the cross-module checks: `cargo test -p neoc-vm` (the scripts suite and the strict-Luau check,
-  which link every module), then `scripts/check-neoc.sh`.
+  which link every module), then `scripts/lute.sh run scripts/check-neoc.luau`.
 
 Native modules (a Rust crate a script loads with `require`, such as the former `vnd:*` modules) are not built here:
 each lives in its own repository on `crates/neoc-module`, `crates/neoc-module-spec` and the module kit
@@ -53,8 +53,9 @@ each lives in its own repository on `crates/neoc-module`, `crates/neoc-module-sp
 
 ## CI: only what a change can affect
 
-CI tests what a change can reach, not everything. [`scripts/affected.py`](scripts/affected.py) (stdlib only, tested by
-`scripts/test_affected.py`, which the `lint` job runs) is the one selector; the `affected` composite action
+CI tests what a change can reach, not everything. [`scripts/affected.luau`](scripts/affected.luau) (Luau on the pinned Lute, tested by
+`scripts/affected.test.luau`, which the `lint` job runs; its black-box spec is `scripts/features/affected.feature`, run by
+`scripts/gherkin.luau`) is the one selector; the `affected` composite action
 (`.github/actions/affected`) runs it for the event and every workflow reads its outputs from a `changes` job.
 
 How it selects:
@@ -73,18 +74,18 @@ What forces a full run: a shared root (`Cargo.toml`, `Cargo.lock`, `rust-toolcha
 `deny.toml`, `.cargo/`, `.github/workflows/`, `.github/actions/`, the selector and its tests), an unknown base (a new branch, a
 force push, a first push), a tag, the nightly schedule (the safety net: a selector bug cannot hide a regression for
 long), and a manual run. Force one by hand with Actions, "Run workflow", `full: true` (the default; `false` selects
-against the default branch). Locally: `scripts/affected.py --base origin/develop --head HEAD --merge-base`.
+against the default branch). Locally: `scripts/lute.sh run scripts/affected.luau --base origin/develop --head HEAD --merge-base`.
 
 How a job uses it: a job `needs: [changes]` and either takes a job-level `if:` on an output (a static job name that is
 skipped still reports success), or, for a matrix whose expanded names are required checks, gates its steps on a value that
 is empty when there is nothing to do (`ci.yml` `test`: `env.ARGS != ''`). Never run `cargo` bare when the list is empty.
 
 Lockfiles outside the workspace: the examples, the kit example and the native fixture are Cargo projects of their own
-whose committed `Cargo.lock` records workspace crates by path. The `lint` job runs `scripts/lockfiles.py check` on every
+whose committed `Cargo.lock` records workspace crates by path. The `lint` job runs `scripts/lute.sh run scripts/lockfiles.luau check` on every
 change: it finds every tracked `Cargo.lock` but the root's that records a workspace crate, fails naming the file when one
 records another version than the workspace's, and runs `cargo metadata --locked --offline` on the rest. A version bump
 updates them with `cargo update --workspace --manifest-path <project>/Cargo.toml`; on a tag, the images workflow does so
-for every project `scripts/lockfiles.py list` finds.
+for every project `scripts/lute.sh run scripts/lockfiles.luau list` finds.
 
 Plugging in a new suite:
 
@@ -99,8 +100,8 @@ Plugging in a new suite:
   should.
 - A suite that is its own step or job: `needs: [changes]` and `if: needs.changes.outputs.<neoc|neocloud|kit|bench|...> == 'true'`
   for a job, or `if: env.ARGS != ''` for a step of `test`. Expose a new output by adding a key in `select()` and the
-  `ci.yml` `changes` outputs; add a unit test.
-- A new kind of path (a new top-level folder): add it to the tables in `scripts/affected.py` with a test.
+  `ci.yml` `changes` outputs; add a unit test in `scripts/affected.test.luau`.
+- A new kind of path (a new top-level folder): add it to the tables in `scripts/affected.luau` with a test.
 - A `.feature` suite that runs through spec/ or the kit belongs to `spec_*` or `kit`; the selector already routes
   `spec/neoc`, `spec/neocloud` and `tooling/module-kit` to them.
 

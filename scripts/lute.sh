@@ -13,7 +13,7 @@
 # The override only changes where the zip comes from (an install copies it into its own work folder, and checks and
 # unpacks that copy, so a file that changes after the check is never what is unpacked): it is still checked against the pinned zip digest, and the binary
 # inside it against the pinned binary digest, exactly as a downloaded one is, and a path that is not a file stops the
-# run. scripts/lute-tests.cache-check.sh uses it, so a cache check on a restored cache downloads nothing.
+# run. scripts/lute-tests.cache-check.luau uses it, so a cache check on a restored cache downloads nothing.
 #
 # Lute stays the independent runner for any gate that judges neoc, so a broken neoc cannot pass itself; the tooling is
 # written to run unchanged on neoc too (story 030, "Decisions made along the way"). scripts/lute.ps1 is the same for
@@ -26,7 +26,7 @@
 # binary in place with one rename over the final path (atomic on one file system; a run already executing the old file
 # keeps it). Concurrent installers all verify the same pinned digest, so they put byte-identical files there and
 # whichever rename lands last is still correct. A file system error (an unwritable .tools, a full disk) stops the run
-# at once, naming the path, and nothing waits on anything. scripts/lute-tests.cache-check.sh proves all of this.
+# at once, naming the path, and nothing waits on anything. scripts/lute-tests.cache-check.luau proves all of this.
 # An install says "fetching" on stderr when it downloads the zip and "unpacking" when it reads the one LUTE_ARCHIVE names.
 #
 # The scoreboard and its self-check (scripts/lute-tests.luau, scripts/lute-tests.check.luau, however Lute is asked to run
