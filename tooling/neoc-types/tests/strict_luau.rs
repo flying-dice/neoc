@@ -463,13 +463,13 @@ fn cases(feature: &Path) -> (Vec<Case>, usize) {
                     let path = fill(&path);
                     let name = path.rsplit('/').next().unwrap_or(&path);
                     // `.config.luau` is a Luau configuration file, not a script
-                    let script = is_luau(&path) && name != ".config.luau";
+                    let script = is_script(&path) && name != ".config.luau";
                     if script || name == ".luaurc" {
                         files.retain(|(p, _)| *p != path);
                         files.push((path, fill(&text)));
                     }
                 }
-                if files.iter().any(|(path, _)| is_luau(path)) {
+                if files.iter().any(|(path, _)| is_script(path)) {
                     let at = if rows.len() > 1 { format!(" (example {})", n + 1) } else { String::new() };
                     found.push(Case {
                         origin: format!("{shown}:{} {}{at}", scenario.position.line, scenario.name),
@@ -603,7 +603,7 @@ fn every_feature_script_type_checks_in_strict_mode() {
             let file = dir.join(path);
             std::fs::create_dir_all(file.parent().expect("a folder")).expect("the folder is made");
             std::fs::write(&file, text).expect("a script is written");
-            if is_luau(path) {
+            if is_script(path) {
                 let mode = text.lines().next().unwrap_or_default().trim();
                 if mode == "--!nocheck" || mode == "--!nonstrict" {
                     loose.push(format!("{}: {path} starts with {mode}", case.origin));
@@ -672,12 +672,7 @@ fn unchecked(script: &str) -> Vec<(usize, String)> {
         let mut loose = false;
         while let Some(at) = find_word(rest, "any") {
             let before = rest[..at].trim_end();
-            let literal = before.strip_suffix("::").map(str::trim_end).is_some_and(|value| {
-                value.ends_with(['"', '\'', '`', '}'])
-                    || value.ends_with(|c: char| c.is_ascii_digit())
-                    || value.ends_with("true")
-                    || value.ends_with("false")
-            });
+            let literal = before.strip_suffix("::").map(str::trim_end).is_some_and(ends_with_literal);
             loose |= !literal;
             rest = &rest[at + 3..];
         }
@@ -686,6 +681,43 @@ fn unchecked(script: &str) -> Vec<(usize, String)> {
         }
     }
     found
+}
+
+/// Whether `code` (its strings emptied) ends with a whole literal expression: a string (`""`), a table constructor
+/// (`{ ... }`), a number, `true`, `false` or `nil`. A name that ends like one (`handler2`), a call on a string or a table
+/// (`f""`, `f{}`) and an indexed or called value do not count.
+fn ends_with_literal(code: &str) -> bool {
+    let name = |c: char| c.is_alphanumeric() || c == '_';
+    // what stands before the literal must end the expression there: not a name, a call or an index it belongs to
+    let stands_alone = |before: &str| {
+        !before.trim_end().ends_with(|c: char| name(c) || c == ')' || c == ']' || c == '.' || c == ':')
+    };
+    for quote in ["\"\"", "''", "``"] {
+        if let Some(before) = code.strip_suffix(quote) {
+            return stands_alone(before);
+        }
+    }
+    if code.ends_with('}') {
+        let mut depth = 0usize;
+        for (i, c) in code.char_indices().rev() {
+            match c {
+                '}' => depth += 1,
+                '{' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return stands_alone(&code[..i]);
+                    }
+                }
+                _ => {}
+            }
+        }
+        return false;
+    }
+    let start = code.rfind(|c: char| !(name(c) || c == '.')).map_or(0, |i| i + 1);
+    let token = &code[start..];
+    let number = token.starts_with(|c: char| c.is_ascii_digit())
+        || (token.starts_with('.') && token[1..].starts_with(|c: char| c.is_ascii_digit()));
+    (number || token == "true" || token == "false" || token == "nil") && stands_alone(&code[..start])
 }
 
 /// Where `word` first stands on its own in `text` (not inside a longer name).
@@ -703,9 +735,10 @@ fn find_word(text: &str, word: &str) -> Option<usize> {
     None
 }
 
-/// A Luau script, by its extension as the runtime reads it (`.luau`, in lower case).
-fn is_luau(path: &str) -> bool {
-    Path::new(path).extension().is_some_and(|ext| ext == "luau")
+/// A script the runtime runs, by its extension as the runtime reads it: `.luau` or `.lua`, in lower case. neoc runs a
+/// `.lua` file as Luau, so it is checked as Luau.
+fn is_script(path: &str) -> bool {
+    Path::new(path).extension().is_some_and(|ext| ext == "luau" || ext == "lua")
 }
 
 /// Criterion 4 of story 032, for the example projects under `examples/`: every script in each (`*.luau`, `*.lua`)
@@ -813,7 +846,13 @@ fn only_a_literal_cast_to_any_is_let_through() {
                   local g = f :: any\n\
                   local h = f :: (...any) -> ...any\n\
                   local function k(x: any) end\n\
-                  local many, anything = 1, 2\n";
+                  local many, anything = 1, 2\n\
+                  f(handler2 :: any, x.y1 :: any, f\"s\" :: any, f{} :: any, t[1] :: any)\n\
+                  f(-1.5 :: any, 0x1F :: any, nil :: any, (12) :: any)\n";
     let found: Vec<usize> = unchecked(script).into_iter().map(|(line, _)| line).collect();
-    assert_eq!(found, vec![4, 5, 6]);
+    assert_eq!(found, vec![4, 5, 6, 8, 9]);
+    // each of line 8's casts is refused on its own
+    for cast in ["handler2 :: any", "x.y1 :: any", "f\"s\" :: any", "f{} :: any", "t[1] :: any"] {
+        assert_eq!(unchecked(&format!("f({cast})\n")).len(), 1, "{cast} was let through");
+    }
 }

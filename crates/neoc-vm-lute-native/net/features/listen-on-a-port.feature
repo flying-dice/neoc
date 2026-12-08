@@ -142,7 +142,8 @@ Feature: Listen on a port and close the server
       refused({ port = 70000, handler = handler })
       refused({ port = -1, handler = handler })
       refused({ hostname = "256.1.1.1", port = 0, handler = handler })
-      local ok, message = pcall(net.server.serve, { port = first.port, handler = handler } :: any)
+      local config: net.Configuration = { port = first.port, handler = handler }
+      local ok, message = pcall(net.server.serve, config)
       print(ok, (string.gsub(tostring(message), "port %d+", "port <port>")))
       first.close()
       """
@@ -229,12 +230,13 @@ Feature: Listen on a port and close the server
       	end,
       })
       print(net.client.request(`127.0.0.1:{a.port}/`).body)
-      local ok = pcall(net.server.serve, {
+      local config: net.Configuration = {
       	port = a.port,
       	handler = function()
       		return "b"
       	end,
-      } :: any)
+      }
+      local ok = pcall(net.server.serve, config)
       print("a server without reuseport on the same port:", ok)
       a.close()
       """
