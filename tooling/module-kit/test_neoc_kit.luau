@@ -1146,6 +1146,45 @@ suite("Staging", function(case)
 		eq(P.basename(K.module_alias_target(cfg)), `lib{cfg.name}`)
 	end)
 
+	local function stageWith(ctx, files)
+		local all = { ["bench/cases/bench.lua"] = "-- neoc\n" }
+		for path, text in files do
+			all[path] = text
+		end
+		local module = newModule(ctx, MODULE("m") .. '[bench]\nscript = "cases/bench.lua"\n' .. LUTE_REFERENCE(""), all)
+		ctx:patch(K, "KIT", HERE)
+		ctx:patch(K, "CACHE", module.root .. "/cache")
+		local cfg = module.config()
+		local passed, result = pcall(K.stage, cfg)
+		return cfg, passed, result
+	end
+
+	case("the bench folder's own .luaurc keeps its aliases and gains the module's", function(ctx)
+		local cfg, passed, folder = stageWith(ctx, { ["bench/.luaurc"] = '{"aliases": {"util": "./util"}, "languageMode": "strict"}' })
+		ok(passed, tostring(folder))
+		local luaurc = K.json.loads(K.read_text(folder .. "/.luaurc"))
+		eq(luaurc.aliases.util, "./util")
+		eq(luaurc.languageMode, "strict")
+		eq(luaurc.aliases[cfg.name], K.module_alias_target(cfg))
+	end)
+
+	case("the bench folder's own alias of the module wins", function(ctx)
+		local cfg, passed, folder = stageWith(ctx, { ["bench/.luaurc"] = '{"aliases": {"m": "./mine"}}' })
+		ok(passed, tostring(folder))
+		eq(K.json.loads(K.read_text(folder .. "/.luaurc")).aliases[cfg.name], "./mine")
+	end)
+
+	case("a .luaurc the kit cannot rewrite, or a .config.luau, stops the bench and names the alias to add", function(ctx)
+		for _, files in {
+			{ ["bench/.luaurc"] = '{\n  "aliases": { "util": "./util", }, // mine\n}\n' },
+			{ ["bench/.config.luau"] = "return { luau = { aliases = { util = './util' } } }\n" },
+		} do
+			local cfg, passed, err = stageWith(ctx, files)
+			ok(not passed and K.is_drift(err), tostring(err))
+			contains(err.message, `"{cfg.name}": "{K.module_alias_target(cfg)}"`)
+		end
+	end)
+
 	local function staged(ctx, bench: string, reference: string, env)
 		local module = newModule(
 			ctx,

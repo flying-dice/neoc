@@ -407,22 +407,32 @@ return function(K)
 		K.rmtree(folder)
 		K.copytree(cfg.dir, folder, "out")
 		-- neoc requires the module through the alias of its name, `require("@<name>")`, as a user's script does. neoc's
-		-- search for configuration stops at the folder it runs in, so the alias goes in the run folder's own `.luaurc`:
-		-- added to the bench folder's, if it has one that is JSON and does not name the module already (an alias of its
-		-- own wins), or written new.
-		local config = P.join(folder, ".luaurc")
-		local aliases = { [cfg.name] = K.module_alias_target(cfg) }
-		if P.exists(config) then
-			local ok, existing = pcall(json.loads, K.read_text(config))
-			if ok and type(existing) == "table" then
-				existing.aliases = if type(existing.aliases) == "table" then existing.aliases else {}
-				if existing.aliases[cfg.name] == nil then
-					existing.aliases[cfg.name] = aliases[cfg.name]
-					K.write_text(config, json.dumps(existing) .. "\n")
-				end
+		-- search for configuration stops at the folder it runs in, and reads the first of `.luaurc` and `.config.luau` it
+		-- finds there, so the alias goes in the run folder's own configuration: written new when the bench folder has
+		-- none, added to its `.luaurc` when that is plain JSON without the alias, and left as it is when that already names
+		-- the module (the bench's own alias wins). A `.luaurc` the kit cannot rewrite without losing something (comments,
+		-- trailing commas) or a `.config.luau` stops the run, saying which alias to add.
+		local target = K.module_alias_target(cfg)
+		local luaurc, configLuau = P.join(folder, ".luaurc"), P.join(folder, ".config.luau")
+		local addIt = `add "{cfg.name}": "{target}" to its aliases (the kit's build of the module), or run the bench without it`
+		if P.exists(luaurc) then
+			local ok, existing = pcall(json.loads, K.read_text(luaurc))
+			if not ok or type(existing) ~= "table" or (existing.aliases ~= nil and type(existing.aliases) ~= "table") then
+				K.drift(
+					`neoc-module-kit: the bench folder's .luaurc is not plain JSON the kit can add the module's alias to without losing what it holds (comments, trailing commas): {addIt}`
+				)
 			end
+			existing.aliases = existing.aliases or {}
+			if existing.aliases[cfg.name] == nil then
+				existing.aliases[cfg.name] = target
+				K.write_text(luaurc, json.dumps(existing) .. "\n")
+			end
+		elseif P.exists(configLuau) then
+			K.drift(
+				`neoc-module-kit: the bench folder has a .config.luau, which the kit cannot add the module's alias to, and a .luaurc beside it would hide it: give the bench folder a .luaurc instead, or {addIt}`
+			)
 		else
-			K.write_text(config, json.dumps({ aliases = aliases }) .. "\n")
+			K.write_text(luaurc, json.dumps({ aliases = { [cfg.name] = target } }) .. "\n")
 		end
 		for beside in besides do
 			K.mkdir_p(beside)
