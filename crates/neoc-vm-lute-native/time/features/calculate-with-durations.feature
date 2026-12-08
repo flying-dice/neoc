@@ -35,8 +35,6 @@ Feature: Add, subtract, scale and compare durations
       1s - 5ns 0.999999995
       """
 
-  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
-  @untyped
   Scenario: A duration scales by a number
     Given a file `main.luau` containing:
       """
@@ -51,7 +49,6 @@ Feature: Add, subtract, scale and compare durations
       show("/ 2", span / 2)
       show("* 0.5", span * 0.5)
       show("* 0", span * 0)
-      show("text as the factor", span * ("0x2"))
       """
     When I run neoc run --allow @lute/time main.luau
     Then it exits with status 0
@@ -61,8 +58,20 @@ Feature: Add, subtract, scale and compare durations
       / 2 45030.561728394
       * 0.5 45030.561728394
       * 0 0.000000000
-      text as the factor 180122.246913578
       """
+
+  # untyped: it scales by a string: Lute's types refuse it, and the runtime takes it as its text
+  @untyped
+  Scenario: A factor given as text is read as its number
+    Given a file `main.luau` containing:
+      """
+      local time = require("@lute/time")
+      local span = time.duration.create(90061, 123456789)
+      print(tostring(span * "0x2"))
+      """
+    When I run neoc run --allow @lute/time main.luau
+    Then it exits with status 0
+    And stdout is `180122.246913578`
 
   Scenario: A result below zero is raised to zero
     Given a file `main.luau` containing:

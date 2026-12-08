@@ -20,8 +20,6 @@ Feature: Read and change the environment
     Then it exits with status 0
     And stdout is `given	nil`
 
-  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
-  @untyped
   Scenario: A script sets and unsets variables, and lists them as they now are
     Given the environment variable `PROBE_GIVEN` is `given`
     And the environment variable `PROBE_KEPT` is `kept`
@@ -29,10 +27,9 @@ Feature: Read and change the environment
       """
       local process = require("@lute/process")
       process.env.PROBE_SET = "set here"
-      process.env.PROBE_NUMBER = 42
       process.env.PROBE_KEPT = "changed"
       process.env.PROBE_GIVEN = nil
-      print(process.env.PROBE_SET, process.env.PROBE_NUMBER, typeof(process.env.PROBE_NUMBER), process.env.PROBE_GIVEN)
+      print(process.env.PROBE_SET, process.env.PROBE_GIVEN)
       local seen = {}
       for name, value in process.env do
       	if string.sub(name, 1, 6) == "PROBE_" then
@@ -46,9 +43,22 @@ Feature: Read and change the environment
     Then it exits with status 0
     And stdout is:
       """
-      set here	42	string	nil
-      PROBE_KEPT=changed,PROBE_NUMBER=42,PROBE_SET=set here
+      set here	nil
+      PROBE_KEPT=changed,PROBE_SET=set here
       """
+
+  # untyped: it sets a variable to a number: Lute's types refuse it, and the runtime takes it as its text
+  @untyped
+  Scenario: A number set as a variable is kept as its text
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      process.env.PROBE_NUMBER = 42
+      print(process.env.PROBE_NUMBER, typeof(process.env.PROBE_NUMBER))
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is `42	string`
 
   @unix
   Scenario: The programs a script starts see its changes

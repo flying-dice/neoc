@@ -33,7 +33,7 @@ Limits of what is met:
 - A native library and a NeoCloud module bring no definitions that luau-lsp can find, so a strict script states their types itself where it requires them. Definitions shipped with a native module are NEOC-737.
 - A `@lute/vm` child's exports are `unknown` until the script states their type (`vm.create("./child") :: { add: (number, number) -> (number, number, number) }`).
 - A callback the script hands the runtime gets its arguments as `...any` (a `@neoc/task` body's arguments, for one). These are values the script handed over itself, but the checker does not follow them through.
-- A scenario tagged `@untyped` is not checked. These scenarios are the deliberate misuses, plus Lute's unchanged test projects (feature 030, 031), a native library (010), and two that read a syntax-tree node Lute's definitions do not describe.
+- A scenario tagged `@untyped` is not checked. These scenarios are the deliberate misuses, each in a scenario of its own so that the valid calls beside it stay checked, plus Lute's unchanged test projects (feature 030, 031), a native library (010), and two that read a syntax-tree node Lute's definitions do not describe.
 - `globals.d.luau` also declares `collectgarbage` and `package`, which Luau has at run time and luau-lsp's standard platform leaves out.
 
 ## Notes

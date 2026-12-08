@@ -259,8 +259,6 @@ Feature: Talk over a WebSocket, from the client and from the server
       server close 1005 []
       """
 
-  # untyped: it hands a call a value of the wrong type on purpose, to see how the runtime takes it
-  @untyped
   Scenario: What a server's send answers, and what its close does
     Given a file `main.luau` containing:
       """
@@ -290,8 +288,6 @@ Feature: Talk over a WebSocket, from the client and from the server
       			table.insert(log, `same handle: {ws == first}`)
       			if message == "empty" then
       				table.insert(log, `empty sent {ws:send("")}`)
-      			elseif message == "number" then
-      				table.insert(log, `number sent {ws:send(12345)}`)
       			elseif message == "text" then
       				table.insert(log, `text sent {ws:send("hello")}`)
       			elseif message == "close" then
@@ -318,7 +314,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       		clientDone = true
       	end,
       })
-      for _, message in { "empty", "number", "text" } do
+      for _, message in { "empty", "text" } do
       	sock:send(message)
       	local before = received
       	wait(function()
@@ -340,9 +336,6 @@ Feature: Talk over a WebSocket, from the client and from the server
       empty sent 1
       client got []
       same handle: true
-      number sent 5
-      client got [12345]
-      same handle: true
       text sent 5
       client got [hello]
       same handle: true
@@ -350,6 +343,45 @@ Feature: Talk over a WebSocket, from the client and from the server
       server close 1000 []
       client close 1000 []
       """
+
+  # untyped: the server sends a number: Lute's types refuse it, and the runtime takes it as its text
+  @untyped
+  Scenario: A number a server sends goes as its text
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local task = require("@lute/task")
+      local log = {}
+      local server = net.server.serve({
+      	port = 0,
+      	handler = function(req, instance)
+      		instance:upgrade(req)
+      		return nil
+      	end,
+      	websocket = {
+      		message = function(ws)
+      			table.insert(log, `number sent {ws:send(12345)}`)
+      		end,
+      	},
+      })
+      local got
+      local sock = net.client.websocket(`ws://127.0.0.1:{server.port}/`, {
+      	onmessage = function(message)
+      		got = message
+      	end,
+      })
+      sock:send("number")
+      local deadline = os.clock() + 10
+      while got == nil and os.clock() < deadline do
+      	task.deferSelf()
+      end
+      print(log[1], got)
+      sock:close()
+      server.close()
+      """
+    When I run neoc run --allow @lute/net --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is `number sent 5	12345`
 
   @lute-bug
   Scenario: A message the server sends from open reaches the client
