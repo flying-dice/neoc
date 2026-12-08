@@ -77,7 +77,10 @@ pub async fn deploy(
             || query.format.as_deref() == Some("ntar")
             || neocloud_domain::ntar::is_app_ntar(&body))
     {
-        return Ok((StatusCode::CREATED, Json(ops::deploy_ntar(&runtime, &app, body.to_vec(), &query).await?)));
+        return Ok((
+            StatusCode::CREATED,
+            Json(ops::deploy_ntar(&runtime, &app, body.to_vec(), &query).await?),
+        ));
     }
     let (body, skipped) = if json {
         (

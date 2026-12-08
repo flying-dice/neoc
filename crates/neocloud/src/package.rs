@@ -31,7 +31,10 @@ pub fn read_app(path: &Path) -> anyhow::Result<(String, Map<String, Value>)> {
 
 /// Whether `path` is named like a sealed app: `<name>-<version>-<target>.app.ntar`, compressed or not.
 pub fn is_ntar(path: &Path) -> bool {
-    path.is_file() && path.file_name().is_some_and(|name| neoc_package::ntar::Kind::of(&name.to_string_lossy()) == Some(neoc_package::ntar::Kind::App))
+    path.is_file()
+        && path.file_name().is_some_and(|name| {
+            neoc_package::ntar::Kind::of(&name.to_string_lossy()) == Some(neoc_package::ntar::Kind::App)
+        })
 }
 
 /// The sealed app at `path`, read and checked (limits, canonical form, label, hashes, native libraries): its bytes as they

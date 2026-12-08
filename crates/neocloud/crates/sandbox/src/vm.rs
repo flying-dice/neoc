@@ -486,7 +486,8 @@ impl Vm {
             http_deadlines: Mutex::new(BTreeMap::new()),
         };
         let entry = async {
-            let entry = load_source(&vm.lua, source.as_bytes()).set_name(crate::ntar::entry_chunk(&bundle.entry, sealed));
+            let entry = load_source(&vm.lua, source.as_bytes())
+                .set_name(crate::ntar::entry_chunk(&bundle.entry, sealed));
             if bundle.exports.is_empty() {
                 return entry.exec_async().await;
             }

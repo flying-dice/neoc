@@ -63,7 +63,9 @@ impl ResourceHost for ResourceRuntime {
                     let grants = self.store.granted_modules(&uri.owner).await?;
                     // a sealed app runs the bundle its verified archive makes, never the stored JSON
                     let (carried, bundle) =
-                        match crate::ntar::carried(&self.store, &self.cache, &uri.owner, &revision, &bundle).await? {
+                        match crate::ntar::carried(&self.store, &self.cache, &uri.owner, &revision, &bundle)
+                            .await?
+                        {
                             Some((carried, verified)) => (Some(carried), verified),
                             None => (None, bundle),
                         };

@@ -125,7 +125,12 @@ impl Client {
             bail!("{message} ({status})");
         }
         let names = |key: &str| {
-            value[key].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(str::to_owned)).collect()
+            value[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m.as_str().map(str::to_owned))
+                .collect()
         };
         Ok(Deployed {
             app: app.to_owned(),

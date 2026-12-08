@@ -257,11 +257,8 @@ impl Runtime {
         let bundle = Arc::new(bundle);
         let mut vms = Vec::with_capacity(self.cfg.pool_size);
         for _ in 0..self.cfg.pool_size {
-            let resources = Resources {
-                bundle: bundle.clone(),
-                host: self.resources.clone(),
-                carried: carried.clone(),
-            };
+            let resources =
+                Resources { bundle: bundle.clone(), host: self.resources.clone(), carried: carried.clone() };
             vms.push(
                 Vm::load(
                     app,

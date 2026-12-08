@@ -142,10 +142,9 @@ pub fn package_deployment(bytes: &[u8], query: &PackageQuery) -> Result<(DeployB
 /// live. `?grant=` names modules to grant with it (offered ones, and native libraries the archive carries), separated by
 /// commas; `?grant_declared=true` grants everything the archive declares.
 pub async fn deploy_ntar(runtime: &Runtime, app: &str, bytes: Vec<u8>, query: &PackageQuery) -> Op {
-    let grant = query
-        .grant
-        .as_deref()
-        .map_or_default(|list| list.split(',').map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned).collect());
+    let grant = query.grant.as_deref().map_or_default(|list| {
+        list.split(',').map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned).collect()
+    });
     let options = NtarDeploy {
         label: query.label.clone(),
         grant,

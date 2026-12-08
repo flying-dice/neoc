@@ -366,7 +366,10 @@ impl AppFiles {
         let mut settings =
             package.manifest(&["neocloud.json", "neoc.json"]).map_err(|e| e.to_string())?.unwrap_or_default();
         if settings.contains_key("ntar") {
-            return Err("`ntar` is the node's own record of a sealed app, not a setting: deploy the .app.ntar".to_owned());
+            return Err(
+                "`ntar` is the node's own record of a sealed app, not a setting: deploy the .app.ntar"
+                    .to_owned(),
+            );
         }
         // a neoc project's `allow` is what an app declares in `apis`; `main` is its `entry`
         if let Some(allow) = settings.remove("allow") {

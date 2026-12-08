@@ -44,7 +44,10 @@ fn a_declared_yaml_exceeds_a_grant_that_lacks_it() {
 #[test]
 fn an_app_granted_yaml_reads_and_writes_it() {
     let seen = run_in_app(&["@neoc/yaml"], ROUND_TRIP).unwrap();
-    assert_eq!(seen, "description: \"Key: value # not a comment\"\nname: app\napp|Key: value # not a comment");
+    assert_eq!(
+        seen,
+        "description: \"Key: value # not a comment\"\nname: app\napp|Key: value # not a comment"
+    );
 }
 
 #[test]

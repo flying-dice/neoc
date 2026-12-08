@@ -179,8 +179,16 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Deploy { dir, label, grant_declared, app, grant: modules, remote } => {
             let grant = if grant_declared { Grant::Declared("cli") } else { Grant::Nothing };
             if let Some(file) = dir.as_deref().filter(|path| crate::package::is_ntar(path)) {
-                return remote::deploy_ntar(&remote.client(), &remote.url, file, &label, grant, app.as_deref(), &modules)
-                    .await;
+                return remote::deploy_ntar(
+                    &remote.client(),
+                    &remote.url,
+                    file,
+                    &label,
+                    grant,
+                    app.as_deref(),
+                    &modules,
+                )
+                .await;
             }
             remote::deploy(
                 &remote.client(),
