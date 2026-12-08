@@ -73,9 +73,20 @@ pub trait ModuleSource: Send + Sync {
     /// holds no library there. The native loader opens files of the file system, so the file system's own source
     /// answers with the path itself, and a source of its own names (an archive, files in memory) answers only for a
     /// library it carries and has put on the file system (a package's, extracted to neoc's cache): never with a path
-    /// of the working directory, which would reach a library the source does not hold. The default holds none.
-    fn library_file(&self, _path: &str) -> Option<String> {
-        None
+    /// of the working directory, which would reach a library the source does not hold. The default is the path itself
+    /// for a source that still answers the former [`finds_libraries`](Self::finds_libraries) with yes, and none
+    /// otherwise.
+    fn library_file(&self, path: &str) -> Option<String> {
+        #[allow(deprecated)]
+        self.finds_libraries().then(|| path.to_owned())
+    }
+
+    /// Whether a native library at a path of this source may be found by `require` of a path or an alias, at that path
+    /// on the file system. Read only by the default [`library_file`](Self::library_file), so a source written before
+    /// it keeps working.
+    #[deprecated(note = "implement `library_file`, which names the file to open")]
+    fn finds_libraries(&self) -> bool {
+        false
     }
 
     /// How the source reads a path: which characters separate its parts, and what a leading `//` is. A source of its
@@ -382,6 +393,26 @@ mod tests {
         assert!(DEFAULT_CPATH.contains(&format!("?.{NATIVE_EXTENSION}")));
         assert!(!FsSource.exists("no/such/file") && FsSource.library_file("a.so").as_deref() == Some("a.so"));
         assert!(MemorySource::new(Vec::new()).library_file("a.so").is_none());
+    }
+
+    /// An embedder's source written before `library_file`, which said yes to `finds_libraries`, still has its
+    /// libraries found at their own paths.
+    #[test]
+    fn a_source_that_finds_libraries_the_former_way_still_does() {
+        struct Former;
+        impl ModuleSource for Former {
+            fn read(&self, _path: &str) -> Option<Vec<u8>> {
+                None
+            }
+            fn exists(&self, _path: &str) -> bool {
+                false
+            }
+            #[allow(deprecated)]
+            fn finds_libraries(&self) -> bool {
+                true
+            }
+        }
+        assert_eq!(Former.library_file("lib/a.so").as_deref(), Some("lib/a.so"));
     }
 
     #[test]

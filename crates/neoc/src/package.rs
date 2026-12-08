@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clap::Args;
-use neoc_package::{MANIFESTS, Package, bundle};
+use neoc_package::{Configs, MANIFESTS, Package, bundle};
 use neoc_vm::PackageConfig;
 use neoc_vm::resolve::{FsSource, ModuleSource, normalize};
 use serde_json::{Map, Value};
@@ -141,9 +141,11 @@ fn open(path: &str) -> Result<Opened, String> {
     if location.is_dir() {
         // the extensions `package.path`'s templates name, which are lower case
         #[allow(clippy::case_sensitive_file_extension_comparisons)]
-        let package = Package::from_dir(location, &|file| {
-            file.ends_with(".luau") || file.ends_with(".lua")
-        })
+        let package = Package::from_dir_with(
+            location,
+            &|file| file.ends_with(".luau") || file.ends_with(".lua"),
+            Configs::Keep,
+        )
         .map_err(|e| unreadable(&e))?;
         let home = std::fs::canonicalize(location).map_err(|e| unreadable(&e))?;
         let trust_name = format!(
@@ -160,7 +162,7 @@ fn open(path: &str) -> Result<Opened, String> {
     let trust_name = format!("{}.json", native::sha256_hex(&bytes));
     let answers = dirs::trust_store()?.join(&trust_name);
     Ok(Opened {
-        package: Package::from_bytes(&bytes).map_err(|e| unreadable(&e))?,
+        package: Package::from_bytes_with(&bytes, Configs::Keep).map_err(|e| unreadable(&e))?,
         answers,
         trust_name,
     })

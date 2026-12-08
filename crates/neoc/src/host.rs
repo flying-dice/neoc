@@ -216,12 +216,16 @@ async fn run_embedded(embedded: &Embedded) {
         native::extract(libraries).unwrap_or_else(|e| report_error(NeocError::Runtime(e)));
     // a library it carries is reached at its path in the app, by the aliases of the `.luaurc` files it carries; any
     // other file is the file system's, where it runs
-    let carried = embedded
-        .files
-        .iter()
-        .map(|file| (file.file.clone(), file.bytes.clone()));
-    let source =
-        native::CarriedSource::new(Arc::new(FsSource), extracted.files).with_files(carried);
+    let mut source = native::CarriedSource::new(Arc::new(FsSource), extracted.files);
+    // an executable `neoc compile` wrote reads its configuration only from what it carries; one built before, or by a
+    // script, reads it where it runs, as it always did
+    if let Some(files) = &embedded.files {
+        source = source.with_files(
+            files
+                .iter()
+                .map(|file| (file.file.clone(), file.bytes.clone())),
+        );
+    }
     let config = PackageConfig {
         cpath_first: extracted.templates,
         ..package_config(Arc::new(source), policy)

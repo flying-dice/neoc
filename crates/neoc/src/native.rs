@@ -118,10 +118,11 @@ fn extract_into<'a>(
 /// A package's files as require-by-string reads them, with the native libraries it carries reachable at their own
 /// paths: `require("./native/my_lib")`, or an alias to it in the package's `.luaurc`, opens the file the library was
 /// extracted to. Only those: a path no carried library has is not a library here, so nothing outside the package is
-/// reached (a same-named `.so` in the working directory is never a candidate). `files` are read before `inner`: what
-/// a compiled executable carries besides its bundle (its configuration files) over the file system it runs in.
+/// reached (a same-named `.so` in the working directory is never a candidate). `files` are what a compiled executable
+/// carries besides its bundle, its configuration files: once it carries them, they are the only `.luaurc` and
+/// `.config.luau` read, so one where it runs cannot change where a shipped alias leads. Any other file is `inner`'s.
 pub struct CarriedSource {
-    files: BTreeMap<String, Vec<u8>>,
+    files: Option<BTreeMap<String, Vec<u8>>>,
     inner: Arc<dyn ModuleSource>,
     libraries: BTreeMap<String, String>,
 }
@@ -130,44 +131,71 @@ impl CarriedSource {
     /// `inner`'s files, with `libraries` (a library's path in the package, and the file it was extracted to).
     pub fn new(inner: Arc<dyn ModuleSource>, libraries: BTreeMap<String, String>) -> Self {
         Self {
-            files: BTreeMap::new(),
+            files: None,
             inner,
             libraries,
         }
     }
 
-    /// The same, with `files` (by path, normalised here) read before `inner`'s.
+    /// The same, carrying `files` (by path, normalised here): the only configuration files it reads, and read before
+    /// `inner`'s.
     #[must_use]
     pub fn with_files(mut self, files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Self {
-        self.files = files
-            .into_iter()
-            .map(|(path, bytes)| (normalize(&path), bytes))
-            .collect();
+        self.files = Some(
+            files
+                .into_iter()
+                .map(|(path, bytes)| (normalize(&path), bytes))
+                .collect(),
+        );
         self
+    }
+
+    /// Where `path` is read from: a carried file's bytes, `None` for `inner`, or `Err` for a configuration file that
+    /// is not carried when configuration is carried, which is then not there.
+    fn carried(&self, path: &str) -> Result<Option<&Vec<u8>>, ()> {
+        let Some(files) = &self.files else {
+            return Ok(None);
+        };
+        let path = normalize(path);
+        match files.get(&path) {
+            Some(bytes) => Ok(Some(bytes)),
+            None if neoc_package::is_luau_config(&path) => Err(()),
+            None => Ok(None),
+        }
     }
 }
 
 impl ModuleSource for CarriedSource {
     fn read(&self, path: &str) -> Option<Vec<u8>> {
-        match self.files.get(&normalize(path)) {
-            Some(bytes) => Some(bytes.clone()),
-            None => self.inner.read(path),
+        match self.carried(path) {
+            Ok(Some(bytes)) => Some(bytes.clone()),
+            Ok(None) => self.inner.read(path),
+            Err(()) => None,
         }
     }
 
     fn exists(&self, path: &str) -> bool {
-        self.files.contains_key(&normalize(path)) || self.inner.exists(path)
+        match self.carried(path) {
+            Ok(Some(_)) => true,
+            Ok(None) => self.inner.exists(path),
+            Err(()) => false,
+        }
     }
 
     fn read_or_why(&self, path: &str) -> Result<Vec<u8>, String> {
-        match self.files.get(&normalize(path)) {
-            Some(bytes) => Ok(bytes.clone()),
-            None => self.inner.read_or_why(path),
+        match self.carried(path) {
+            Ok(Some(bytes)) => Ok(bytes.clone()),
+            Ok(None) => self.inner.read_or_why(path),
+            Err(()) => Err(format!(
+                "{path}: the executable carries no such configuration file"
+            )),
         }
     }
 
     fn is_dir(&self, path: &str) -> bool {
-        is_folder_of(self.files.keys(), path)
+        self.files
+            .as_ref()
+            .is_some_and(|files| is_folder_of(files.keys(), path))
             || is_folder_of(self.libraries.keys(), path)
             || self.inner.is_dir(path)
     }
@@ -277,6 +305,48 @@ mod tests {
         );
         assert!(source.is_dir("native") && source.is_dir("") && !source.is_dir("other"));
         assert_eq!(source.path_style(), PathStyle::Posix);
+    }
+
+    /// Where an executable runs, a `.luaurc` of its own (here `inner`'s) cannot change where a shipped alias leads:
+    /// once configuration is carried, only the carried files are read, and one not carried is not there. Built before
+    /// there were carried files, it reads them where it runs, as it always did.
+    #[test]
+    fn carried_configuration_is_the_only_configuration_and_none_carried_reads_where_it_runs() {
+        let here = || {
+            Arc::new(neoc_vm::resolve::MemorySource::new([
+                (
+                    ".luaurc".to_owned(),
+                    br#"{"aliases":{"x":"./elsewhere"}}"#.to_vec(),
+                ),
+                ("lib/.config.luau".to_owned(), b"return {}".to_vec()),
+                ("lib/a.luau".to_owned(), b"return 1".to_vec()),
+            ]))
+        };
+        let shipped = br#"{"aliases":{"x":"./native/x"}}"#.to_vec();
+        let carried = CarriedSource::new(here(), BTreeMap::new())
+            .with_files([(".luaurc".to_owned(), shipped.clone())]);
+        assert_eq!(carried.read(".luaurc"), Some(shipped.clone()));
+        assert_eq!(carried.read("lib/.config.luau"), None);
+        assert!(!carried.exists("lib/.config.luau"));
+        assert!(
+            carried
+                .read_or_why("lib/.config.luau")
+                .unwrap_err()
+                .contains("carries no such configuration")
+        );
+        assert_eq!(
+            carried.read("lib/a.luau").as_deref(),
+            Some(b"return 1".as_slice())
+        );
+        // carrying none is still carrying configuration: nothing where it runs is read
+        let empty = CarriedSource::new(here(), BTreeMap::new()).with_files([]);
+        assert_eq!(empty.read(".luaurc"), None);
+        let former = CarriedSource::new(here(), BTreeMap::new());
+        assert_eq!(
+            former.read(".luaurc").as_deref(),
+            Some(br#"{"aliases":{"x":"./elsewhere"}}"#.as_slice())
+        );
+        assert!(former.exists("lib/.config.luau") && !former.is_dir("native"));
     }
 
     #[test]

@@ -242,3 +242,90 @@ Feature: Use a native module
     When I run ./app/app
     Then it exits with status 0
     And stdout is `42`
+
+  @ac-16
+  Scenario: A compiled executable's alias leads where it did when built, whatever .luaurc is where it runs
+    Given the native fixture module is at `app/native/hello_native.LIB`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/.luaurc` containing:
+      """
+      { "aliases": { "libs": "./native" } }
+      """
+    And a file `app/main.luau` containing:
+      """
+      print(require("@libs/hello_native").add(20, 22))
+      """
+    And I have run neoc compile app
+    And a file `elsewhere/.luaurc` containing:
+      """
+      { "aliases": { "libs": "./nothing-here" } }
+      """
+    And I am in the folder `elsewhere`
+    When I run ./app/app
+    Then it exits with status 0
+    And stdout is `42`
+
+  @ac-16
+  Scenario: One compiled executable reaches a library by its bare name and by an alias
+    Given the native fixture module is at `app/native/hello_native.LIB`
+    And the environment variable `LUA_CPATH` is `./native/?.so;./native/?.dylib`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/.luaurc` containing:
+      """
+      { "aliases": { "libs": "./native" } }
+      """
+    And a file `app/main.luau` containing:
+      """
+      local bare, aliased = require("hello_native"), require("@libs/hello_native")
+      print(bare.add(1, 2), aliased.add(3, 4))
+      """
+    And I have run neoc compile app
+    And I am in the folder `elsewhere`
+    When I run ./app/app
+    Then it exits with status 0
+    And stdout is `3	7`
+
+  @ac-16
+  Scenario: neoc compile refuses a library its alias reaches that was built for another neoc
+    Given the native fixture module built for another neoc is at `app/native/hello_native.LIB`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/.luaurc` containing:
+      """
+      { "aliases": { "libs": "./native" } }
+      """
+    And a file `app/main.luau` containing:
+      """
+      require("@libs/hello_native")
+      """
+    When I run neoc compile app
+    Then it exits with status 1
+    And stderr says `was built for`
+    And the file `app/app` does not exist
+
+  @ac-16
+  Scenario: neoc compile carries nothing an alias reaches outside the app's folder
+    Given the native fixture module is at `native/hello_native.LIB`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/.luaurc` containing:
+      """
+      { "aliases": { "libs": "../native" } }
+      """
+    And a file `app/main.luau` containing:
+      """
+      require("@libs/hello_native")
+      """
+    When I run neoc compile app
+    Then it exits with status 1
+    And stderr says `native module `hello_native` is allowed in neoc.json but is not built`

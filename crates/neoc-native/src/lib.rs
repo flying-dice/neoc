@@ -152,10 +152,19 @@ fn read_before_opening(file: &Path, name: &str, path: &str) -> Result<(), String
 pub fn inspect(path: &str, name: &str) -> Result<String, String> {
     let bytes =
         std::fs::read(path).map_err(|e| format!("native module {name} ({path}) cannot be read: {e}"))?;
-    let object = object::File::parse(bytes.as_slice())
+    inspect_bytes(&bytes, name, path)
+}
+
+/// [`inspect`] of a library's `bytes`, already read (from `path`, which names it in a refusal): what `neoc compile`
+/// checks of the exact bytes it carries, without opening them.
+///
+/// # Errors
+/// What is wrong with the library, in a sentence that names it.
+pub fn inspect_bytes(bytes: &[u8], name: &str, path: &str) -> Result<String, String> {
+    let object = object::File::parse(bytes)
         .map_err(|e| format!("native module {name} ({path}) is not a shared library: {e}"))?;
     let exports = exported_names(&object);
-    let abi = abi_of_file(&bytes, &exports, name, path)?;
+    let abi = abi_of_file(bytes, &exports, name, path)?;
     let entry = luaopen_symbol(name);
     if !exports.contains(&entry) {
         return Err(format!("native module {name} ({path}) has no `{entry}`: is it the module {name}?"));
