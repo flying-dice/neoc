@@ -55,6 +55,14 @@ local function die(code: number): never
 	error({ exit = code })
 end
 
+--- Writes a report file; a write that fails ends the run (a lost report must not read as a passed gate).
+local function saveReport(path: string, text: string)
+	if not pcall(fs.writeStringToFile, path, text) then
+		tooling.eprint(`lute-coverage.sh: could not write ${path}`)
+		die(1)
+	end
+end
+
 --- The lexical normal form of an absolute path (no `.` or `..` parts).
 local function normalize(path: string): string
 	local out: { string } = {}
@@ -599,7 +607,7 @@ local function main(): number
 			end
 		end
 		local keys = tooling.keys(compiled)
-		pcall(fs.writeStringToFile, `{outPath}/compiled.txt`, if #keys > 0 then table.concat(keys, "\n") .. "\n" else "")
+		saveReport(`{outPath}/compiled.txt`, if #keys > 0 then table.concat(keys, "\n") .. "\n" else "")
 	end
 
 	-- Lists each marked line with its kind, reason and unit test, then counts each crate's markers, for each system, into
@@ -683,7 +691,7 @@ local function main(): number
 		for _, line in body do
 			table.insert(tsv, line)
 		end
-		pcall(fs.writeStringToFile, `{outPath}/markers.tsv`, table.concat(tsv, "\n") .. "\n")
+		saveReport(`{outPath}/markers.tsv`, table.concat(tsv, "\n") .. "\n")
 		print(`==> markers by crate and system (also in {out}/markers.tsv; unit-only: out of the black box on that system;`)
 		print("    black-box: an `except` marker that names it, in both gates there)")
 		print(string.format("%-44s %-8s %9s %10s %10s", "crate", "os", "excluded", "unit-only", "black-box"))
@@ -925,7 +933,7 @@ local function main(): number
 		for _, row in rows do
 			print(row)
 		end
-		pcall(fs.writeStringToFile, `{outPath}/{gate}.txt`, if #rows > 0 then table.concat(rows, "\n") .. "\n" else "")
+		saveReport(`{outPath}/{gate}.txt`, if #rows > 0 then table.concat(rows, "\n") .. "\n" else "")
 		if #rows == 0 then
 			print(`(the {gate} box report holds no line of {subject}: it measured something else)`)
 			failed = true

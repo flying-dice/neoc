@@ -157,9 +157,14 @@ local function main(): number
 	require("./features/steps/affected_steps")(features.step)
 	require("./features/steps/lockfiles_steps")(features.step)
 
-	local scenarioCount, failed = 0, 0
+	local files = featureFiles(args)
+	if #files == 0 then
+		tooling.eprint(`no feature file found in {table.concat(args, ", ")}`)
+		return 1
+	end
+	local scenarioCount, failed, emptyFiles = 0, 0, 0
 	local stepCount = 0
-	for _, file in featureFiles(args) do
+	for _, file in files do
 		local text = tooling.read(file)
 		if text == nil then
 			tooling.eprint(`cannot read {file}`)
@@ -167,6 +172,10 @@ local function main(): number
 		end
 		local featureName, background, scenarios = parseFeature(text)
 		print(`Feature: {featureName}`)
+		if #scenarios == 0 then
+			emptyFiles += 1
+			print(`  no scenario in {file}: FAILED`)
+		end
 		for _, scenario in scenarios do
 			scenarioCount += 1
 			local context: Context = {
@@ -203,8 +212,8 @@ local function main(): number
 			end
 		end
 	end
-	print(`{scenarioCount} scenarios ({scenarioCount - failed} passed, {failed} failed), {stepCount} steps run`)
-	return if failed > 0 then 1 else 0
+	print(`{scenarioCount} scenarios ({scenarioCount - failed} passed, {failed} failed), {stepCount} steps run{if emptyFiles > 0 then `; {emptyFiles} feature file(s) with no scenario` else ""}`)
+	return if failed + emptyFiles > 0 then 1 else 0
 end
 
 tooling.guard(main)

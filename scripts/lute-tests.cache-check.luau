@@ -231,13 +231,7 @@ local function main(): number
 		tooling.run({ "mkdir", `{repo}/.tools` })
 		tooling.run({ "chmod", "555", `{repo}/.tools` })
 		-- 1 is the launcher's own failure; a run that hung is ended by the watchdog's TERM (143).
-		local ran = tooling.sh(
-			'sh "$1" --version >"$2/out" 2>"$2/err" & pid=$!; (sleep 20; kill "$pid" 2>/dev/null) & watchdog=$!; '
-				.. 'wait "$pid"; status=$?; kill "$watchdog" 2>/dev/null; wait "$watchdog" 2>/dev/null; exit "$status"',
-			{ env = env }
-		)
-		-- positional parameters are not available through `sh -c <text>` here, so run it again in the form that takes them
-		ran = tooling.run({
+		local ran = tooling.run({
 			"sh",
 			"-c",
 			'sh "$1" --version >"$2/out" 2>"$2/err" & pid=$!; (sleep 20; kill "$pid" 2>/dev/null) & watchdog=$!; '

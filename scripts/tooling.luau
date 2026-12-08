@@ -10,6 +10,18 @@ local process = require("@lute/process")
 
 local tooling = {}
 
+local SIGNALS: { [string]: number } = {
+	SIGHUP = 1,
+	SIGINT = 2,
+	SIGQUIT = 3,
+	SIGABRT = 6,
+	SIGKILL = 9,
+	SIGSEGV = 11,
+	SIGPIPE = 13,
+	SIGALRM = 14,
+	SIGTERM = 15,
+}
+
 export type Result = process.ProcessResult
 export type Options = { cwd: string?, env: { [string]: string }?, stdio: process.StdioKind? }
 
@@ -31,6 +43,12 @@ function tooling.run(argv: { string }, options: Options?): Result
 	if not ok then
 		-- the program could not be started (not found, not executable): as a shell reports it
 		return { stdout = "", stderr = tostring(result), ok = false, exitcode = 127, signal = nil }
+	end
+	-- Lute reports a child killed by a signal as exitcode 0 with `signal` set and `ok` false: a shell would say 128 + the
+	-- signal, and a step that did not complete must not read as success
+	if result.signal ~= nil and result.exitcode == 0 then
+		local number = tonumber(result.signal) or SIGNALS[string.upper(tostring(result.signal))] or 1
+		return { stdout = result.stdout, stderr = result.stderr, ok = false, exitcode = 128 + number, signal = result.signal }
 	end
 	return result
 end
