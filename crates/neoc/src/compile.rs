@@ -249,8 +249,45 @@ fn reached(root: &Path, source: &str, budget: &mut Budget) -> Result<Reached, St
     Ok(reached)
 }
 
-/// The `.luaurc` files `reached` read, carried at their paths, as read, so the executable's aliases lead where they
-/// did here.
+/// Every Luau configuration file (`.luaurc`, `.config.luau`) in the app's folder `root` (canonical) that `reached` did
+/// not read already, added to its `configs` under the limits. The executable reads configuration only from what it
+/// carries, so a Luau file it reads from disk where it runs (a `./` path the bundle does not hold) keeps the aliases it
+/// has here. Hidden folders are skipped, as a package skips them, and links are not followed.
+fn app_configs(root: &Path, reached: &mut Reached, budget: &mut Budget) -> Result<(), String> {
+    let walk = walkdir::WalkDir::new(root)
+        .follow_links(false)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0
+                || !(entry.file_type().is_dir()
+                    && entry.file_name().to_string_lossy().starts_with('.'))
+        });
+    for entry in walk {
+        let entry = entry.map_err(|e| format!("{}: {e}", root.display()))?;
+        if !entry.file_type().is_file()
+            || !matches!(entry.file_name().to_str(), Some(".luaurc" | ".config.luau"))
+        {
+            continue;
+        }
+        let Ok(relative) = entry.path().strip_prefix(root) else {
+            continue;
+        };
+        let path = relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
+        if let std::collections::btree_map::Entry::Vacant(slot) = reached.configs.entry(path) {
+            let bytes = budget.read(entry.path(), slot.key())?;
+            slot.insert(bytes);
+        }
+    }
+    Ok(())
+}
+
+/// The configuration files `reached` holds, carried at their paths, as read, so the executable's aliases lead where
+/// they did here.
 fn configs(reached: &Reached) -> Vec<Native> {
     reached
         .configs
@@ -423,7 +460,8 @@ pub fn run(args: &Compile) -> Result<PathBuf, Failure> {
     let root = std::fs::canonicalize(".").map_err(|e| format!("{}: {e}", args.dir.display()))?;
     let mut budget = Budget::default();
     budget.bundle(source.len())?;
-    let reached = reached(&root, &source, &mut budget)?;
+    let mut reached = reached(&root, &source, &mut budget)?;
+    app_configs(&root, &mut reached, &mut budget)?;
     let natives = natives(&reached, &cpath, &allow, &origin, &mut budget)?;
     let files = configs(&reached);
     let stub = std::env::current_exe().map_err(|e| format!("cannot find neoc itself: {e}"))?;
@@ -546,6 +584,27 @@ mod tests {
         }
         let root = std::fs::canonicalize(dir.path()).unwrap();
         (dir, root)
+    }
+
+    #[test]
+    fn every_configuration_in_the_app_is_carried_but_hidden_folders() {
+        let (_dir, root) = app(&[
+            (".luaurc", "{}"),
+            ("lib/.luaurc", r#"{"aliases":{"x":"./x"}}"#),
+            ("lib/deep/.config.luau", "return {}"),
+            (".git/.luaurc", "{}"),
+            ("lib/main.luau", "return 1"),
+        ]);
+        let mut reached = Reached::default();
+        reached
+            .configs
+            .insert(".luaurc".to_owned(), b"as read".to_vec());
+        app_configs(&root, &mut reached, &mut Budget::default()).unwrap();
+        assert_eq!(
+            reached.configs.keys().collect::<Vec<_>>(),
+            [".luaurc", "lib/.luaurc", "lib/deep/.config.luau"]
+        );
+        assert_eq!(reached.configs[".luaurc"], b"as read");
     }
 
     #[test]

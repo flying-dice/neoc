@@ -73,7 +73,7 @@ A module needs no test host of its own: the release `neoc` is the host that load
 
 ## Ship it inside an executable
 
-`neoc compile app` carries each library that `neoc.json` grants, where the app's literal `require` of a path or an alias reaches it inside the app's folder, with the `.luaurc` files that lead there: `native/hello_native.so` with `{ "aliases": { "libs": "./native" } }` and `require("@libs/hello_native")`, say. The executable then runs from any folder, and a `.luaurc` where it runs cannot change where the alias leads. neoc reads the aliases of `.luaurc` only, not of `.config.luau`. A library the app requires by its bare name is still looked for on `package.cpath`, which is deprecated.
+`neoc compile app` carries each library that `neoc.json` grants, where the app's literal `require` of a path or an alias reaches it inside the app's folder, and every `.luaurc` and `.config.luau` in the app's folder: `native/hello_native.so` with `{ "aliases": { "libs": "./native" } }` and `require("@libs/hello_native")`, say. The executable then runs from any folder, and a `.luaurc` where it runs cannot change where the alias leads. neoc reads the aliases of `.luaurc` only, not of `.config.luau`. A library the app requires by its bare name is still looked for on `package.cpath`, which is deprecated.
 
 An app archive that carries its native libraries is the `.app.ntar` ([decision 041](../../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md)), which is not built yet. A folder, `.zip` or `.tar.gz` run with `neoc run` reaches a library it carries only through `package.cpath`.
 

@@ -205,6 +205,34 @@ Feature: Use a native module
     And stdout is `42`
 
   @ac-14
+  Scenario: A Luau file a compiled executable reads from disk keeps the app's aliases
+    Given a file `app/neoc.json` containing:
+      """
+      { "allow": [] }
+      """
+    And a file `app/.luaurc` containing:
+      """
+      { "aliases": { "shared": "./shared" } }
+      """
+    And a file `app/shared/x.luau` containing:
+      """
+      return "x"
+      """
+    And a file `app/lib/util.luau` containing:
+      """
+      return require("@shared/x")
+      """
+    And a file `app/main.luau` containing:
+      """
+      print(require("./lib/util"))
+      """
+    And I have run neoc compile app
+    And I am in the folder `app`
+    When I run ./app/app
+    Then it exits with status 0
+    And stdout is `x`
+
+  @ac-14
   Scenario: One compiled executable reaches a library by its bare name and by an alias
     Given the native fixture module is at `app/native/hello_native.LIB`
     And the environment variable `LUA_CPATH` is `./native/?.so;./native/?.dylib`
