@@ -56,7 +56,7 @@ return function(spec)
 			seen()
 		)
 		proc.signal(bg, "TERM")
-		proc.wait(bg, 10)
+		spec.ok(proc.wait(bg, 10) ~= nil, "`neocloud logs -f` did not stop on SIGTERM within 10 s")
 	end)
 
 	spec.test("deploys rollbacks and dead letters are logged for the app", { story = STORY, ac = 2 }, function(t)

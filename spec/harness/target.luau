@@ -148,13 +148,14 @@ end
 --- every registered project (`down -v`) and the scratch folder; a run that ends normally kills it after its own cleanup.
 function M.registerProject(name: string)
 	local registry = proc.scratch() .. "/projects"
-	proc.sh(`echo {proc.quote(name)} >> {proc.quote(registry)}`)
+	-- the watcher first, in a process group of its own (a group-wide SIGTERM to the run must not take it too), then the project
 	if reaper == nil then
 		local script = `while kill -0 {proc.pid()} 2>/dev/null; do sleep 1; done; `
 			.. `for p in $(cat {proc.quote(registry)} 2>/dev/null); do docker compose -p "$p" down -v --remove-orphans -t 2 >/dev/null 2>&1; done; `
 			.. `rm -rf {proc.quote(proc.scratch())}`
-		reaper = proc.spawn({ "/bin/sh", "-c", script })
+		reaper = proc.spawn({ "/bin/sh", "-c", script }, { newGroup = true })
 	end
+	proc.sh(`echo {proc.quote(name)} >> {proc.quote(registry)}`)
 end
 
 --- Remove compose projects `spec-<pid>-<n>` left by a run that was killed (its pid no longer exists).

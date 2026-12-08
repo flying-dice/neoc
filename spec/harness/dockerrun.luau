@@ -137,7 +137,8 @@ if [ -t 0 ] || [ -z "$FROM" ]; then rm -rf "$tmp"; trap - EXIT; exec docker "$@"
 mkfifo "$tmp/out" "$tmp/err"
 sed "s|$TO|$FROM|g" < "$tmp/err" >&2 &
 sed "s|$TO|$FROM|g" < "$tmp/out" &
-docker "$@" > "$tmp/out" 2> "$tmp/err" &
+# a background command gets /dev/null as stdin from the shell: pass ours on explicitly
+docker "$@" > "$tmp/out" 2> "$tmp/err" <&0 &
 dp=$!
 trap 'kill -TERM $dp 2>/dev/null' TERM INT HUP
 wait $dp

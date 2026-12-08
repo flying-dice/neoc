@@ -223,6 +223,7 @@ export type Opts = {
 	cwd: string?,
 	env: { [string]: string }?, -- the child's whole environment; omitted: this process's
 	stdin: string?, -- text for the child's stdin; omitted: /dev/null
+	newGroup: boolean?, -- spawn(): its own process group, so a signal to this run's group does not reach it
 	timeout: number?, -- seconds (default 60); a child still running then is killed and the call raises
 }
 
@@ -259,7 +260,7 @@ function M.run(argv: { string }, opts: Opts?): Done
 		`{envPrefix(o.env)}{quoteAll(argv)} <{M.quote(stdinPath)} >{M.quote(base .. ".out")} 2>{M.quote(base .. ".err")} &`,
 		"c=$!;",
 		-- the watchdog's own `sleep` is killed with it (the TERM trap), so none is left behind to outlive the command
-		`( sleep {timeout} & sp=$!; trap 'kill $sp 2>/dev/null; exit 0' TERM; wait $sp; kill -9 $c 2>/dev/null; echo timeout > {M.quote(base .. ".to")} ) >/dev/null 2>&1 </dev/null & w=$!;`,
+		`( trap 'kill $sp 2>/dev/null; exit 0' TERM; sleep {timeout} & sp=$!; wait $sp; kill -9 $c 2>/dev/null; echo timeout > {M.quote(base .. ".to")} ) >/dev/null 2>&1 </dev/null & w=$!;`,
 		"wait $c; rc=$?; kill $w 2>/dev/null; wait $w 2>/dev/null; exit $rc",
 	}, " ")
 	local r = process.run({ "/bin/sh", "-c", script })
@@ -296,6 +297,7 @@ function M.spawn(argv: { string }, opts: Opts?): Background
 	local o = opts or {}
 	local base = nextName()
 	local script = table.concat({
+		if o.newGroup then "set -m;" else "", -- job control: the background job gets a process group of its own
 		"(",
 		if o.cwd then `cd {M.quote(o.cwd)} || exit 126;` else "",
 		"trap : TERM INT HUP;",
