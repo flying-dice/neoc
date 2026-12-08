@@ -6,8 +6,8 @@
 //! - `neoc/<m>.luau`, one per `@neoc/<m>`, generated from the schema mlua-ir reads from the modules' Rust. Each is a
 //!   Luau module, as Lute's own definitions are: its types are exported under their short names (`fs.Metadata`),
 //!   then the module's table is typed and returned. A type of another module comes in through `require("./<m>")`.
-//! - `lute/<m>.luau`, Lute's own definitions of its native modules, copied unchanged from the pinned release, with
-//!   Lute's licence notice beside them (`lute/LICENSE`).
+//! - `lute/<m>.luau`, Lute's own definitions of its native modules, copied from the pinned release with `any` in
+//!   what a function returns written `unknown`, and Lute's licence notice beside them (`lute/LICENSE`).
 //! - `globals.d.luau`, a definitions file (`--definitions`) of the globals neoc adds to Luau's own (`_NEOC_ARGS`,
 //!   `package`, `collectgarbage`), and of `assert` as
 //!   neoc's raises a message of any type (an error a call returned, a table).
@@ -128,7 +128,7 @@ fn lute_file(path: &str) -> String {
         .replace("\r\n", "\n")
 }
 
-/// Lute's own type definitions of its native modules (`definitions/` of the pinned release, unchanged), each as its
+/// Lute's own type definitions of its native modules (`definitions/` of the pinned release, as read), each as its
 /// path under that folder (`/`-separated, such as `fs.luau` or `net/init.luau`) and its text, in path order.
 #[allow(clippy::panic, reason = "a generator without the pinned Lute checkout has nothing to generate from")]
 fn lute_definitions() -> Vec<(String, String)> {
