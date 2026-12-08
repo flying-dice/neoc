@@ -53,7 +53,7 @@ local function writeProject(context, project: string)
 end
 
 local function run(context, command: string)
-	context.run = tooling.run({ process.execPath(), "run", script(), command, "--root", context.repo })
+	context.run = tooling.run(tooling.selfRun(script(), command, "--root", context.repo))
 end
 
 local function register(step: (string, (any, ...string) -> ()) -> ())

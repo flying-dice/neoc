@@ -35,7 +35,7 @@ local function main(): number
 		-- network.
 		{
 			heading = "scripts/check-toolchain-pin.luau",
-			argv = { process.execPath(), "run", `{root}/scripts/check-toolchain-pin.luau` },
+			argv = tooling.selfRun(`{root}/scripts/check-toolchain-pin.luau`),
 		},
 		{ heading = "cargo deny check", argv = { "cargo", "deny", "check" } },
 		{

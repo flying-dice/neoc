@@ -17,7 +17,7 @@ local function stamp(tag: string): (tooling.Result, string)
 	tooling.writeFile(`{root}/Cargo.toml`, MANIFEST)
 	tooling.writeFile(`{root}/scripts/tooling.luau`, tooling.read(`{SOURCE}/tooling.luau`) :: string)
 	tooling.writeFile(`{root}/scripts/stamp-version.luau`, tooling.read(`{SOURCE}/stamp-version.luau`) :: string)
-	local run = tooling.run({ process.execPath(), "run", `{root}/scripts/stamp-version.luau`, tag })
+	local run = tooling.run(tooling.selfRun(`{root}/scripts/stamp-version.luau`, tag))
 	local after = tooling.read(`{root}/Cargo.toml`) :: string
 	tooling.rmrf(root)
 	return run, after
