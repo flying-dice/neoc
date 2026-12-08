@@ -1,7 +1,65 @@
 # NeoC
 
-NeoC is a Luau runtime, `neoc`, and NeoCloud, `neocloud`, a platform for Luau apps built on it: between Lambda and
-Workers, it hot-deploys apps from a laptop to a multi-node cluster.
+A Luau runtime, a self-hosted application platform, and an optional personal computing environment. Build with Luau,
+run applications on your own infrastructure, and make that infrastructure useful from day one.
+
+## Product ambition
+
+The NeoC ecosystem is three independently useful products. NeoC is not merely a runtime for NeoCloud, and NeoCloud
+does not require NeoCloud Apps.
+
+### NeoC — the runtime and developer toolchain
+
+NeoC aims to be to [Lute](https://github.com/luau-lang/lute) what Bun is to Node: a compatible, batteries-included
+runtime with its own developer toolchain and an extensible ecosystem.
+
+- **Lute compatibility.** Run existing Lute scripts and packages using familiar Luau APIs and module semantics.
+  Compatibility is the foundation, not the finished product; NeoC retains its own CLI and toolchain.
+- **Batteries included.** The first-party `@neoc/*` APIs cover the common needs of everyday projects, including
+  databases such as SQLite and MySQL, configuration formats such as TOML, and other general-purpose capabilities.
+  The ambition is to cover the needs of roughly 80% of projects without requiring a large dependency tree.
+- **Native extensions.** Make it straightforward to build, distribute and vendor native modules for use in NeoC
+  and NeoCloud, with explicit permissions. Specialist integrations such as AWS can live in independent packages;
+  they do not need to become part of the first-party catalogue.
+
+**RC1:** Lute compatibility, the native extension mechanism and the entire existing first-party module catalogue,
+qualified to production-grade standards. Existing capabilities are a minimum, not a menu of candidates for removal.
+Breaking API changes remain acceptable before 1.0.
+
+### NeoCloud — the self-hosted application platform
+
+NeoCloud brings the convenience of platforms such as Cloudflare Workers to infrastructure you own. It embeds the
+NeoC VM in a persistent server environment, so developers can deploy Luau applications and use common platform
+abstractions rather than assemble infrastructure for every application.
+
+The initial audience is home and homelab operators. Start with a single machine, or use a NAS hosting a shared
+database and a pair of inexpensive compute nodes, such as Raspberry Pis, behind a load balancer. The aim is to
+keep applications available when a compute node fails, without requiring a separate application scheduler.
+
+Application execution is demand-driven: the node receiving a request retrieves the application from shared storage
+and activates it when needed. A warm application can remain resident while resources permit; memory pressure can
+trigger eviction, and subsequent requests can activate it again. Applications should not depend on affinity to a
+particular node or on local in-memory state surviving eviction.
+
+**RC1:** a production-grade hosting environment for home and homelab deployments, including single-machine operation,
+multi-machine resilience, HTTP services, scheduled events, queues, KV, SQL and the rest of the existing platform
+abstractions. The existing capability set is the minimum release scope; do not regress it. The exact catalogue is
+to be inventoried against the implementation. Enterprise fleet management is not the focus of this release.
+
+### NeoCloud Apps — personal computing on your own infrastructure
+
+[NeoCloud Apps](https://github.com/flying-dice/neocloud-apps) is an optional, Synology DSM-like desktop experience
+built on NeoCloud. It brings independently deployed web applications together through an integrated interface using
+iframes, while leaving NeoCloud available as a headless application platform in its own right.
+
+**RC1:** a useful collection of applications from day one, with breadth comparable in ambition to a NAS application
+ecosystem such as Synology's, rather than feature-for-feature parity. The exact launch portfolio is to be agreed;
+existing applications are the starting point.
+
+These are product goals and release commitments, not a claim that every capability is already shipped. The
+[NeoC requirements](crates/neoc/requirements/index.md) and
+[NeoCloud requirements](crates/neocloud/requirements/index.md) describe the detailed product behaviour and current
+qualification work.
 
 ## Install
 
