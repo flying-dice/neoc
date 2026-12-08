@@ -19,7 +19,7 @@ return {
 
 ## A native package
 
-The package's own manifest adds `native`. The module author writes `module` and `alias`; releasing fills in `abi` and one entry per target.
+*Deferred with the publisher ([NEOC-759](https://flying-dice.atlassian.net/browse/NEOC-759)).* Today a native package's binaries are its per-target release archives, each with a `.sha256`, and its README gives the commands that fetch them (Developing). Later, the package's own manifest is to add `native`: the module author writes `module` and `alias`, and releasing fills in `abi` and one entry per target.
 
 ```luau
 native = {

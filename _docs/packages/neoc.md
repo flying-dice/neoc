@@ -1,6 +1,6 @@
 # Packages in neoc
 
-A package is Luau source you install from a Git revision with Lute's package manager. The same package runs unchanged on Lute and neoc. Everything below is a manual step: neoc runs no install or link command of its own, and nothing fetches binaries for you ([design 009](../../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md)). The example throughout is [neoc-rc](https://github.com/flying-dice/neoc-rc), whose CI follows these steps in a fresh project on Linux, macOS and Windows.
+A package is Luau source you install from a Git revision with Lute's package manager. The same package runs unchanged on Lute and neoc. Everything below is a manual step: neoc runs no install or link command of its own, and nothing fetches binaries for you ([design 009](../../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md)). The example throughout is [neoc-rc](https://github.com/flying-dice/neoc-rc), whose CI follows these steps in a fresh project on Linux x86-64, Linux arm64 and macOS arm64. The examples pin neoc-rc's commit `7c95ac4` by its full SHA. Its first release, `v0.1.0`, isn't tagged yet; once it is, use `v0.1.0` in its place.
 
 ## Use a package
 
@@ -12,20 +12,20 @@ A package is Luau source you install from a Git revision with Lute's package man
    		name = "myapp",
    		version = "0.1.0",
    		dependencies = {
-   			rc = { rev = "v0.1.0", source = "https://github.com/flying-dice/neoc-rc", sourceKind = "github" },
+   			rc = { rev = "7c95ac434aea60690c2df17f87e2737b513eba48", source = "https://github.com/flying-dice/neoc-rc", sourceKind = "github" },
    		},
    	},
    }
    ```
 
-2. Install it with the Lute binary: `lute pkg install`. It writes `Packages/rc@v0.1.0` and `loom.lock.luau`, and no aliases.
+2. Install it with the Lute binary: `lute pkg install`. It writes `Packages/rc@<rev>` and `loom.lock.luau`, and no aliases.
 3. Alias it in your project's `.luaurc`. Neither runtime reads `loom.lock.luau`, so `require("@rc")` needs this line:
 
    ```json
-   { "aliases": { "rc": "./Packages/rc@v0.1.0" } }
+   { "aliases": { "rc": "./Packages/rc@7c95ac434aea60690c2df17f87e2737b513eba48" } }
    ```
 
-   Without an alias, `require("./Packages/rc@v0.1.0")` works too. Change the line when you change `rev`.
+   An alias's name is yours to choose: with `"config": "./Packages/rc@7c95ac434aea60690c2df17f87e2737b513eba48"` you write `require("@config")`. Without an alias, `require("./Packages/rc@7c95ac434aea60690c2df17f87e2737b513eba48")` works too. Change the line when you change `rev`.
 4. Run it, with the grants the package's README names:
 
    ```sh
@@ -39,21 +39,21 @@ Point an alias at the package's entry. Lute 1.0.0 looks for `src/init.luau`, `sr
 
 A package's files find their aliases by searching upwards from the package's folder, and reach your `.luaurc`. So your `.luaurc` aliases every name used anywhere in the app: your dependencies, and each name your packages require. A package's README lists the names it requires. neoc-rc's `@rc/simd` requires `@simd_json`, so an app that uses `@rc/simd` also aliases `simd_json`.
 
-It is one set of names for the whole app. Two packages can't use one name for different things, and an app can't hold two revisions of one package.
+Your own code can use any name for a package (`config` above), but a name a package requires must be aliased under exactly that name. It is one set of names for the whole app. Two packages can't use one name for different things, and an app can't hold two revisions of one package.
 
 ## A package that uses a native module
 
 Lute's installer fetches source, not binaries. For a native module (a `.so` on Linux, a `.dylib` on macOS), follow the commands in its README: they download the release archive for your machine, check its `.sha256` and rename the library into `native/`. For example, see [simd_json's "Get the library"](https://github.com/flying-dice/neoc-vnd-simd-json#get-the-library). Then alias the library and grant it by its file name, not the alias:
 
 ```json
-{ "aliases": { "rc": "./Packages/rc@v0.1.0", "simd_json": "./native/simd_json" } }
+{ "aliases": { "rc": "./Packages/rc@7c95ac434aea60690c2df17f87e2737b513eba48", "simd_json": "./native/simd_json" } }
 ```
 
 ```sh
 neoc run --allow simd_json,@lute/fs,@lute/process,@lute/system main.luau
 ```
 
-Each machine fetches its own library, so don't commit `native/`. Native modules aren't supported on Windows. A pure-Luau package works there.
+Each machine fetches its own library, so don't commit `native/`. Native modules aren't supported on Windows. A pure-Luau package runs there on Lute. neoc 0.3.0's Windows binary doesn't start on a stock machine (it needs MinGW's `libstdc++-6.dll`); the release build is being fixed, so run neoc on Windows from the next release.
 
 ## Publish a package
 
