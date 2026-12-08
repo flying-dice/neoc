@@ -58,4 +58,13 @@ t.test("an incompatible fixture or allocation needs a new calibration", function
 	t.assertEqual(source_for_replay(new, old, problems), nil)
 end)
 
+t.test("a pre-port reference's environment.python does not stop a replay", function()
+	local old, new, problems = setup()
+	old.cli.environment.python = "3.12.1"
+	new.modules.runner.cpu_model = "cpu-B"
+	t.assertEqual(source_for_replay(new, old, problems), string.rep("a", 40))
+	new.cli.environment.cpuset = "2,3"
+	t.assertEqual(source_for_replay(new, old, problems), nil)
+end)
+
 t.run()

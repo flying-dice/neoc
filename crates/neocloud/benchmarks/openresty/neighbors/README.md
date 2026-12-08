@@ -32,10 +32,10 @@ receive time. This fixture exercises CPU contention between apps on one node.
 
 ## Run
 
-Use Docker Compose with at least seven available CPU IDs and Python 3. From the repo root:
+Use Docker Compose with at least seven available CPU IDs. From the repo root:
 
 ```sh
-BENCH_RESULTS=/tmp/neoc-ten-apps crates/neocloud/benchmarks/openresty/neighbors/run.sh
+BENCH_RESULTS=/tmp/neoc-ten-apps crates/neocloud/benchmarks/openresty/neighbors/measure.sh
 ```
 
 The wrapper creates and tears down its own Docker project. It builds NeoCloud
@@ -65,7 +65,7 @@ for pool in 1 2 4; do
     BENCH_VM_POOL_SIZE="$pool" BENCH_RESULTS="/tmp/neoc-io-pool-$pool" \
         NEIGHBOR_OPENRESTY_TOPOLOGY=shared \
         NEIGHBOR_NOISE_OPERATION=io NEIGHBOR_DURATION=8 \
-        crates/neocloud/benchmarks/openresty/neighbors/run.sh
+        crates/neocloud/benchmarks/openresty/neighbors/measure.sh
 done
 ```
 

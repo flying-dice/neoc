@@ -65,6 +65,9 @@ function grade_libraries.source_for_replay(candidate, reference, problems)
 		local now = pylib.deepcopy(candidate[lane][key])
 		past.cpu_model = nil
 		now.cpu_model = nil
+		-- the Luau CLI tool writes no `python` field, so a pre-port reference's is ignored (as in cli_cases.grade)
+		past.python = nil
+		now.python = nil
 		if not pylib.equal(now, past) then
 			return nil
 		end

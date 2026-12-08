@@ -4,7 +4,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 mode=${1:-}
 case "$mode" in
     mixed) command=("$here/../openresty/run.sh") ;;
-    cpu|io) export NEIGHBOR_NOISE_OPERATION=$mode; command=("$here/../openresty/neighbors/run.sh") ;;
+    cpu|io) export NEIGHBOR_NOISE_OPERATION=$mode; command=("$here/../openresty/neighbors/measure.sh") ;;
     cli)
         shift
         if [ "$#" -eq 0 ]; then echo "Usage: capture.sh cli <neoc executable> [args...]" >&2; exit 2; fi
