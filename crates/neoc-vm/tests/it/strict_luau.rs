@@ -140,6 +140,7 @@ const REFUSED: &[(&str, &str, u32)] = &[
         2,
     ),
     ("lute.luau", "local fs = require(\"@lute/fs\")\nlocal n: number = fs.exists(\"x\")\n", 2),
+    ("assert.luau", "local s: string = assert(tonumber(\"1\"))\n", 1),
 ];
 
 /// The same APIs used as they are meant to be: no error.
@@ -159,6 +160,10 @@ end)
 local _ = task.spawn(function()
 \treturn 1, 2
 end)
+-- assert returns every argument it was given, with the first no longer nil
+local first: number, last: number? = assert(string.find(\"abc\", \"b\"))
+local _ = base64.encode(assert(decoded))
+local _ = { first, last }
 ";
 
 #[test]

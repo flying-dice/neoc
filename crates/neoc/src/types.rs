@@ -76,7 +76,7 @@ pub fn write(project: &Path) -> Result<(PathBuf, usize), String> {
     let version = staged.path().join(VERSION);
     std::fs::write(&version, format!("{}\n", env!("CARGO_PKG_VERSION"))).map_err(io(&version))?;
     let target = parent.join("types");
-    publish(staged, &target, |from, to| std::fs::rename(from, to))?;
+    publish(staged, &target, |from, to| std::fs::rename(from, to)).map_err(|e| e.message)?;
     Ok((target, files.len() + 1))
 }
 
@@ -112,52 +112,65 @@ fn is_reparse_point(_meta: &std::fs::Metadata) -> bool {
     false
 }
 
-/// Puts the `staged` set at `target` with `rename`. What was at `target` is moved aside first (a link or a file there
-/// is removed, never followed), and moved back when the new set cannot be put in place; it is deleted only once the
-/// new set is there.
+/// Why [`publish`] failed, and where the previous set was left when it could not be put back.
+#[derive(Debug)]
+struct Unpublished {
+    message: String,
+    kept: Option<PathBuf>,
+}
+
+/// What a failed file operation on `path` leaves [`publish`] with: nothing moved aside is kept.
+fn failed(path: &Path) -> impl Fn(std::io::Error) -> Unpublished + '_ {
+    move |e| Unpublished {
+        message: io(path)(e),
+        kept: None,
+    }
+}
+
+/// Puts the `staged` set at `target` with `rename`. Whatever is at `target` (a folder, a file, a link, a junction) is
+/// moved aside first by renaming it, which moves a link itself and never follows it, and moved back when the new set
+/// cannot be put in place; it is deleted only once the new set is there. When it cannot be moved back either, it is
+/// kept where it was moved and the error names that place.
 fn publish(
     staged: tempfile::TempDir,
     target: &Path,
     rename: impl Fn(&Path, &Path) -> std::io::Result<()>,
-) -> Result<(), String> {
+) -> Result<(), Unpublished> {
     let parent = target.parent().unwrap_or(Path::new("."));
-    let mut kept = None;
+    let mut aside = None;
     match std::fs::symlink_metadata(target) {
-        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() && !is_reparse_point(&meta) => {
-            let aside = tempfile::Builder::new()
+        Ok(_) => {
+            let folder = tempfile::Builder::new()
                 .prefix(".types-old-")
                 .tempdir_in(parent)
-                .map_err(io(parent))?;
-            let old = aside.path().join("types");
-            rename(target, &old).map_err(io(target))?;
-            kept = Some((aside, old));
+                .map_err(failed(parent))?;
+            let old = folder.path().join("types");
+            rename(target, &old).map_err(failed(target))?;
+            aside = Some((folder, old));
         }
-        Ok(meta) if meta.is_dir() && is_reparse_point(&meta) => {
-            // a junction is removed as a folder entry, without touching what it points at
-            std::fs::remove_dir(target).map_err(io(target))?;
-        }
-        Ok(_) => std::fs::remove_file(target).map_err(io(target))?,
-        Err(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(failed(target)(e)),
     }
     if let Err(e) = rename(staged.path(), target) {
-        let mut said = io(target)(e);
-        if let Some((_, old)) = &kept
-            && let Err(back) = rename(old, target)
+        let mut unpublished = failed(target)(e);
+        if let Some((folder, old)) = aside
+            && let Err(back) = rename(&old, target)
         {
-            said = format!(
-                "{said}; the previous set is kept at {}: {back}",
+            unpublished.message = format!(
+                "{}; the previous one is kept at {}: {back}",
+                unpublished.message,
                 old.display()
             );
             // it stays where it is for the person to recover
-            if let Some((aside, _)) = kept.take() {
-                let _ = aside.keep();
-            }
+            let _ = folder.keep();
+            unpublished.kept = Some(old);
         }
-        return Err(said);
+        return Err(unpublished);
     }
-    // the new set is in place: the staging folder is now `target`, and the old set goes with its folder
+    // the new set is in place: the staging folder is now `target`, and what was there goes with its folder (a link
+    // in it is removed, not followed)
     let _ = staged.keep();
-    drop(kept);
+    drop(aside);
     Ok(())
 }
 
@@ -207,7 +220,8 @@ mod tests {
                 std::fs::rename(from, to)
             }
         })
-        .unwrap_err();
+        .unwrap_err()
+        .message;
         assert!(err.contains("refused"), "{err}");
         assert_eq!(
             std::fs::read_to_string(target.join("old.luau")).unwrap(),
@@ -240,18 +254,40 @@ mod tests {
             }
         })
         .unwrap_err();
-        assert!(err.contains("the previous set is kept at"), "{err}");
-        let kept = err
-            .split("kept at ")
-            .nth(1)
-            .unwrap()
-            .split(':')
-            .next()
-            .unwrap();
+        assert!(
+            err.message.contains("the previous one is kept at"),
+            "{err:?}"
+        );
+        let kept = err.kept.expect("the place it was kept");
         assert_eq!(
-            std::fs::read_to_string(Path::new(kept).join("old.luau")).unwrap(),
+            std::fs::read_to_string(kept.join("old.luau")).unwrap(),
             "old"
         );
+    }
+
+    #[test]
+    fn a_file_where_the_definitions_go_is_put_back_when_the_new_set_cannot_be_put_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("types");
+        std::fs::write(&target, "mine").unwrap();
+        let staged = tempfile::Builder::new()
+            .prefix(".types-")
+            .tempdir_in(dir.path())
+            .unwrap();
+        let staged_path = staged.path().to_path_buf();
+        let err = publish(staged, &target, |from, to| {
+            if from == staged_path {
+                Err(std::io::Error::other("refused"))
+            } else {
+                std::fs::rename(from, to)
+            }
+        })
+        .unwrap_err();
+        assert!(
+            err.message.contains("refused") && err.kept.is_none(),
+            "{err:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "mine");
     }
 
     #[cfg(unix)]

@@ -43,7 +43,7 @@ declare _NEOC_ARGS: { string }?
 --- Returns its arguments when `value` is neither `nil` nor `false`; otherwise raises `message`, whatever it is. A
 --- message that is not a string is raised as it is, so `assert(fs.read(path))` raises the error the call returned.
 --- (luau-lsp's own `assert` takes only a string message.)
-declare function assert<T>(value: T?, message: any?, ...: any): T
+declare assert: (<T>(value: T?) -> T) & (<T, M, A...>(value: T?, message: M, A...) -> (T, M, A...))
 ";
 
 /// What a stream is, declared in each module that uses one (`mlua_ir::Stream<T, E>`).

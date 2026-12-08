@@ -466,9 +466,17 @@ fn write(dir: &Path, kind: Kind, vars: &Vars<'_>) -> Result<Vec<PathBuf>, String
         .filter(|(path, _)| std::fs::symlink_metadata(dir.join(path)).is_ok())
         .map(|(path, _)| path.display().to_string())
         .collect();
-    // the type definitions are written after the files, whole, into a folder of their own
-    if kind.writes_types() && dir.join(crate::types::DIR).exists() {
-        taken.push(crate::types::DIR.to_owned());
+    // the type definitions are written after the files, whole, into a folder of their own: `.neoc` must be the
+    // project's own folder and `.neoc/types` free (a link there, even one to nothing, is taken), checked before any
+    // file is written so a refusal leaves nothing behind
+    if kind.writes_types() {
+        let neoc = dir.join(".neoc");
+        if std::fs::symlink_metadata(&neoc).is_ok() {
+            crate::types::own_folder(&neoc)?;
+        }
+        if std::fs::symlink_metadata(dir.join(crate::types::DIR)).is_ok() {
+            taken.push(crate::types::DIR.to_owned());
+        }
     }
     if !taken.is_empty() {
         return Err(format!(
@@ -629,6 +637,43 @@ mod tests {
         let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
         assert!(err.contains("README.md"), "a dangling link is taken: {err}");
         assert!(!elsewhere.path().join("nothing-yet").exists());
+    }
+
+    #[test]
+    fn a_neoc_that_is_not_the_projects_own_folder_is_refused_before_anything_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".neoc"), "mine").unwrap();
+        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
+        assert!(
+            err.contains(".neoc") && err.contains("is not a folder"),
+            "{err}"
+        );
+        assert!(!dir.path().join("main.luau").exists() && !dir.path().join(".luaurc").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_neoc_or_types_link_is_refused_before_anything_is_written() {
+        let elsewhere = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), dir.path().join(".neoc")).unwrap();
+        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
+        assert!(err.contains(".neoc") && err.contains("is a link"), "{err}");
+        assert!(!dir.path().join("main.luau").exists());
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".neoc")).unwrap();
+        std::os::unix::fs::symlink(
+            elsewhere.path().join("nothing-yet"),
+            dir.path().join(crate::types::DIR),
+        )
+        .unwrap();
+        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
+        assert!(
+            err.contains(".neoc/types"),
+            "a dangling link is taken: {err}"
+        );
+        assert!(!dir.path().join("main.luau").exists());
     }
 
     #[test]
