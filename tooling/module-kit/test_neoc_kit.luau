@@ -1174,7 +1174,7 @@ suite("Staging", function(case)
 		eq(K.json.loads(K.read_text(folder .. "/.luaurc")).aliases[cfg.name], "./mine")
 	end)
 
-	case("a .luaurc the kit cannot rewrite, or a .config.luau, stops the bench and names the alias to add", function(ctx)
+	case("a .luaurc the kit cannot rewrite, or a .config.luau, without the module's alias stops the bench and names it", function(ctx)
 		for _, files in {
 			{ ["bench/.luaurc"] = '{\n  "aliases": { "util": "./util", }, // mine\n}\n' },
 			{ ["bench/.config.luau"] = "return { luau = { aliases = { util = './util' } } }\n" },
@@ -1184,6 +1184,33 @@ suite("Staging", function(case)
 			contains(err.message, `"{cfg.name}": "{K.module_alias_target(cfg)}"`)
 		end
 	end)
+
+	-- each form of the bench folder's own configuration that names the module is kept as it is, and neoc, run in the
+	-- staged folder, resolves `@m` through it (to a Luau file standing in for the library, so no build is needed)
+	for _, form in {
+		{ "a .luaurc with comments and trailing commas", ".luaurc", '{\n  "aliases": { "m": "./lib/m", }, // mine\n}\n' },
+		{ "a .config.luau", ".config.luau", "return { luau = { aliases = { m = './lib/m' } } }\n" },
+		{ "a plain .luaurc", ".luaurc", '{"aliases": {"m": "./lib/m"}}' },
+	} do
+		case(`the bench folder's {form[1]} naming the module is kept, and neoc resolves the alias through it`, function(ctx)
+			local neocBin = realNeoc()
+			if not neocBin then
+				return skip(`Stage: {form[1]} naming the module resolves in neoc`, "no neoc: set KIT_NEOC")
+			end
+			local text = form[3]
+			local cfg, passed, folder = stageWith(ctx, { [`bench/{form[2]}`] = text, ["bench/lib/m.luau"] = 'return "staged"\n' })
+			ok(passed, tostring(folder))
+			eq(K.read_text(P.join(folder, form[2])), text)
+			ok(not (form[2] == ".config.luau" and P.exists(P.join(folder, ".luaurc"))), "no .luaurc hides the .config.luau")
+			local run = K.subprocess_run(
+				{ neocBin, "run", "--no-prompt", "-e", "print(require('@m'))" },
+				{ cwd = folder, capture_output = true }
+			)
+			eq(run.returncode, 0, run.stderr)
+			contains(run.stdout, "staged")
+			local _ = cfg
+		end)
+	end
 
 	local function staged(ctx, bench: string, reference: string, env)
 		local module = newModule(
