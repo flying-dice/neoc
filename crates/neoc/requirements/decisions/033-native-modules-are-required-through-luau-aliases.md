@@ -11,6 +11,10 @@ Decided by the product owner, 6 December 2026. A third-party native module (a Ru
 
 One rule for Luau and native files keeps require-by-string the only lookup, as Lute's users know it, and aliases already let a project say where its native libraries are.
 
+## Amended by decision 041 (8 December 2026)
+
+`@neocloud` is reserved alongside `@neoc`, `@lute`, `@std` and `@batteries`: NeoCloud's built-in modules are `@neocloud/*` (`@neocloud/http`), replacing the `neocloud:` names ([NEOC-751](https://flying-dice.atlassian.net/browse/NEOC-751)). A native package's aliases are written into the project's root `.luaurc` after installing and into an app's archive by the build ([design 009](../designs/009-app-archives-and-native-packages.md)).
+
 ## Related
 
 - Story: [Use a native module](../stories/010-use-a-native-module.md)
