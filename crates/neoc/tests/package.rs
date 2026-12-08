@@ -608,8 +608,8 @@ end
 
 /// A package, whether a folder or an archive, reads only its own files (decision 014): `outside.luau`, which is on
 /// disk beside it and which a loose script in the same folder reaches by `..` and by an alias, is not found from inside
-/// the package by `..` past its root, by an absolute alias (a package carries no hidden files, so no `.luaurc`), by an
-/// absolute name, or by an absolute `package.path`.
+/// the package by `..` past its root, by an absolute alias (the package's own `.luaurc` names it, but a jump to a path
+/// outside the package finds nothing), by an absolute name, or by an absolute `package.path`.
 #[test]
 fn a_package_reaches_no_file_outside_it_by_a_climb_an_absolute_alias_a_name_or_a_path() {
     let dir = tempdir().unwrap();
@@ -646,7 +646,7 @@ fn a_package_reaches_no_file_outside_it_by_a_climb_an_absolute_alias_a_name_or_a
             "{package}: {out}"
         );
         assert!(
-            lines[1].contains("@outside is not a valid alias"),
+            lines[1].contains("could not jump to alias"),
             "{package}: {out}"
         );
         assert!(lines[2].contains("not found"), "{package}: {out}");
