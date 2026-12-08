@@ -9,9 +9,9 @@
   import type { NodeView } from "$lib/types";
 
   /**
-   * One node: its health, its heartbeat, the apps it has loaded and the native modules its operator installed.
-   * `clusterNative` is every native module installed anywhere in the cluster: one this node lacks is flagged, because an
-   * app granted it can't load here.
+   * One node: its health, its heartbeat, the apps it has loaded and the native modules it offers (none until an app
+   * carries its own in its `.app.ntar`, NEOC-768). `clusterNative` is every native module offered anywhere in the
+   * cluster: one this node lacks is flagged, because an app granted it can't load here.
    */
   let { node, servingYou = false, clusterNative = [] }: { node: NodeView; servingYou?: boolean; clusterNative?: string[] } = $props();
   const missing = $derived(clusterNative.filter((module) => !node.native.includes(module)));

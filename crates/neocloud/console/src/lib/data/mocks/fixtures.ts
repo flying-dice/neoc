@@ -162,9 +162,9 @@ export const offered: OfferedModule[] = [
     json: "JSON handles onto Rust-held documents", log: "Write leveled log lines", regex: "Regular expressions", unicode: "Unicode text: graphemes, normalisation, width",
     url: "Parse and build URLs", websocket: "Outgoing WebSocket connections to any host",
   }),
-  // installed by the node's operator: bare names, with the summary from the library's `<name>.json`
+  // the shape NEOC-768 will offer once an app carries natives in its `.app.ntar`; a real node offers none today
   { module: "hello_native", kind: "native", summary: "Greets people, natively" },
-  { module: "sqlite_ext", kind: "native", summary: "Native module installed on this node" },
+  { module: "sqlite_ext", kind: "native", summary: "Native module from an app's .app.ntar" },
 ];
 /** An app's grants as the endpoint answers: pending is the declared modules not granted. */
 export const grantsOf = (granted: string[], declared: string[]): Grants => ({ granted, declared, pending: declared.filter((m) => !granted.includes(m)), offered });

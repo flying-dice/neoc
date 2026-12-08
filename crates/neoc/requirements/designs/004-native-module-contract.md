@@ -79,7 +79,7 @@ The ABI check is a fixed string compare today. Whether it should become a range 
 
 ## Notes
 
-The module is trusted by bare name; it has the process's full power. The same check (`open and compare`) is what an operator's start-up check of every library uses in NeoCloud.
+The module is trusted once it is granted; it has the process's full power. NeoCloud loads no native module today; when an app carries its own in its `.app.ntar` (NEOC-768), the same check (`open and compare`) applies to it.
 
 ## Related
 
