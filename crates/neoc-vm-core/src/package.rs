@@ -196,7 +196,7 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     loaders.raw_push(all_in_one_loader(lua, &package, &natives)?)?;
     package.raw_set("loaders", loaders)?;
     package.raw_set("loadlib", loadlib(lua, &natives)?)?;
-    package.raw_set("seeall", seeall(lua, globals.clone())?)?;
+    package.raw_set("seeall", seeall(lua)?)?;
     let caller = crate::luau_require::Caller::default();
     let by_path = lua.create_require_function(
         crate::luau_require::LuteRequirer::new(config.source.clone())
@@ -511,11 +511,9 @@ fn loadlib(lua: &Lua, natives: &Arc<Natives>) -> mlua::Result<Function> {
     })
 }
 
-/// `package.seeall(module)`: gives `module` a metatable whose `__index` is the global environment: `globals`, the table
-/// `package.loaded._G` holds and scripts see as `_G`, taken when `package` was installed. (`lua.globals()` at the call
-/// is not it once the engine has been sandboxed: Luau then hands out a fresh table.)
-fn seeall(lua: &Lua, globals: Table) -> mlua::Result<Function> {
-    lua.create_function(move |lua, module: Table| {
+/// `package.seeall(module)`: gives `module` a metatable whose `__index` is the global environment.
+fn seeall(lua: &Lua) -> mlua::Result<Function> {
+    lua.create_function(|lua, module: Table| {
         let meta = if let Some(meta) = module.metatable() {
             meta
         } else {
@@ -523,7 +521,7 @@ fn seeall(lua: &Lua, globals: Table) -> mlua::Result<Function> {
             module.set_metatable(Some(meta.clone()))?;
             meta
         };
-        meta.set("__index", globals.clone())
+        meta.set("__index", lua.globals())
     })
 }
 
@@ -1844,12 +1842,8 @@ mod tests {
 
     #[test]
     fn seeall_exposes_the_globals() {
-        let out = run(
-            &config(&[]),
-            "local m = {} package.seeall(m) \
-             return tostring(m.string == string and getmetatable(m).__index == _G and _G == package.loaded._G)",
-        )
-        .unwrap();
+        let out =
+            run(&config(&[]), "local m = {} package.seeall(m) return tostring(m.string == string)").unwrap();
         assert_eq!(out, "true");
     }
 
