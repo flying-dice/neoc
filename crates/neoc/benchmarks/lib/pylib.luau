@@ -668,17 +668,15 @@ function pylib.remove(path: string)
 	end
 end
 
+--- shutil.rmtree. `rm -rf`, which removes a symbolic link itself: a recursive delete written in Luau followed a link to a
+--- folder into the folder it pointed at.
 function pylib.rmtree(path: string)
-	if not fs.exists(path) then
-		return
+	if path == "" or path == "/" then
+		error("refusing to remove " .. path, 0)
 	end
-	if fs.type(path) == "dir" then
-		for _, name in pylib.listdir(path) do
-			pylib.rmtree(path .. "/" .. name)
-		end
-		fs.rmdir(path)
-	else
-		fs.remove(path)
+	local removed = pylib.run({ "rm", "-rf", path })
+	if removed.code ~= 0 then
+		error(`could not remove {path}: {removed.stderr}`, 0)
 	end
 end
 
@@ -809,7 +807,7 @@ function pylib.run(argv: { string }, options: { cwd: string?, env: { [string]: s
 	local ok, result = pcall(process.run, wrapped, { cwd = opts.cwd, env = env or table.clone(process.env) })
 	local stdout = if pylib.exists(scratch .. "/out") then pylib.read(scratch .. "/out") else ""
 	local stderr = if pylib.exists(scratch .. "/err") then pylib.read(scratch .. "/err") else ""
-	pylib.rmtree(scratch)
+	process.run({ "rm", "-rf", scratch })
 	if not ok then
 		error(result, 0)
 	end

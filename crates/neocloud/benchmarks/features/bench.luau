@@ -847,13 +847,33 @@ local function lute_run(script: string, args, cwd: string, env, log: string?)
 end
 
 --- The tests of a spec suite and the criteria each encodes ({ id, criteria } in registration order), read by
---- spec/items.luau without running any (crates/neocloud/benchmarks/features/spec-items.luau is its source).
+--- spec-items.luau (beside this file) without running any. spec/harness/proc.luau finds the repository from the entry
+--- script's folder, so the script runs from a scratch root that holds a copy of spec/ with the script beside run.luau and
+--- links to the repository's other folders; nothing in the checkout is written.
 function bench.spec_items(suite: string)
-	local script = SPEC_ROOT .. "/spec/items.luau"
-	if not pylib.isFile(script) then
-		error(`{script} is missing: copy features/spec-items.luau there`, 0)
+	local script = HERE .. "/spec-items.luau"
+	local root = pylib.mkdtemp("neoc-spec-items-")
+	local ok, result = pcall(function()
+		local copied = pylib.run({ "cp", "-R", SPEC_ROOT .. "/spec", root .. "/spec" })
+		if copied.code ~= 0 then
+			error(`could not copy spec/: {copied.stderr}`, 0)
+		end
+		pylib.write(root .. "/spec/items.luau", pylib.read(script))
+		for _, name in { "crates", "scripts", "examples", "tooling" } do
+			if pylib.exists(SPEC_ROOT .. "/" .. name) then
+				local linked = pylib.run({ "ln", "-s", SPEC_ROOT .. "/" .. name, root .. "/" .. name })
+				if linked.code ~= 0 then
+					error(`could not link {name}: {linked.stderr}`, 0)
+				end
+			end
+		end
+		return pylib.run(lute_run(root .. "/spec/items.luau", { suite }), { cwd = root })
+	end)
+	-- `rm -rf` removes the links themselves; a recursive delete in Luau would follow them into the checkout
+	pylib.run({ "rm", "-rf", root })
+	if not ok then
+		error(result, 0)
 	end
-	local result = pylib.run(lute_run(script, { suite }), { cwd = SPEC_ROOT })
 	if result.code ~= 0 then
 		error(`Spec collection failed for {suite} ({result.code}): {string.sub(result.stdout .. result.stderr, 1, 600)}`, 0)
 	end

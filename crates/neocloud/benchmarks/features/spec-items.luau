@@ -1,10 +1,11 @@
 --!nocheck
 -- The tests of a spec suite and the acceptance criteria each encodes, without running any of them. bench.luau reads it.
 --
--- THIS FILE BELONGS AT spec/items.luau (copy it there): spec/harness/proc.luau finds the repository from the entry
--- script's folder, so the script has to sit beside spec/run.luau. Then:
+-- bench.luau runs it from a scratch root: spec/harness/proc.luau finds the repository from the entry script's folder, so
+-- bench.spec_items copies spec/ to a temporary folder, puts this file there as spec/items.luau and links the checkout's
+-- other folders beside it. Run by hand the same way, or through `bench.luau validate`:
 --
---   scripts/lute.sh run spec/items.luau <neoc|neocloud>
+--   lute run <root>/spec/items.luau <neoc|neocloud>
 --
 -- Prints {"suite": S, "items": [{"id": "<suite>/<file>::<name>", "criteria": [[project, story, ac], ...]}]} as JSON. It loads
 -- the suite's spec files the way spec/run.luau does (each index entry, in order) but hands them a scope whose `test`
@@ -39,7 +40,7 @@ end
 
 local suite = process.args[2]
 if suite ~= "neoc" and suite ~= "neocloud" then
-	print("usage: scripts/lute.sh run spec/items.luau <neoc|neocloud>")
+	print("usage: items.luau <neoc|neocloud>")
 	process.exit(2)
 end
 

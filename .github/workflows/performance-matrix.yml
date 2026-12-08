@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
       - name: Test the measurement and evidence gates
         run: |
-          for test in test_bench test_accept test_grade_libraries test_ratio_lanes test_cli_cases test_migrate_spec_ids platform/test_measure ../../../neoc/benchmarks/lib/test_pylib; do
+          for test in test_bench test_accept test_grade_libraries test_ratio_lanes test_cli_cases test_migrate_spec_ids test_coverage_check platform/test_measure ../../../neoc/benchmarks/lib/test_pylib; do
             "$GITHUB_WORKSPACE/scripts/lute.sh" run crates/neocloud/benchmarks/features/$test.luau
           done
           # compose's `measure` service still runs platform/measure.py (an image with Python and no Lute)
@@ -50,7 +50,7 @@ jobs:
       - run: ${{ github.workspace }}/scripts/lute.sh run crates/neocloud/benchmarks/features/bench.luau validate --out "$RUNNER_TEMP/inventory"
       - name: Verify the published coverage matrix
         if: github.event_name == 'push' || inputs.mode == 'check'
-        run: diff -u crates/neocloud/benchmarks/features/references/coverage.csv "$RUNNER_TEMP/inventory/coverage.csv"
+        run: ${{ github.workspace }}/scripts/lute.sh run crates/neocloud/benchmarks/features/coverage_check.luau crates/neocloud/benchmarks/features/references/coverage.csv "$RUNNER_TEMP/inventory/coverage.csv"
       - working-directory: crates/neoc/benchmarks/openresty
         run: |
           "$GITHUB_WORKSPACE/scripts/lute.sh" run test_ratio_gate.luau

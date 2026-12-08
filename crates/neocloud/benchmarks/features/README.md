@@ -10,7 +10,7 @@ spec/.venv/bin/pip install -r spec/requirements.txt
 PATH="$PWD/spec/.venv/bin:$PATH" scripts/lute.sh run crates/neocloud/benchmarks/features/bench.luau validate --out .tmp/feature-inventory
 ```
 
-The runner is Luau on the pinned Lute (`scripts/lute.sh`). Each lane runs under the Luau spec runner (`spec/run.luau`, with `--receipts`); `spec/items.luau` lists the tests and the criteria they encode for `validate` (its source is [spec-items.luau](spec-items.luau)). Only the console's Playwright lane, `neocloud-ui`, is still pytest: it needs `python3` with the spec environment's `bin` first on the `PATH`, and the `feature_receipts.py` plugin.
+The runner is Luau on the pinned Lute (`scripts/lute.sh`). Each lane runs under the Luau spec runner (`spec/run.luau`, with `--receipts`); [spec-items.luau](spec-items.luau) lists the tests and the criteria they encode for `validate` (it runs from a temporary copy of `spec/`, so nothing in the checkout is written). Only the console's Playwright lane, `neocloud-ui`, is still pytest: it needs `python3` with the spec environment's `bin` first on the `PATH`, and the `feature_receipts.py` plugin.
 
 Open `coverage.csv` from the `performance-inventory-<attempt>` artifact for one row per acceptance criterion. Each row names its collected tests, matching OpenResty workload IDs and known coverage limits. Execution results are in the measurement artifacts. The output also includes the requirement text, acceptance status in the vault, the collected parametrized tests, comparison scope and documented coverage gaps. Validation exits nonzero on a stale story classification, uncovered criterion without a gap entry, gap entry with a new test, missing platform module, invalid named spec or missing comparison fixture.
 
