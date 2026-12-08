@@ -90,6 +90,9 @@ local INERT = {
 	"scripts/lute-coverage.luau",
 	"scripts/lute-coverage.check.luau",
 	"scripts/lute.check.sh",
+	-- the PowerShell launcher's completion check and the path rules' unit tests: lint jobs on every change
+	"scripts/lute.check.ps1",
+	"scripts/tooling.test.luau",
 	-- the out-of-workspace lockfile check (lint, every change) and its unit tests; the images workflow lists with it on a
 	-- tag, which runs everything anyway
 	"scripts/lockfiles.luau",
@@ -110,11 +113,11 @@ local CONSOLE = "crates/neocloud/console/"
 local KIT_PACKAGES = { "neoc-module", "neoc-module-spec" }
 -- Examples are native-module and Luau projects the spec and `neoc`'s module tests build and run.
 local EXAMPLES = "examples/"
--- The Lute scoreboard (story 030): its script, its self-check, its fixtures, its floor and the pinned Lute that runs
+-- The Lute scoreboard (story 030) and the paired gate (story 037): their scripts, self-checks, fixtures, floor and the pinned Lute that runs
 -- them (scripts/lute.sh, scripts/lute.ps1). It runs the `neoc` binary over Lute's own tests, so it runs whenever `neoc`
 -- is affected (the Lute crates, `neoc-vm-core` and everything else `neoc` is built from, Lute's checkout included) and
 -- when any of its own files change, which select `neoc` so that the job that runs it builds the binary.
-local LUTE_SCOREBOARD = { "scripts/lute-tests", "scripts/lute.sh", "scripts/lute.ps1" }
+local LUTE_SCOREBOARD = { "scripts/lute-tests", "scripts/lute-paired", "scripts/lute-surface", "scripts/lute.sh", "scripts/lute.ps1" }
 -- Inputs both executable specs consume that Cargo's graph does not connect to the `neoc` package: the native fixture
 -- crate is excluded from the workspace and built by the harness (spec/harness/native.py) for the neoc spec and for the
 -- NeoCloud spec's native node. This one is an explicit, documented map: the harness builds it by a path in code, which

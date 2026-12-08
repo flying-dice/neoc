@@ -96,6 +96,15 @@ jobs:
         run: scripts/lute.sh run scripts/affected.test.luau
       - name: Test the lockfile check
         run: scripts/lute.sh run scripts/lockfiles.test.luau
+      # the paired gate's parsing and verdict (story 037): every way it fails closed, with no process and no neoc
+      - name: Test the paired Lute and neoc gate
+        run: scripts/lute.sh run scripts/lute-paired.test.luau
+      # the path rules every script shares (Windows drives, backslashes, UNC; Unix names left alone) and the PowerShell launcher's
+      # completion check, on a stand-in Lute
+      - name: Test the tooling's path rules
+        run: scripts/lute.sh run scripts/tooling.test.luau
+      - name: Check the PowerShell launcher's completion check
+        run: pwsh -NoProfile -File scripts/lute.check.ps1
       # both run only on a release, so a regression would first show on a tag
       - name: Test the release version stamp
         run: scripts/lute.sh run scripts/stamp-version.test.luau
@@ -292,3 +301,12 @@ jobs:
         run: |
           scripts/lute.sh run scripts/lute-tests.check.luau
           scripts/lute.sh run scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"
+      # Story 037's paired gate, one command: Lute's std and batteries test files (found by walking the pinned checkout, no
+      # list) run one by one on Lute v1.0.0 and on the `neoc` built above (this job's `cargo build`), compared file by file and case by case. It fails
+      # on a file either runtime omits or cannot finish, a skipped or lost case, a case count that differs between the
+      # runtimes, or any failed case on Lute or on neoc outside scripts/lute-tests.gaps.json (a listed case that passes
+      # fails it too). Linux only, like the scoreboard (the Windows host refuses `fs`'s symlink case on both runtimes).
+      # It runs after the wider scoreboard, in the `test (ubuntu-latest)` check, which is the required one.
+      - name: Lute and neoc paired suites (story 037)
+        if: env.ARGS != '' && matrix.os == 'ubuntu-latest' && needs.changes.outputs.lute == 'true'
+        run: scripts/lute.sh run scripts/lute-paired.luau

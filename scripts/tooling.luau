@@ -7,8 +7,13 @@
 
 local fs = require("@std/fs")
 local process = require("@lute/process")
+local system = require("@lute/system")
 
 local tooling = {}
+
+--- Whether this host is Windows: only there is `\` a path separator and `F:` a drive. On Unix both are legal characters of a
+--- file name, so every path rule below takes the platform as an argument (default: this host's) to be tested for both.
+tooling.windows = string.lower(system.os) == "windows_nt"
 
 local SIGNALS: { [string]: number } = {
 	SIGHUP = 1,
@@ -78,7 +83,22 @@ end
 
 --- Writes to stderr, with a newline.
 function tooling.eprint(message: string)
-	tooling.run({ "sh", "-c", 'printf "%s\\n" "$TOOLING_MESSAGE" >&2' }, { stdio = "inherit", env = { TOOLING_MESSAGE = message } })
+	local told = tooling.run({ "sh", "-c", 'printf "%s\\n" "$TOOLING_MESSAGE" >&2' },{ stdio = "inherit", env = { TOOLING_MESSAGE = message } })
+	if told.exitcode == 0 then
+		return
+	end
+	-- no `sh` (a Windows host without Git's Unix tools on PATH), or it failed: PowerShell writes it, and a message no shell
+	-- can write goes to stdout, so a diagnostic is never lost
+	if tooling.windows then
+		local ps = tooling.run(
+			{ "powershell", "-NoProfile", "-NonInteractive", "-Command", "[Console]::Error.WriteLine($env:TOOLING_MESSAGE)" },
+			{ stdio = "inherit", env = { TOOLING_MESSAGE = message } }
+		)
+		if ps.exitcode == 0 then
+			return
+		end
+	end
+	print(message)
 end
 
 --- Runs `main` and exits with its status (a number it returns, else 0); an error it raises is printed to stderr, exit 1.
@@ -234,6 +254,112 @@ function tooling.keys(map: { [string]: any }): { string }
 	end
 	table.sort(out)
 	return out
+end
+
+--- A path with forward slashes only, as Cargo writes it on Windows. On Unix a backslash is part of a name and nothing changes.
+function tooling.slashes(path: string, windows: boolean?): string
+	if windows == nil then
+		windows = tooling.windows
+	end
+	if not windows then
+		return path
+	end
+	return (string.gsub(path, "\\", "/"))
+end
+
+--- Is this (forward-slash) path absolute: `/x`; on Windows also `X:/x` and the UNC and extended forms (`//server/share`,
+--- `//?/X:/x`), which start with two slashes anyway. `C:/x` is a relative name on Unix.
+function tooling.isAbsolute(path: string, windows: boolean?): boolean
+	if windows == nil then
+		windows = tooling.windows
+	end
+	return string.sub(path, 1, 1) == "/" or (windows and string.match(path, "^%a:/") ~= nil)
+end
+
+--- The lexical normal form of an absolute path (no `.` or `..` parts). On Windows the drive stays the first part
+--- (`F:/a/b`, not `/F:/a/b`) and a UNC (`//server/share`) or extended (`//?/F:`) prefix is kept whole; `..` never climbs
+--- out of it.
+function tooling.normalize(path: string, windows: boolean?): string
+	if windows == nil then
+		windows = tooling.windows
+	end
+	path = tooling.slashes(path, windows)
+	local prefix = ""
+	local rest = path
+	if windows then
+		local extended = string.match(path, "^(//%?/%a:)/")
+		local unc = string.match(path, "^(//[^/%?][^/]*/[^/]+)")
+		local drive = string.match(path, "^(%a:)/")
+		if extended then
+			prefix = extended
+		elseif unc then
+			prefix = unc
+		elseif drive then
+			prefix = drive
+		end
+		rest = string.sub(path, #prefix + 1)
+	end
+	local out: { string } = {}
+	for _, part in tooling.split(rest, "/") do
+		if part == "" or part == "." then
+			continue
+		elseif part == ".." then
+			table.remove(out)
+		else
+			table.insert(out, part)
+		end
+	end
+	return prefix .. "/" .. table.concat(out, "/")
+end
+
+--- `crates/...` from a coverage report's source path (what follows its last `/crates/`), whatever separator the host wrote.
+function tooling.crateRelative(path: string, windows: boolean?): string
+	path = tooling.slashes(path, windows)
+	local last = nil
+	local from = 1
+	while true do
+		local at = string.find(path, "/crates/", from, true)
+		if at == nil then
+			break
+		end
+		last = at
+		from = at + 1
+	end
+	if last then
+		return "crates/" .. string.sub(path, last + #"/crates/")
+	end
+	return path
+end
+
+--- The folder (below `root`, forward slashes) of the workspace member whose exact package ID is `id`, from `cargo metadata
+--- --no-deps`'s JSON (`workspace_members` ids and each package's `manifest_path`), or nil when no member has that ID or its
+--- manifest lies outside `root`. The ID is what `cargo pkgid -p <spec>` printed for the caller's spec (`name`,
+--- `name@version`, a URL: whatever Cargo accepts), so a spec is resolved by Cargo and never re-parsed here. The manifest path
+--- is compared as a path, not as the text of a URI, so a drive, backslashes and a space in the checkout's name are all fine;
+--- `/repo2/...` is not below `/repo`; and on Windows the comparison ignores case, as the file system does.
+function tooling.workspaceCrate(metadata: any, root: string, id: string, windows: boolean?): string?
+	if windows == nil then
+		windows = tooling.windows
+	end
+	local member: { [string]: boolean } = {}
+	for _, id in metadata.workspace_members or {} do
+		member[id] = true
+	end
+	local function fold(p: string): string
+		return if windows then string.lower(p) else p
+	end
+	local base = tooling.normalize(root, windows)
+	for _, pkg in metadata.packages or {} do
+		if pkg.id == id and member[pkg.id] then
+			local manifest = tooling.normalize(pkg.manifest_path, windows)
+			local folder = string.match(manifest, "^(.*)/[^/]*$") or ""
+			if fold(string.sub(folder, 1, #base + 1)) == fold(base .. "/") and #folder > #base + 1 then
+				return string.sub(folder, #base + 2)
+			end
+			return nil
+		end
+	end
+	return nil
 end
 
 --- The real path of an existing folder or file (`realpath`), or the path itself when it does not resolve.

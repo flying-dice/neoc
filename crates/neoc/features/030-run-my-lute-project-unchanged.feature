@@ -109,7 +109,8 @@ Feature: Run my Lute project on neoc unchanged
     And stdout contains `PASS  lute/hang_next.test.luau`
     And stdout contains `Passing: 2 / 7`
 
-  # AC 2: Lute's own test files pass
+  # AC 2: Lute's own test files pass on neoc. Running the complete std and batteries
+  # suites as targets on both runtimes is the additional goal in story 037.
 
   @ac-2
   Scenario Outline: Lute's own test file passes on neoc
