@@ -83,6 +83,9 @@ return {
 	{ "test_032_every_runtime_api_is_typed", function()
 		return require("./test_032_every_runtime_api_is_typed")
 	end },
+	{ "test_038_install_a_published_package", function()
+		return require("./test_038_install_a_published_package")
+	end },
 	{ "test_examples", function()
 		return require("./test_examples")
 	end },

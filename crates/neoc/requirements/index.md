@@ -64,6 +64,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Run an app archive](stories/034-run-an-app-archive.md)
 - [Publish a native package](stories/035-publish-a-native-package.md)
 
+- [Install a published Luau package](stories/038-install-a-published-luau-package.md) (a published package with a transitive dependency, installed by the pinned Lute and run unchanged on Lute and neoc)
 ### Installing
 
 - [Run the released binary on a stock machine](stories/036-run-the-released-binary-on-a-stock-machine.md)
