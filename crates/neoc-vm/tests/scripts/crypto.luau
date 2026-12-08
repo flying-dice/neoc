@@ -48,25 +48,24 @@ out.empty = { #empty, (crypto.decrypt("aes_256_gcm", key, nonce, empty)) } :: { 
 
 -- failures are `(nil, err)`
 local sealed_a = assert(crypto.encrypt("aes_256_gcm", key, nonce, "msg", "header-a"))
-for name, call in
-  {
-    aad_mismatch = function()
-      return crypto.decrypt("aes_256_gcm", key, nonce, sealed_a, "header-b")
-    end,
-    wrong_key = function()
-      return crypto.decrypt("aes_256_gcm", ("x"):rep(32), nonce, ct1)
-    end,
-    short_key = function()
-      return crypto.encrypt("aes_256_gcm", "short", nonce, "msg")
-    end,
-    short_nonce = function()
-      return crypto.encrypt("aes_256_gcm", key, "short", "msg")
-    end,
-    short_ciphertext = function()
-      return crypto.decrypt("aes_256_gcm", key, nonce, "short")
-    end,
-  } :: { [string]: () -> (unknown, unknown) }
-do
+local failing: { [string]: () -> (unknown, unknown) } = {
+  aad_mismatch = function()
+    return crypto.decrypt("aes_256_gcm", key, nonce, sealed_a, "header-b")
+  end,
+  wrong_key = function()
+    return crypto.decrypt("aes_256_gcm", ("x"):rep(32), nonce, ct1)
+  end,
+  short_key = function()
+    return crypto.encrypt("aes_256_gcm", "short", nonce, "msg")
+  end,
+  short_nonce = function()
+    return crypto.encrypt("aes_256_gcm", key, "short", "msg")
+  end,
+  short_ciphertext = function()
+    return crypto.decrypt("aes_256_gcm", key, nonce, "short")
+  end,
+}
+for name, call in failing do
   local value, why = call()
   out["fails_" .. name] = { value == nil, why ~= nil }
 end

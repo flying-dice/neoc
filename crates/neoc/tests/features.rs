@@ -782,6 +782,244 @@ fn process_has_ended(cli: &mut Cli, path: String) {
     }
 }
 
+#[then(regex = r"^the file `([^`]+)` mentions `(.*)`$")]
+fn file_mentions(cli: &mut Cli, path: String, text: String) {
+    let held = fs::read_to_string(cli.work().join(&path)).unwrap();
+    assert!(
+        held.contains(&text),
+        "{path} does not mention {text}:\n{held}"
+    );
+}
+
+/// This checkout's `tooling/neoc-types/types` as a zip whose files are under `top`.
+fn types_archive(top: &str) -> Vec<u8> {
+    let types = PathBuf::from(REPO).join("tooling/neoc-types/types");
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let mut pending = vec![types.clone()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let inside = path
+                .strip_prefix(&types)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            writer
+                .start_file(
+                    format!("{top}/{inside}"),
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .unwrap();
+            writer.write_all(&fs::read(&path).unwrap()).unwrap();
+        }
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+/// Installs the `neoc-types` package the project's `loom.config.luau` names with the pinned Lute's `lute pkg install`,
+/// as a user does, from a stand-in for GitHub on this machine: it serves this checkout's `tooling/neoc-types/types` as
+/// the archive of the revision the project pins (`/archive/<rev>.zip`, one top folder, as GitHub lays it out), with the
+/// definitions where that revision holds them, and answers anything else with 404. Only the `source` the project names is pointed at it.
+#[given(regex = r"^the types package is installed in `([^`]+)` with the pinned Lute$")]
+fn types_installed_with_lute(cli: &mut Cli, folder: String) {
+    use std::io::{BufRead as _, BufReader};
+    let project = cli.work().join(folder);
+    let loom_path = project.join("loom.config.luau");
+    let loom = fs::read_to_string(&loom_path).unwrap();
+    let rev = loom
+        .split("rev = \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("loom.config.luau pins a rev")
+        .to_owned();
+    let source = "https://github.com/flying-dice/neoc";
+    assert!(loom.contains(source), "{loom}");
+    // where the definitions are inside the package: its root for a release's types tag, `tooling/neoc-types/types`
+    // for a development build's commit, as the project's .luaurc says
+    let luaurc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(project.join(".luaurc")).unwrap()).unwrap();
+    let alias = luaurc["aliases"]["neoc"]
+        .as_str()
+        .expect("the .luaurc aliases neoc");
+    let folder = alias
+        .strip_prefix(&format!("./Packages/neoc-types@{rev}"))
+        .and_then(|rest| rest.strip_suffix("/neoc"))
+        .unwrap_or_else(|| panic!("the neoc alias {alias} is not in the package at {rev}"));
+    let top = format!("neoc-types-{rev}{folder}");
+
+    let archive = types_archive(&top);
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let wanted = format!("/archive/{rev}.zip");
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let server = {
+        let (asked, wanted) = (asked.clone(), wanted.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                if reader.read_line(&mut request).is_err() {
+                    continue;
+                }
+                let path = request.split_whitespace().nth(1).unwrap_or("").to_owned();
+                if path == "/stop" {
+                    break;
+                }
+                let mut header = String::new();
+                while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
+                    header.clear();
+                }
+                let (status, body): (&str, &[u8]) = if path == wanted {
+                    ("200 OK", &archive)
+                } else {
+                    ("404 Not Found", b"")
+                };
+                asked.lock().unwrap().push(path);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/zip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(body);
+            }
+        })
+    };
+    fs::write(
+        &loom_path,
+        loom.replace(source, &format!("http://{address}")),
+    )
+    .unwrap();
+    let installed = Command::new(pinned_lute())
+        .args(["pkg", "install"])
+        .current_dir(&project)
+        .stdin(Stdio::null())
+        .output();
+    let _ = std::net::TcpStream::connect(address)
+        .and_then(|mut stop| stop.write_all(b"GET /stop HTTP/1.1\r\n\r\n"));
+    server.join().unwrap();
+    let installed = installed.unwrap();
+    assert!(
+        installed.status.success(),
+        "lute pkg install failed (it asked for {:?}; {wanted} is published):\n{}{}",
+        asked.lock().unwrap(),
+        String::from_utf8_lossy(&installed.stdout),
+        String::from_utf8_lossy(&installed.stderr)
+    );
+    // back to the project as neoc wrote it
+    fs::write(&loom_path, loom).unwrap();
+}
+
+/// luau-lsp: on `PATH`, else `~/.local/bin/luau-lsp`. `@needs-luau-lsp` scenarios fail without it, never skip; a lane
+/// that does not install it leaves them out by tag.
+fn luau_lsp() -> PathBuf {
+    let in_folder = |folder: &std::path::Path| {
+        ["", ".exe"]
+            .iter()
+            .map(|ending| folder.join(format!("luau-lsp{ending}")))
+            .find(|candidate| candidate.is_file())
+    };
+    std::env::var_os("PATH")
+        .and_then(|path| std::env::split_paths(&path).find_map(|folder| in_folder(&folder)))
+        .or_else(|| {
+            let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+            in_folder(&PathBuf::from(home).join(".local").join("bin"))
+        })
+        .unwrap_or_else(|| {
+            panic!("this scenario is tagged @needs-luau-lsp and luau-lsp is not installed (looked on PATH and at ~/.local/bin)")
+        })
+}
+
+/// Runs `luau-lsp analyze` on the `.luau` and `.lua` files of `folder` (and below, leaving out hidden folders and the
+/// installed `Packages`), from that folder,
+/// with what its `.vscode/settings.json` sets: the platform, the new solver and the definitions files. The project's
+/// `.luaurc` is found by luau-lsp itself.
+#[when(regex = r"^luau-lsp checks every script in `([^`]+)` with the project's editor settings$")]
+fn luau_lsp_checks(cli: &mut Cli, folder: String) {
+    let project = cli.work().join(&folder);
+    let settings: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(project.join(".vscode").join("settings.json")).unwrap(),
+    )
+    .unwrap();
+    let mut args = vec!["analyze".to_owned(), "--formatter=plain".to_owned()];
+    if let Some(platform) = settings["luau-lsp.platform.type"].as_str() {
+        args.push(format!("--platform={platform}"));
+    }
+    if settings["luau-lsp.fflags.enableNewSolver"] == serde_json::Value::Bool(true) {
+        args.push("--flag:LuauSolverV2=true".to_owned());
+    }
+    for (name, file) in settings["luau-lsp.types.definitionFiles"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        args.push(format!("--definitions:@{name}={}", file.as_str().unwrap()));
+    }
+    let mut scripts = Vec::new();
+    let mut folders = vec![project.clone()];
+    while let Some(dir) = folders.pop() {
+        for entry in fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !path.file_name().is_some_and(|name| {
+                    name.to_string_lossy().starts_with('.') || name == "Packages"
+                }) {
+                    folders.push(path);
+                }
+            } else if path
+                .extension()
+                .is_some_and(|ending| ending == "luau" || ending == "lua")
+            {
+                scripts.push(
+                    path.strip_prefix(&project)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
+            }
+        }
+    }
+    scripts.sort();
+    assert!(!scripts.is_empty(), "no script in {folder}");
+    args.extend(scripts);
+    let saved = cli.cwd.replace(project);
+    cli.run_path(luau_lsp(), &args);
+    cli.cwd = saved;
+}
+
+/// The `file:line` of every type or syntax error luau-lsp's plain output reports, in order.
+fn type_errors(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter(|line| line.contains("TypeError") || line.contains("SyntaxError"))
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, ':');
+            Some(format!("{}:{}", parts.next()?, parts.next()?))
+        })
+        .collect()
+}
+
+#[then(regex = r"^luau-lsp finds type errors at these lines, and no others:$")]
+fn luau_lsp_finds(cli: &mut Cli, step: &Step) {
+    let expected: Vec<String> = step
+        .table
+        .as_ref()
+        .expect("a table of file:line")
+        .rows
+        .iter()
+        .map(|row| row[0].clone())
+        .collect();
+    let output = format!("{}{}", cli.last().stdout, cli.last().stderr);
+    let mut found = type_errors(&output);
+    found.dedup();
+    assert_eq!(found, expected, "luau-lsp said:\n{output}");
+}
+
 #[then(regex = r"^the file `([^`]+)` does not exist$")]
 fn file_missing(cli: &mut Cli, path: String) {
     assert!(!cli.work().join(&path).exists(), "{path} exists");
@@ -1811,9 +2049,9 @@ fn runs_on_this_platform(
 fn run_the_suite() -> usize {
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name).
     // `@needs-docker` scenarios run Lute's Linux image, so they run where Docker runs Linux containers: Unix hosts.
-    // They and the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) fail when their tool is missing;
-    // a lane without it leaves them out by tag (`CUCUMBER_FILTER_TAGS='not @needs-docker'` in CI's macOS lane,
-    // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos`, `@linux` and `@windows` scenarios check what only
+    // They, the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) and the `@needs-luau-lsp` ones (story
+    // 032's type checks) fail when their tool is missing; a lane without it leaves them out by tag
+    // (`'not @needs-docker and not @needs-luau-lsp'` in CI's macOS lane, and `not @needs-lute` as well in its Windows lane). `@macos`, `@linux` and `@windows` scenarios check what only
     // that system answers (how it names a program deleted while it runs), and run on it alone. A tag on the Feature or
     // the Rule counts for each scenario under it, as it does in a `--tags` expression.
     let (ran, failed) = run_features(None, move |feature, rule, scenario| {

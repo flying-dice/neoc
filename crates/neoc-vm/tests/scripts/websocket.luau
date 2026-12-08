@@ -12,7 +12,7 @@ local listener = assert(net.TcpListener.bind("127.0.0.1:0"))
 local base = "ws://" .. assert(listener:addr())
 
 -- a failure is `(nil, err)` with a kind, and what the kind carries
-local function kind(url: string, opts: neoc_websocket_ConnectOptions?): string
+local function kind(url: string, opts: websocket.ConnectOptions?): string
   local ws, err = websocket.connect(url, opts)
   assert(ws == nil and err ~= nil)
   return err.kind

@@ -18,20 +18,20 @@ out.keys = o:keys()
 out.len = o:len()
 
 -- containers come out as live handles
-local tags = o:get("tags") :: neoc_json_Array
+local tags = o:get("tags") :: json.Array
 tags:push("c")
 tags:set(1, "z")
 out.tags =
-  { tags:len(), tags:get(1), tags:get(3), (o:get("tags") :: neoc_json_Array):get(3), tags:get(4) == nil } :: { any }
-local address = o:get("address") :: neoc_json_Object
+  { tags:len(), tags:get(1), tags:get(3), (o:get("tags") :: json.Array):get(3), tags:get(4) == nil } :: { any }
+local address = o:get("address") :: json.Object
 address:set("city", "Paris")
 out.address = {
-  (o:get("address") :: neoc_json_Object):get("city"),
-  (address:get("geo") :: neoc_json_Object):get("lat"),
+  (o:get("address") :: json.Object):get("city"),
+  (address:get("geo") :: json.Object):get("lat"),
   address:len(),
 }
-(address:get("geo") :: neoc_json_Object):set("lon", -0.1)
-out.deep_write = ((o:get("address") :: neoc_json_Object):get("geo") :: neoc_json_Object):get("lon")
+(address:get("geo") :: json.Object):set("lon", -0.1)
+out.deep_write = ((o:get("address") :: json.Object):get("geo") :: json.Object):get("lon")
 
 -- overwriting changes what a key holds
 o:set("age", "thirty-six")
@@ -43,19 +43,24 @@ inner:push(1)
 local holder = json.object()
 holder:set("inner", inner)
 inner:push(2)
-out.copied = { (holder:get("inner") :: neoc_json_Array):len(), inner:len() }
+out.copied = { (holder:get("inner") :: json.Array):len(), inner:len() }
 
 -- a handle whose place was retyped reads as empty
 local root = json.object()
 root:set("a", json.object())
-local stale = root:get("a") :: neoc_json_Object
+local stale = root:get("a") :: json.Object
 root:set("a", { 10, 20, 30 })
-out.stale = { stale:len(), #stale:keys(), stale:has("x"), (root:get("a") :: neoc_json_Array):len() } :: { any }
+out.stale = { stale:len(), #stale:keys(), stale:has("x"), (root:get("a") :: json.Array):len() } :: { any }
 
 -- plain tables
-local t = o:to_table()
+local t = o:to_table() :: {
+	name: string,
+	tags: { string },
+	address: { geo: { lat: number } },
+	active: boolean,
+}
 out.to_table = { t.name, t.tags[1], #t.tags, t.address.geo.lat, t.active }
-local list = (o:get("tags") :: neoc_json_Array):to_table()
+local list = (o:get("tags") :: json.Array):to_table()
 out.list = list
 
 -- an array pads a small gap; an empty table is an object
@@ -64,7 +69,7 @@ a:push(1)
 a:set(3, "x")
 a:push {}
 out.array =
-  { a:len(), a:get(1), a:get(3), (a:get(4) :: neoc_json_Object):len(), #(a:get(4) :: neoc_json_Object):keys() } :: { any }
+  { a:len(), a:get(1), a:get(3), (a:get(4) :: json.Object):len(), #(a:get(4) :: json.Object):keys() } :: { any }
 
 -- refusals: both raise
 local function nested(depth)
@@ -101,14 +106,16 @@ do
   -- a list of several types is annotated: the checker takes a literal's first item for the type of all
   local items: { any } = { 1, "two", true, { x = 1 } }
   o:set("list", items)
-  -- what a read gives is told apart by its type's name
-  local list = o:get("list")
-  assert(typeof(list) == "neoc_json_Array")
+  -- what a read gives is told apart at run time by its type's name (`typeof`); the checker types a handle as a
+  -- table, which `typeof` does not narrow, so the script says what it checked
+  local list_type: string = typeof(o:get("list"))
+  assert(list_type == "neoc_json_Array")
+  local list = o:get("list") :: json.Array
   list:push(nil)
   assert(list:len() == 5 and list:get(5) == nil and list:kind(5) == "null" and list:kind(6) == nil)
   assert(list:kind(1) == "number" and list:kind(2) == "string" and list:kind(3) == "bool" and list:kind(4) == "object")
   assert(o:kind("list") == "array")
-  assert(o:to_table().gone == nil)
+  assert((o:to_table() :: { gone: nil }).gone == nil)
 
   -- paths
   assert(o:at { "list", 4, "x" } == 1 and o:at { "list", 9 } == nil and list:at { 4, "x" } == 1)
@@ -147,9 +154,9 @@ do
   local cursor = json.array()
   local levels = 1
   while pcall(cursor.push, cursor, json.array()) do
-    local inner = cursor:get(1)
-    assert(typeof(inner) == "neoc_json_Array")
-    cursor = inner
+    local item_type: string = typeof(cursor:get(1))
+    assert(item_type == "neoc_json_Array")
+    cursor = cursor:get(1) :: json.Array
     levels += 1
   end
   assert(levels == json.MAX_DEPTH + 1)

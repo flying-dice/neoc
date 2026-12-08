@@ -64,7 +64,9 @@ do
     end)
     assert(not ok and tostring(refused):find("argument #3", 1, true), tostring(refused))
   end
-  local ok, refused = pcall(text.clip, "x", -1)
+  local ok, refused = pcall(function()
+    text.clip("x", -1)
+  end)
   assert(not ok and tostring(refused):find("argument #2 'max'", 1, true))
   local ok2, refused2 = pcall(function()
     return text.truncate("hello", 4, { boundary = "line" } :: any) -- deliberate refusal test: not a boundary

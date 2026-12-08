@@ -50,7 +50,7 @@ Feature: Store and check a password
     And both print the same stderr
     And stdout is `false	hash: hit memory limit for password hashing`
 
-  Scenario: A wrong password does not verify, and a number is taken as its string form
+  Scenario: A wrong password does not verify
     A hash made by libsodium for "correct horse" at 8 MiB (a cost that checks in milliseconds).
 
     Given a file `main.luau` containing:
@@ -58,7 +58,6 @@ Feature: Store and check a password
       local crypto = require("@lute/crypto")
       local stored = buffer.fromstring("$argon2id$v=19$m=8192,t=3,p=1$NnuVI9labHhy6MSZ0b4CuQ$jCLlvW5OpqYu0KPhP2GPbI+qwF/mgeh476HwgajtOo0")
       print(crypto.password.verify(stored, "correct horse"), crypto.password.verify(stored, "correct horsf"))
-      print(crypto.password.verify(stored, 7))
       local padded = buffer.create(128)
       buffer.copy(padded, 0, stored)
       print(crypto.password.verify(padded, "correct horse"))
@@ -68,9 +67,23 @@ Feature: Store and check a password
     And stdout is:
       """
       true	false
-      false
       true
       """
+
+  # untyped: it checks a number as the password: Lute's types refuse it, and the runtime takes it as its text
+  @untyped
+  Scenario: A number is taken as its string form
+    The hash is libsodium's for "correct horse", so the number 7 does not verify.
+
+    Given a file `main.luau` containing:
+      """
+      local crypto = require("@lute/crypto")
+      local stored = buffer.fromstring("$argon2id$v=19$m=8192,t=3,p=1$NnuVI9labHhy6MSZ0b4CuQ$jCLlvW5OpqYu0KPhP2GPbI+qwF/mgeh476HwgajtOo0")
+      print(crypto.password.verify(stored, 7))
+      """
+    When I run neoc run --allow @lute/crypto main.luau
+    Then it exits with status 0
+    And stdout is `false`
 
   Scenario: A hash made with the argon2i algorithm verifies too
     Given a file `main.luau` containing:

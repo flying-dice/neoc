@@ -20,15 +20,14 @@ local bare, bare_err = b64.decode_no_pad("aGk")
 out.decode_no_pad = { bare, bare_err == nil } :: { any }
 
 -- a failure is `(nil, err)`
-for name, input in
-  {
-    decode = "not*base64!",
-    decode_no_pad = "aGVsbG8=",
-    decode_url_safe = "not*base64!",
-    decode_url_safe_no_pad = "aGVsbG8=",
-  } :: { [string]: string }
-do
-  local value, why = b64[name](input)
+local failing: { [string]: { decode: (string) -> (string?, b64.DecodeError?), input: string } } = {
+  decode = { decode = b64.decode, input = "not*base64!" },
+  decode_no_pad = { decode = b64.decode_no_pad, input = "aGVsbG8=" },
+  decode_url_safe = { decode = b64.decode_url_safe, input = "not*base64!" },
+  decode_url_safe_no_pad = { decode = b64.decode_url_safe_no_pad, input = "aGVsbG8=" },
+}
+for name, case in failing do
+  local value, why = case.decode(case.input)
   out["fails_" .. name] = { value == nil, why ~= nil }
 end
 

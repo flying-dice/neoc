@@ -7,6 +7,8 @@ Feature: Rely on the system table being read-only
   `lua_setreadonly`. Each expected output is what Lute v1.0.0 prints for the same script, checked with
   `scripts/lute.sh run` on macOS.
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: A value cannot be replaced, added or removed, and is refused in Lute's words
     Given a file `main.luau` containing:
       """

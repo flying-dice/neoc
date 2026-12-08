@@ -13,7 +13,7 @@ local text = string.rep("neoc byte-stability probe 0123456789\n", 20)
 local large = string.rep("The quick brown fox jumps over the lazy dog. ", 5000)
 
 for _, name in formats do
-  local format: neoc_compress_Format = name :: any
+  local format: compress.Format = name :: any
   local packed = assert(compress.encode(format, "hello world"))
   out[format] = {
     round_trip = compress.decode(format, packed),
@@ -39,7 +39,7 @@ end
 -- every level each format has, byte for byte
 local levels: { [string]: { number } } = { gzip = { 0, 9 }, zlib = { 0, 9 }, zstd = { 1, 22 }, brotli = { 0, 11 } }
 for name, range in levels do
-  local format: neoc_compress_Format = name :: any
+  local format: compress.Format = name :: any
   local bytes = {}
   for level = range[1], range[2] do
     local packed = assert(compress.encode(format, text, { level = level }))
@@ -80,8 +80,8 @@ do
     assert(large.max_size == 10)
   end
   assert(tostring(large) == "@neoc/compress.decode: too_large: output exceeds max_size (10 bytes)")
-  local formats: { neoc_compress_Format } = { "gzip", "zlib", "zstd", "brotli" }
-  for _, format: neoc_compress_Format in formats do
+  local formats: { compress.Format } = { "gzip", "zlib", "zstd", "brotli" }
+  for _, format: compress.Format in formats do
     local _, corrupt = compress.decode(format, "not compressed data")
     assert(corrupt ~= nil and corrupt.kind == "corrupt")
     if corrupt.kind == "corrupt" then

@@ -98,7 +98,7 @@ for name, text in
 do
   out["parse_" .. name] = tostring((chrono.parse(text)))
 end
-local parsed = assert(chrono.parse("2026-05-20T16:30:00Z")) :: neoc_chrono_ZonedDateTime
+local parsed = assert(chrono.parse("2026-05-20T16:30:00Z")) :: chrono.ZonedDateTime
 out.parse_utc_fields = { parsed.timezone, parsed.offset_seconds, parsed.hour } :: { any }
 out.parse_unknown = { fails(chrono.parse("xx")), fails(chrono.parse("not a timestamp")), fails(chrono.parse("25:99")) }
 
@@ -182,7 +182,9 @@ do
     local ok, refused = pcall(chrono.Duration.of, units)
     assert(not ok and tostring(refused):find("@neoc/chrono.Duration.of: argument #1 'units'", 1, true))
   end
-  local ok, raised = pcall(chrono.Duration.of, { years = 1000000 })
+  local ok, raised = pcall(function()
+    return chrono.Duration.of({ years = 1000000 })
+  end)
   assert(not ok and tostring(raised):find("@neoc/chrono.Duration.of: out_of_range: years: ", 1, true))
 
   -- durations compare by their units

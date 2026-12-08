@@ -2609,6 +2609,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "neoc-types"
+version = "0.3.0"
+dependencies = [
+ "gherkin",
+ "mlua-ir",
+ "mlua-ir-gen",
+ "neoc-vm",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "neoc-vm"
 version = "0.3.0"
 dependencies = [

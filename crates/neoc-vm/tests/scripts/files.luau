@@ -7,13 +7,13 @@ local path = require("@neoc/path")
 local env = require("@neoc/env")
 local random = require("@neoc/random")
 
-local function reader(file: string): neoc_io_Reader
+local function reader(file: string): io.Reader
   return (assert(fs.open(file)))
 end
-local function writer(file: string): neoc_io_Writer
+local function writer(file: string): io.Writer
   return (assert(fs.create(file)))
 end
-local function appender(file: string): neoc_io_Writer
+local function appender(file: string): io.Writer
   return (assert(fs.append(file)))
 end
 

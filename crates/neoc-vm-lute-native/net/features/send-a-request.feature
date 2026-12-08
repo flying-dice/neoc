@@ -45,7 +45,7 @@ Feature: Send a request and read the response
       for _, path in { "/fine", "/gone", "/broken" } do
       	local r = net.client.request(`127.0.0.1:{server.port}{path}`)
       	local keys = {}
-      	for key in r do
+      	for key in (r :: { [string]: unknown }) do
       		table.insert(keys, key)
       	end
       	table.sort(keys)
@@ -72,7 +72,7 @@ Feature: Send a request and read the response
     Given a file `main.luau` containing:
       """
       local net = require("@lute/net")
-      local seen
+      local seen: net.ReceivedRequest
       local server = net.server.serve({
       	port = 0,
       	handler = function(req)
@@ -103,9 +103,6 @@ Feature: Send a request and read the response
       sent("custom", base .. "/custom", { method = "PUT", headers = { ["X-One"] = "1", ["X-Two"] = 2 } })
       sent("number header value", base .. "/number", { headers = { ["X-Three"] = 3 } })
       sent("empty body", base .. "/empty", { method = "POST", body = "" })
-      sent("number body", base .. "/numbody", { body = 12 })
-      sent("metadata that is no table", base .. "/notable", "text")
-      sent("fields of the wrong type", base .. "/wrong", { method = {}, body = {}, headers = "x" })
       server.close()
       """
     When I run neoc run --allow @lute/net main.luau
@@ -122,6 +119,43 @@ Feature: Send a request and read the response
       custom	PUT	/custom	0	accept=*/*;x-one=1;x-two=2
       number header value	GET	/number	0	accept=*/*;x-three=3
       empty body	POST	/empty	0	accept=*/*
+      """
+
+  # untyped: it sends metadata of the wrong type: Lute's types refuse it, and the runtime reads or skips it
+  @untyped
+  Scenario: Metadata of the wrong type is read as its text or left out
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local seen: net.ReceivedRequest
+      local server = net.server.serve({
+      	port = 0,
+      	handler = function(req)
+      		seen = req
+      		return "ok"
+      	end,
+      })
+      local base = `127.0.0.1:{server.port}`
+      local function sent(label, url, metadata)
+      	net.client.request(url, metadata)
+      	local headers = {}
+      	for name, value in seen.headers do
+      		if name ~= "host" and not (name == "content-length" and #seen.body == 0) then
+      			table.insert(headers, `{name}={value}`)
+      		end
+      	end
+      	table.sort(headers)
+      	print(label, seen.method, seen.path, #seen.body, table.concat(headers, ";"))
+      end
+      sent("number body", base .. "/numbody", { body = 12 })
+      sent("metadata that is no table", base .. "/notable", "text")
+      sent("fields of the wrong type", base .. "/wrong", { method = {}, body = {}, headers = "x" })
+      server.close()
+      """
+    When I run neoc run --allow @lute/net main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
       number body	POST	/numbody	2	accept=*/*;content-length=2;content-type=application/x-www-form-urlencoded
       metadata that is no table	GET	/notable	0	accept=*/*
       fields of the wrong type	GET	/wrong	0	accept=*/*
@@ -170,9 +204,9 @@ Feature: Send a request and read the response
       local port = server.port
       server.close()
       local function failure(url)
-      	local ok, message = pcall(net.client.request, url)
-      	message = string.gsub(message, "after %d+ ms", "after <n> ms")
-      	message = string.gsub(message, "port %d+", "port <port>")
+      	local ok, message = pcall(net.client.request :: (string) -> unknown, url)
+      	message = string.gsub(tostring(message), "after %d+ ms", "after <n> ms")
+      	message = string.gsub(tostring(message), "port %d+", "port <port>")
       	print(ok, message)
       end
       failure(`http://127.0.0.1:{port}/`)
@@ -192,7 +226,9 @@ Feature: Send a request and read the response
       false	network request failed: Could not resolve host: nothere.invalid
       """
 
+  # untyped: it sends a header with a number for a name, to see it skipped
   @lute-bug
+  @untyped
   Scenario: A request header whose name is a number is sent under that number's text
     Lute's client hangs on it: it reads each header's name with `lua_tostring` between `lua_next` calls, which turns the
     number key into a string in place (`.issues/lute/a-numeric-header-name-breaks-lute.md`). neoc takes the key as `lua_isstring`
@@ -201,7 +237,7 @@ Feature: Send a request and read the response
     Given a file `main.luau` containing:
       """
       local net = require("@lute/net")
-      local seen
+      local seen: net.ReceivedRequest
       local server = net.server.serve({
       	port = 0,
       	handler = function(req)

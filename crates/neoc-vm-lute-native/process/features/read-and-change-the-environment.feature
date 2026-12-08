@@ -27,10 +27,9 @@ Feature: Read and change the environment
       """
       local process = require("@lute/process")
       process.env.PROBE_SET = "set here"
-      process.env.PROBE_NUMBER = 42
       process.env.PROBE_KEPT = "changed"
       process.env.PROBE_GIVEN = nil
-      print(process.env.PROBE_SET, process.env.PROBE_NUMBER, typeof(process.env.PROBE_NUMBER), process.env.PROBE_GIVEN)
+      print(process.env.PROBE_SET, process.env.PROBE_GIVEN)
       local seen = {}
       for name, value in process.env do
       	if string.sub(name, 1, 6) == "PROBE_" then
@@ -44,9 +43,22 @@ Feature: Read and change the environment
     Then it exits with status 0
     And stdout is:
       """
-      set here	42	string	nil
-      PROBE_KEPT=changed,PROBE_NUMBER=42,PROBE_SET=set here
+      set here	nil
+      PROBE_KEPT=changed,PROBE_SET=set here
       """
+
+  # untyped: it sets a variable to a number: Lute's types refuse it, and the runtime takes it as its text
+  @untyped
+  Scenario: A number set as a variable is kept as its text
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      process.env.PROBE_NUMBER = 42
+      print(process.env.PROBE_NUMBER, typeof(process.env.PROBE_NUMBER))
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is `42	string`
 
   @unix
   Scenario: The programs a script starts see its changes
@@ -81,10 +93,10 @@ Feature: Read and change the environment
       local process = require("@lute/process")
       local client = require("@lute/net/client")
       process.env.all_proxy = "not a proxy"
-      local _, through = pcall(client.request, "http://127.0.0.1:9/")
+      local _, through = pcall(client.request :: (string) -> unknown, "http://127.0.0.1:9/")
       process.env.all_proxy = nil
-      local _, direct = pcall(client.request, "http://127.0.0.1:9/")
-      print(string.find(through, "proxy") ~= nil, string.find(direct, "proxy") == nil)
+      local _, direct = pcall(client.request :: (string) -> unknown, "http://127.0.0.1:9/")
+      print(string.find(tostring(through), "proxy") ~= nil, string.find(tostring(direct), "proxy") == nil)
       """
     When I run neoc run --allow @lute/process,@lute/net/client main.luau
     Then it exits with status 0
@@ -101,6 +113,8 @@ Feature: Read and change the environment
     Then it exits with status 0
     And stdout is `before	6`
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: Names the system cannot hold and values that are not strings are refused in Lute's words
     One example of each error Lute raises for `env`; the unit tests hold the variants (an empty name, an unset, a name
     or an index that is not a string).

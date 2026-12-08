@@ -19,10 +19,10 @@ local function api(Type: any, create_takes_options: boolean)
     create_file = function(path: string, entries: any, options: any?)
       return Type.create_file(path, entries, options)
     end,
-    list = function(bytes: string)
+    list = function(bytes: string): { archive.Entry }
       return Type.from_bytes(bytes):list()
     end,
-    list_file = function(path: string)
+    list_file = function(path: string): ({ archive.Entry }?, unknown)
       local opened, err = Type.open(path)
       if opened == nil then
         return nil, err
@@ -47,8 +47,8 @@ local function fails(value, err)
 end
 
 -- the entries as plain rows, sorted by name (no timestamp: see above)
-local function rows(entries)
-  local list = {}
+local function rows(entries: { archive.Entry }): { { any } }
+  local list: { { any } } = {}
   for _, entry in entries do
     local ratio = entry.compression_ratio
     table.insert(list, {
@@ -58,7 +58,7 @@ local function rows(entries)
       if ratio == nil then "none" else ratio,
     })
   end
-  table.sort(list, function(a, b)
+  table.sort(list, function(a: { any }, b: { any }): boolean
     return a[1] < b[1]
   end)
   return list

@@ -16,18 +16,18 @@ Feature: Find the module's functions and leave them as they are
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
       local names = {}
-      for name in time do
+      for name in time :: { [string]: unknown } do
       	table.insert(names, name)
       end
       table.sort(names)
       show("time", table.concat(names, ","))
       local constructors = {}
-      for name in duration do
+      for name in duration :: { [string]: unknown } do
       	table.insert(constructors, name)
       end
       table.sort(constructors)
@@ -45,6 +45,8 @@ Feature: Find the module's functions and leave them as they are
       since function
       """
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: The module's table cannot be changed, and neither can the metatable of a value
     Lute answers `attempt to modify a readonly table` for each of the first two, and a `setmetatable` error naming the duration.
 
@@ -52,7 +54,7 @@ Feature: Find the module's functions and leave them as they are
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -76,6 +78,8 @@ Feature: Find the module's functions and leave them as they are
       setmetatable false invalid argument #1 to 'setmetatable' (table expected, got duration)
       """
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: The table of constructors can be written to, as Lute's can
     Lute makes `time` read-only but not the `duration` table inside it; neoc matches.
 
@@ -83,7 +87,7 @@ Feature: Find the module's functions and leave them as they are
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -94,6 +98,8 @@ Feature: Find the module's functions and leave them as they are
     Then it exits with status 0
     And stdout is `extra 1`
 
+  # untyped: it deliberately reaches for what neoc and Lute do not offer: what is tested is that it is absent
+  @untyped
   Scenario: getmetatable of a duration or an instant is refused (neoc answers false where Lute answers its text)
     Lute prints `The metatable is locked` for each; neoc's engine locks a userdata's metatable with `false`.
     This scenario is neoc's, and is not compared with Lute.
@@ -102,7 +108,7 @@ Feature: Find the module's functions and leave them as they are
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 

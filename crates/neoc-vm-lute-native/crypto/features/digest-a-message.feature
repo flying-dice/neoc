@@ -19,7 +19,7 @@ Feature: Digest a message
         return table.concat(t)
       end
       for _, name in { "md5", "sha1", "sha256", "sha512", "blake2b256" } do
-        print(name, hex(crypto.digest(crypto.hash[name], "abc")))
+        print(name, hex(crypto.digest((crypto.hash :: { [string]: crypto.Hash<string> })[name], "abc")))
       end
       print(hex(crypto.digest(crypto.hash.md5, "")))
       """
@@ -35,6 +35,8 @@ Feature: Digest a message
       d41d8cd98f00b204e9800998ecf8427e
       """
 
+  # untyped: it digests numbers, which Lute coerces and its types refuse
+  @untyped
   Scenario: A string, a buffer and a number digest alike
     A number is taken as its string form, as Lute's `lua_isstring` takes one.
 
@@ -66,7 +68,7 @@ Feature: Digest a message
       local crypto = require("@lute/crypto")
       print(typeof(crypto.hash.md5), typeof(crypto.digest(crypto.hash.sha1, "x")))
       for _, name in { "md5", "sha1", "sha256", "sha512", "blake2b256" } do
-        print(name, buffer.len(crypto.digest(crypto.hash[name], "x")))
+        print(name, buffer.len(crypto.digest((crypto.hash :: { [string]: crypto.Hash<string> })[name], "x")))
       end
       """
     When I run neoc run --allow @lute/crypto main.luau
@@ -96,8 +98,10 @@ Feature: Digest a message
     Then it exits with status 0
     And stdout is `cdc76e5c`
 
+  # untyped: it assigns to the read-only module, to see that refused
   # Lute bug: .issues/lute/the-crypto-hash-table-is-writable.md
   @lute-bug
+  @untyped
   Scenario: The module's tables are frozen
     Lute leaves `crypto.hash` writable although its definition freezes it (`.issues/lute/the-crypto-hash-table-is-writable.md`);
     neoc freezes it as the definition says, so a script that works under Lute never depends on writing to it.

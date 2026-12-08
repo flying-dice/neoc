@@ -72,7 +72,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       		end,
       	},
       })
-      local sock
+      local sock: net.WebSocket
       sock = net.client.websocket(`ws://127.0.0.1:{server.port}/`, {
       	onopen = function()
       		table.insert(clientLog, "open")
@@ -178,7 +178,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       		task.deferSelf()
       	end
       end
-      local seen
+      local seen: string?
       local server = net.server.serve({
       	port = 0,
       	handler = function(req, instance)
@@ -288,8 +288,6 @@ Feature: Talk over a WebSocket, from the client and from the server
       			table.insert(log, `same handle: {ws == first}`)
       			if message == "empty" then
       				table.insert(log, `empty sent {ws:send("")}`)
-      			elseif message == "number" then
-      				table.insert(log, `number sent {ws:send(12345)}`)
       			elseif message == "text" then
       				table.insert(log, `text sent {ws:send("hello")}`)
       			elseif message == "close" then
@@ -305,7 +303,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       	},
       })
       local received, clientDone = 0, false
-      local sock
+      local sock: net.WebSocket
       sock = net.client.websocket(`ws://127.0.0.1:{server.port}/`, {
       	onmessage = function(message)
       		received += 1
@@ -316,7 +314,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       		clientDone = true
       	end,
       })
-      for _, message in { "empty", "number", "text" } do
+      for _, message in { "empty", "text" } do
       	sock:send(message)
       	local before = received
       	wait(function()
@@ -338,9 +336,6 @@ Feature: Talk over a WebSocket, from the client and from the server
       empty sent 1
       client got []
       same handle: true
-      number sent 5
-      client got [12345]
-      same handle: true
       text sent 5
       client got [hello]
       same handle: true
@@ -348,6 +343,45 @@ Feature: Talk over a WebSocket, from the client and from the server
       server close 1000 []
       client close 1000 []
       """
+
+  # untyped: the server sends a number: Lute's types refuse it, and the runtime takes it as its text
+  @untyped
+  Scenario: A number a server sends goes as its text
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local task = require("@lute/task")
+      local log = {}
+      local server = net.server.serve({
+      	port = 0,
+      	handler = function(req, instance)
+      		instance:upgrade(req)
+      		return nil
+      	end,
+      	websocket = {
+      		message = function(ws)
+      			table.insert(log, `number sent {ws:send(12345)}`)
+      		end,
+      	},
+      })
+      local got
+      local sock = net.client.websocket(`ws://127.0.0.1:{server.port}/`, {
+      	onmessage = function(message)
+      		got = message
+      	end,
+      })
+      sock:send("number")
+      local deadline = os.clock() + 10
+      while got == nil and os.clock() < deadline do
+      	task.deferSelf()
+      end
+      print(log[1], got)
+      sock:close()
+      server.close()
+      """
+    When I run neoc run --allow @lute/net --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is `number sent 5	12345`
 
   @lute-bug
   Scenario: A message the server sends from open reaches the client
@@ -422,7 +456,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       	end,
       	websocket = {
       		message = function(_, message)
-      			table.insert(log, "message " .. message)
+      			table.insert(log, "message " .. tostring(message))
       		end,
       		close = function(_, code)
       			table.insert(log, `close {code}`)
@@ -582,12 +616,12 @@ Feature: Talk over a WebSocket, from the client and from the server
       	websocket = {},
       })
       local function failure(url)
-      	local ok, message = pcall(net.client.websocket, url)
-      	message = string.gsub(message, "port %d+", "port <port>")
+      	local ok, message = pcall(net.client.websocket :: (string) -> unknown, url)
+      	message = string.gsub(tostring(message), "port %d+", "port <port>")
       	-- the system words a refusal its own way (`Connection refused (os error 61)`, Winsock's `actively refused it`): it
       	-- must be a refusal, and is then written the same everywhere
-      	if string.find(string.lower(message), "refused", 1, true) and string.find(message, "tcp connect error: ", 1, true) then
-      		message = string.gsub(message, "tcp connect error: .*$", "tcp connect error: <refused>")
+      	if string.find(string.lower(message), "refused", 1, true) and string.find(tostring(message), "tcp connect error: ", 1, true) then
+      		message = string.gsub(tostring(message), "tcp connect error: .*$", "tcp connect error: <refused>")
       	end
       	print(ok, message)
       end
@@ -621,7 +655,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       		task.deferSelf()
       	end
       end
-      local peer
+      local peer: net.ServerWebSocket
       local server = net.server.serve({
       	port = 0,
       	handler = function(req, instance)

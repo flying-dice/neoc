@@ -33,7 +33,7 @@ Feature: A child's function that raises or waits answers the call
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { text: () -> (), table: () -> (), number: () -> (), fine: () -> string }
       print(pcall(child.text))
       print(pcall(child.table))
       print(pcall(child.number))
@@ -69,7 +69,7 @@ Feature: A child's function that raises or waits answers the call
       """
       local vm = require("@lute/vm")
       local task = require("@lute/task")
-      local child = vm.create("./child")
+      local child = vm.create("./child") :: { after: (tag: string, seconds: number) -> (string, number, string) }
       local order = {}
       task.spawn(function()
       	table.insert(order, (select(3, child.after("long", 0.3))))

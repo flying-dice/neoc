@@ -72,7 +72,7 @@ Feature: Copy a file
       local fs = require("@lute/fs")
       fs.mkdir("d")
       local ok, err = pcall(fs.copy, "d", "x")
-      print(ok, (err:gsub(": [^:]*$", "")))
+      print(ok, (tostring(err):gsub(": [^:]*$", "")))
       print(fs.exists("x"))
       """
     When I run neoc run --allow @lute/fs main.luau

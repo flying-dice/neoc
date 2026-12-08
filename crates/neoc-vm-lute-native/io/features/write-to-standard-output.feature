@@ -13,7 +13,7 @@ Feature: Write to standard output without a newline
     Given a file `main.luau` containing:
       """
       local io = require("@lute/io")
-      io.write("a", 1, " ", 2.5, "|", 1e300, "|", -0.0, "|", 1 / 0, "|", 0 / 0, "\n")
+      ;(io.write :: (...string | number) -> ())("a", 1, " ", 2.5, "|", 1e300, "|", -0.0, "|", 1 / 0, "|", 0 / 0, "\n")
       io.write("no newline")
       io.write("<marker>\n")
       """
@@ -48,7 +48,7 @@ Feature: Write to standard output without a newline
       local task = require("@lute/task")
       for i = 1, 5 do
       	task.spawn(function()
-      		io.write(i, " ")
+      		io.write(tostring(i), " ")
       	end)
       end
       io.write("start\n")

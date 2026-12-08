@@ -36,7 +36,7 @@ Feature: Upgrade a request in the handler, and only there
       	end
       end
       local reached = {}
-      local server
+      local server: net.Server
       server = net.server.serve({
       	port = 0,
       	handler = function(req, instance)
@@ -90,6 +90,8 @@ Feature: Upgrade a request in the handler, and only there
       nil	true	nil
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: An upgrade after the handler answered is refused, and a handle is refused what is not a handle
     Given a file `main.luau` containing:
       """
@@ -104,7 +106,7 @@ Feature: Upgrade a request in the handler, and only there
       end
       local saved, light
       local serverHandle
-      local server
+      local server: net.Server
       server = net.server.serve({
       	port = 0,
       	handler = function(req, current)
@@ -179,6 +181,8 @@ Feature: Upgrade a request in the handler, and only there
       an upgrade through the server's own function opens
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A WebSocket's callbacks are refused the wrong arguments in Lute's words
     Given a file `main.luau` containing:
       """

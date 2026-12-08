@@ -43,8 +43,9 @@ workspace:
   `neoc-vm-lib-<m>` (`crates/neoc-vm-lib/<m>`, formerly `lib:<m>`); the engine, lifecycle and host are `neoc-vm-core`.
 - While iterating: `cargo check -p <crate> --all-targets`, then `cargo test -p <crate> <test name>` for the one test.
 - Before calling it done: `cargo clippy -p <crate> --all-targets -- -D warnings` and `cargo test -p <crate>`.
-- Once, at the end, the cross-module checks: `cargo test -p neoc-vm` (the scripts suite and the strict-Luau check,
-  which link every module), then `scripts/lute.sh run scripts/check-neoc.luau`.
+- Once, at the end, the cross-module checks: `cargo test -p neoc-vm` (the scripts suite, which links every module) and
+  `cargo test -p neoc-types` (the committed type definitions and the strict-Luau check), then
+  `scripts/lute.sh run scripts/check-neoc.luau`.
 
 Native modules (a Rust crate a script loads with `require`, such as the former `vnd:*` modules) are not built here:
 each lives in its own repository on `crates/neoc-module`, `crates/neoc-module-spec` and the module kit

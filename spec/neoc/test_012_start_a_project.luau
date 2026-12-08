@@ -6,8 +6,8 @@ local proc = require("../harness/proc")
 local STORY = { "neoc", "012" }
 
 local FILES = {
-	app = { "main.luau", "greet.luau", "greet.test.lua", "neoc.json", ".luaurc", "README.md" },
-	["luau-lib"] = { "my_lib.luau", "example.luau", "my_lib.test.lua", "neoc.json", ".luaurc", "README.md" },
+	app = { "main.luau", "greet.luau", "greet.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "loom.config.luau", "README.md" },
+	["luau-lib"] = { "my_lib.luau", "example.luau", "my_lib.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "loom.config.luau", "README.md" },
 	["rust-lib"] = { "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", "example.luau", "README.md" },
 	["app-rust"] = { "main.luau", "neoc.json", ".cargo/config.toml", "README.md", "rust/Cargo.toml", "rust/src/lib.rs", "rust/.gitignore" },
 }
@@ -171,8 +171,8 @@ return function(spec)
 			local lines = spec.lines(res.stdout)
 			local count = #FILES[kind]
 			spec.eq(lines[1], `wrote {count} files in my-lib:`)
-			-- the list is the indented lines; a development build's image adds a note after it that the commit must be
-			-- pushed (story 013), which is not a file
+			-- the list is the indented lines; the lines after it say how to install the type definitions and, from a
+			-- development build's image, that the commit must be pushed (story 013): neither is a file
 			local listed = {}
 			for i = 2, #lines do
 				if string.sub(lines[i], 1, 2) == "  " then
@@ -181,6 +181,34 @@ return function(spec)
 			end
 			spec.eq(#listed, count, res)
 			spec.eq(sorted(listed), sorted(FILES[kind]))
+		end)
+	end
+
+	for _, kind in { "app", "luau-lib" } do
+		spec.test(`a luau project depends on the types package and points its editor at it [{kind}]`, { story = STORY, ac = 10 }, function(t)
+			-- An `app` or a `luau-lib` also gets a `loom.config.luau` that depends on the `neoc-types` package at this neoc's version, a `.luaurc` aliasing `neoc` and `lute` into where `lute pkg install` puts it, and a `.vscode/settings.json` naming its `globals.d.luau`, the standard platform and the new solver; neoc says to run `lute pkg install`.
+			local sandbox = t.sandbox()
+			local res = sandbox:neoc({ "init", "proj", "--kind", kind })
+			spec.eq(res.code, 0, res)
+			local root = sandbox.work .. "/proj"
+			local loom = proc.read(root .. "/loom.config.luau")
+			spec.has(loom, 'name = "neoc-types"')
+			spec.has(loom, 'source = "https://github.com/flying-dice/neoc"')
+			spec.has(loom, 'sourceKind = "github"')
+			local rev = string.match(loom, 'rev = "([^"]+)"')
+			spec.ok(rev ~= nil and rev ~= "", loom)
+			-- a release's types tag holds the definitions at its root; a development build's commit, in its tooling
+			local types = if string.match(rev, "^types%-v")
+				then `Packages/neoc-types@{rev}`
+				else `Packages/neoc-types@{rev}/tooling/neoc-types/types`
+			local rc = spec.json.deserialize(proc.read(root .. "/.luaurc"))
+			spec.eq(rc.languageMode, "strict")
+			spec.eq(rc.aliases, { neoc = `./{types}/neoc`, lute = `./{types}/lute` })
+			local settings = spec.json.deserialize(proc.read(root .. "/.vscode/settings.json"))
+			spec.eq(settings["luau-lsp.platform.type"], "standard")
+			spec.eq(settings["luau-lsp.fflags.enableNewSolver"], true)
+			spec.eq(settings["luau-lsp.types.definitionFiles"], { neoc = `{types}/globals.d.luau` })
+			spec.has(res.stdout, "lute pkg install", res)
 		end)
 	end
 end

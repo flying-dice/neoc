@@ -27,7 +27,7 @@ Feature: Keep the other tasks running while a file call waits
       local fs = require("@lute/fs")
       local task = require("@lute/task")
       local done = false
-      local reader
+      local reader: fs.FileHandle
       task.spawn(function()
           reader = fs.open("pipe")
           print("read", fs.read(reader))

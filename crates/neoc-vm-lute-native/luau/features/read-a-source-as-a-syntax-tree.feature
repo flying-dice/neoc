@@ -13,10 +13,10 @@ Feature: Read a source as a syntax tree
       """
       local luau = require("@lute/luau")
       local result = luau.parse("-- hi\nlocal x = 1\nprint(x)")
-      local stat = result.root.statements[1]
+      local stat = result.root.statements[1] :: luau.AstStatLocal
       print(result.root.tag, #result.root.statements, result.eof.tag, result.lines)
-      print(stat.tag, stat.localKeyword.text, stat.values[1].node.tag, stat.values[1].node.value)
-      print(result.root.statements[2].tag, result.root.statements[2].expression.tag)
+      print(stat.tag, stat.localKeyword.text, stat.values[1].node.tag, (stat.values[1].node :: luau.AstExprConstantNumber).value)
+      print(result.root.statements[2].tag, (result.root.statements[2] :: luau.AstStatExpr).expression.tag)
       """
     When I run neoc run --allow @lute/luau main.luau
     Then it exits with status 0
@@ -34,14 +34,14 @@ Feature: Read a source as a syntax tree
       """
       local luau = require("@lute/luau")
       local result = luau.parse("-- hi\nlocal x = 1 -- one\n\nreturn x")
-      local keyword = result.root.statements[1].localKeyword
+      local keyword = (result.root.statements[1] :: luau.AstStatLocal).localKeyword
       local location = keyword.location
       print(keyword.leadingTrivia[1].tag, keyword.leadingTrivia[1].text, keyword.leadingTrivia[2].tag)
       print(location.beginLine, location.beginColumn, location.endLine, location.endColumn)
-      local one = result.root.statements[1].values[1].node.token
+      local one = ((result.root.statements[1] :: luau.AstStatLocal).values[1].node :: luau.AstExprConstantNumber).token
       print(#one.trailingTrivia, one.trailingTrivia[1].tag, one.trailingTrivia[2].tag, one.trailingTrivia[2].text)
       print(result.lines, table.concat(result.lineOffsets, ","))
-      print(luau.parse("--[[ block ]] local t = 1").root.statements[1].localKeyword.leadingTrivia[1].tag)
+      print((luau.parse("--[[ block ]] local t = 1").root.statements[1] :: luau.AstStatLocal).localKeyword.leadingTrivia[1].tag)
       """
     When I run neoc run --allow @lute/luau main.luau
     Then it exits with status 0
@@ -54,6 +54,8 @@ Feature: Read a source as a syntax tree
       blockcomment
       """
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: The tree is read-only
     Given a file `main.luau` containing:
       """
@@ -79,6 +81,8 @@ Feature: Read a source as a syntax tree
     And stdout is `0	0	eof`
 
   @lute-bug
+  # untyped: it reads the block-string type node neoc adds, which Lute's definitions (shipped unchanged) do not describe
+  @untyped
   Scenario: A block string used as a type parses, which crashes Lute
     Lute v1.0.0 pushes nothing for a `[[...]]` string type, so its tree is wrong and, repeated, the process ends with
     a segmentation fault (`.issues/lute/a-block-string-type-corrupts-the-tree-and-crashes.md`). neoc reads it as a
@@ -101,7 +105,9 @@ Feature: Read a source as a syntax tree
     And stdout contains `block	0	k`
     And stdout contains `true	table:`
 
+  # untyped: it reads the block-string type node neoc adds, which Lute's definitions (shipped unchanged) do not describe
   @lute-bug
+  @untyped
   Scenario: A multi-line block string type ends on the line where it ends
     The same Lute bug as above (`.issues/lute/a-block-string-type-corrupts-the-tree-and-crashes.md`): Lute's tree
     for such a type is wrong, so there are no positions of Lute's to compare; neoc's end on the line where the string
@@ -126,15 +132,17 @@ Feature: Read a source as a syntax tree
     Given a file `main.luau` containing:
       """
       local luau = require("@lute/luau")
-      local stat = luau.parse("const x = 1").root.statements[1]
-      local func = luau.parse("const function f() end").root.statements[1]
-      local plain = luau.parse("local y = 2").root.statements[1]
+      local stat = luau.parse("const x = 1").root.statements[1] :: luau.AstStatLocal
+      local func = luau.parse("const function f() end").root.statements[1] :: luau.AstStatLocalFunction
+      local plain = luau.parse("local y = 2").root.statements[1] :: luau.AstStatLocal
       print(stat.tag, stat.localKeyword.text, func.tag, func.localKeyword.text, plain.localKeyword.text)
       """
     When I run neoc run --allow @lute/luau main.luau
     Then it exits with status 0
     And stdout is `local	const	localfunction	const	local`
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: parse is refused in Lute's words
     A source that does not parse is refused with every error, each as (line, column) - (line, column), zero-based;
     no source is the missing argument Lute names.
@@ -156,7 +164,9 @@ Feature: Read a source as a syntax tree
       false	missing argument #1 to 'parse' (string expected)
       """
 
+  # untyped: it runs Lute's own checks of refusals, deliberately wrong calls included
   @linux @needs-docker
+  @untyped
   Scenario: On Linux the tree and the refusals are the same as under Lute in its image
     Given the environment variable `NEOC_ALLOW` is `@lute/luau`
     And a file `main.luau` containing:

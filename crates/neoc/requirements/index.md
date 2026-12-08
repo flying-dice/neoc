@@ -51,6 +51,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Know where neoc keeps what is mine](stories/027-know-where-neoc-keeps-its-files.md)
 - [Test my native module with a released neoc](stories/028-test-a-native-module-with-a-released-neoc.md)
 - [Develop, bench and release my native module at one NeoC version](stories/029-develop-a-native-module-at-one-neoc-version.md)
+- [Every runtime API is typed in my editor](stories/032-every-runtime-api-is-typed.md)
 
 ### Lute compatibility
 
@@ -117,6 +118,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Every argument after the script is the script's, and NeoCloud keeps full frames](decisions/037-arguments-after-the-script-are-the-scripts.md) (decided by the coordinator, approved by the overnight supervisor, 2026-12-07)
 - [`collectgarbage` is offered beyond Lute, with Luau's own options](decisions/038-collectgarbage-is-offered-beyond-lute.md) (decided by the user, 2026-12-07)
 - [Intel Macs are not supported](decisions/039-intel-macs-are-not-supported.md) (decided by the user, 2026-12-08)
+- [Type definitions ship as a package a project installs](decisions/040-type-definitions-ship-as-a-package-a-project-installs.md) (decided by the product owner, 2026-12-08, Jira NEOC-749)
 - [An app ships as one `.app.ntar` per target, carrying its native dependencies](decisions/041-an-app-ships-as-one-ntar-per-target.md) (decided by the product owner, 2026-12-08; amends 012, 014, 023 and 033)
 
 ## Scope
