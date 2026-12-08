@@ -249,21 +249,6 @@ fn reached(root: &Path, source: &str, budget: &mut Budget) -> Result<Reached, St
     Ok(reached)
 }
 
-/// The libraries among `reached` that are the native module `name`, each read under the limits, checked to be one
-/// this neoc can load, and carried at its path in the app.
-fn reached_libraries(
-    reached: &Reached,
-    name: &str,
-    budget: &mut Budget,
-) -> Result<Vec<Native>, String> {
-    reached
-        .libraries
-        .iter()
-        .filter(|(path, _)| module_of_file(path) == name)
-        .map(|(path, file)| carry(budget, file, path, path.clone(), name))
-        .collect()
-}
-
 /// The `.luaurc` files `reached` read, carried at their paths, as read, so the executable's aliases lead where they
 /// did here.
 fn configs(reached: &Reached) -> Vec<Native> {
@@ -341,23 +326,66 @@ fn natives(
 ) -> Result<Vec<Native>, Failure> {
     let mut natives = Vec::new();
     for name in native_grants(allow, origin).map_err(Failure::Refused)? {
-        let found = reached_libraries(reached, name, budget)?;
-        if found.is_empty() || reached.bare.contains(name) {
-            let path =
-                on_cpath(cpath, name).map_err(|looked| Failure::Error(not_built(name, &looked)))?;
-            let file = std::fs::canonicalize(&path).ok();
-            let reached_too = reached
-                .libraries
-                .iter()
-                .any(|(at, reached)| module_of_file(at) == name && Some(reached) == file.as_ref());
-            if !reached_too {
-                let carried = path.rsplit('/').next().unwrap_or(&path).to_owned();
-                natives.push(carry(budget, Path::new(&path), &path, carried, name)?);
-            }
+        let by_alias = reached
+            .libraries
+            .keys()
+            .any(|path| module_of_file(path) == name);
+        let bare = if !by_alias || reached.bare.contains(name) {
+            Some(on_cpath(cpath, name).map_err(|looked| Failure::Error(not_built(name, &looked)))?)
+        } else {
+            None
+        };
+        for planned in plan(reached, name, bare.as_deref()) {
+            natives.push(carry(
+                budget,
+                &planned.file,
+                &planned.shown,
+                planned.carried,
+                name,
+            )?);
         }
-        natives.extend(found);
     }
     Ok(natives)
+}
+
+/// A library to carry: the file to read, the path a refusal names, and the path it is carried at.
+#[derive(Debug, PartialEq, Eq)]
+struct Planned {
+    file: PathBuf,
+    shown: String,
+    carried: String,
+}
+
+/// The libraries of the grant `name`, in the order carried: the one the bare name chose on `package.cpath` (`bare`)
+/// first, since the executable searches its libraries in that order, then each that a path or an alias reaches. When
+/// the bare name's file is one an alias reaches too, it is carried once, at its path in the app, and still first.
+fn plan(reached: &Reached, name: &str, bare: Option<&str>) -> Vec<Planned> {
+    let mut planned: Vec<Planned> = reached
+        .libraries
+        .iter()
+        .filter(|(path, _)| module_of_file(path) == name)
+        .map(|(path, file)| Planned {
+            file: file.clone(),
+            shown: path.clone(),
+            carried: path.clone(),
+        })
+        .collect();
+    if let Some(path) = bare {
+        let file = std::fs::canonicalize(path).ok();
+        let first = match planned
+            .iter()
+            .position(|reached| Some(&reached.file) == file.as_ref())
+        {
+            Some(at) => planned.remove(at),
+            None => Planned {
+                file: PathBuf::from(path),
+                shown: path.to_owned(),
+                carried: path.rsplit('/').next().unwrap_or(path).to_owned(),
+            },
+        };
+        planned.insert(0, first);
+    }
+    planned
 }
 
 /// Writes the executable and returns where.
@@ -580,13 +608,49 @@ mod tests {
         assert_eq!(reached.configs.keys().collect::<Vec<_>>(), [".luaurc"]);
         // only the grant's own library is carried, and it is checked first, from the bytes read: this one is not a
         // library
-        assert!(
-            reached_libraries(&reached, "other", budget)
-                .unwrap()
-                .is_empty()
-        );
-        let refused = reached_libraries(&reached, "my_lib", budget).unwrap_err();
+        assert!(plan(&reached, "other", None).is_empty());
+        let Err(Failure::Error(refused)) =
+            natives(&reached, "", &grants(&["my_lib"]), "neoc.json", budget)
+        else {
+            panic!("a file that is not a library was carried");
+        };
         assert!(refused.contains("is not a shared library"), "{refused}");
+    }
+
+    /// The library the bare name chose on `package.cpath` is carried first, ahead of every one an alias reaches, and
+    /// once when an alias reaches that same file, which keeps its path in the app; without a bare-name choice, only
+    /// what the aliases reach, in path order.
+    #[test]
+    fn the_bare_names_library_is_carried_first_and_once() {
+        let library = |path: &str| format!("{path}.{NATIVE_EXTENSION}");
+        let (_dir, root) = app(&[
+            (library("a/my_lib").as_str(), "a"),
+            (library("b/my_lib").as_str(), "b"),
+            (library("build/my_lib").as_str(), "c"),
+        ]);
+        let reached = Reached {
+            libraries: [library("a/my_lib"), library("b/my_lib")]
+                .into_iter()
+                .map(|path| (path.clone(), root.join(path)))
+                .collect(),
+            ..Reached::default()
+        };
+        let carried = |bare: Option<&Path>| -> Vec<String> {
+            let bare = bare.map(|path| path.to_string_lossy().into_owned());
+            plan(&reached, "my_lib", bare.as_deref())
+                .into_iter()
+                .map(|planned| planned.carried)
+                .collect()
+        };
+        assert_eq!(carried(None), [library("a/my_lib"), library("b/my_lib")]);
+        assert_eq!(
+            carried(Some(&root.join(library("build/my_lib")))),
+            [library("my_lib"), library("a/my_lib"), library("b/my_lib")]
+        );
+        assert_eq!(
+            carried(Some(&root.join(library("b/my_lib")))),
+            [library("b/my_lib"), library("a/my_lib")]
+        );
     }
 
     /// Nothing outside the app's folder is reached or read: not by an alias that climbs out or is absolute, not a
