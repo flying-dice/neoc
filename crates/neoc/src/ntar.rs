@@ -871,10 +871,7 @@ impl Guarded {
 impl Guarded {
     /// Why `asked` is refused (test helper: the text of the error).
     fn admit_error(&self, asked: &str) -> String {
-        self.checked(asked)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default()
+        self.checked(asked).err().map_or_default(|e| e.to_string())
     }
 }
 
