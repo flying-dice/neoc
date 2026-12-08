@@ -208,7 +208,10 @@ jobs:
           run_suite() {
             rm -f "spec-receipts-$1.json"
             scripts/lute.sh run spec/run.luau "$1" --target docker --spec-report --receipts "spec-receipts-$1.json" | tee -a spec-report.txt || status=1
-            grep -q '"complete": true' "spec-receipts-$1.json" && grep -q '"exit": 0' "spec-receipts-$1.json" || { echo "::error::the $1 suite left no passing record"; status=1; }
+            if ! { grep -q '"complete": true' "spec-receipts-$1.json" && grep -q '"exit": 0' "spec-receipts-$1.json"; }; then
+              echo "::error::the $1 suite left no passing record"
+              status=1
+            fi
           }
           if [ "${{ needs.changes.outputs.spec_neoc }}" = true ]; then run_suite neoc; fi
           if [ "${{ needs.changes.outputs.spec_neocloud }}" = true ]; then run_suite neocloud; fi
