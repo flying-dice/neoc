@@ -15,11 +15,15 @@ struct Call {
 }
 
 /// The `require` calls in `source`: `require("x")`, `require('x')`, `require "x"`, and any call with another argument.
-fn calls(source: &str) -> Vec<Call> {
+/// Collecting stops at the first call past `limit`, so a source with more has `limit + 1` of them and no more.
+fn calls(source: &str, limit: usize) -> Vec<Call> {
     let mut found = Vec::new();
     let bytes = source.as_bytes();
     let mut from = 0;
     while let Some(at) = source[from..].find("require") {
+        if found.len() > limit {
+            break;
+        }
         let start = from + at;
         let mut i = start + "require".len();
         from = i;
@@ -67,14 +71,29 @@ fn calls(source: &str) -> Vec<Call> {
 /// caller that checks what it found.
 #[must_use]
 pub fn literal_requires(source: &str) -> BTreeSet<String> {
-    calls(source).into_iter().filter_map(|call| call.literal).collect()
+    calls(source, usize::MAX).into_iter().filter_map(|call| call.literal).collect()
+}
+
+/// The names a source `require`s whole, as a string literal and nothing more, for a source with at most `limit`
+/// `require` calls of any kind: `None` when it has more, found without collecting more than `limit + 1` of them. A call
+/// with a computed name (`require('./a' .. b)`) is not here, its literal being only a part of the name
+/// ([`computed_requires`] tells where they are), where [`literal_requires`] keeps it.
+#[must_use]
+pub(crate) fn literal_requires_within(source: &str, limit: usize) -> Option<BTreeSet<String>> {
+    let found = calls(source, limit);
+    (found.len() <= limit)
+        .then(|| found.into_iter().filter(|call| !call.computed).filter_map(|call| call.literal).collect())
 }
 
 /// The lines of the `require` calls in a Luau source whose name is computed (`require(name)`, `require("a" .. b)`),
 /// which no one can follow without running the code. Calls in a comment are not counted.
 #[must_use]
 pub(crate) fn computed_requires(source: &str) -> Vec<usize> {
-    calls(source).into_iter().filter(|call| call.computed && !call.commented).map(|call| call.line).collect()
+    calls(source, usize::MAX)
+        .into_iter()
+        .filter(|call| call.computed && !call.commented)
+        .map(|call| call.line)
+        .collect()
 }
 
 /// The lines where a Luau source assigns `package.path`, which changes where its later `require`s look: files found only

@@ -691,3 +691,424 @@ fn a_compiled_executable_takes_carried_files_from_itself_and_others_from_the_wor
         .unwrap();
     assert_eq!(stdout(&run), "bundled\tfrom the working directory\n");
 }
+
+/// Story 014 and 015, relative requires: a two-file app whose entry requires `./adder` returns 42 as source, as one
+/// bundle file and as a compiled executable, each run from a directory that holds none of the app's files. `lib/` adds a
+/// second level, so a file reached by a relative path that itself requires another relative path (`../util`) is found
+/// from its own folder, not the entry's.
+const RELATIVE_APP: &[(&str, &str)] = &[
+    (
+        "main.luau",
+        "local adder = require('./adder')\nlocal nested = require('./lib/nested')\nprint(adder.add(40, 2), nested.value)",
+    ),
+    (
+        "adder.luau",
+        "return { add = function(a, b) return a + b end }",
+    ),
+    (
+        "lib/nested.luau",
+        "return { value = require('../util').value }",
+    ),
+    ("util.luau", "return { value = 'util' }"),
+];
+
+fn write_relative_app(dir: &Path) {
+    for (path, body) in RELATIVE_APP {
+        let file = dir.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, body).unwrap();
+    }
+}
+
+const RELATIVE_EXPECTED: &str = "42\tutil\n";
+
+/// The control: the app's source, run by its path from a directory of its own.
+#[test]
+fn a_relative_require_runs_from_source_in_any_working_directory() {
+    let dir = tempdir().unwrap();
+    write_relative_app(dir.path());
+    assert_eq!(
+        stdout(&neoc(dir.path(), &["run", "main.luau"])),
+        RELATIVE_EXPECTED
+    );
+    let elsewhere = tempdir().unwrap();
+    let entry = dir.path().join("main.luau");
+    assert_eq!(
+        stdout(&neoc(elsewhere.path(), &["run", entry.to_str().unwrap()])),
+        RELATIVE_EXPECTED
+    );
+}
+
+#[test]
+fn a_bundle_of_relative_requires_runs_from_a_separate_directory() {
+    let dir = tempdir().unwrap();
+    write_relative_app(dir.path());
+    let built = stdout(&neoc(
+        dir.path(),
+        &["bundle", "main.luau", "-o", "app.luau"],
+    ));
+    assert!(built.contains("built app.luau"), "{built}");
+    let elsewhere = tempdir().unwrap();
+    fs::copy(
+        dir.path().join("app.luau"),
+        elsewhere.path().join("app.luau"),
+    )
+    .unwrap();
+    assert_eq!(
+        stdout(&neoc(elsewhere.path(), &["run", "app.luau"])),
+        RELATIVE_EXPECTED
+    );
+    // and by its path, from a directory that holds neither the app's files nor the bundle
+    let neither = tempdir().unwrap();
+    let bundle = elsewhere.path().join("app.luau");
+    assert_eq!(
+        stdout(&neoc(neither.path(), &["run", bundle.to_str().unwrap()])),
+        RELATIVE_EXPECTED
+    );
+}
+
+#[test]
+fn a_compiled_executable_of_relative_requires_runs_from_a_separate_directory() {
+    let dir = tempdir().unwrap();
+    write_relative_app(dir.path());
+    let built = neoc(dir.path(), &["compile", ".", "-o", "app.exe"]);
+    assert!(
+        built.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let elsewhere = tempdir().unwrap();
+    let run = Command::new(dir.path().join("app.exe"))
+        .current_dir(elsewhere.path())
+        .output()
+        .unwrap();
+    assert_eq!(stdout(&run), RELATIVE_EXPECTED);
+    // with the app's sources gone, the executable is all there is
+    fs::remove_dir_all(dir.path().join("lib")).unwrap();
+    fs::remove_file(dir.path().join("adder.luau")).unwrap();
+    fs::remove_file(dir.path().join("util.luau")).unwrap();
+    let again = Command::new(dir.path().join("app.exe"))
+        .current_dir(elsewhere.path())
+        .output()
+        .unwrap();
+    assert_eq!(stdout(&again), RELATIVE_EXPECTED);
+}
+
+/// What `neoc run <entry>` does in the app's folder, and what the bundle of the same app does from a directory of its
+/// own, with the sources gone: the same stdout when the source succeeds, and a refusal when the source is refused.
+/// Compiled likewise.
+fn same_as_source(what: &str, entry: &str, files: &[(&str, &str)]) -> (bool, String) {
+    let dir = tempdir().unwrap();
+    for (path, body) in files {
+        let file = dir.path().join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, body).unwrap();
+    }
+    let source = neoc(dir.path(), &["run", entry]);
+    let expected = (
+        source.status.success(),
+        String::from_utf8_lossy(&source.stdout).replace("\r\n", "\n"),
+    );
+    let built = neoc(dir.path(), &["bundle", entry, "-o", "out.luau"]);
+    assert!(
+        built.status.success(),
+        "{what}: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let exe = neoc(
+        dir.path(),
+        &["compile", ".", "--entry", entry, "-o", "out.exe"],
+    );
+    assert!(
+        exe.status.success(),
+        "{what}: {}",
+        String::from_utf8_lossy(&exe.stderr)
+    );
+    let elsewhere = tempdir().unwrap();
+    fs::copy(
+        dir.path().join("out.luau"),
+        elsewhere.path().join("out.luau"),
+    )
+    .unwrap();
+    fs::copy(dir.path().join("out.exe"), elsewhere.path().join("out.exe")).unwrap();
+    // the app's own files are gone from where it is run, and from where it was built
+    for (path, _) in files {
+        let _ = fs::remove_file(dir.path().join(path));
+    }
+    let bundled = neoc(elsewhere.path(), &["run", "out.luau"]);
+    let compiled = Command::new(elsewhere.path().join("out.exe"))
+        .current_dir(elsewhere.path())
+        .output()
+        .unwrap();
+    for (how, got) in [("bundle", &bundled), ("compiled", &compiled)] {
+        assert_eq!(
+            got.status.success(),
+            expected.0,
+            "{what}, {how}: source {}, stdout {:?}, stderr {}",
+            expected.0,
+            String::from_utf8_lossy(&got.stdout),
+            String::from_utf8_lossy(&got.stderr)
+        );
+        if expected.0 {
+            assert_eq!(
+                String::from_utf8_lossy(&got.stdout).replace("\r\n", "\n"),
+                expected.1,
+                "{what}, {how}"
+            );
+        }
+    }
+    expected
+}
+
+/// A case of the parity check: what it shows, the entry, and the app's files.
+type Case<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
+
+/// A bundle and a compiled executable resolve a relative path as the source does: what the engine refuses, they refuse
+/// (two candidate files, two `init` files, a file called `init`, an `init` file at the root, a folder stepped through
+/// that is not there, a cycle), and what it finds they find, with the arguments the module is given and once however
+/// the file is named (a relative path, a local alias).
+#[test]
+fn a_bundle_and_an_executable_resolve_relative_paths_as_the_source_does() {
+    let refused: &[Case] = &[
+        (
+            "both extensions",
+            "main.luau",
+            &[
+                ("main.luau", "print(require('./x'))"),
+                ("x.luau", "return 1"),
+                ("x.lua", "return 2"),
+            ],
+        ),
+        (
+            "both init files",
+            "main.luau",
+            &[
+                ("main.luau", "print(require('./x'))"),
+                ("x/init.luau", "return 1"),
+                ("x/init.lua", "return 2"),
+            ],
+        ),
+        (
+            "an explicit init",
+            "main.luau",
+            &[
+                ("main.luau", "print(require('./pkg/init'))"),
+                ("pkg/init.luau", "return 1"),
+            ],
+        ),
+        (
+            "an init file at the root",
+            "init.luau",
+            &[
+                ("init.luau", "print(require('./x'))"),
+                ("x.luau", "return 1"),
+            ],
+        ),
+        (
+            "a missing folder stepped through",
+            "main.luau",
+            &[
+                ("main.luau", "print(require('./missing/../x'))"),
+                ("x.luau", "return 1"),
+            ],
+        ),
+        (
+            "a cycle",
+            "main.luau",
+            &[
+                ("main.luau", "print(require('./a'))"),
+                ("a.luau", "return require('./b')"),
+                ("b.luau", "return require('./a')"),
+            ],
+        ),
+    ];
+    for (what, entry, files) in refused {
+        let (succeeded, _) = same_as_source(what, entry, files);
+        assert!(!succeeded, "{what}: the source refuses it");
+    }
+    let (succeeded, stdout) = same_as_source(
+        "arguments",
+        "main.luau",
+        &[
+            ("main.luau", "print(require('./count'))"),
+            ("count.luau", "return select('#', ...)"),
+        ],
+    );
+    assert!(succeeded && stdout == "0\n", "{stdout}");
+    let (succeeded, stdout) = same_as_source(
+        "one module by a path and by an alias",
+        "main.luau",
+        &[
+            (".luaurc", r#"{ "aliases": { "lib": "./lib" } }"#),
+            (
+                "main.luau",
+                "local a = require('./lib/shared')\nlocal b = require('@lib/shared')\nprint(a == b)",
+            ),
+            ("lib/shared.luau", "return {}"),
+        ],
+    );
+    assert!(succeeded && stdout == "true\n", "{stdout}");
+}
+
+/// Where the engine reads an alias from, what it refuses in a configuration, and how it reads a path, the bundle and the
+/// executable follow: an `init` file takes its aliases from its parent folder's configuration, the nearest definition
+/// wins, a `.luaurc` with a key the engine refuses defines nothing, and `.` and an empty component of a path are
+/// skipped.
+#[test]
+fn a_bundle_and_an_executable_read_aliases_and_paths_as_the_engine_does() {
+    let (succeeded, stdout) = same_as_source(
+        "an init file's aliases",
+        "main.luau",
+        &[
+            ("main.luau", "print(require('./pkg'))"),
+            (".luaurc", r#"{ "aliases": { "sub": "./wrong" } }"#),
+            ("pkg/.luaurc", r#"{ "aliases": { "sub": "./deeper" } }"#),
+            ("pkg/init.luau", "return require('@sub/x')"),
+            ("pkg/deeper/x.luau", "return 'pkg'"),
+            ("wrong/x.luau", "return 'root'"),
+        ],
+    );
+    assert!(succeeded && stdout == "root\n", "{stdout}");
+    let (succeeded, stdout) = same_as_source(
+        "the nearest alias",
+        "main.luau",
+        &[
+            (
+                "main.luau",
+                "print(require('@sub/x'), require('./nested/inner'))",
+            ),
+            (".luaurc", r#"{ "aliases": { "sub": "./wrong" } }"#),
+            ("nested/.luaurc", r#"{ "aliases": { "sub": "./deeper" } }"#),
+            ("nested/inner.luau", "return require('@sub/x')"),
+            ("nested/deeper/x.luau", "return 'nested'"),
+            ("wrong/x.luau", "return 'root'"),
+        ],
+    );
+    assert!(succeeded && stdout == "root\tnested\n", "{stdout}");
+    let (succeeded, _) = same_as_source(
+        "an unknown key in .luaurc",
+        "main.luau",
+        &[
+            ("main.luau", "print(require('@sub/x'))"),
+            (
+                ".luaurc",
+                r#"{ "aliases": { "sub": "./wrong" }, "bogus": 1 }"#,
+            ),
+            ("wrong/x.luau", "return 'root'"),
+        ],
+    );
+    assert!(!succeeded);
+    let (succeeded, stdout) = same_as_source(
+        "dots and empty components",
+        "main.luau",
+        &[
+            (
+                "main.luau",
+                "print(require('./sub/./x'), require('./sub//x'))",
+            ),
+            ("sub/x.luau", "return 'x'"),
+        ],
+    );
+    assert!(succeeded && stdout == "x\tx\n", "{stdout}");
+    // a module that returns `false` is cached as `false`: it runs once however often it is required, and by whichever
+    // spelling
+    let (succeeded, stdout) = same_as_source(
+        "a module that returns false",
+        "main.luau",
+        &[
+            (
+                "main.luau",
+                "print(require('./off'), require('./off'), require('.//off'))",
+            ),
+            ("off.luau", "print('ran')\nreturn false"),
+        ],
+    );
+    assert!(
+        succeeded && stdout == "ran\nfalse\tfalse\tfalse\n",
+        "{stdout}"
+    );
+}
+
+/// A package entry written the way the platform writes a path (`sub\main.luau` on Windows) bundles and compiles its
+/// relative requires as the slash spelling does.
+#[cfg(windows)]
+#[test]
+fn a_bundle_and_an_executable_of_a_backslash_entry_include_its_relative_requires() {
+    let (succeeded, stdout) = same_as_source(
+        "a backslash entry",
+        "sub\\main.luau",
+        &[
+            ("sub/main.luau", "print(require('./helper'))"),
+            ("sub/helper.luau", "return 'helper'"),
+        ],
+    );
+    assert!(succeeded && stdout == "helper\n", "{stdout}");
+}
+
+/// A link inside the app's folder is followed, as it is for `neoc run`; one that leads out of the folder is not, and
+/// what it leads to is not read for the bundle.
+#[cfg(unix)]
+#[test]
+fn a_bundle_follows_a_link_inside_the_app_and_not_one_that_leads_out() {
+    use std::os::unix::fs::symlink;
+    let dir = tempdir().unwrap();
+    let app = dir.path().join("app");
+    fs::create_dir_all(app.join("real")).unwrap();
+    fs::create_dir_all(dir.path().join("outside")).unwrap();
+    fs::write(app.join("real/inside.luau"), "return 'inside'").unwrap();
+    fs::write(dir.path().join("outside/escaped.luau"), "return 'escaped'").unwrap();
+    symlink(app.join("real"), app.join("linked")).unwrap();
+    symlink(dir.path().join("outside"), app.join("out")).unwrap();
+    fs::write(
+        app.join("main.luau"),
+        "print(require('./linked/inside'))
+print(pcall(require, './out/escaped'))",
+    )
+    .unwrap();
+    let built = neoc(&app, &["bundle", "main.luau", "-o", "app.luau"]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let text = fs::read_to_string(app.join("app.luau")).unwrap();
+    assert!(
+        text.contains("neoc-chunk real/inside.luau]]")
+            || text.contains("neoc-chunk linked/inside.luau]]"),
+        "{text}"
+    );
+    assert!(!text.contains("return 'escaped'"), "{text}");
+}
+
+/// Under `neoc run` a module found by path has global variables of its own: what it assigns reaches neither the script nor
+/// another module. A bundle runs its modules as closures of one script, which share that script's globals, and no
+/// script can give a closure another table (`setfenv`, `load` and `getfenv` are not offered, and `_G` is read-only), so
+/// this needs the host to run each bundled module on its own table: it is a known gap (design 005), kept here as the
+/// acceptance check to turn on with it.
+#[test]
+#[ignore = "bundled modules share the script's globals until the host runs each on a table of its own (design 005)"]
+fn a_bundle_gives_each_module_global_variables_of_its_own() {
+    let (succeeded, stdout) = same_as_source(
+        "global variables of a module",
+        "main.luau",
+        &[
+            (
+                "main.luau",
+                "mine = 5
+print(require('./a'), shared, mine)",
+            ),
+            (
+                "a.luau",
+                "shared = (shared or 0) + 1
+return 'a'",
+            ),
+        ],
+    );
+    assert!(
+        succeeded
+            && stdout
+                == "a	nil	5
+",
+        "{stdout}"
+    );
+}

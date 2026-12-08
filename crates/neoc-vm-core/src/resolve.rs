@@ -44,6 +44,24 @@ pub trait ModuleSource: Send + Sync {
         self.read(path).is_some()
     }
 
+    /// At most `cap` bytes of the file at `path`, or `None` when there is no such file. A file longer than `cap` gives its
+    /// first `cap` bytes, so a caller that asks for one byte more than it allows sees the limit passed, and a source that
+    /// reads from a medium (the file system) never holds more than that in memory. The default reads the whole file,
+    /// which a source whose files are already in memory has done.
+    fn read_capped(&self, path: &str, cap: usize) -> Option<Vec<u8>> {
+        self.read(path).map(|mut bytes| {
+            bytes.truncate(cap);
+            bytes
+        })
+    }
+
+    /// Whether `path` is inside the folder the source is the files of. A source that is its own set of names (files in
+    /// memory, an archive) holds nothing else; the file system's is the working directory, resolved: a link that leads
+    /// out of it is not inside, and a link that stays in is.
+    fn contained(&self, _path: &str) -> bool {
+        true
+    }
+
     /// The bytes of the file at `path`, or why they cannot be had, worded as a person reads it after "could not read
     /// module": the operating system's own words for a file (`permission denied`). `require` asks this, not
     /// [`read`](Self::read), once it has found the file, so the message carries the error of the read itself. The
@@ -184,6 +202,25 @@ impl ModuleSource for FsSource {
 
     fn exists(&self, path: &str) -> bool {
         Path::new(path).is_file()
+    }
+
+    fn contained(&self, path: &str) -> bool {
+        let Ok(root) = ::std::fs::canonicalize(".") else { return false };
+        ::std::fs::canonicalize(if path.is_empty() { "." } else { path })
+            .is_ok_and(|real| real.starts_with(root))
+    }
+
+    fn read_capped(&self, path: &str, cap: usize) -> Option<Vec<u8>> {
+        let opened = ::std::fs::File::open(path).ok()?;
+        let size = opened
+            .metadata()
+            .ok()
+            .map_or(0, |metadata| usize::try_from(metadata.len()).unwrap_or(usize::MAX));
+        // never allocate for more than will be read
+        let mut bytes = Vec::with_capacity(size.min(cap));
+        let mut limited = ::std::io::Read::take(opened, u64::try_from(cap).unwrap_or(u64::MAX));
+        ::std::io::Read::read_to_end(&mut limited, &mut bytes).ok()?;
+        Some(bytes)
     }
 
     fn library_file(&self, path: &str) -> Option<String> {
@@ -649,5 +686,30 @@ mod tests {
         assert_eq!(luaopen_symbol("a.b"), "luaopen_a_b");
         assert_eq!(luaopen_symbol("v2-my.lib"), "luaopen_my_lib");
         assert_eq!(luaopen_symbol("a-b-c"), "luaopen_b-c");
+    }
+}
+
+#[cfg(test)]
+mod read_capped_tests {
+    use super::*;
+
+    /// A file on disk is read no further than the cap, and a file that is not there is `None`; files in memory give
+    /// the first `cap` bytes.
+    #[test]
+    fn a_capped_read_gives_no_more_than_the_cap() {
+        let file = ::std::env::temp_dir().join(format!("neoc-read-capped-{}.txt", ::std::process::id()));
+        ::std::fs::write(&file, b"0123456789").unwrap();
+        let path = file.to_str().unwrap();
+        assert_eq!(FsSource.read_capped(path, 4).unwrap(), b"0123");
+        assert_eq!(FsSource.read_capped(path, 10).unwrap(), b"0123456789");
+        assert_eq!(FsSource.read_capped(path, 99).unwrap(), b"0123456789");
+        assert_eq!(FsSource.read_capped(path, 0).unwrap(), b"");
+        ::std::fs::remove_file(&file).unwrap();
+        assert!(FsSource.read_capped(path, 4).is_none());
+        let memory = MemorySource::new([("a.luau".to_owned(), b"abcdef".to_vec())]);
+        assert_eq!(memory.read_capped("a.luau", 3).unwrap(), b"abc");
+        assert_eq!(memory.read_capped("a.luau", 9).unwrap(), b"abcdef");
+        assert!(memory.read_capped("b.luau", 3).is_none());
+        assert!(memory.contained("a.luau") && memory.contained("../x"));
     }
 }
