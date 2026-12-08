@@ -11,10 +11,10 @@ local time = require("@neoc/time")
 local url = require("@neoc/url")
 
 -- a module's resource types are named `<ns>_<module>_<Type>`; an alias of one reads better in a script
-type Timeout = neoc_time_Duration
-type Parsed = neoc_url_Url
+type Timeout = time.Duration
+type Parsed = url.Url
 
-local function describe(version: neoc_semver_Version): string
+local function describe(version: semver.Version): string
   return `v{version.major}.{version.minor}.{version.patch}`
 end
 

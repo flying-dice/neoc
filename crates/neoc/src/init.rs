@@ -55,6 +55,11 @@ impl Kind {
         }
     }
 
+    /// Whether the project's Luau is typed through `.neoc/types/` (the kinds with a `.luaurc`).
+    fn writes_types(self) -> bool {
+        matches!(self, Self::App | Self::LuauLib)
+    }
+
     /// Whether the project is a module other scripts `require`, or has one: its name is a Luau and Rust identifier.
     fn has_module(self) -> bool {
         !matches!(self, Self::App)
@@ -94,7 +99,13 @@ macro_rules! file {
     };
 }
 
-const LUAURC: &[File] = &[file!(".luaurc", "luaurc")];
+/// What points luau-lsp at the type definitions `neoc init` writes in `.neoc/types/` ([`crate::types`]): the
+/// `.luaurc` aliases (which the runtime does not follow for `@neoc` and `@lute`, mounted whatever a project says) and
+/// the editor's definitions file of the globals.
+const LUAURC: &[File] = &[
+    file!(".luaurc", "luaurc"),
+    file!(".vscode/settings.json", "vscode/settings.json"),
+];
 const APP: &[File] = &[
     file!("main.luau", "app/main.luau"),
     file!("greet.luau", "app/greet.luau"),
@@ -331,6 +342,13 @@ pub fn run(args: &Init) -> Result<(), String> {
     for file in written {
         println!("  {}", file.display());
     }
+    if kind.writes_types() {
+        let (target, count) = crate::types::write(&args.dir)?;
+        println!(
+            "wrote {count} type definition files in {} (`neoc types` rewrites them)",
+            target.display()
+        );
+    }
     // only a kind with a crate has a manifest the pin is in
     if kind.crate_dir().is_some()
         && let Some(note) = unpublished_revision_note(&dependency)
@@ -432,11 +450,15 @@ fn write(dir: &Path, kind: Kind, vars: &Vars<'_>) -> Result<Vec<PathBuf>, String
             )
         })
         .collect();
-    let taken: Vec<String> = targets
+    let mut taken: Vec<String> = targets
         .iter()
         .filter(|(path, _)| dir.join(path).exists())
         .map(|(path, _)| path.display().to_string())
         .collect();
+    // the type definitions are written after the files, whole, into a folder of their own
+    if kind.writes_types() && dir.join(crate::types::DIR).exists() {
+        taken.push(crate::types::DIR.to_owned());
+    }
     if !taken.is_empty() {
         return Err(format!(
             "already there, and not overwritten: {}",
@@ -560,6 +582,17 @@ mod tests {
         let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
         assert!(err.contains("README.md"), "{err}");
         assert!(!dir.path().join("main.luau").exists());
+    }
+
+    #[test]
+    fn a_luau_project_is_not_written_over_type_definitions_already_there() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(crate::types::DIR)).unwrap();
+        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
+        assert!(err.contains(".neoc/types"), "{err}");
+        assert!(!dir.path().join("main.luau").exists());
+        // a Rust project has no `.luaurc`, and so no definitions
+        assert!(write(dir.path(), Kind::RustLib, &[("name", "x"), ("module", "x")]).is_ok());
     }
 
     #[test]

@@ -2649,6 +2649,7 @@ dependencies = [
  "neoc-vm-lib-url",
  "neoc-vm-lib-vcr",
  "neoc-vm-lib-websocket",
+ "neoc-vm-lute",
  "neoc-vm-lute-crypto",
  "neoc-vm-lute-fs",
  "neoc-vm-lute-io",

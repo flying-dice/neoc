@@ -13,13 +13,15 @@ What do you want to make?
   3. rust-lib  a native module in Rust
   4. app-rust  an app with a Rust module of its own
 > 1
-wrote 6 files in my-app:
+wrote 7 files in my-app:
   main.luau
   greet.luau
   greet.test.lua
   neoc.json
   README.md
   .luaurc
+  .vscode/settings.json
+wrote 58 type definition files in my-app/.neoc/types (`neoc types` rewrites them)
 
 $ neoc init fast-hash --kind rust-lib
 wrote 7 files in fast-hash:
@@ -35,14 +37,15 @@ The question goes to stderr and is asked only when stdin is a terminal; it takes
 
 | Kind | Files | Then |
 |---|---|---|
-| `app` | `main.luau`, `greet.luau`, `greet.test.lua`, `neoc.json` (`{ "allow": [] }`), `.luaurc` (strict), `README.md` | `neoc run main.luau` |
-| `luau-lib` | `<module>.luau`, `example.luau`, `<module>.test.lua`, `neoc.json` (`{ "allow": ["@neoc/test"] }`), `.luaurc`, `README.md` | `neoc run example.luau` |
+| `app` | `main.luau`, `greet.luau`, `greet.test.lua`, `neoc.json` (`{ "allow": [] }`), `.luaurc` (strict, aliases `neoc` and `lute` to `.neoc/types/`), `.vscode/settings.json`, `README.md`, and the type definitions in `.neoc/types/` | `neoc run main.luau` |
+| `luau-lib` | `<module>.luau`, `example.luau`, `<module>.test.lua`, `neoc.json` (`{ "allow": ["@neoc/test"] }`), `.luaurc`, `.vscode/settings.json`, `README.md`, and the type definitions in `.neoc/types/` | `neoc run example.luau` |
 | `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (the module), `example.luau`, `README.md` | `cargo build --release`, then `neoc run example.luau` |
 | `app-rust` | `main.luau`, `neoc.json` (the module), `.cargo/config.toml`, `README.md`, and the crate in `rust/` (`Cargo.toml`, `src/lib.rs`, `.gitignore`) | `cargo build --release --manifest-path rust/Cargo.toml`, then `neoc run main.luau` or `neoc compile` |
 
 - The name is the folder's unless `--name` is given; a folder with no name (`/`) needs `--name`. A module's name is the name with `-` replaced by `_`.
 - Names for kinds with a module must be letters, digits, `_` and `-`, not start with a digit, not be a Rust or Luau keyword and not be `mlua`, `neoc_module`, `std`, `core`, `alloc` or `_`. The `app` kind checks nothing.
-- If any file it would write already exists, nothing is written and the files are named (`already there, and not overwritten: ...`). The folder is made when missing.
+- If any file it would write already exists, or `.neoc/types/` does for a Luau kind, nothing is written and the files are named (`already there, and not overwritten: ...`).
+- The type definitions are the set `neoc types` writes ([story 032](../stories/032-every-runtime-api-is-typed.md)); the `.vscode/settings.json` turns on luau-lsp's standard platform (not Roblox), its new solver (Lute's definitions need it) and the globals' definitions file. The folder is made when missing.
 - The luau-lib module is a flat `<module>.luau`; `<module>/init.luau` also loads but is not generated.
 - `neoc init` never runs the next step. The `neoc-module` dependency is a relative path inside a checkout of this repository and otherwise a git dependency on the revision this neoc was built from, by decision, with the user's own Rust toolchain.
 

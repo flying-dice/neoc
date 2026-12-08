@@ -113,13 +113,13 @@ end
 do
   -- a list of flags is annotated where it is written: the checker does not pick a flag's variant from a
   -- literal nested in a config
-  local tool_flags: { neoc_args_Flag } = {
+  local tool_flags: { args.Flag } = {
     { name = "verbose", short = "v", type = "boolean" },
     { name = "output", short = "o", type = "string", default = "stdout" },
     { name = "count", type = "number" },
     { name = "include", type = "string", multiple = true },
   }
-  local tool: neoc_args_Config = {
+  local tool: args.Config = {
     name = "mytool",
     description = "does the work",
     flags = tool_flags,
@@ -146,9 +146,9 @@ do
   assert(help.text == assert(args.help(tool)))
 
   -- a subcommand is a value of its own
-  local git_flags: { neoc_args_Flag } = { { name = "verbose", type = "boolean" } }
-  local build_flags: { neoc_args_Flag } = { { name = "release", type = "boolean" } }
-  local git: neoc_args_Config = {
+  local git_flags: { args.Flag } = { { name = "verbose", type = "boolean" } }
+  local build_flags: { args.Flag } = { { name = "release", type = "boolean" } }
+  local git: args.Config = {
     name = "git",
     flags = git_flags,
     subcommands = {
@@ -162,7 +162,7 @@ do
   assert(subcommand.name == "build" and subcommand.flags.release == true and subcommand.positional[1] == "input.txt")
 
   -- errors say what went wrong
-  local function kind_of(argv: { string }, config: neoc_args_Config): string
+  local function kind_of(argv: { string }, config: args.Config): string
     local value, err = args.parse(argv, config)
     assert(value == nil and err ~= nil)
     assert(err.op == "@neoc/args.parse" and tostring(err) == `@neoc/args.parse: {err.kind}: {err.message}`)
@@ -171,7 +171,7 @@ do
   assert(kind_of({ "--nope" }, tool) == "unknown_argument")
   assert(kind_of({ "--count=abc" }, tool) == "invalid_value")
   assert(kind_of({ "--output", "a", "--output", "b" }, tool) == "conflict")
-  local required_flags: { neoc_args_Flag } = { { name = "out", type = "string", required = true } }
+  local required_flags: { args.Flag } = { { name = "out", type = "string", required = true } }
   assert(kind_of({}, { name = "t", flags = required_flags }) == "missing_required")
   assert(kind_of({}, git) == "missing_subcommand")
   assert(kind_of({ "deploy" }, git) == "invalid_subcommand")
@@ -179,8 +179,8 @@ do
   assert(unknown ~= nil and unknown.kind == "unknown_argument" and unknown.text:find("--nope", 1, true) ~= nil)
 
   -- what only clap's rules forbid is invalid_config
-  local twice_flags: { neoc_args_Flag } = { { name = "a", type = "boolean" }, { name = "a", type = "string" } }
-  local twice: neoc_args_Config = { name = "t", flags = twice_flags }
+  local twice_flags: { args.Flag } = { { name = "a", type = "boolean" }, { name = "a", type = "string" } }
+  local twice: args.Config = { name = "t", flags = twice_flags }
   assert(kind_of({}, twice) == "invalid_config")
   local _, config_err = args.help(twice)
   assert(config_err ~= nil and config_err.kind == "invalid_config")

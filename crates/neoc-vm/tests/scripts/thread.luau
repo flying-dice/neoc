@@ -42,7 +42,7 @@ do
   -- shared handles are the same state on both sides, under the name they were given
   local hits, seen = collections.Counter.new(), collections.Map.new()
   -- annotated: the checker takes each field of a literal for its own type, not for the union
-  local shared: { [string]: neoc_thread_Shared } = { hits = hits, seen = seen }
+  local shared: { [string]: thread.Shared } = { hits = hits, seen = seen }
   local counting = assert(thread.spawn(
     [[
   	local shared = require("@neoc/thread").shared()

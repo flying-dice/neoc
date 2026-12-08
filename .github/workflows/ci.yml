@@ -233,6 +233,23 @@ jobs:
           export LUTE_ARCHIVE
           scripts/lute.sh --version
           scripts/lute-tests.cache-check.sh
+      # luau-lsp (pinned, sha256-verified) for the strict-mode type checks: the runtime's scripts against the generated
+      # type definitions (crates/neoc-vm/tests/it/strict_luau.rs) and a project `neoc init` writes
+      # (crates/neoc/tests/init.rs). The Linux lane installs it and sets NEOC_REQUIRE_LUAU_LSP, so a missing luau-lsp
+      # fails those checks there instead of skipping them; the other lanes skip them, saying so.
+      - name: Install luau-lsp (pinned, sha256-verified)
+        if: env.ARGS != '' && matrix.os == 'ubuntu-latest'
+        run: |
+          version=1.70.1
+          sha256=1a2ea1ae4f98f8946cefd970a4b54853e11ab4775e6932faa7f60cf920346567
+          dir="$RUNNER_TEMP/luau-lsp"
+          mkdir -p "$dir"
+          curl -sSfL -o "$dir/luau-lsp.zip" "https://github.com/JohnnyMorganz/luau-lsp/releases/download/$version/luau-lsp-linux-x86_64.zip"
+          echo "$sha256  $dir/luau-lsp.zip" | sha256sum -c -
+          unzip -q -o "$dir/luau-lsp.zip" -d "$dir"
+          "$dir/luau-lsp" --version
+          echo "$dir" >> "$GITHUB_PATH"
+          echo "NEOC_REQUIRE_LUAU_LSP=1" >> "$GITHUB_ENV"
       # the affected crates' tests: the runtime (`neoc-*`, with the `neoc` binary's CLI integration tests and Gherkin
       # spec) and NeoCloud (its store tests that need NEOCLOUD_TEST_DATABASE_URL are ignored without one).
       # Add a step with `if: env.ARGS != ''` for anything that is not a cargo test target.

@@ -3,7 +3,7 @@
 local diff = require("@neoc/diff")
 local out = {}
 
-local function summary(changes: { neoc_diff_Change })
+local function summary(changes: { diff.Change })
   local rows = {}
   for i, c in ipairs(changes) do
     rows[i] = c.op .. ":" .. c.value
@@ -102,7 +102,7 @@ do
   assert(diff.format(diff.unified("a\nb\n", "a\nb\nc\n", { context = 0 })):find("@@ -2,0 +3,1 @@", 1, true))
 
   -- a patch a script built formats and applies
-  local built: neoc_diff_Patch = {
+  local built: diff.Patch = {
     old_label = "a",
     new_label = "b",
     hunks = {
@@ -131,7 +131,7 @@ do
   end
 
   -- typed errors
-  local function failure(patch_text: string, original: string?): neoc_diff_ApplyError
+  local function failure(patch_text: string, original: string?): diff.ApplyError
     local value, err = diff.apply(original or "a\n", patch_text)
     assert(value == nil and err ~= nil)
     return err

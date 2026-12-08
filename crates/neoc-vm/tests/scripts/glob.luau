@@ -119,7 +119,7 @@ out.wrong_arguments = {
 -- what it asserts
 do
   -- a pattern that is not one
-  local function invalid(op: string, value: unknown, err: neoc_glob_ScanError?)
+  local function invalid(op: string, value: unknown, err: glob.ScanError?)
     assert(value == nil and err ~= nil)
     assert(err.kind == "invalid_pattern" and err.pattern == "src/[*.rs" and err.op == op)
     assert(tostring(err) == op .. ": invalid_pattern: src/[*.rs: " .. err.reason)

@@ -6,15 +6,19 @@ from harness.runner import finish
 STORY = ("neoc", "012")
 
 FILES = {
-    "app": ["main.luau", "greet.luau", "greet.test.lua", "neoc.json", ".luaurc", "README.md"],
-    "luau-lib": ["my_lib.luau", "example.luau", "my_lib.test.lua", "neoc.json", ".luaurc", "README.md"],
+    "app": ["main.luau", "greet.luau", "greet.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "README.md"],
+    "luau-lib": ["my_lib.luau", "example.luau", "my_lib.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "README.md"],
     "rust-lib": ["Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", "example.luau", "README.md"],
     "app-rust": ["main.luau", "neoc.json", ".cargo/config.toml", "README.md", "rust/Cargo.toml", "rust/src/lib.rs", "rust/.gitignore"],
 }
 
 
+TYPES = ".neoc/types"
+
+
 def written(root):
-    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+    """The project's own files: the type definitions in `.neoc/types/` are checked on their own."""
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and not str(p.relative_to(root)).startswith(TYPES))
 
 
 @pytest.mark.story(*STORY, ac=1)
@@ -153,5 +157,26 @@ def test_it_prints_how_many_files_in_which_folder_and_lists_them(sandbox, kind):
     lines = res.stdout.splitlines()
     count = len(FILES[kind])
     assert lines[0] == "wrote %d files in my-lib:" % count
-    listed = sorted(l.strip() for l in lines[1:])
+    listed = sorted(l.strip() for l in lines[1:] if l.startswith("  "))
     assert listed == sorted(f.replace("my_lib", "my_lib") for f in FILES[kind])
+
+
+@pytest.mark.story(*STORY, ac=10)
+@pytest.mark.parametrize("kind", ["app", "luau-lib"])
+def test_a_luau_project_gets_the_type_definitions_and_the_settings_that_point_at_them(sandbox, kind):
+    """An `app` or a `luau-lib` also gets the type definitions of every runtime API in `.neoc/types/` (`neoc/<m>.luau`, `lute/<m>.luau`, `globals.d.luau` and `VERSION`), its `.luaurc` aliases `neoc` and `lute` to them, and `.vscode/settings.json` names `globals.d.luau`, the standard platform and the new solver; neoc says how many it wrote."""
+    import json
+    res = sandbox.neoc("init", "proj", "--kind", kind)
+    assert res.returncode == 0, res
+    root = sandbox.work / "proj"
+    types = root / TYPES
+    for path in ["neoc/fs.luau", "neoc/http.luau", "lute/fs.luau", "lute/net/init.luau", "globals.d.luau", "VERSION"]:
+        assert (types / path).is_file(), path
+    rc = json.loads((root / ".luaurc").read_text())
+    assert rc["languageMode"] == "strict"
+    assert rc["aliases"] == {"neoc": "./.neoc/types/neoc", "lute": "./.neoc/types/lute"}
+    settings = json.loads((root / ".vscode" / "settings.json").read_text())
+    assert settings["luau-lsp.platform.type"] == "standard"
+    assert settings["luau-lsp.fflags.enableNewSolver"] is True
+    assert settings["luau-lsp.types.definitionFiles"] == {"neoc": ".neoc/types/globals.d.luau"}
+    assert "type definition files in" in res.stdout, res

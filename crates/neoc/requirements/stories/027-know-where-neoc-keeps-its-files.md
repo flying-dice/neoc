@@ -15,7 +15,7 @@ As a product engineer, a home-lab user or an administrator of a CI machine, I wa
 - With neither the XDG variable nor `HOME`, neoc stops with `cannot tell where to keep neoc's files: set HOME or <variable>`.
 - A library is written once per content hash and never overwritten, written beside its final name and renamed so that two runs at once never see half a file.
 - Deleting the cache is safe: libraries are extracted again at the next start. Deleting a trust file is safe: the archive asks again.
-- Apart from these two folders, neoc writes only what the person asked for: `neoc.json` on allow always, the files of `init`, the output of `bundle` and `compile`.
+- Apart from these two folders, neoc writes only what the person asked for: `neoc.json` on allow always, the files of `init`, the type definitions `init` and `types` write into the project's `.neoc/types/` ([decision 039](../decisions/039-type-definitions-are-written-into-the-project.md)), the output of `bundle` and `compile`.
 
 **Status today:** met 1, 2, 3, 4, 5, 6, 7. Nothing in neoc removes old cache entries (inferred). The `HOME` rule is how it behaves on Linux and macOS; on Windows `HOME` is not usually set (see open question 15).
 

@@ -5,11 +5,12 @@
 //! lifecycle and the scheduler, and the `@neoc/*` modules live in `neoc-vm-std` and `neoc-vm-lib-*`. This
 //! crate depends on them all, so that every module is linked (its `inventory`
 //! registration is in the program) and offers their paths as they were: [`make_engine`], [`modules`], [`lifecycle`]
-//! and the rest of the core, and [`declarations`], which writes the `.d.luau` / `.d.ts` files from the modules
-//! linked.
+//! and the rest of the core, [`declarations`], the schema of the modules linked and its `.d.ts`, and [`types`], the
+//! luau-lsp type definitions of every runtime API, one Luau file per module.
 
 pub mod declarations;
 pub mod modules;
+pub mod types;
 
 pub use neoc_vm_core::{
     Life, VM_THREAD_STACK, WorkerEngineFn, install_runtime_state, lifecycle, load_source, luau_require, lute,

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # The pre-PR gate for the Rust workspace (neoc, its runtime crates and NeoCloud): it needs Rust, cargo-deny and
-# luau-lsp (the pinned version, on PATH). Every step must pass exactly as written; the first failure stops the run.
+# luau-lsp (1.70.1, the version CI pins in .github/workflows/ci.yml, on PATH). Every step must pass exactly as written;
+# the first failure stops the run.
 #
 # It is fast on purpose (iteration speed is a requirement): what takes minutes is not here but in
 # scripts/check-slow.sh.
 #
-# NEOC_REQUIRE_LUAU_LSP=1 is set here: a missing luau-lsp fails the strict-mode check of the VM's test scripts
-# (crates/neoc-vm/tests/it/strict_luau.rs) instead of skipping it.
+# NEOC_REQUIRE_LUAU_LSP=1 is set here: a missing luau-lsp fails the strict-mode checks (the VM's test scripts,
+# crates/neoc-vm/tests/it/strict_luau.rs, and a project `neoc init` writes, crates/neoc/tests/init.rs) instead of
+# skipping them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export NEOC_REQUIRE_LUAU_LSP=1

@@ -5,7 +5,7 @@
 local process = require("@neoc/process")
 local windows = require("@neoc/env").family == "windows"
 
-local function sh(script: string, streams: { [string]: string }?): neoc_process_Child
+local function sh(script: string, streams: { [string]: string }?): process.Child
   local opts: any = streams or {}
   opts.program = if windows then "cmd.exe" else "/bin/sh"
   opts.args = if windows then { "/D", "/C", script } else { "-c", script }
@@ -14,7 +14,7 @@ local function sh(script: string, streams: { [string]: string }?): neoc_process_
   return child
 end
 
-local function read_all(child: neoc_process_Child, method: string?): string
+local function read_all(child: process.Child, method: string?): string
   local seen = ""
   while true do
     local output, err = (child :: any)[method or "read"](child)
@@ -116,7 +116,7 @@ do
     assert(not ok and tostring(raised):find("@neoc/process.spawn: argument #1 'command'", 1, true), tostring(raised))
   end
 
-  local function sh(script: string, stdio: neoc_process_Stdio?): neoc_process_Child
+  local function sh(script: string, stdio: process.Stdio?): process.Child
     local started, why = process.spawn {
       program = if windows then "cmd.exe" else "/bin/sh",
       args = if windows then { "/D", "/C", script } else { "-c", script },

@@ -188,7 +188,7 @@ do
 
     -- a file is a reader for the modules that take one
     assert(fs.write(p("rows.csv"), "name,age\nada,36\ngrace,45\n"))
-    local types: { [string]: neoc_csv_ColumnType } = { age = "number" }
+    local types: { [string]: csv.ColumnType } = { age = "number" }
     local people = assert(csv.reader((assert(fs.open(p("rows.csv")))), { types = types }))
     local total = 0
     for person in people:records():items() do

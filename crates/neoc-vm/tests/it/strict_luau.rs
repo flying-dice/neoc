@@ -1,7 +1,9 @@
-//! Every `tests/scripts/<module>.luau` is written in Luau's strict mode and type-checks against the declarations
-//! this crate generates: what a script may write is what the declarations say, so a declaration that goes wrong (or
-//! a script that stops being careful) fails here. So does `crates/neoc/tests/fixtures/syntax.luau`, the typed script
-//! `crates/neoc/tests/cli.rs` runs with `neoc run`.
+//! Every `tests/scripts/<module>.luau` is written in Luau's strict mode and type-checks against the type definitions
+//! this crate generates (`crates/neoc-vm/types`, one file per module, which `neoc_vm::types` keeps current): what a
+//! script may write is what the definitions say, so a definition that goes wrong (or a script that stops being
+//! careful) fails here. So does `crates/neoc/tests/fixtures/syntax.luau`, the typed script `crates/neoc/tests/cli.rs`
+//! runs with `neoc run`. A script reaches `require("@neoc/fs")`'s file through the repository's `.luaurc`, as a
+//! project reaches it through the one `neoc init` writes.
 //!
 //! luau-lsp does the checking. It is looked for on `PATH`, then at `~/.local/bin/luau-lsp`, as
 //! `scripts/lint-luau.ts` does. Where it is not installed the test says it was skipped and passes,
@@ -109,9 +111,8 @@ fn every_script_type_checks_in_strict_mode() {
         return;
     };
 
-    let scratch = tempfile::tempdir().expect("a temporary directory");
-    let definitions = scratch.path().join("declarations.d.luau");
-    std::fs::write(&definitions, neoc_vm::declarations::luau()).expect("the declarations are written");
+    // the globals; the modules are found through the repository's `.luaurc`
+    let definitions = Path::new(env!("CARGO_MANIFEST_DIR")).join("types").join(neoc_vm::types::GLOBALS);
 
     let run = Command::new(&tool)
         .current_dir(scripts_dir())
@@ -124,7 +125,7 @@ fn every_script_type_checks_in_strict_mode() {
     let found = errors(&output);
     assert!(
         found.is_empty(),
-        "{} error(s) in strict mode against the generated declarations:\n{}",
+        "{} error(s) in strict mode against the generated type definitions:\n{}",
         found.len(),
         found.join("\n")
     );
@@ -149,4 +150,16 @@ fn only_type_and_syntax_errors_are_kept_with_their_continuation() {
         "a.luau:3:1-4: (W0) TypeError: Expected this to be\n\t'string'\nbut got\n\t'number'"
     );
     assert_eq!(found[1], "b.luau:1:1: (E0) SyntaxError: Expected identifier");
+}
+
+/// The repository's `.luaurc` points `@neoc` and `@lute` at the committed type definitions, so the scripts here (and
+/// an editor opened on the repository) are typed as a project `neoc init` wrote is.
+#[test]
+fn the_repositorys_luaurc_points_at_the_type_definitions() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let luaurc = std::fs::read_to_string(root.join(".luaurc")).expect("the repository has a .luaurc");
+    for (alias, folder) in [("neoc", neoc_vm::types::NEOC), ("lute", neoc_vm::types::LUTE)] {
+        let line = format!("\"{alias}\": \"./crates/neoc-vm/types/{folder}\"");
+        assert!(luaurc.contains(&line), "{line} is in .luaurc:\n{luaurc}");
+    }
 }

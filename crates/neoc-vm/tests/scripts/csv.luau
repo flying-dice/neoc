@@ -35,7 +35,7 @@ end
 do
   -- the types of columns are annotated where they are written: the checker does not read a column's type from
   -- a literal nested in the options
-  type Types = { [string]: neoc_csv_ColumnType }
+  type Types = { [string]: csv.ColumnType }
 
   -- records, typed columns
   local people_types: Types = { age = "number", admin = "boolean" }
@@ -137,11 +137,11 @@ do
   assert(not_text ~= nil and not_text.kind == "invalid_utf8" and not_text.line == 1)
 
   -- writing: the headers are a parameter, rows are lists or records
-  local by_name: { [string]: neoc_csv_Cell } = { name = "ada", age = 36 }
-  local by_place: { neoc_csv_Cell } = { "grace", 45 }
+  local by_name: { [string]: csv.Cell } = { name = "ada", age = 36 }
+  local by_place: { csv.Cell } = { "grace", 45 }
   local text = assert(csv.stringify({ by_name, by_place, { name = "a,b" }, {} }, { "name", "age" }))
   assert(text == 'name,age\nada,36\ngrace,45\n"a,b",\n,\n')
-  local mixed: { neoc_csv_Cell } = { "x", true }
+  local mixed: { csv.Cell } = { "x", true }
   assert(csv.stringify({ mixed }, { "a", "b" }, { delimiter = "\t" }) == "a\tb\nx\ttrue\n")
   local w = assert(csv.writer { "test", "status" })
   assert(w:row { "login", "PASS" } == true and w:row { test = "signup" } == true)

@@ -1,0 +1,395 @@
+//! The type definitions of every runtime API, one Luau file per module (decision 035 of neoc's requirements): what
+//! luau-lsp reads to type `require("@neoc/fs")`, `require("@lute/fs")` and neoc's globals.
+//!
+//! [`tree`] is the whole set, each file under the folder an alias points at:
+//!
+//! - `neoc/<m>.luau`, one per `@neoc/<m>`, generated from the schema mlua-ir reads from the modules' Rust. Each is a
+//!   Luau module, as Lute's own definitions are: its types are exported under their short names (`fs.Metadata`),
+//!   then the module's table is typed and returned. A type of another module comes in through `require("./<m>")`.
+//! - `lute/<m>.luau`, Lute's own definitions of its native modules, embedded unchanged from the pinned release.
+//! - `globals.d.luau`, a definitions file (`--definitions`) of the globals neoc adds to Luau's own.
+//!
+//! A project points `.luaurc` aliases at `neoc` and `lute` (the runtime mounts `@neoc` and `@lute` whatever the project's
+//! aliases say, so the aliases only reach the editor) and its editor's definition files at `globals.d.luau`. The tree
+//! is committed at `crates/neoc-vm/types`, and a test fails when it is not what the modules' source generates.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+
+use mlua_ir::ir::{Field, Function, Ir, Module, ModuleKind, Param, Returns, Ty, TypeBody, TypeDef};
+use mlua_ir_gen::luau::{returns, ty, type_def};
+
+/// The folder of `@neoc/*` in the tree.
+pub const NEOC: &str = "neoc";
+/// The folder of `@lute/*` in the tree.
+pub const LUTE: &str = "lute";
+/// The definitions file of the globals.
+pub const GLOBALS: &str = "globals.d.luau";
+
+/// The globals neoc adds to Luau's own (luau-lsp's standard platform types those, `collectgarbage` included).
+const GLOBALS_FILE: &str = "\
+-- The globals neoc adds to Luau's own. A definitions file: point luau-lsp at it with `--definitions` or the
+-- editor's `luau-lsp.types.definitionFiles`.
+
+--- The script's arguments, every argument after the script as written, counted from 1; `nil` when none were given.
+--- `@lute/process.args` holds the same, after what was run.
+declare _NEOC_ARGS: { string }?
+";
+
+/// What a stream is, declared in each module that uses one (`mlua_ir::Stream<T, E>`).
+const STREAM: &str = "\
+--- A stream of `T` that may end in an error `E`.
+type mlua_Stream<T, E> = {
+\t--- The next item: `(item, nil)`, `(nil, error)`, or `(nil, nil)` at the end. Yields while it waits.
+\tnext: (self: mlua_Stream<T, E>) -> (T?, E?),
+\t--- An iterator over the items for a `for` loop: the stream's error is raised.
+\titems: (self: mlua_Stream<T, E>) -> () -> T?,
+\t--- Stops reading: later `next` calls return `(nil, nil)`.
+\tclose: (self: mlua_Stream<T, E>) -> (),
+}
+";
+
+const KEYWORDS: [&str; 22] = [
+    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil",
+    "not", "or", "repeat", "return", "then", "true", "until", "while", "continue",
+];
+
+/// Every file of the type definitions, as its path in the tree (`/`-separated) and its text, in path order.
+#[must_use]
+pub fn tree() -> Vec<(String, String)> {
+    let ir = crate::declarations::schema();
+    let mut files: Vec<(String, String)> = ir
+        .modules
+        .iter()
+        .filter(|module| module.kind == ModuleKind::Require)
+        .filter_map(|module| {
+            Some((format!("{NEOC}/{}.luau", local_name(&module.name)?), module_file(&ir, module)))
+        })
+        .collect();
+    files
+        .extend(neoc_vm_lute::definitions().into_iter().map(|(path, text)| (format!("{LUTE}/{path}"), text)));
+    files.push((GLOBALS.to_owned(), GLOBALS_FILE.to_owned()));
+    files.sort();
+    files
+}
+
+/// The name of `@neoc/<m>`'s file and of the local that holds it in another module's file: `<m>`. `None` for a module
+/// outside `@neoc/`.
+fn local_name(module: &str) -> Option<&str> {
+    module.strip_prefix("@neoc/").filter(|name| is_identifier(name) && !KEYWORDS.contains(name))
+}
+
+/// The file of one `@neoc/*` module.
+fn module_file(ir: &Ir, module: &Module) -> String {
+    let own: Vec<&TypeDef> =
+        ir.types.iter().filter(|def| def.module.as_deref() == Some(&module.name)).collect();
+    let mut body = String::new();
+    for def in &own {
+        body.push_str(&match &def.body {
+            TypeBody::Object { fields, methods, statics } => object(def, fields, methods, statics),
+            _ => type_def(def),
+        });
+        body.push('\n');
+    }
+    body.push_str(&module_table(module));
+
+    // the qualified names the IR writes become the short names here, and `<m>.<short>` for another module's
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
+    let mut imports: BTreeSet<&str> = BTreeSet::new();
+    for def in &ir.types {
+        let Some(owner) = def.module.as_deref() else { continue };
+        if owner == module.name {
+            names.insert(def.name.clone(), def.short_name.clone());
+            names.insert(format!("{}Statics", def.name), format!("{}Statics", def.short_name));
+            names.insert(format!("{}Kind", def.name), format!("{}Kind", def.short_name));
+        } else if let Some(local) = local_name(owner)
+            && mentions(&body, &def.name)
+        {
+            imports.insert(local);
+            names.insert(def.name.clone(), format!("{local}.{}", def.short_name));
+            names.insert(format!("{}Statics", def.name), format!("{local}.{}Statics", def.short_name));
+        }
+    }
+    let body = renamed(&body, &names);
+
+    let mut out = format!(
+        "--!strict\n-- GENERATED from the schema of neoc {} (mlua-ir). Do not edit: regenerate with\n\
+         -- NEOC_REGENERATE=1 cargo test -p neoc-vm --lib types\n\
+         -- The types of `require(\"{}\")`.\n",
+        ir.version, module.name
+    );
+    for local in &imports {
+        let _ = writeln!(out, "local {local} = require(\"./{local}\")");
+    }
+    out.push('\n');
+    if body.contains("mlua_Stream") {
+        out.push_str(STREAM);
+        out.push('\n');
+    }
+    out.push_str(&body);
+    out
+}
+
+/// The module's table, typed, and returned.
+fn module_table(module: &Module) -> String {
+    let local = local_name(&module.name).unwrap_or("module");
+    let mut out = String::new();
+    doc(&mut out, module.doc.as_deref(), "");
+    let _ = writeln!(out, "local {local}: {{");
+    for c in &module.constants {
+        doc(&mut out, c.doc.as_deref(), "\t");
+        let _ = writeln!(out, "\t{}: {},", key(&c.name), ty(&c.ty));
+    }
+    for o in &module.objects {
+        let _ = writeln!(out, "\t{}: {}Statics,", key(&o.name), o.type_name);
+    }
+    for f in &module.functions {
+        doc(&mut out, function_doc(f).as_deref(), "\t");
+        let _ = writeln!(out, "\t{}: {},", key(&f.name), function_type(&f.params, &f.returns, None));
+    }
+    let _ = writeln!(out, "}} = nil :: any\n\nreturn {local}");
+    out
+}
+
+/// A userdata, as a table type with its fields and `self` methods (a module file cannot declare an extern type), and
+/// its statics as `<type>Statics`.
+fn object(def: &TypeDef, fields: &[Field], methods: &[Function], statics: &[Function]) -> String {
+    let name = &def.name;
+    let mut out = String::new();
+    doc(&mut out, def.doc.as_deref(), "");
+    let _ = writeln!(out, "export type {name} = {{");
+    for f in fields {
+        let text = match &f.doc {
+            Some(d) if f.readonly => format!("{d} Read-only."),
+            None if f.readonly => "Read-only.".to_owned(),
+            other => other.clone().unwrap_or_default(),
+        };
+        doc(&mut out, Some(text.as_str()).filter(|t| !t.is_empty()), "\t");
+        let _ = writeln!(out, "\t{}: {},", key(&f.name), ty(&f.ty));
+    }
+    for m in methods {
+        doc(&mut out, function_doc(m).as_deref(), "\t");
+        let _ = writeln!(out, "\t{}: {},", key(&m.name), function_type(&m.params, &m.returns, Some(name)));
+    }
+    out.push_str("}\n");
+    if !statics.is_empty() {
+        let _ = writeln!(out, "\n--- The statics of `{name}`.\nexport type {name}Statics = {{");
+        for s in statics {
+            doc(&mut out, function_doc(s).as_deref(), "\t");
+            let _ = writeln!(out, "\t{}: {},", key(&s.name), function_type(&s.params, &s.returns, None));
+        }
+        out.push_str("}\n");
+    }
+    out
+}
+
+/// The doc a declaration shows: the Rust doc, then what the signature cannot say (it yields, it raises).
+fn function_doc(f: &Function) -> Option<String> {
+    let mut lines: Vec<String> = f.doc.iter().cloned().collect();
+    if f.is_async {
+        lines.push("Yields the calling coroutine while it waits.".to_owned());
+    }
+    if let Some(raised) = &f.raises {
+        lines.push(format!("Raises `{}` when it fails; `pcall` catches it.", ty(raised)));
+    }
+    let text = lines.join("\n\n");
+    (!text.is_empty()).then_some(text)
+}
+
+fn doc(out: &mut String, text: Option<&str>, indent: &str) {
+    for line in text.into_iter().flat_map(str::lines) {
+        let _ =
+            if line.is_empty() { writeln!(out, "{indent}---") } else { writeln!(out, "{indent}--- {line}") };
+    }
+}
+
+fn function_type(params: &[Param], r: &Returns, self_ty: Option<&str>) -> String {
+    let mut all: Vec<String> = self_ty.map(|s| format!("self: {s}")).into_iter().collect();
+    all.extend(params.iter().map(param));
+    format!("({}) -> {}", all.join(", "), returns(r))
+}
+
+fn param(p: &Param) -> String {
+    let t = ty(&p.ty);
+    if p.variadic {
+        return format!("...{t}");
+    }
+    let optional = matches!(p.ty, Ty::Optional { .. } | Ty::Nil | Ty::Unknown { .. });
+    if p.optional && !optional {
+        let t = if matches!(p.ty, Ty::Union { .. } | Ty::Function { .. }) { format!("({t})") } else { t };
+        format!("{}: {t}?", p.name)
+    } else {
+        format!("{}: {t}", p.name)
+    }
+}
+
+fn key(name: &str) -> String {
+    if is_identifier(name) && !KEYWORDS.contains(&name) {
+        name.to_owned()
+    } else {
+        // the names are Rust identifiers or plain words: Rust's escaping of them is Luau's
+        format!("[{name:?}]")
+    }
+}
+
+fn is_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Whether `text` has the identifier `name` as a whole word.
+fn mentions(text: &str, name: &str) -> bool {
+    words(text).any(|(_, word)| word == name || word.strip_suffix("Statics") == Some(name))
+}
+
+/// The identifiers of `text`, each with where it starts.
+fn words(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    std::iter::from_fn(move || {
+        while i < bytes.len() {
+            let c = bytes[i];
+            if c.is_ascii_alphabetic() || c == b'_' {
+                let start = i;
+                while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                    i += 1;
+                }
+                return Some((start, &text[start..i]));
+            }
+            if c.is_ascii_digit() {
+                // a number's digits and letters (`0x1f`) are not an identifier
+                while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                    i += 1;
+                }
+                continue;
+            }
+            i += 1;
+        }
+        None
+    })
+}
+
+/// `text` with every identifier in `names` replaced.
+fn renamed(text: &str, names: &BTreeMap<String, String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    for (start, word) in words(text) {
+        if let Some(new) = names.get(word) {
+            out.push_str(&text[last..start]);
+            out.push_str(new);
+            last = start + word.len();
+        }
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+
+    /// Where the tree is committed.
+    fn committed() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("types")
+    }
+
+    /// Every file under `dir`, as its `/`-separated path relative to `dir`.
+    fn files_under(dir: &Path) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(folder) = stack.pop() {
+            for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if let Ok(relative) = path.strip_prefix(dir) {
+                    let parts: Vec<_> =
+                        relative.components().map(|c| c.as_os_str().to_string_lossy()).collect();
+                    found.push(parts.join("/"));
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    /// The committed tree is what the modules' source generates: a module whose API changed and whose definitions
+    /// were not regenerated fails here. `NEOC_REGENERATE=1` writes the tree instead.
+    #[test]
+    fn the_committed_types_are_what_the_source_generates() {
+        let generated = tree();
+        let dir = committed();
+        if std::env::var_os("NEOC_REGENERATE").is_some_and(|v| !v.is_empty()) {
+            if dir.exists() {
+                std::fs::remove_dir_all(&dir).expect("the old tree is removed");
+            }
+            for (path, text) in &generated {
+                let file = dir.join(path);
+                std::fs::create_dir_all(file.parent().expect("a folder")).expect("the folder is made");
+                std::fs::write(&file, text).expect("the file is written");
+            }
+            return;
+        }
+        let regenerate = "regenerate with NEOC_REGENERATE=1 cargo test -p neoc-vm --lib types, and commit it";
+        let paths: Vec<String> = generated.iter().map(|(path, _)| path.clone()).collect();
+        assert_eq!(
+            files_under(&dir),
+            paths,
+            "crates/neoc-vm/types holds other files than the source generates: {regenerate}"
+        );
+        for (path, text) in &generated {
+            let committed = std::fs::read_to_string(dir.join(path)).unwrap_or_default();
+            // a checkout on Windows may end its lines with `\r\n`
+            assert!(
+                committed.replace("\r\n", "\n") == *text,
+                "crates/neoc-vm/types/{path} is not what the source generates: {regenerate}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_neoc_module_has_its_own_file_and_lutes_and_the_globals_are_there() {
+        let files = tree();
+        let has = |path: &str| files.iter().any(|(p, _)| p == path);
+        let modules = crate::declarations::schema().modules;
+        assert!(modules.len() > 40);
+        for module in &modules {
+            let name = module.name.strip_prefix("@neoc/").expect("a @neoc module");
+            assert!(has(&format!("neoc/{name}.luau")), "{name} has a file");
+        }
+        for path in ["lute/fs.luau", "lute/net/init.luau", "globals.d.luau"] {
+            assert!(has(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_module_exports_short_names_and_reaches_another_modules_types_through_require() {
+        let files = tree();
+        let fs = &files.iter().find(|(p, _)| p == "neoc/fs.luau").expect("fs").1;
+        assert!(fs.starts_with("--!strict\n"), "{fs}");
+        assert!(fs.contains("local fs: {") && fs.trim_end().ends_with("return fs"), "{fs}");
+        assert!(!fs.contains("neoc_fs_"), "no qualified name is left: {fs}");
+        assert!(!fs.contains("declare "), "a module file declares nothing global: {fs}");
+        let watcher = files
+            .iter()
+            .find(|(p, _)| p == "neoc/fs.luau")
+            .map(|(_, t)| t.contains("export type Watcher = {"));
+        assert_eq!(watcher, Some(true), "an object is a table type: {fs}");
+        let imports = files.iter().filter(|(_, t)| t.contains("= require(\"./")).count();
+        assert!(imports > 0, "some module uses another's types");
+    }
+
+    #[test]
+    fn identifiers_are_renamed_whole_and_numbers_are_left_alone() {
+        let names = BTreeMap::from([("neoc_a_B".to_owned(), "B".to_owned())]);
+        assert_eq!(
+            renamed("x: neoc_a_B, y: neoc_a_Bc, z: 0xneoc_a_B", &names),
+            "x: B, y: neoc_a_Bc, z: 0xneoc_a_B"
+        );
+        assert_eq!(key("end"), "[\"end\"]");
+        assert_eq!(key("ok"), "ok");
+    }
+}
