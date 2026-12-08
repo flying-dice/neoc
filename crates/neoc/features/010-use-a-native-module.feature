@@ -350,6 +350,48 @@ Feature: Use a native module
     And stdout is `ran`
 
   @ac-14
+  Scenario: A compiled executable reaches a library through an alias a .config.luau defines
+    Given the native fixture module is at `app/native/hello_native.LIB`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/.config.luau` containing:
+      """
+      return { luau = { aliases = { libs = "./native" } } }
+      """
+    And a file `app/main.luau` containing:
+      """
+      print(require("@libs/hello_native").add(20, 22))
+      """
+    And I have run neoc compile app
+    And I am in the folder `elsewhere`
+    When I run ./app/app
+    Then it exits with status 0
+    And stdout is `42`
+
+  @ac-14
+  Scenario: A compiled executable reaches a library through @self in an init.luau
+    Given the native fixture module is at `app/lib/native/hello_native.LIB`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/lib/init.luau` containing:
+      """
+      return require("@self/native/hello_native")
+      """
+    And a file `app/main.luau` containing:
+      """
+      print(require("./lib").add(20, 22))
+      """
+    And I have run neoc compile app
+    And I am in the folder `app`
+    When I run ./app/app
+    Then it exits with status 0
+    And stdout is `42`
+
+  @ac-14
   Scenario: One compiled executable reaches a library by its bare name and by an alias
     Given the native fixture module is at `app/native/hello_native.LIB`
     And the environment variable `LUA_CPATH` is `./native/?.so;./native/?.dylib`
