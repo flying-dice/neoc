@@ -90,10 +90,10 @@ Feature: Read standard input
       second	end of file
       """
 
-  @neoc-only
+  @lute-bug
   Scenario: A read closed in the step it was made in is not served, and the next read gets the chunk
-    Lute has no counterpart: its script waits for ever on the same input, though the pipe holds a line and then ends
-    (checked with the pinned macOS Lute). neoc suspends every read until the scheduler's next turn, even with data
+    Lute's script waits for ever on the same input, though the pipe holds a line and then ends (checked with the
+    pinned macOS Lute: `.issues/lute/a-closed-reader-takes-the-chunk-and-the-next-read-never-returns.md`). neoc suspends every read until the scheduler's next turn, even with data
     already read, so a reader closed in the same step has taken nothing, and the next read gets the chunk (NEOC-742).
 
     Given standard input holds:
