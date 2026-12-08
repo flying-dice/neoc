@@ -17,7 +17,8 @@ use neocloud_domain::{
 };
 use neocloud_ports::{AdapterRegistry, NewAdapter};
 use neocloud_runtime::{
-    DeployBody, Rollback, Runtime, deploy_bundle, deploy_with, missing_native, rollback_revision,
+    DeployBody, NtarDeploy, Rollback, Runtime, deploy_bundle, deploy_ntar as deploy_app_ntar, deploy_with,
+    native_refusal, rollback_revision,
 };
 use neocloud_sandbox::modules::PLATFORM;
 use neocloud_source::{Catalog, catalog};
@@ -111,6 +112,16 @@ pub async fn bundle(runtime: &Runtime, app: &str, revision: &str) -> Op {
     )
 }
 
+/// The persisted `.app.ntar` of a revision (`digest`, `size`), or `null` for a revision that did not come from one.
+pub async fn artifact(runtime: &Runtime, app: &str, revision: &str) -> Op {
+    app_name(app)?;
+    Ok(runtime
+        .store()
+        .artifact_info(app, revision)
+        .await?
+        .map_or(Value::Null, |(digest, size)| json!({ "digest": digest, "size": size })))
+}
+
 pub async fn deploy(runtime: &Runtime, app: &str, body: DeployBody) -> Op {
     Ok(json!(deploy_bundle(runtime, app, body).await?))
 }
@@ -125,6 +136,23 @@ pub fn package_deployment(bytes: &[u8], query: &PackageQuery) -> Result<(DeployB
     body.grant_declared = query.grant_declared;
     body.granted_by.clone_from(&query.granted_by);
     Ok((body, files.skipped))
+}
+
+/// Deploy an `.app.ntar` (compressed or not) as the body: admitted before any of the app runs, stored with its archive and made
+/// live. `?grant=` names modules to grant with it (offered ones, and native libraries the archive carries), separated by
+/// commas; `?grant_declared=true` grants everything the archive declares.
+pub async fn deploy_ntar(runtime: &Runtime, app: &str, bytes: Vec<u8>, query: &PackageQuery) -> Op {
+    let grant = query
+        .grant
+        .as_deref()
+        .map_or_default(|list| list.split(',').map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned).collect());
+    let options = NtarDeploy {
+        label: query.label.clone(),
+        grant,
+        grant_declared: query.grant_declared,
+        granted_by: query.granted_by.clone(),
+    };
+    Ok(json!(deploy_app_ntar(runtime, app, bytes, options).await?))
 }
 
 /// Delete an app and its resources on every node. Refuse deletion when it would break exact references, unless forced.
@@ -239,7 +267,7 @@ pub async fn grants_set(
     // `@neocloud/http` and `neocloud:http` are one module, held under the second name
     let modules = &apis::canonical_all(modules);
     apis::check_offered(modules).map_err(ApiError::bad_request)?;
-    if let Some(reason) = missing_native(runtime, modules) {
+    if let Some(reason) = native_refusal(runtime, app, modules).await? {
         return Err(ApiError::bad_request(reason));
     }
     if !runtime.store().app_exists(app).await? {

@@ -49,8 +49,17 @@ pub enum Command {
     },
     /// Deploy an app directory and make it live on every node
     Deploy {
-        /// The app: a directory, a .zip, a .tar.gz or a bundle file (`neoc bundle`) [default: the current directory]
+        /// The app: a directory, a .zip, a .tar.gz, a bundle file (`neoc bundle`) or a sealed `<name>-<version>-<target>.app.ntar`
+        /// (`.gz` or not) [default: the current directory]
         dir: Option<PathBuf>,
+        /// For an .app.ntar: the app's name on the node (default: the name in the archive's label)
+        #[arg(long)]
+        app: Option<String>,
+        /// For an .app.ntar: grant these as well, naming a module the node offers or a native library the archive
+        /// carries (repeatable, or comma-separated). Nothing the archive asks for is granted without this or
+        /// --grant-declared.
+        #[arg(long, value_delimiter = ',')]
+        grant: Vec<String>,
         /// A label for this revision
         #[arg(short, long, default_value = "deploy")]
         label: String,
@@ -167,8 +176,12 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Serve(args) => crate::serve(Config::from_args(args), None).await,
         Command::Dev { args, dirs } => dev::run(args, dirs).await,
         Command::Init { dir, template, force } => init::run(&dir, &template, force),
-        Command::Deploy { dir, label, grant_declared, remote } => {
+        Command::Deploy { dir, label, grant_declared, app, grant: modules, remote } => {
             let grant = if grant_declared { Grant::Declared("cli") } else { Grant::Nothing };
+            if let Some(file) = dir.as_deref().filter(|path| crate::package::is_ntar(path)) {
+                return remote::deploy_ntar(&remote.client(), &remote.url, file, &label, grant, app.as_deref(), &modules)
+                    .await;
+            }
             remote::deploy(
                 &remote.client(),
                 &remote.url,

@@ -30,6 +30,8 @@ pub struct Loaded {
     pub app: String,
     pub revision: String,
     pub bundle: Arc<Bundle>,
+    /// The admitted `.app.ntar` this revision runs from, when it came in one: it serves the app's non-text `public/` files.
+    pub carried: Option<Arc<neocloud_sandbox::ntar::Carried>>,
     /// The modules granted to the app when this pool was built.
     grants: BTreeSet<String>,
     vms: Vec<Vm>,
@@ -93,7 +95,11 @@ impl Runtime {
     pub fn new(cfg: Settings, store: Store, platform: Arc<Platform>) -> Self {
         Self {
             bundles: BundleCache::new(cfg.bundle_cache.clone()),
-            resources: Arc::new(ResourceRuntime { store: store.clone(), platform: platform.clone() }),
+            resources: Arc::new(ResourceRuntime {
+                store: store.clone(),
+                platform: platform.clone(),
+                cache: cfg.bundle_cache.clone(),
+            }),
             cfg,
             store,
             platform,
@@ -238,6 +244,12 @@ impl Runtime {
         let (bundle, loaded_from) = self.bundles.get_or_fetch(&self.store, app, revision).await?;
         let secrets = self.store.secrets(app).await?;
         let grants = self.store.granted_modules(app).await?;
+        // an app that came in an `.app.ntar` loads from the stored archive, admitted again on this node
+        let (carried, bundle) =
+            match crate::ntar::carried(&self.store, &self.cfg.bundle_cache, app, revision, &bundle).await? {
+                Some((carried, verified)) => (Some(carried), verified),
+                None => (None, bundle),
+            };
         let bindings = neocloud_store::resolve_bindings(&self.store, app, &bundle).await?;
         for (name, reason) in bindings.iter().filter_map(|(name, r)| r.as_ref().err().map(|e| (name, e))) {
             self.event(app, revision, "warn", format!("binding {name} can't be used: {reason}"));
@@ -245,7 +257,11 @@ impl Runtime {
         let bundle = Arc::new(bundle);
         let mut vms = Vec::with_capacity(self.cfg.pool_size);
         for _ in 0..self.cfg.pool_size {
-            let resources = Resources { bundle: bundle.clone(), host: self.resources.clone() };
+            let resources = Resources {
+                bundle: bundle.clone(),
+                host: self.resources.clone(),
+                carried: carried.clone(),
+            };
             vms.push(
                 Vm::load(
                     app,
@@ -272,6 +288,7 @@ impl Runtime {
             app: app.to_owned(),
             revision: revision.to_owned(),
             bundle,
+            carried: carried.clone(),
             grants,
             vms,
             next: AtomicUsize::new(0),

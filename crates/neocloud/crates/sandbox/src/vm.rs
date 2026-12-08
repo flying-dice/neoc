@@ -413,9 +413,12 @@ impl Vm {
         platform: Arc<Platform>,
     ) -> anyhow::Result<Self> {
         let bundle = resources.bundle.clone();
+        let sealed = resources.carried.is_some();
         // no native module loads on a node until the `.app.ntar` carries it (NEOC-768): an app granted one can't run
-        let missing: Vec<&String> =
-            platform.native.missing(bundle.apis.iter().filter(|module| granted.contains(*module)));
+        let missing: Vec<&String> = crate::ntar::uncarried(
+            resources.carried.as_deref(),
+            platform.native.missing(bundle.apis.iter().filter(|module| granted.contains(*module))),
+        );
         if !missing.is_empty() {
             let names = missing.iter().map(|m| m.as_str()).collect::<Vec<_>>().join(", ");
             let message = format!(
@@ -433,10 +436,14 @@ impl Vm {
         // one granted itself (`check_required`), so no other spelling of a name reaches Lute's whole module
         let engine_allowed: Vec<&str> =
             allowed.iter().copied().filter(|name| !apis::in_lute_scope(name)).collect();
-        let package = app_package(&bundle, &engine_allowed);
+        let package = match &resources.carried {
+            Some(carried) => carried.package(app, &engine_allowed, granted),
+            None => app_package(&bundle, &engine_allowed),
+        };
         let (lua, life) = sandboxed_engine(&package, platform.vm_memory_bytes, &deadline)?;
-        neoc_vm::package::install_yielding_require(&lua)?;
+        crate::ntar::install_require(&lua, resources.carried.is_some())?;
         explain_ungranted(&lua, app, &allowed)?;
+        crate::ntar::route_paths(&lua, sealed)?;
         let log = {
             let (logs, app, revision, node) =
                 (platform.logs.clone(), app.to_owned(), revision.to_owned(), platform.node.clone());
@@ -479,7 +486,7 @@ impl Vm {
             http_deadlines: Mutex::new(BTreeMap::new()),
         };
         let entry = async {
-            let entry = load_source(&vm.lua, source.as_bytes()).set_name(format!("={}", bundle.entry));
+            let entry = load_source(&vm.lua, source.as_bytes()).set_name(crate::ntar::entry_chunk(&bundle.entry, sealed));
             if bundle.exports.is_empty() {
                 return entry.exec_async().await;
             }
@@ -1384,7 +1391,7 @@ mod tests {
             adapter_validator: ports.clone(),
             native: Arc::new(NativeModules),
         });
-        let resources = Resources { bundle: Arc::new(bundle), host: ports };
+        let resources = Resources { bundle: Arc::new(bundle), host: ports, carried: None };
         let loaded = Vm::load(
             "notes",
             "1",

@@ -19,6 +19,8 @@ pub struct App {
     label: Label,
     files: BTreeMap<String, Vec<u8>>,
     digest: String,
+    /// The uncompressed tar exactly as the canonical check verified it (the label's own bytes included), which `digest` is of.
+    tar: Vec<u8>,
 }
 
 /// The tar is bounded too (headers, padding and long names on top of the files): the most `seal` writes.
@@ -151,7 +153,7 @@ impl App {
                 "the tar is not in the canonical sealed form (fixed time, owner and mode)",
             ));
         }
-        Ok(Self { label, files, digest: sha256_hex(&tar) })
+        Ok(Self { label, files, digest: sha256_hex(&tar), tar })
     }
 
     /// What the app says about itself.
@@ -170,6 +172,14 @@ impl App {
     #[must_use]
     pub fn digest(&self) -> &str {
         &self.digest
+    }
+
+    /// The uncompressed tar the reader verified, byte for byte: what [`digest`](Self::digest) is the sha256 of. A runtime
+    /// that keeps the app stores these bytes, not a tar written again from the parts (a label that is the same JSON in
+    /// another layout is a different tar, and the canonical check accepted this one).
+    #[must_use]
+    pub fn tar(&self) -> &[u8] {
+        &self.tar
     }
 
     /// The app's files as a [`Package`], to run from memory.

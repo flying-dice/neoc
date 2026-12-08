@@ -3,7 +3,9 @@
 //! [`Platform`]. Pools of VMs, hot swap and the node's workers are the runtime service's (`neocloud-runtime`).
 
 pub mod modules;
+pub mod cache;
 pub mod native;
+pub mod ntar;
 mod resources;
 mod vm;
 

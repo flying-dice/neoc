@@ -47,5 +47,10 @@ reqwest = { workspace = true, default-features = false, features = ["rustls", "j
 notify = { workspace = true }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 
+[dev-dependencies]
+neoc-abi = { workspace = true }
+flate2 = "1"
+tar = "0.4"
+
 [lints]
 workspace = true

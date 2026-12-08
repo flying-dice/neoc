@@ -52,11 +52,16 @@ pub struct PackageQuery {
     #[serde(default)]
     pub grant_declared: bool,
     pub granted_by: Option<String>,
+    /// For an `.app.ntar`: modules to grant with the deploy, separated by commas.
+    pub grant: Option<String>,
+    /// `ntar` says the body is an `.app.ntar` (it is also recognised by its content or its content type).
+    pub format: Option<String>,
 }
 
 /// `POST /api/apps/<app>/deployments`: a JSON deployment (`files`, `apis`, ...), or a package as the body: a `.zip`, a
 /// `.tar.gz` or a bundle file (any other content type), with `?label=`, `?grant_declared=true` and `?granted_by=`; a
-/// package's files that aren't text are left out and listed as `skipped`.
+/// package's files that aren't text are left out and listed as `skipped`. A sealed `.app.ntar` (content type
+/// `application/vnd.neoc.app+ntar`, `?format=ntar`, or recognised by its `ntar.json`) is admitted whole: `?grant=a,b`.
 pub async fn deploy(
     State(runtime): RuntimeState,
     Path(app): Path<String>,
@@ -66,6 +71,14 @@ pub async fn deploy(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let json =
         headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|kind| kind.contains("json"));
+    let kind = headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    if !json
+        && (kind.contains("ntar")
+            || query.format.as_deref() == Some("ntar")
+            || neocloud_domain::ntar::is_app_ntar(&body))
+    {
+        return Ok((StatusCode::CREATED, Json(ops::deploy_ntar(&runtime, &app, body.to_vec(), &query).await?)));
+    }
     let (body, skipped) = if json {
         (
             serde_json::from_slice::<DeployBody>(&body).map_err(|e| {
@@ -89,7 +102,11 @@ pub async fn deployments(State(runtime): RuntimeState, Path(app): Path<String>) 
 
 /// One revision's bundle (files, vars, crons, queues), for the console's code view.
 pub async fn revision(State(runtime): RuntimeState, Path((app, revision)): Path<(String, String)>) -> Reply {
-    Ok(Json(json!({ "revision": revision, "bundle": ops::bundle(&runtime, &app, &revision).await? })))
+    Ok(Json(json!({
+        "revision": revision,
+        "bundle": ops::bundle(&runtime, &app, &revision).await?,
+        "artifact": ops::artifact(&runtime, &app, &revision).await?,
+    })))
 }
 
 #[derive(Deserialize)]

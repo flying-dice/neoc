@@ -60,6 +60,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Check that a node is healthy](stories/037-check-that-a-node-is-healthy.md) (Must have)
 - [Delete an app](stories/038-delete-an-app.md) (Must have)
 - [Author and serve a service with the app-safe Lute surface](stories/039-author-and-serve-a-service-with-the-app-safe-lute-surface.md) (Must have)
+- [Deploy a sealed app](stories/040-deploy-a-sealed-app.md) (Must have)
 
 ## Designs
 
@@ -118,10 +119,11 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Grade performance against the pinned OpenResty reference, where a criterion asks](decisions/039-grade-performance-against-the-openresty-reference.md)
 - [Native modules travel only in an app's `.app.ntar`](decisions/040-native-modules-travel-only-in-an-apps-ntar.md) (supersedes 014)
 - [Name the platform modules `@neocloud/*` and offer only Lute's digests](decisions/041-name-the-platform-modules-neocloud-and-offer-only-lute-digests.md)
+- [Admit a sealed app before it runs, and grant its library by the file's name](decisions/042-admit-a-sealed-app-before-it-runs-and-grant-its-library-by-file-name.md)
 
 ## Non-functional requirements
 
-- **Zero trust by default.** An app with no grants runs pure Luau and can `require` nothing; every module, including HTTP and JSON, is declared and granted per module (values the platform hands the app need no grant). No native library runs: a node loads none until an app carries its own in its `.app.ntar` (NEOC-768, [decision 040](decisions/040-native-modules-travel-only-in-an-apps-ntar.md)). Status: met, except that a granted module is usable even when the app does not declare it.
+- **Zero trust by default.** An app with no grants runs pure Luau and can `require` nothing; every module, including HTTP and JSON, is declared and granted per module (values the platform hands the app need no grant). A native library runs only from the app's own `.app.ntar`, admitted before any code runs and loaded only when the operator grants its name ([decision 042](decisions/042-admit-a-sealed-app-before-it-runs-and-grant-its-library-by-file-name.md)). Status: met, except that a granted module is usable even when the app does not declare it.
 - **Multi-node consistency.** A deploy, rollback, grant revocation or share change takes effect on every node within 1 second of it being made (typically milliseconds; up to the 5 s refresh if an announcement is missed), with no session affinity. A cron occurrence and a queue message are each handled by one node at a time.
 - **Single binary.** The node, console, templates, CLI and MCP server are one `neocloud` executable.
 - **No external services for one node.** A single node starts and persists state with nothing installed besides the binary (the first run downloads the database server unless the offline build is used).

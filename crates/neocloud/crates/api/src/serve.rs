@@ -151,6 +151,12 @@ pub async fn respond(runtime: &Runtime, loaded: &Loaded, request: Incoming) -> R
         let body = if method == Method::HEAD { String::new() } else { content.to_owned() };
         return stamp(([("content-type", kind)], body).into_response());
     }
+    if (method == Method::GET || method == Method::HEAD)
+        && let Some((kind, content)) = loaded.carried.as_ref().and_then(|carried| carried.binary_asset(&path))
+    {
+        let body = if method == Method::HEAD { Body::empty() } else { Body::from(content.to_vec()) };
+        return stamp(([("content-type", kind)], body).into_response());
+    }
     let request = HttpRequest { method: method.to_string(), path, query, headers, body };
     match loaded.http_vm().handle(request, &node).await {
         Ok(response) => {

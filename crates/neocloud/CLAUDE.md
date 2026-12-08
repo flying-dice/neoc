@@ -58,6 +58,12 @@ how to verify a change, the traps found so far, and what remains before rc1.
   until NEOC-751 reaches storage. `@lute/crypto` is offered as its `digest` and `hash` only (`digest_only` in `vm.rs`:
   `password.hash` is a 1 GiB native Argon2id outside the VM's limits); the engine is never allowed an `@lute/*` module,
   so no other spelling reaches Lute's whole module. Decision 041, story 039.
+- **Sealed apps (`.app.ntar`):** `neocloud_domain::ntar::admit` is the one check (shared `neoc_package::ntar` reader and
+  `Host`, then what NeoCloud offers), run on deploy and again on every load; the revision's bundle records `ntar` (digest,
+  target, ABI, libraries) and the canonical tar sits in `revision_artifacts`. A native library is granted by its file's
+  name; `sandbox/src/ntar.rs` gives the VM the archive as its file system, the engine's `require` for paths, a policy
+  that asks the grant and a loader that opens only that archive's extracted libraries. Decision 042, story 040,
+  `crates/neocloud/tests/ntar_node.rs` (ignored; see its header for the WSL command).
 - **Rename and console:** the product was renamed to **neocloud**. The console is **Svelte 5 + shadcn-svelte (vega
   preset) + Vite + Tailwind 4**, with DarkSpark's logo, styling and UX copied on purpose.
 - **Per-app SQL login roles:** each app's `neocloud:sql` runs on its own Postgres login role (password derived from a random

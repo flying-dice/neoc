@@ -32,6 +32,9 @@ pub trait ResourceHost: Send + Sync {
 pub struct Resources {
     pub bundle: Arc<Bundle>,
     pub host: Arc<dyn ResourceHost>,
+    /// The admitted `.app.ntar` the revision runs from, when it came in one: its files are the app's file system and its
+    /// native libraries load when granted. `None` for every other revision.
+    pub carried: Option<Arc<crate::ntar::Carried>>,
 }
 
 impl AppContext {

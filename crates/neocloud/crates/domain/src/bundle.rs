@@ -47,6 +47,10 @@ pub struct Bundle {
     /// Maximum admitted HTTP requests per VM. Existing revisions execute serially.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub http_concurrency: Option<u8>,
+    /// The sealed `.app.ntar` this revision came from, when it did (digest, target, ABI and native libraries): the node
+    /// runs the stored archive, not these files. Left out when empty, so every other bundle keeps its revision id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ntar: Option<crate::ntar::NtarInfo>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -285,21 +289,36 @@ impl Bundle {
         self.queues.get(queue).and_then(|settings| settings.max_retries).unwrap_or(3)
     }
 
-    /// A static file under `public/` for a GET of `path`, with its content type.
+    /// A static text file under `public/` for a GET of `path`, with its content type.
     pub fn asset(&self, path: &str) -> Option<(&'static str, &str)> {
-        let name =
-            if path.ends_with('/') { format!("public{path}index.html") } else { format!("public{path}") };
+        let name = asset_name(path);
         let body = self.files.get(&name)?;
-        let kind = match name.rsplit('.').next().unwrap_or_default() {
-            "html" => "text/html; charset=utf-8",
-            "css" => "text/css; charset=utf-8",
-            "js" | "mjs" => "text/javascript; charset=utf-8",
-            "json" => "application/json",
-            "svg" => "image/svg+xml",
-            _ => "text/plain; charset=utf-8",
-        };
-        Some((kind, body.as_str()))
+        Some((content_type(&name).unwrap_or("text/plain; charset=utf-8"), body.as_str()))
     }
+}
+
+/// The file of an app a GET of `path` names under `public/` (a path ending in `/` is its `index.html`).
+pub fn asset_name(path: &str) -> String {
+    if path.ends_with('/') { format!("public{path}index.html") } else { format!("public{path}") }
+}
+
+/// The content type of a static file of this name, when its extension says (else text is served as plain text and bytes as
+/// an octet stream).
+pub fn content_type(name: &str) -> Option<&'static str> {
+    Some(match name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase().as_str() {
+        "html" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "json" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "ico" => "image/x-icon",
+        "wasm" => "application/wasm",
+        _ => return None,
+    })
 }
 
 /// An app's files as a deployment body, the same whether they come from a directory, an archive, a bundle file or a
@@ -346,6 +365,9 @@ impl AppFiles {
         }
         let mut settings =
             package.manifest(&["neocloud.json", "neoc.json"]).map_err(|e| e.to_string())?.unwrap_or_default();
+        if settings.contains_key("ntar") {
+            return Err("`ntar` is the node's own record of a sealed app, not a setting: deploy the .app.ntar".to_owned());
+        }
         // a neoc project's `allow` is what an app declares in `apis`; `main` is its `entry`
         if let Some(allow) = settings.remove("allow") {
             settings.entry("apis").or_insert(allow);

@@ -4,6 +4,7 @@
 //! (`Store::kv`, `Store::queue`, ...). Nothing outside this crate sees a connection pool or writes SQL.
 
 mod adapters;
+mod artifacts;
 mod bindings;
 mod cache;
 mod catalog;

@@ -4,6 +4,7 @@
 
 mod bundle_cache;
 mod deploy;
+mod ntar;
 mod resources;
 mod runtime;
 mod settings;
@@ -14,5 +15,6 @@ pub use deploy::{
     DeployBody, DeployError, Deployed, GRANTORS, Rollback, deploy_bundle, deploy_with, grantor,
     missing_native, rollback_revision,
 };
+pub use ntar::{NtarDeploy, deploy_ntar, native_refusal};
 pub use runtime::{Loaded, Runtime, short};
 pub use settings::Settings;
