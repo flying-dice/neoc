@@ -10,6 +10,7 @@ Use the **neoc** column when you run a Luau script yourself. Use **NeoCloud** wh
 | Who decides what my code may load? | [Script permissions](permissions/neoc.md) | [App grants](permissions/neocloud.md) |
 | How do I write, test and ship a native module, start to finish? | [Native modules: scaffold to release](native-modules/neoc.md) | [Installing a native module](extending-vm/neocloud.md) |
 | How do I add a capability to the VM? | [Building a native module](extending-vm/neoc.md) | [Installing a native module](extending-vm/neocloud.md) |
+| How do I use or publish a Luau package? | [Packages](packages/neoc.md) | [Packages in an app](packages/neocloud.md) |
 | Which name or address should I pass to `require`? | [Module names and lookup](require-uri/neoc.md) | [Resource URIs](require-uri/neocloud.md) |
 | How do files, folders and `fs.watch` behave? | [Files and folders](fs/neoc.md) | [Not offered to apps yet](fs/neocloud.md) |
 | How do my editor and my agent see every API's types? | [Types in your editor](types/neoc.md) | [Types for an app](types/neocloud.md) |

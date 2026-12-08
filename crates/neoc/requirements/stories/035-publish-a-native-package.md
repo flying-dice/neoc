@@ -9,16 +9,24 @@ As a native module author, I want to publish my module once with a binary for ea
 
 ## Acceptance criteria
 
-1. The package's manifest names its native module and, once released, its ABI and one binary per target, each with a URL and checksum (design 009).
+1. *Deferred.* The package's manifest names its native module and, once released, its ABI and one binary per target, each with a URL and checksum (design 009).
 2. Releasing refuses, before anything is published, a binary of the wrong format or architecture for its target, one that carries no neoc module ABI, one that links a library outside its target's system base, binaries built for different ABIs, and a Windows binary (decision 009).
-3. Only artifacts are published: the package (its Luau, its types and its filled-in manifest) and the binaries. NeoC's existing per-target release archives (`native-module-release`) are usable as the binaries.
-4. A published version is immutable: re-running a release with the same bytes changes nothing, and a release that would replace a published package or binary with different bytes is refused, so a lock that pins its URL and checksum keeps working.
-5. The published package is installable by the installer of the Lute NeoC pins, from an immutable revision that installer can fetch, directly and as a transitive dependency.
-6. The publisher and the install path have executable coverage that runs before anything is published: a dry run of the real publisher, a clean install of its output, a refused bad artifact and an unchanged retry.
+3. A release publishes one archive per target, each with its `.sha256`: the library, its types and a `manifest.json`. These are NeoC's existing per-target release archives, from `native-module-release`. Nobody needs the Rust source to use them.
+4. *Deferred.* A published version is immutable: re-running a release with the same bytes changes nothing, and a release that would replace a published package or binary with different bytes is refused, so a lock that pins its URL and checksum keeps working.
+5. *Deferred.* The published package is installable by the installer of the Lute NeoC pins, from an immutable revision that installer can fetch, directly and as a transitive dependency.
+6. *Deferred.* The publisher and the install path have executable coverage that runs before anything is published: a dry run of the real publisher, a clean install of its output, a refused bad artifact and an unchanged retry.
 7. A Luau package that depends on a native package names it as a dependency; installing it brings the native package in, and the Luau package ships no binaries.
-8. After installing, one step gives the developer the aliases, each importer's own as it named them (an alias may differ from the package's name), and this machine's binary, so `neoc run main.luau` works in the project folder, and pins every target's binary in `neoc.lock.json`.
+8. The package's README gives the manual steps that make `neoc run main.luau` work after installing: the alias line, and commands that download this machine's binary, check its sha256 and put it where the alias points. NeoC runs no step of its own (design 009, Developing).
 
-**Status today:** not met. The Python prototype in [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) demonstrates 1, 2, 3, 7 and 8 against its own local artifact host (transcript steps 0, 1, 10 and 11), with Lute v1.0.0's Loom installing from that host; the Mach-O linkage check is not written. 4, 5 and 6 have no evidence: the real publisher (NeoC's `native-module-release` workflow) is unchanged, and the installer will follow the newer Lute NeoC aligns with. Jira: [NEOC-755](https://flying-dice.atlassian.net/browse/NEOC-755).
+**Status today:** not met.
+
+- **8 is met** by simd_json's README ("Get the library", [neoc-vnd-simd-json#4](https://github.com/flying-dice/neoc-vnd-simd-json/pull/4)). neoc-rc's CI follows those steps in a fresh project on Linux x86-64, Linux arm64 and macOS arm64 ([neoc-rc#1](https://github.com/flying-dice/neoc-rc/pull/1)).
+- **7 holds for installing source:** Loom installs neoc-rc's dependency on simd_json, and neoc-rc ships no binaries. Loom installs simd_json's Rust source too, which is unused.
+- **3 is met** by simd_json's v0.1.0 release: four per-target archives, each with its `.sha256`.
+- **2:** the Python prototype in [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) demonstrates it against its own local artifact host (transcript steps 0 and 1). Its Mach-O linkage check is not written, and `native-module-release` doesn't refuse yet.
+- **1, 4, 5 and 6 are deferred** with the publisher. Building one is out of scope for [NEOC-759](https://flying-dice.atlassian.net/browse/NEOC-759)'s minimal approach (checksummed release archives plus documented manual steps), and the installer will follow the newer Lute that NeoC aligns with.
+
+Jira: [NEOC-762](https://flying-dice.atlassian.net/browse/NEOC-762), [NEOC-763](https://flying-dice.atlassian.net/browse/NEOC-763) (epic [NEOC-759](https://flying-dice.atlassian.net/browse/NEOC-759)).
 
 ## Related
 
