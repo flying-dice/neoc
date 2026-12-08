@@ -6,8 +6,8 @@ local proc = require("../harness/proc")
 local STORY = { "neoc", "012" }
 
 local FILES = {
-	app = { "main.luau", "greet.luau", "greet.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "README.md" },
-	["luau-lib"] = { "my_lib.luau", "example.luau", "my_lib.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "README.md" },
+	app = { "main.luau", "greet.luau", "greet.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "loom.config.luau", "README.md" },
+	["luau-lib"] = { "my_lib.luau", "example.luau", "my_lib.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "loom.config.luau", "README.md" },
 	["rust-lib"] = { "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", "example.luau", "README.md" },
 	["app-rust"] = { "main.luau", "neoc.json", ".cargo/config.toml", "README.md", "rust/Cargo.toml", "rust/src/lib.rs", "rust/.gitignore" },
 }
@@ -19,14 +19,11 @@ local function sorted(list: { string }): { string }
 	return out
 end
 
-local TYPES = ".neoc/types"
-
---- The project's own files (not folders) under `root`, relative and sorted: the type definitions in `.neoc/types/`
---- are checked on their own.
+--- The files (not folders) under `root`, relative and sorted.
 local function written(root: string): { string }
 	local out = {}
 	for _, rel in proc.tree(root) do
-		if proc.isFile(`{root}/{rel}`) and string.sub(rel, 1, #TYPES) ~= TYPES then
+		if proc.isFile(`{root}/{rel}`) then
 			table.insert(out, rel)
 		end
 	end
@@ -176,7 +173,7 @@ return function(spec)
 			spec.eq(lines[1], `wrote {count} files in my-lib:`)
 			local listed = {}
 			for i = 2, #lines do
-				-- the listing is indented; a line after it says where the type definitions went
+				-- the listing is indented; a line after it says how to install the type definitions
 				if spec.startswith(lines[i], "  ") then
 					table.insert(listed, spec.trim(lines[i]))
 				end
@@ -186,23 +183,27 @@ return function(spec)
 	end
 
 	for _, kind in { "app", "luau-lib" } do
-		spec.test(`a luau project gets the type definitions and the settings that point at them [{kind}]`, { story = STORY, ac = 10 }, function(t)
-			-- An `app` or a `luau-lib` also gets the type definitions of every runtime API in `.neoc/types/`, its `.luaurc` aliases `neoc` and `lute` to them, and `.vscode/settings.json` names `globals.d.luau`, the standard platform and the new solver; neoc says how many it wrote.
+		spec.test(`a luau project depends on the types package and points its editor at it [{kind}]`, { story = STORY, ac = 10 }, function(t)
+			-- An `app` or a `luau-lib` also gets a `loom.config.luau` that depends on the `neoc-types` package at this neoc's version, a `.luaurc` aliasing `neoc` and `lute` into where `lute pkg install` puts it, and a `.vscode/settings.json` naming its `globals.d.luau`, the standard platform and the new solver; neoc says to run `lute pkg install`.
 			local sandbox = t.sandbox()
 			local res = sandbox:neoc({ "init", "proj", "--kind", kind })
 			spec.eq(res.code, 0, res)
 			local root = sandbox.work .. "/proj"
-			for _, rel in { "neoc/fs.luau", "neoc/http.luau", "lute/fs.luau", "lute/net/init.luau", "globals.d.luau", "VERSION" } do
-				spec.ok(proc.isFile(`{root}/{TYPES}/{rel}`), rel)
-			end
+			local loom = proc.read(root .. "/loom.config.luau")
+			spec.has(loom, 'name = "neoc-types"')
+			spec.has(loom, 'source = "https://github.com/flying-dice/neoc"')
+			spec.has(loom, 'sourceKind = "github"')
+			local rev = string.match(loom, 'rev = "([^"]+)"')
+			spec.ok(rev ~= nil and rev ~= "", loom)
+			local types = `Packages/neoc-types@{rev}/crates/neoc-vm/types`
 			local rc = spec.json.deserialize(proc.read(root .. "/.luaurc"))
 			spec.eq(rc.languageMode, "strict")
-			spec.eq(rc.aliases, { neoc = "./.neoc/types/neoc", lute = "./.neoc/types/lute" })
+			spec.eq(rc.aliases, { neoc = `./{types}/neoc`, lute = `./{types}/lute` })
 			local settings = spec.json.deserialize(proc.read(root .. "/.vscode/settings.json"))
 			spec.eq(settings["luau-lsp.platform.type"], "standard")
 			spec.eq(settings["luau-lsp.fflags.enableNewSolver"], true)
-			spec.eq(settings["luau-lsp.types.definitionFiles"], { neoc = ".neoc/types/globals.d.luau" })
-			spec.has(res.stdout, "type definition files in", res)
+			spec.eq(settings["luau-lsp.types.definitionFiles"], { neoc = `{types}/globals.d.luau` })
+			spec.has(res.stdout, "lute pkg install", res)
 		end)
 	end
 end

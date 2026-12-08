@@ -4,26 +4,43 @@ Every runtime API neoc offers has a type definition: each `@neoc/*` module, each
 
 ## Get them
 
-A new project already has them:
+The types ship outside the runtime, as the `neoc-types` package at each neoc release's version. A project depends on it the way a Node project depends on `@types/node`: neoc 0.4.0 pairs with neoc-types `v0.4.0`. A new project already has the dependency:
 
 ```sh
 neoc init my-app --kind app      # or --kind luau-lib
+cd my-app
+lute pkg install                 # fetches neoc-types into Packages/
 ```
 
-That writes the definitions into `my-app/.neoc/types/`, plus a `.luaurc` and a `.vscode/settings.json` that point at them. For an existing project, or after you upgrade neoc, write them again:
+`neoc init` writes `loom.config.luau` with the dependency at its own version, plus a `.luaurc` and a `.vscode/settings.json` that point into the installed package. For an existing project, add the dependency yourself:
 
-```sh
-neoc types            # into ./.neoc/types/, replacing what is there
-neoc types path/to/project
+```luau
+-- loom.config.luau
+return {
+	package = {
+		name = "my-app",
+		version = "0.1.0",
+		dependencies = {
+			neoc_types = {
+				name = "neoc-types",
+				rev = "v0.4.0", -- the neoc you run
+				source = "https://github.com/flying-dice/neoc",
+				sourceKind = "github",
+			},
+		},
+	},
+}
 ```
 
-The folder holds the set this neoc was built with. `VERSION` names the neoc that wrote it.
+`lute pkg install` puts the package in `Packages/neoc-types@v0.4.0/`. The set is in its `crates/neoc-vm/types/` folder ([decision 040](../../crates/neoc/requirements/decisions/040-type-definitions-ship-as-a-package-a-project-installs.md)):
 
 | File | What it types |
 | --- | --- |
 | `neoc/<m>.luau` | `require("@neoc/<m>")`, generated from the module's Rust |
 | `lute/<m>.luau` | `require("@lute/<m>")`, Lute's own definitions at the pinned release |
-| `globals.d.luau` | `_NEOC_ARGS` (luau-lsp already knows Luau's own globals) |
+| `globals.d.luau` | `_NEOC_ARGS` and `assert` as neoc has it (luau-lsp already knows Luau's other globals) |
+
+When you upgrade neoc, change `rev` and the two paths below to the new version, then run `lute pkg install` again.
 
 ## Point luau-lsp at them
 
@@ -33,8 +50,8 @@ The folder holds the set this neoc was built with. `VERSION` names the neoc that
 {
 	"languageMode": "strict",
 	"aliases": {
-		"neoc": "./.neoc/types/neoc",
-		"lute": "./.neoc/types/lute"
+		"neoc": "./Packages/neoc-types@v0.4.0/crates/neoc-vm/types/neoc",
+		"lute": "./Packages/neoc-types@v0.4.0/crates/neoc-vm/types/lute"
 	}
 }
 ```
@@ -48,7 +65,7 @@ VS Code (`.vscode/settings.json`, which `neoc init` writes):
 	"luau-lsp.platform.type": "standard",
 	"luau-lsp.sourcemap.enabled": false,
 	"luau-lsp.fflags.enableNewSolver": true,
-	"luau-lsp.types.definitionFiles": { "neoc": ".neoc/types/globals.d.luau" }
+	"luau-lsp.types.definitionFiles": { "neoc": "Packages/neoc-types@v0.4.0/crates/neoc-vm/types/globals.d.luau" }
 }
 ```
 
@@ -59,7 +76,7 @@ An agent or a CI step, from the project folder:
 
 ```sh
 luau-lsp analyze --platform=standard --flag:LuauSolverV2=true \
-  --definitions:@neoc=.neoc/types/globals.d.luau main.luau
+  --definitions:@neoc=Packages/neoc-types@v0.4.0/crates/neoc-vm/types/globals.d.luau main.luau
 ```
 
 ## Read a module's types

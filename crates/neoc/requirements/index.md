@@ -110,7 +110,8 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [External modules move to the new process after `lute` lands, as v0.3.0](decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md) (decided by the product owner, 2026-12-06)
 - [Every argument after the script is the script's, and NeoCloud keeps full frames](decisions/037-arguments-after-the-script-are-the-scripts.md) (decided by the coordinator, approved by the overnight supervisor, 2026-12-07)
 - [`collectgarbage` is offered beyond Lute, with Luau's own options](decisions/038-collectgarbage-is-offered-beyond-lute.md) (decided by the user, 2026-12-07)
-- [Type definitions are written into the project, not into the home folder](decisions/039-type-definitions-are-written-into-the-project.md) (provisional, 2026-12-08, Jira NEOC-749)
+- [Intel Macs are not supported](decisions/039-intel-macs-are-not-supported.md) (decided by the user, 2026-12-08)
+- [Type definitions ship as a package a project installs](decisions/040-type-definitions-ship-as-a-package-a-project-installs.md) (decided by the product owner, 2026-12-08, Jira NEOC-749)
 
 ## Scope
 

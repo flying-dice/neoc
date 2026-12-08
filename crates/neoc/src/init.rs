@@ -55,8 +55,8 @@ impl Kind {
         }
     }
 
-    /// Whether the project's Luau is typed through `.neoc/types/` (the kinds with a `.luaurc`).
-    fn writes_types(self) -> bool {
+    /// Whether the project's Luau is typed through the `neoc-types` package (the kinds with a `.luaurc`).
+    fn is_typed(self) -> bool {
         matches!(self, Self::App | Self::LuauLib)
     }
 
@@ -99,12 +99,14 @@ macro_rules! file {
     };
 }
 
-/// What points luau-lsp at the type definitions `neoc init` writes in `.neoc/types/` ([`crate::types`]): the
+/// The type definitions of the runtime APIs as a package the project installs (decision 040): the Lute dependency on
+/// `neoc-types` at this neoc's version (`lute pkg install` puts it in `Packages/`), and what points luau-lsp at it, the
 /// `.luaurc` aliases (which the runtime does not follow for `@neoc` and `@lute`, mounted whatever a project says) and
 /// the editor's definitions file of the globals.
 const LUAURC: &[File] = &[
     file!(".luaurc", "luaurc"),
     file!(".vscode/settings.json", "vscode/settings.json"),
+    file!("loom.config.luau", "loom.config.luau"),
 ];
 const APP: &[File] = &[
     file!("main.luau", "app/main.luau"),
@@ -331,22 +333,25 @@ pub fn run(args: &Init) -> Result<(), String> {
         Some(dir) => format!("{dir}/"),
     };
     let dependency = neoc_module_dependency(&args.dir.join(&crate_dir));
+    let types_rev = types_rev(env!("NEOC_RELEASE_TAG"), env!("NEOC_GIT_REV"));
     let vars = [
         ("name", name.as_str()),
         ("module", module.as_str()),
         ("neoc_module_dependency", dependency.as_str()),
         ("crate_dir", crate_dir.as_str()),
+        ("types_rev", types_rev.as_str()),
+        ("repository", env!("CARGO_PKG_REPOSITORY")),
     ];
     let written = write(&args.dir, kind, &vars)?;
     println!("wrote {} files in {}:", written.len(), args.dir.display());
     for file in written {
         println!("  {}", file.display());
     }
-    if kind.writes_types() {
-        let (target, count) = crate::types::write(&args.dir)?;
+    if kind.is_typed() {
         println!(
-            "wrote {count} type definition files in {} (`neoc types` rewrites them)",
-            target.display()
+            "run `lute pkg install` in {} to install the type definitions your editor reads (neoc-types {types_rev}, \
+             as loom.config.luau says)",
+            args.dir.display()
         );
     }
     // only a kind with a crate has a manifest the pin is in
@@ -389,6 +394,17 @@ fn neoc_module_dependency(crate_dir: &Path) -> String {
         env!("NEOC_RELEASE_TAG"),
         env!("NEOC_GIT_REV"),
     )
+}
+
+/// The revision of the `neoc-types` package that matches this neoc: its release tag (`v0.3.0`), else the commit it was
+/// built from (a development build: that commit must be on GitHub for `lute pkg install` to fetch it), else the
+/// repository's default branch.
+fn types_rev(tag: &str, rev: &str) -> String {
+    [tag, rev]
+        .into_iter()
+        .find(|r| !r.is_empty())
+        .unwrap_or("main")
+        .to_owned()
 }
 
 /// The git dependency a build of neoc outside the checkout pins: its release tag (`v0.3.0`, published, so a fresh
@@ -438,6 +454,36 @@ fn relative(from: &Path, to: &Path) -> Option<PathBuf> {
     })
 }
 
+/// Refuses `folder` unless it is a real folder: a link (or, on Windows, a junction or any other reparse point) could
+/// lead the files outside the project.
+fn own_folder(folder: &Path) -> Result<(), String> {
+    let meta =
+        std::fs::symlink_metadata(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    if meta.file_type().is_symlink() || is_reparse_point(&meta) {
+        return Err(format!(
+            "{}: is a link, and nothing is written through it",
+            folder.display()
+        ));
+    }
+    if !meta.is_dir() {
+        return Err(format!("{}: is not a folder", folder.display()));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt as _;
+    /// `FILE_ATTRIBUTE_REPARSE_POINT`: a junction, a link, a mount point.
+    const REPARSE_POINT: u32 = 0x400;
+    meta.file_attributes() & REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+fn is_reparse_point(_meta: &std::fs::Metadata) -> bool {
+    false
+}
+
 /// Writes `kind`'s files under `dir`, rendered with `vars`; returns them, relative to `dir`.
 fn write(dir: &Path, kind: Kind, vars: &Vars<'_>) -> Result<Vec<PathBuf>, String> {
     let targets: Vec<(PathBuf, String)> = kind
@@ -456,28 +502,16 @@ fn write(dir: &Path, kind: Kind, vars: &Vars<'_>) -> Result<Vec<PathBuf>, String
         for part in path.parent().into_iter().flat_map(Path::components) {
             folder.push(part);
             if std::fs::symlink_metadata(&folder).is_ok() {
-                crate::types::own_folder(&folder)?;
+                own_folder(&folder)?;
             }
         }
     }
     // a link at a file's own place, even one to nothing, is taken: it is never written through
-    let mut taken: Vec<String> = targets
+    let taken: Vec<String> = targets
         .iter()
         .filter(|(path, _)| std::fs::symlink_metadata(dir.join(path)).is_ok())
         .map(|(path, _)| path.display().to_string())
         .collect();
-    // the type definitions are written after the files, whole, into a folder of their own: `.neoc` must be the
-    // project's own folder and `.neoc/types` free (a link there, even one to nothing, is taken), checked before any
-    // file is written so a refusal leaves nothing behind
-    if kind.writes_types() {
-        let neoc = dir.join(".neoc");
-        if std::fs::symlink_metadata(&neoc).is_ok() {
-            crate::types::own_folder(&neoc)?;
-        }
-        if std::fs::symlink_metadata(dir.join(crate::types::DIR)).is_ok() {
-            taken.push(crate::types::DIR.to_owned());
-        }
-    }
     if !taken.is_empty() {
         return Err(format!(
             "already there, and not overwritten: {}",
@@ -603,17 +637,6 @@ mod tests {
         assert!(!dir.path().join("main.luau").exists());
     }
 
-    #[test]
-    fn a_luau_project_is_not_written_over_type_definitions_already_there() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join(crate::types::DIR)).unwrap();
-        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
-        assert!(err.contains(".neoc/types"), "{err}");
-        assert!(!dir.path().join("main.luau").exists());
-        // a Rust project has no `.luaurc`, and so no definitions
-        assert!(write(dir.path(), Kind::RustLib, &[("name", "x"), ("module", "x")]).is_ok());
-    }
-
     #[cfg(unix)]
     #[test]
     fn nothing_is_written_through_a_folder_or_a_file_that_is_a_link() {
@@ -640,40 +663,38 @@ mod tests {
     }
 
     #[test]
-    fn a_neoc_that_is_not_the_projects_own_folder_is_refused_before_anything_is_written() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(".neoc"), "mine").unwrap();
-        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
-        assert!(
-            err.contains(".neoc") && err.contains("is not a folder"),
-            "{err}"
-        );
-        assert!(!dir.path().join("main.luau").exists() && !dir.path().join(".luaurc").exists());
+    fn the_types_are_pinned_to_the_release_tag_else_the_commit_else_the_default_branch() {
+        assert_eq!(types_rev("v0.4.0", "abc123"), "v0.4.0");
+        assert_eq!(types_rev("", "abc123"), "abc123");
+        assert_eq!(types_rev("", ""), "main");
     }
 
-    #[cfg(unix)]
     #[test]
-    fn a_neoc_or_types_link_is_refused_before_anything_is_written() {
-        let elsewhere = tempfile::tempdir().unwrap();
+    fn a_luau_project_depends_on_the_types_at_this_neocs_version_and_points_its_editor_at_them() {
         let dir = tempfile::tempdir().unwrap();
-        std::os::unix::fs::symlink(elsewhere.path(), dir.path().join(".neoc")).unwrap();
-        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
-        assert!(err.contains(".neoc") && err.contains("is a link"), "{err}");
-        assert!(!dir.path().join("main.luau").exists());
-
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join(".neoc")).unwrap();
-        std::os::unix::fs::symlink(
-            elsewhere.path().join("nothing-yet"),
-            dir.path().join(crate::types::DIR),
-        )
-        .unwrap();
-        let err = write(dir.path(), Kind::App, &[("name", "x")]).unwrap_err();
+        let vars = [
+            ("name", "x"),
+            ("types_rev", "v9.9.9"),
+            ("repository", "https://github.com/o/r"),
+        ];
+        write(dir.path(), Kind::App, &vars).unwrap();
+        let read = |path: &str| std::fs::read_to_string(dir.path().join(path)).unwrap();
+        let loom = read("loom.config.luau");
         assert!(
-            err.contains(".neoc/types"),
-            "a dangling link is taken: {err}"
+            loom.contains("name = \"neoc-types\"") && loom.contains("rev = \"v9.9.9\""),
+            "{loom}"
         );
-        assert!(!dir.path().join("main.luau").exists());
+        assert!(
+            loom.contains("source = \"https://github.com/o/r\""),
+            "{loom}"
+        );
+        let types = "Packages/neoc-types@v9.9.9/crates/neoc-vm/types";
+        assert!(
+            read(".luaurc").contains(&format!("\"./{types}/neoc\"")),
+            "{}",
+            read(".luaurc")
+        );
+        assert!(read(".vscode/settings.json").contains(&format!("\"{types}/globals.d.luau\"")));
     }
 
     #[test]

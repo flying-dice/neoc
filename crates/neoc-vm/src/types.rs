@@ -15,7 +15,8 @@
 //!
 //! A project points `.luaurc` aliases at `neoc` and `lute` (the runtime mounts `@neoc` and `@lute` whatever the project's
 //! aliases say, so the aliases only reach the editor) and its editor's definition files at `globals.d.luau`. The tree
-//! is committed at `crates/neoc-vm/types`, and a test fails when it is not what the modules' source generates.
+//! is committed at `crates/neoc-vm/types`, and a test fails when it is not what the modules' source generates. That
+//! folder at a release's tag is the `neoc-types` package a project installs with `lute pkg install` (decision 040).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;

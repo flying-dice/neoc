@@ -261,6 +261,30 @@ fn luau_lsp() -> Option<PathBuf> {
     found
 }
 
+/// Puts the repository's type definitions where the project's `.luaurc` aliases `neoc` to (its parent folder), as
+/// `lute pkg install` would from the `neoc-types` dependency at this commit; returns that folder.
+fn install_types(project: &Path) -> PathBuf {
+    let luaurc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(project.join(".luaurc")).unwrap()).unwrap();
+    let neoc = luaurc["aliases"]["neoc"].as_str().unwrap();
+    let target = project.join(neoc).parent().unwrap().to_path_buf();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neoc-vm/types");
+    copy_tree(&source, &target);
+    target
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            copy_tree(&path, &to.join(entry.file_name()));
+        } else {
+            fs::copy(&path, to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
 /// A Luau project `neoc init` writes is typed with nothing more to set up: luau-lsp, given only what the project holds
 /// (its `.luaurc` aliases, the globals' definitions file its editor settings name, and the new solver they turn on, which
 /// Lute's own definitions need), type-checks its scripts in strict
@@ -275,11 +299,16 @@ fn a_luau_project_is_typed_by_the_definitions_init_writes() {
         let root = tempdir().unwrap();
         neoc_ok(root.path(), &["init", "proj", "--kind", kind]);
         let dir = root.path().join("proj");
-        let settings = fs::read_to_string(dir.join(".vscode/settings.json")).unwrap();
-        assert!(
-            settings.contains("\".neoc/types/globals.d.luau\""),
-            "{settings}"
-        );
+        // what `lute pkg install` puts in place: the repository's type definitions, where `.luaurc` points
+        let installed = install_types(&dir);
+        let settings: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join(".vscode/settings.json")).unwrap())
+                .unwrap();
+        let globals = settings["luau-lsp.types.definitionFiles"]["neoc"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(dir.join(&globals), installed.join("globals.d.luau"));
         fs::write(
             dir.join("typed.luau"),
             "--!strict\nlocal fs = require(\"@neoc/fs\")\nlocal lfs = require(\"@lute/fs\")\n\
@@ -304,8 +333,8 @@ fn a_luau_project_is_typed_by_the_definitions_init_writes() {
                 "--formatter=plain",
                 "--platform=standard",
                 "--flag:LuauSolverV2=true",
-                "--definitions:@neoc=.neoc/types/globals.d.luau",
             ])
+            .arg(format!("--definitions:@neoc={globals}"))
             .args(&scripts)
             .output()
             .unwrap();

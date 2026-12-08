@@ -6,12 +6,15 @@ Feature: Every runtime API is typed in my editor
 
   Story: [032 Every runtime API is typed in my editor](../requirements/stories/032-every-runtime-api-is-typed.md)
 
-  luau-lsp checks the way an editor opened on the project does: the `.luaurc` the project holds, and the platform,
-  solver and definitions files its `.vscode/settings.json` names.
+  The type definitions ship outside the runtime, as the `neoc-types` package a project installs with `lute pkg install`
+  (decision 040). Here the package is put in place from this checkout, where `lute pkg install` would put it. luau-lsp
+  checks the way an editor opened on the project does: the `.luaurc` the project holds, and the platform, solver and
+  definitions files its `.vscode/settings.json` names.
 
   @ac-1 @ac-3
   Scenario Outline: A project neoc init writes is typed with nothing more to set up
     Given I have run neoc init proj --kind <kind>
+    And the types package is installed in `proj`
     And a file `proj/typed.luau` containing:
       """
       --!strict
@@ -43,34 +46,18 @@ Feature: Every runtime API is typed in my editor
       | luau-lib |
 
   @ac-3
-  Scenario: neoc types writes the set this neoc carries, replacing the folder whole
-    Given a file `proj/.neoc/types/stale.luau` containing:
-      """
-      -- written by an older neoc
-      """
-    When I run neoc types proj
+  Scenario: neoc init pins the types package to its own version and says how to install it
+    When I run neoc init proj --kind app
     Then it exits with status 0
-    And stdout contains `type definition files in`
-    And the file `proj/.neoc/types/stale.luau` does not exist
-    And the file `proj/.neoc/types/neoc/fs.luau` exists
-    And the file `proj/.neoc/types/lute/fs.luau` exists
-    And the file `proj/.neoc/types/globals.d.luau` exists
-    And the file `proj/.neoc/types/VERSION` exists
+    And stdout contains `run `lute pkg install` in proj`
+    And the file `proj/loom.config.luau` mentions `name = "neoc-types"`
+    And the file `proj/loom.config.luau` mentions `source = "https://github.com/flying-dice/neoc"`
+    And the file `proj/.luaurc` mentions `/crates/neoc-vm/types/neoc"`
 
   @ac-3
-  Scenario: What neoc types writes checks a script with a project's settings
-    Given a file `proj/.luaurc` containing:
-      """
-      {"languageMode": "strict", "aliases": {"neoc": "./.neoc/types/neoc", "lute": "./.neoc/types/lute"}}
-      """
-    And a file `proj/.vscode/settings.json` containing:
-      """
-      {
-        "luau-lsp.platform.type": "standard",
-        "luau-lsp.fflags.enableNewSolver": true,
-        "luau-lsp.types.definitionFiles": {"neoc": ".neoc/types/globals.d.luau"}
-      }
-      """
+  Scenario: A task body and a fallible call check as the runtime has them
+    Given I have run neoc init proj --kind app
+    And the types package is installed in `proj`
     And a file `proj/main.luau` containing:
       """
       --!strict
@@ -82,7 +69,6 @@ Feature: Every runtime API is typed in my editor
       end)
       local decoded: string = base64.decode("aGk=")
       """
-    And I have run neoc types proj
     When luau-lsp checks every script in `proj` with the project's editor settings
     Then luau-lsp finds type errors at these lines, and no others:
       | main.luau:8 |

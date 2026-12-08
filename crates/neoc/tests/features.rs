@@ -782,9 +782,41 @@ fn process_has_ended(cli: &mut Cli, path: String) {
     }
 }
 
-#[then(regex = r"^the file `([^`]+)` exists$")]
-fn file_exists(cli: &mut Cli, path: String) {
-    assert!(cli.work().join(&path).is_file(), "{path} is not a file");
+#[then(regex = r"^the file `([^`]+)` mentions `(.*)`$")]
+fn file_mentions(cli: &mut Cli, path: String, text: String) {
+    let held = fs::read_to_string(cli.work().join(&path)).unwrap();
+    assert!(
+        held.contains(&text),
+        "{path} does not mention {text}:\n{held}"
+    );
+}
+
+/// Puts this checkout's type definitions (`crates/neoc-vm/types`) where the project's `.luaurc` aliases `neoc` to (its
+/// parent folder): where `lute pkg install` puts the `neoc-types` package the project depends on.
+#[given(regex = r"^the types package is installed in `([^`]+)`$")]
+fn types_installed(cli: &mut Cli, folder: String) {
+    fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                copy_tree(&path, &to.join(entry.file_name()));
+            } else {
+                fs::copy(&path, to.join(entry.file_name())).unwrap();
+            }
+        }
+    }
+    let project = cli.work().join(folder);
+    let luaurc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(project.join(".luaurc")).unwrap()).unwrap();
+    let neoc = luaurc["aliases"]["neoc"]
+        .as_str()
+        .expect("the .luaurc aliases neoc");
+    let target = project.join(neoc).parent().unwrap().to_path_buf();
+    copy_tree(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../neoc-vm/types"),
+        &target,
+    );
 }
 
 /// luau-lsp: on `PATH`, else `~/.local/bin/luau-lsp`. `@needs-luau-lsp` scenarios fail without it, never skip; a lane
@@ -807,7 +839,8 @@ fn luau_lsp() -> PathBuf {
         })
 }
 
-/// Runs `luau-lsp analyze` on the `.luau` and `.lua` files of `folder` (and below, `.neoc` left out), from that folder,
+/// Runs `luau-lsp analyze` on the `.luau` and `.lua` files of `folder` (and below, leaving out hidden folders and the
+/// installed `Packages`), from that folder,
 /// with what its `.vscode/settings.json` sets: the platform, the new solver and the definitions files. The project's
 /// `.luaurc` is found by luau-lsp itself.
 #[when(regex = r"^luau-lsp checks every script in `([^`]+)` with the project's editor settings$")]
@@ -837,10 +870,9 @@ fn luau_lsp_checks(cli: &mut Cli, folder: String) {
         for entry in fs::read_dir(&dir).unwrap().flatten() {
             let path = entry.path();
             if path.is_dir() {
-                if !path
-                    .file_name()
-                    .is_some_and(|name| name.to_string_lossy().starts_with('.'))
-                {
+                if !path.file_name().is_some_and(|name| {
+                    name.to_string_lossy().starts_with('.') || name == "Packages"
+                }) {
                     folders.push(path);
                 }
             } else if path

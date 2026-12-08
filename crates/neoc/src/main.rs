@@ -13,7 +13,6 @@ mod native;
 mod package;
 mod permissions;
 mod signals;
-mod types;
 
 use config::Config;
 use errors::NeocError;
@@ -64,9 +63,6 @@ enum Commands {
     Bundle(package::Bundle),
     /// Native modules: the ABI this neoc loads, and whether a built library is one it loads.
     Module(module::Module),
-    /// Write the type definitions of every runtime API this neoc offers (`@neoc/*`, `@lute/*` and the globals) into a
-    /// project's `.neoc/types/`, for luau-lsp. `neoc init` writes them too; run this after upgrading neoc.
-    Types(types::Types),
 }
 
 /// `neoc run`'s command line, as clap reads it once [`separate_script_arguments`] has put a `--` after the script.
@@ -471,7 +467,6 @@ fn main() {
             println!("built {}", output.display());
         }
         Commands::Module(args) => println!("{}", ok_or_exit(module::run(&args))),
-        Commands::Types(args) => ok_or_exit(types::run(&args)),
         // coverage: the process's entry point (clap reads the process's own arguments); what `run_command` reports, which
         // unit tests check, ends the process here, and the features check it
         Commands::Run(run_args) => {

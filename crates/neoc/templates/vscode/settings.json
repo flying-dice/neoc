@@ -3,6 +3,6 @@
 	"luau-lsp.sourcemap.enabled": false,
 	"luau-lsp.fflags.enableNewSolver": true,
 	"luau-lsp.types.definitionFiles": {
-		"neoc": ".neoc/types/globals.d.luau"
+		"neoc": "Packages/neoc-types@{{types_rev}}/crates/neoc-vm/types/globals.d.luau"
 	}
 }

@@ -9,7 +9,7 @@ As a core engineer who keeps a native module in its own repository, I want to do
 
 ## Acceptance criteria
 
-- A release (tag `vX.Y.Z`) publishes `neoc-<target>` for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin` and `x86_64-apple-darwin` (and the Windows executable), with `SHA256SUMS` and `neoc-module-abi.txt`. The Linux binaries need glibc 2.35 or later.
+- A release (tag `vX.Y.Z`) publishes `neoc-<target>` for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `aarch64-apple-darwin` (and the Windows executable), with `SHA256SUMS` and `neoc-module-abi.txt`. There is no Intel macOS binary ([decision 039](../decisions/039-intel-macs-are-not-supported.md)). The Linux binaries need glibc 2.35 or later.
 - Before publishing, each Linux and macOS binary, stripped as shipped, loads a native module built against `neoc-module` at the same commit, refuses it without a grant, and reports the same ABI as the other binaries.
 - `neoc --version` names the version, the commit and the native module ABI; `neoc module abi` prints the ABI string alone.
 - `neoc module check LIBRARY [--name NAME]` reads the file without opening it. When the file exports `neoc_module_abi` and `luaopen_<name>` and carries this neoc's ABI string, the command prints that string and exits 0. Otherwise it names what is wrong and exits 1. By default, the name is the file name without a leading `lib` and without its extension.

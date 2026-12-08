@@ -96,6 +96,11 @@ jobs:
         run: scripts/lute.sh run scripts/affected.test.luau
       - name: Test the lockfile check
         run: scripts/lute.sh run scripts/lockfiles.test.luau
+      # both run only on a release, so a regression would first show on a tag
+      - name: Test the release version stamp
+        run: scripts/lute.sh run scripts/stamp-version.test.luau
+      - name: Check the installer's macOS paths
+        run: scripts/lute.sh run scripts/install.check.luau
       # the coverage script's own rules (marker test names, its out-dir), on fixtures: no Cargo, no Rust build
       - name: Check the coverage script's rules
         run: scripts/lute.sh run scripts/lute-coverage.check.luau
