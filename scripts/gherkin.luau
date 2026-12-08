@@ -40,6 +40,10 @@ local function parseFeature(text: string): (string, { Step }, { Scenario })
 		if outline == nil then
 			return
 		end
+		if #outline.rows == 0 then
+			-- an outline that expands to no case is a failure: a scenario with no steps says so
+			table.insert(scenarios, { name = `{outline.name} -- no examples`, steps = {}, line = outline.line })
+		end
 		for n, row in outline.rows do
 			local steps: { Step } = {}
 			for _, step in outline.steps do
