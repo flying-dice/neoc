@@ -406,9 +406,24 @@ return function(K)
 		end
 		K.rmtree(folder)
 		K.copytree(cfg.dir, folder, "out")
-		-- neoc requires the module through the alias of its name, `require("@<name>")`, as a user's script does. The alias
-		-- is in the folder above the run folder, so the bench folder's own `.luaurc`, if any, is copied as it is and wins.
-		K.write_text(P.join(P.dirname(folder), ".luaurc"), json.dumps({ aliases = { [cfg.name] = K.module_alias_target(cfg) } }) .. "\n")
+		-- neoc requires the module through the alias of its name, `require("@<name>")`, as a user's script does. neoc's
+		-- search for configuration stops at the folder it runs in, so the alias goes in the run folder's own `.luaurc`:
+		-- added to the bench folder's, if it has one that is JSON and does not name the module already (an alias of its
+		-- own wins), or written new.
+		local config = P.join(folder, ".luaurc")
+		local aliases = { [cfg.name] = K.module_alias_target(cfg) }
+		if P.exists(config) then
+			local ok, existing = pcall(json.loads, K.read_text(config))
+			if ok and type(existing) == "table" then
+				existing.aliases = if type(existing.aliases) == "table" then existing.aliases else {}
+				if existing.aliases[cfg.name] == nil then
+					existing.aliases[cfg.name] = aliases[cfg.name]
+					K.write_text(config, json.dumps(existing) .. "\n")
+				end
+			end
+		else
+			K.write_text(config, json.dumps({ aliases = aliases }) .. "\n")
+		end
 		for beside in besides do
 			K.mkdir_p(beside)
 			K.copy_file(P.join(K.KIT, "harness.lua"), P.join(beside, "harness.lua"))

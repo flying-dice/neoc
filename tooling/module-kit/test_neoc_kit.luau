@@ -1141,7 +1141,7 @@ suite("Staging", function(case)
 		ok(not P.exists(folder .. "/out"))
 		-- neoc requires the module through the alias of its name, which leads to the built library as cargo names it
 		local cfg = module.config()
-		local luaurc = K.json.loads(K.read_text(P.dirname(folder) .. "/.luaurc"))
+		local luaurc = K.json.loads(K.read_text(folder .. "/.luaurc"))
 		eq(luaurc.aliases[cfg.name], K.module_alias_target(cfg))
 		eq(P.basename(K.module_alias_target(cfg)), `lib{cfg.name}`)
 	end)

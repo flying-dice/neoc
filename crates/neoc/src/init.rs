@@ -759,7 +759,8 @@ mod tests {
                 .into_iter()
                 .find(|(_, f)| f.dest == ".luaurc")
                 .unwrap();
-            render(file.body, &[("module", "fast"), ("crate_dir", crate_dir)])
+            // a checkout on Windows may give the template CRLF line ends
+            render(file.body, &[("module", "fast"), ("crate_dir", crate_dir)]).replace("\r\n", "\n")
         };
         assert_eq!(
             config(Kind::RustLib, ""),
