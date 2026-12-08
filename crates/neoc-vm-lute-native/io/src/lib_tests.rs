@@ -314,6 +314,22 @@ fn a_chunk_read_before_the_first_poll_is_not_taken_in_the_call() {
     assert_eq!(taken(next.as_mut().poll(&mut Context::from_waker(&waker))).as_deref(), Some(&b"one"[..]));
 }
 
+/// With one chunk buffered and several reads made in the same turn, only the oldest is woken at their first polls (the
+/// others cannot take it; they are woken as it goes), so a turn with 20,000 reads wakes one.
+#[test]
+fn only_the_oldest_of_several_new_reads_is_woken_for_a_buffered_chunk() {
+    let (input, _asked) = fed();
+    input.arrive(Ok(Some(chunk("one"))));
+    let wakers: Vec<_> = (0..3).map(|_| counting()).collect();
+    let mut reads: Vec<_> = wakers.iter().map(|_| Box::pin(input.read().unwrap())).collect();
+    for (read, (_, waker)) in reads.iter_mut().zip(&wakers) {
+        assert!(read.as_mut().poll(&mut Context::from_waker(waker)).is_pending());
+    }
+    let woken: Vec<_> = wakers.iter().map(|(count, _)| count.0.load(Ordering::SeqCst)).collect();
+    assert_eq!(woken, [1, 0, 0]);
+    assert_eq!(taken(reads[0].as_mut().poll(&mut Context::from_waker(&wakers[0].1))), Some(chunk("one")));
+}
+
 /// NEOC-742, in every order of arrival, close and the next read: the first read still there gets the chunk.
 #[test]
 fn a_chunk_goes_to_the_next_read_in_every_order_of_arrival_close_and_next_read() {

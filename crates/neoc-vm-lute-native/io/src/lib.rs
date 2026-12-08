@@ -220,10 +220,11 @@ impl Future for Read<'_> {
             return Poll::Ready(chunk);
         }
         state.waiting.insert(id, Some(cx.waker().clone()));
-        let waiting_chunk = first && !state.chunks.is_empty();
+        let waiting_chunk = first && !state.chunks.is_empty() && state.oldest() == Some(id);
         drop(state);
         if waiting_chunk {
-            // a chunk is there already: the next turn of the scheduler takes it (one that arrives later wakes the read)
+            // a chunk is there already and this read is first in line: the next turn of the scheduler takes it (the
+            // reads behind it are woken as it goes, and one that arrives later wakes the oldest)
             cx.waker().wake_by_ref();
         }
         Poll::Pending

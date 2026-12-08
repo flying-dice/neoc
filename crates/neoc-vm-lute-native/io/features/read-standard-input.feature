@@ -90,6 +90,31 @@ Feature: Read standard input
       second	end of file
       """
 
+  @neoc-only
+  Scenario: A read closed in the step it was made in is not served, and the next read gets the chunk
+    Lute has no counterpart: its script waits for ever on the same input, though the pipe holds a line and then ends
+    (checked with the pinned macOS Lute). neoc suspends every read until the scheduler's next turn, even with data
+    already read, so a reader closed in the same step has taken nothing, and the next read gets the chunk (NEOC-742).
+
+    Given standard input holds:
+      """
+      hello
+      """
+    And a file `main.luau` containing:
+      """
+      local io = require("@lute/io")
+      local task = require("@lute/task")
+      local reader = task.spawn(function()
+      	io.read()
+      	print("never")
+      end)
+      coroutine.close(reader)
+      print("next read", (io.read():gsub("\n", "|")))
+      """
+    When I run neoc run --allow @lute/io --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is `next read	hello|`
+
   @unix @neoc-only
   Scenario: A read given up leaves the line, and what was read for it goes to the next read
     Lute has no counterpart: with several reads waiting on the same stream, Lute's script waits for ever (see the
