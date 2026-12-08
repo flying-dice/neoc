@@ -411,8 +411,8 @@ return function(K)
 		-- finds there, so the alias goes in the run folder's own configuration: written new when the bench folder has
 		-- none, added to its `.luaurc` when that is plain JSON without the alias, and left as it is when that already names
 		-- the module (the bench's own alias wins). A `.luaurc` the kit cannot rewrite without losing something (comments,
-		-- trailing commas), or a `.config.luau`, is kept when it names the module and otherwise stops the run, saying which
-		-- alias to add.
+		-- trailing commas), or a `.config.luau`, is kept as it is: when it does not name the module, the kit says which alias
+		-- to add, and the staged run itself decides (a configuration beside a script may name it).
 		local target = K.module_alias_target(cfg)
 		local luaurc, configLuau = P.join(folder, ".luaurc"), P.join(folder, ".config.luau")
 		local addIt = `add "{cfg.name}": "{target}" to its aliases (the kit's build of the module), or run the bench without it`
@@ -430,18 +430,19 @@ return function(K)
 			if not names(luaurc, K.luaurc_aliases) then
 				local ok, existing = pcall(json.loads, K.read_text(luaurc))
 				if not ok or type(existing) ~= "table" or (existing.aliases ~= nil and type(existing.aliases) ~= "table") then
-					K.drift(
-						`neoc-module-kit: the bench folder's .luaurc does not name the module, and is not plain JSON the kit can add its alias to without losing what it holds (comments, trailing commas): {addIt}`
+					K.log(
+						`kit: the bench folder's .luaurc does not name the module and is not plain JSON the kit can add its alias to without losing what it holds (comments, trailing commas), so it is left as it is; if no configuration nearer a script names the module, {addIt}`
 					)
+				else
+					existing.aliases = existing.aliases or {}
+					existing.aliases[cfg.name] = target
+					K.write_text(luaurc, json.dumps(existing) .. "\n")
 				end
-				existing.aliases = existing.aliases or {}
-				existing.aliases[cfg.name] = target
-				K.write_text(luaurc, json.dumps(existing) .. "\n")
 			end
 		elseif P.exists(configLuau) then
 			if not names(configLuau, K.config_luau_aliases) then
-				K.drift(
-					`neoc-module-kit: the bench folder's .config.luau does not name the module, and the kit cannot add an alias to it (a .luaurc beside it would hide it): {addIt}`
+				K.log(
+					`kit: the bench folder's .config.luau does not name the module, and the kit cannot add an alias to it (a .luaurc beside it would hide it), so it is left as it is; if no configuration nearer a script names the module, {addIt}`
 				)
 			end
 		else

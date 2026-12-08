@@ -1174,15 +1174,41 @@ suite("Staging", function(case)
 		eq(K.json.loads(K.read_text(folder .. "/.luaurc")).aliases[cfg.name], "./mine")
 	end)
 
-	case("a .luaurc the kit cannot rewrite, or a .config.luau, without the module's alias stops the bench and names it", function(ctx)
+	case("a root .luaurc the kit cannot rewrite, or a .config.luau, without the module's alias is kept, saying the alias to add", function(ctx)
 		for _, files in {
 			{ ["bench/.luaurc"] = '{\n  "aliases": { "util": "./util", }, // mine\n}\n' },
 			{ ["bench/.config.luau"] = "return { luau = { aliases = { util = './util' } } }\n" },
 		} do
-			local cfg, passed, err = stageWith(ctx, files)
-			ok(not passed and K.is_drift(err), tostring(err))
-			contains(err.message, `"{cfg.name}": "{K.module_alias_target(cfg)}"`)
+			local logged = {}
+			ctx:patch(K, "log", function(message)
+				table.insert(logged, message)
+			end)
+			local cfg, passed, folder = stageWith(ctx, files)
+			ok(passed, tostring(folder))
+			for path, text in files do
+				eq(K.read_text(P.join(folder, P.basename(path))), text)
+			end
+			ok(not (files["bench/.config.luau"] and P.exists(P.join(folder, ".luaurc"))), "no .luaurc hides the .config.luau")
+			contains(table.concat(logged, "\n"), `"{cfg.name}": "{K.module_alias_target(cfg)}"`)
 		end
+	end)
+
+	case("a script's own .luaurc names the module when the root .config.luau does not, and the script runs", function(ctx)
+		local neocBin = realNeoc()
+		if not neocBin then
+			return skip("Stage: a nested .luaurc names the module", "no neoc: set KIT_NEOC")
+		end
+		ctx:patch(K, "log", function() end)
+		local _, passed, folder = stageWith(ctx, {
+			["bench/.config.luau"] = "return { luau = { aliases = { util = './util' } } }\n",
+			["bench/cases/.luaurc"] = '{"aliases": {"m": "./lib/m"}}',
+			["bench/cases/lib/m.luau"] = 'return "nested"\n',
+			["bench/cases/bench.lua"] = "print(require('@m'))\n",
+		})
+		ok(passed, tostring(folder))
+		local run = K.subprocess_run({ neocBin, "run", "--no-prompt", "cases/bench.lua" }, { cwd = folder, capture_output = true })
+		eq(run.returncode, 0, run.stderr)
+		contains(run.stdout, "nested")
 	end)
 
 	-- each form of the bench folder's own configuration that names the module is kept as it is, and neoc, run in the
