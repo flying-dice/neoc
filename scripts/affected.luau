@@ -517,13 +517,22 @@ function affected.gitFiles(base: string, head: string, mergeBase: boolean): { st
 		end
 	end
 	local spec = if mergeBase then { `{base}...{head}` } else { base, head }
-	local argv = { "git", "diff", "--name-only", "--no-renames" }
+	-- git writes the list to a file of its own (`--output`), read after git exits: a pipe Lute closes early could cut it short
+	-- without anything to show it
+	local folder = tooling.mktemp("affected")
+	local file = `{folder}/diff.txt`
+	local argv = { "git", "diff", "--name-only", "--no-renames", `--output={file}` }
 	for _, s in spec do
 		table.insert(argv, s)
 	end
 	local out = tooling.run(argv)
-	if out.ok then
-		return tooling.lines(out.stdout)
+	local text = if out.ok then tooling.read(file) else nil
+	tooling.rmrf(folder)
+	if out.ok and text == nil then
+		error("git diff exited successfully but wrote no output file")
+	end
+	if text ~= nil then
+		return tooling.lines(text)
 	end
 	return nil
 end

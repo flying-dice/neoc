@@ -187,6 +187,9 @@ local function main(): number
 				projects = {},
 			}
 			local problem: string? = nil
+			if #scenario.steps == 0 then
+				problem = `scenario has no steps (line {scenario.line})`
+			end
 			local steps: { Step } = {}
 			for _, s in background do
 				table.insert(steps, s)
@@ -194,7 +197,7 @@ local function main(): number
 			for _, s in scenario.steps do
 				table.insert(steps, s)
 			end
-			for _, step in steps do
+			for _, step in (if problem then {} else steps) do
 				stepCount += 1
 				local err = runStep(context, step)
 				if err then
