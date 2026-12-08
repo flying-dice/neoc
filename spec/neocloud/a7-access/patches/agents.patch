@@ -1,0 +1,49 @@
+diff -ruN -x public a/agents/auth.luau b/agents/auth.luau
+--- a/agents/auth.luau
++++ b/agents/auth.luau
+@@ -1,9 +1,9 @@
+ -- The app routes sit outside NeoCloud's control API authentication.
+ -- Store only the SHA-256 digest of a random application bearer, never the bearer itself.
+ local env = require("neocloud:env")
+-local hash = require("lib:hash")
+-local hex = require("lib:hex")
+-local hmac = require("lib:hmac")
++local hash = require("@neoc/hash")
++local hex = require("@neoc/hex")
++local hmac = require("@neoc/hmac")
+ local http = require("neocloud:http")
+ 
+ local Auth = {}
+diff -ruN -x public a/agents/main.luau b/agents/main.luau
+--- a/agents/main.luau
++++ b/agents/main.luau
+@@ -1,7 +1,7 @@
+ local http = require("neocloud:http")
+ local sql = require("neocloud:sql")
+-local url = require("lib:url")
+-local unicode = require("lib:unicode")
++local url = require("@neoc/url")
++local unicode = require("@neoc/unicode")
+ local Auth = require("auth")
+ 
+ local providers = {
+diff -ruN -x public a/agents/neocloud.json b/agents/neocloud.json
+--- a/agents/neocloud.json
++++ b/agents/neocloud.json
+@@ -8,11 +8,11 @@
+     "neocloud:http",
+     "neocloud:sql",
+     "neocloud:env",
+-    "lib:url",
+-    "lib:unicode",
+-    "lib:hash",
+-    "lib:hex",
+-    "lib:hmac"
++    "@neoc/url",
++    "@neoc/unicode",
++    "@neoc/hash",
++    "@neoc/hex",
++    "@neoc/hmac"
+   ],
+   "resource_allowlist": [
+     "kv://apps/registry"
