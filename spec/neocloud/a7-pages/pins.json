@@ -1,0 +1,41 @@
+{
+  "repo": "https://github.com/flying-dice/neocloud-pages",
+  "commit": "aacca151375e38ba5b9eb445a0a76002b0c551be",
+  "note": "Source only: the repository has no release and its README says deployment waits on a node-operator capability. The two scaffold files under app/ are pinned by git blob id (the commit's own) and SHA-256; the patch in patches/ turns the scaffold into the Alpha Pages app.",
+  "files": {
+    "main.luau": {
+      "path": "app/main.luau",
+      "git_blob": "b2200dba0a144b9e07c89c751b571169e119480f",
+      "sha256": "786c1196ec7cd586650b2321cc0a5f6f7039d591131864af9b443d08c4ebde29"
+    },
+    "neocloud.json": {
+      "path": "app/neocloud.json",
+      "git_blob": "c590de5c95ddfb79e93924dcc62a232751e54235",
+      "sha256": "70e625b71bd969f36f770dd8be1b3b8777d6ffd07df7c7a662249fcc8da07cb3"
+    }
+  },
+  "patch": "patches/pages.patch",
+  "image": "nginx@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+  "image_note": "official Docker Hub nginx:1.27-alpine, pinned by the digest this host holds",
+  "hyper": {
+    "asset": "neoc-hyper-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
+    "sha256": "1bb54da5e7732fcd7923b17d533c26acd584360c941a377031ef414850f6811d",
+    "note": "the agreed packaged Hyper release (Linux x86_64); only its manifest check and neoc-hyper.so are used"
+  },
+  "sealed": {
+    "files": {
+      ".luaurc": "df803876b346a3e98daaf416fbbb1224d88f4ceb620f1982434bed1290dbb9fb",
+      "loom.config.luau": "153a168dc83586458720e760297b3b5abf289385e18a864947ca1e4d10eb2485",
+      "neocloud.json": "fc3efe8be73876d15c4f1f7f7771bf618b8e69a1e0a29b475019c1e6a57d396e"
+    },
+    "archive_files": [
+      ".luaurc",
+      "loom.config.luau",
+      "main.luau",
+      "native/hyper.so",
+      "neocloud.json",
+      "ntar.json"
+    ],
+    "note": "the three files sealed/ contributes to the project, by SHA-256, and exactly the files the sealed archive may hold; neocloud.json carries only the exact resource_allowlist kv://apps/registry"
+  }
+}

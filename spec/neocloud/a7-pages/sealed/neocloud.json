@@ -1,0 +1,9 @@
+{
+  "app": "pages",
+  "name": "NeoCloud Pages",
+  "version": "0.1.0-alpha.2",
+  "description": "Publish operator-approved folders of static files through the node operator's Pages provider.",
+  "resource_allowlist": [
+    "kv://apps/registry"
+  ]
+}
