@@ -5,8 +5,7 @@ Workers, it hot-deploys apps from a laptop to a multi-node cluster.
 
 ## Install
 
-From a [GitHub release](https://github.com/flying-dice/neoc/releases), for Linux (x86_64, arm64) and macOS (arm64,
-x86_64), checked against the release's `SHA256SUMS` ([scripts/install.sh](scripts/install.sh); on Windows,
+From a [GitHub release](https://github.com/flying-dice/neoc/releases), for Linux (x86_64, arm64) and macOS (arm64; Intel Macs are not supported, [decision 039](crates/neoc/requirements/decisions/039-intel-macs-are-not-supported.md)), checked against the release's `SHA256SUMS` ([scripts/install.sh](scripts/install.sh); on Windows,
 [scripts/install.ps1](scripts/install.ps1) installs `neoc`):
 
 ```sh

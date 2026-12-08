@@ -961,7 +961,8 @@ print("done")
 }
 
 /// Story 024: a chunk of standard input read for an `@lute/io.read` whose coroutine is closed before it takes the
-/// chunk goes to the next read (it was lost, and the next read waited for more input).
+/// chunk goes to the next read (it was lost, and the next read waited for more input). An end-to-end smoke test: the
+/// proof, in every order of arrival, close and next read, is the unit tests of `neoc-vm-lute-io` (NEOC-742).
 #[test]
 fn a_chunk_read_for_a_read_given_up_goes_to_the_next_read() {
     let dir = tempdir().unwrap();
@@ -971,9 +972,7 @@ fn a_chunk_read_for_a_read_given_up_goes_to_the_next_read() {
         r#"local io = require("@lute/io")
 local task = require("@lute/task")
 local reader = task.spawn(function() io.read() print("never") end)
--- the chunk arrives for `reader` while the main chunk holds the VM, before `reader` can take it
-local started = os.clock()
-while os.clock() - started < 0.5 do end
+-- closed in the step it was made in, so it never takes the chunk, whenever the chunk arrives (no timing)
 coroutine.close(reader)
 io.write("next read: " .. io.read())
 "#,

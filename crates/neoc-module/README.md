@@ -111,8 +111,8 @@ reachable through an alias.
 
 A module's repository needs no test host: the `neoc` binary of a release is the host, the same one that loads the
 module in production. Each release (`https://github.com/flying-dice/neoc/releases/tag/vX.Y.Z`) has
-`neoc-x86_64-unknown-linux-gnu`, `neoc-aarch64-unknown-linux-gnu`, `neoc-aarch64-apple-darwin`,
-`neoc-x86_64-apple-darwin`, `SHA256SUMS` and `neoc-module-abi.txt`. Pin `neoc-module` at the same tag as the binary.
+`neoc-x86_64-unknown-linux-gnu`, `neoc-aarch64-unknown-linux-gnu`, and `neoc-aarch64-apple-darwin`,
+`SHA256SUMS` and `neoc-module-abi.txt`. Pin `neoc-module` at the same tag as the binary.
 The example uses v0.3.0, the first release that loads a library through a `.luaurc` alias and has the `@neoc/*` modules; v0.2.0 predates both, so with it a test requires the library by bare name through `LUA_CPATH` and imports `std:io` and `std:time`.
 
 ```sh
@@ -336,8 +336,8 @@ jobs:
 First `doctor --strict`: the pins and the [DRY rules](../../tooling/module-kit/README.md#dry-rules). Then on Linux
 x86-64 (ubuntu-24.04) and arm64 (ubuntu-24.04-arm), in the kit image: `spec` (which benches),
 `spec --coverage --no-bench`, `units`, `coverage-units` and `lint`. bench.md and both coverage reports go to the job summary,
-and the kit's `bench/out` is uploaded as `bench-<name>-linux-<arch>`. On macOS arm64 (macos-15) and x86-64
-(macos-15-intel): the release library is built, checked with the `v<neoc>` binary and put through the spec (`NEOC`,
+and the kit's `bench/out` is uploaded as `bench-<name>-linux-<arch>`. On macOS arm64 (macos-15):
+the release library is built, checked with the `v<neoc>` binary and put through the spec (`NEOC`,
 `SPEC_LIBRARY`, no bench). Inputs:
 
 | input | default | |
@@ -373,8 +373,7 @@ jobs:
 ```
 
 For each of `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` (on ubuntu-22.04 and ubuntu-22.04-arm, so
-glibc 2.35 or later, like the neoc binaries) and `aarch64-apple-darwin` and `x86_64-apple-darwin` (macos-15,
-macos-15-intel): build the release library, name it `neoc-<name>.so|dylib`, check it with that target's `v<neoc>`
+glibc 2.35 or later, like the neoc binaries) and `aarch64-apple-darwin` (macos-15; Intel Macs are not supported, [decision 039](../neoc/requirements/decisions/039-intel-macs-are-not-supported.md)): build the release library, name it `neoc-<name>.so|dylib`, check it with that target's `v<neoc>`
 binary, and package `neoc-<name>-<version>-<target>.tar.gz` with the library, `types/<name>.d.luau` and a
 `manifest.json` (`name`, `version`, `target`, `abi`, `neoc`, `library`, `types`), plus its `.sha256`. Each archive
 is unpacked and its library loaded, refused without its grant, and put through the spec. On a tag, which must be

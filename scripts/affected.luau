@@ -66,7 +66,6 @@ local FULL = {
 	"scripts/tooling.luau",
 	"scripts/features/*",
 	"scripts/check-toolchain-pin.luau",
-	"scripts/stamp-version.sh",
 }
 
 -- Paths that touch an image or a benchmark and no Rust package, even when they sit inside a package's directory.
@@ -82,6 +81,9 @@ local BENCH = { "crates/neocloud/benchmarks/*", "crates/neoc/benchmarks/*" }
 -- lint job (scripts/lute-coverage.check.luau, scripts/lute.check.sh), which runs on every change, as does the lockfile check.
 local INERT = {
 	"scripts/install.sh",
+	"scripts/install.check.luau",
+	-- the release version stamp runs only on a tag; its tests (lint job) run on every change
+	"scripts/stamp-version*",
 	"scripts/install.ps1",
 	"scripts/check-neoc.luau",
 	"scripts/check-slow.luau",
