@@ -151,6 +151,9 @@ jobs:
     env:
       TARGET: x86_64-pc-windows-gnu
       CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+      # Link MinGW's C++ runtime (libstdc++, libgcc, winpthreads) into neoc.exe. Luau is C++; without -static the
+      # binary imports libstdc++-6.dll, which a Windows machine doesn't have, and neoc 0.3.0 failed to start there.
+      RUSTFLAGS: "-D warnings -C link-arg=-static"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -163,6 +166,13 @@ jobs:
       - name: Install pinned toolchain
         run: rustup show && rustup target add "$TARGET"
       - run: cargo build --release -p neoc --target "$TARGET"
+      - name: Imports only Windows' own DLLs
+        run: |
+          imports=$(objdump -p "target/${TARGET}/release/neoc.exe" | awk '/DLL Name/ {print tolower($3)}' | sort -u)
+          echo "$imports"
+          if echo "$imports" | grep -Ev '^(api-ms-win-[a-z0-9-]+|advapi32|bcrypt|bcryptprimitives|crypt32|kernel32|msvcrt|ntdll|ole32|oleaut32|pdh|powrprof|psapi|shell32|user32|userenv|ws2_32|secur32|ncrypt|iphlpapi|dbghelp)\.dll$'; then
+            echo "neoc.exe imports a DLL that Windows doesn't ship (above)"; exit 1
+          fi
       - name: Stage artifact
         run: |
           mkdir -p artifacts
