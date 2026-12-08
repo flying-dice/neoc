@@ -166,7 +166,12 @@ fn package_file(path: &str) -> bool {
 }
 
 /// The project's files in the app's namespace, in name order, within the archive's limits.
-fn gather(root: &Path, skip: &Path, manifest: &Manifest) -> Result<Gathered, String> {
+fn gather(
+    root: &Path,
+    skip: &Path,
+    manifest: &Manifest,
+    sources: &BTreeSet<String>,
+) -> Result<Gathered, String> {
     let excluded: Vec<String> = manifest
         .exclude
         .iter()
@@ -201,7 +206,9 @@ fn gather(root: &Path, skip: &Path, manifest: &Manifest) -> Result<Gathered, Str
             let kind = entry
                 .file_type()
                 .map_err(|e| format!("{}: {e}", location.display()))?;
-            if excluded.contains(&here) || location == skip {
+            // a `--native` source inside the project is not a file of the app: it is not read, counted or checked here
+            // (what it holds goes through the explicit input, and is validated as one)
+            if excluded.contains(&here) || sources.contains(&here) || location == skip {
                 continue;
             }
             if kind.is_symlink() {
@@ -584,6 +591,21 @@ fn given_by_the_developer(args: &Build) -> Result<Given, String> {
     Ok((given, sums))
 }
 
+/// The project paths (as the app names them) of the files the developer gave with `--native`, when they sit inside the
+/// project: each is where a library comes *from*, not a file of the app, so it is never discovered as one (a Linux
+/// library kept in `vendor/` is not a host library there, and not a second dependency of its own).
+fn explicit_sources(args: &Build, root: &Path) -> BTreeSet<String> {
+    args.natives
+        .iter()
+        .filter_map(|flag| {
+            let (_, _, source) = pinned("--native", flag).ok()?;
+            let inside = std::fs::canonicalize(source).ok()?;
+            let relative = inside.strip_prefix(root).ok()?;
+            path::clean(&relative.to_string_lossy()).ok()
+        })
+        .collect()
+}
+
 /// Builds the app for each target.
 ///
 /// # Errors
@@ -618,7 +640,7 @@ pub fn build(args: &Build) -> Result<Vec<Built>, String> {
             .map_err(|e| e.to_string())?
             .join(&out)
     };
-    let gathered = gather(&root, &out_abs, &manifest)?;
+    let gathered = gather(&root, &out_abs, &manifest, &explicit_sources(args, &root))?;
     check_install(&root, &manifest)?;
     let entry = path::clean(&manifest.entry).map_err(|e| format!("neoc.entry {e}"))?;
     if !gathered.files.contains_key(&entry) {

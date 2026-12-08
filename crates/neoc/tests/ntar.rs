@@ -639,9 +639,13 @@ fn a_native_library_is_checked_for_each_target_before_anything_is_written() {
             r#"{ "aliases": { "outer": "./Packages/Outer@v1/src", "inner": "./Packages/Inner@v1", "fast": "./native/fast" } }"#,
         )],
     );
-    let given = project.path().join("fast.so");
+    // the explicit source sits outside the project: it is where the library comes from, not a file of the app
+    let sources = tempdir().unwrap();
+    let given = sources.path().join("fast-source.so");
     fs::write(&given, &library).unwrap();
     let sum = sha256_hex(&library);
+    // the project's own library carries this machine's suffix
+    let host_extension = Target::current().unwrap().library_extension();
     let fails = |args: &[&str], says: &str| {
         let mut all = vec!["build", "--out", "dist"];
         all.extend_from_slice(args);
@@ -659,7 +663,11 @@ fn a_native_library_is_checked_for_each_target_before_anything_is_written() {
     };
     // the project's own library is this machine's only; windows takes none (decision 009)
     fs::create_dir_all(project.path().join("native")).unwrap();
-    fs::write(project.path().join("native/fast.so"), &library).unwrap();
+    fs::write(
+        project.path().join(format!("native/fast.{host_extension}")),
+        &library,
+    )
+    .unwrap();
     fails(
         &["--target", "windows_x64"],
         "fast: native modules are not supported on Windows (decision 009)",
@@ -1150,6 +1158,7 @@ fn real_native_library() -> Option<PathBuf> {
 /// app would leave it out and an extensionless `require` would fail): the build refuses it and writes nothing, unless
 /// a library with this target's suffix for the same module replaces it.
 #[test]
+#[allow(clippy::too_many_lines)] // one project, each way a library can arrive
 fn a_real_library_under_the_wrong_suffix_is_refused_or_replaced_never_carried() {
     let Some(library) = real_native_library() else {
         return;
@@ -1220,6 +1229,8 @@ fn a_real_library_under_the_wrong_suffix_is_refused_or_replaced_never_carried() 
     );
     // the same library with the right suffix in the project builds as it did, and a pure app is untouched
     fs::remove_file(project.path().join(format!("native/fast.{wrong}"))).unwrap();
+    // (the file given above sat in the project too; with no flag naming it, it would be a library of its own)
+    fs::remove_file(&given).unwrap();
     fs::write(project.path().join(format!("native/fast.{ext}")), &bytes).unwrap();
     let again = built(&home.neoc(
         project.path(),
@@ -1228,5 +1239,109 @@ fn a_real_library_under_the_wrong_suffix_is_refused_or_replaced_never_carried() 
     assert_eq!(
         again[0].1, made[0].1,
         "the same app whether the library is in the project or given"
+    );
+    // an explicit source kept inside the project, under another name, plays only its role as the source: it is neither a
+    // second dependency nor a file of the app
+    fs::remove_file(project.path().join(format!("native/fast.{ext}"))).unwrap();
+    fs::create_dir_all(project.path().join("vendor")).unwrap();
+    let vendored = project.path().join(format!("vendor/fast-source.{wrong}"));
+    fs::write(&vendored, &bytes).unwrap();
+    let native = format!("{target}:native/fast.{ext}={}", vendored.display());
+    let from_vendor = built(&home.neoc(
+        project.path(),
+        &[
+            "build", "--target", target, "--native", &native, "--sha256", &sum, "--out", "dist3",
+        ],
+    ));
+    assert_eq!(
+        from_vendor[0].1, made[0].1,
+        "the same app, whatever the source's name or place"
+    );
+    let archive = neoc_package::ntar::App::from_bytes(
+        &fs::read(project.path().join(&from_vendor[0].0)).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        archive
+            .files()
+            .keys()
+            .all(|file| !file.starts_with("vendor/")),
+        "the source is not carried"
+    );
+}
+
+/// A `--native` source kept inside the project is not counted against the app's files: a large one for a target that is
+/// not built here adds nothing to the app, and so cannot push the app over its size limit.
+#[test]
+fn an_explicit_source_inside_the_project_is_not_charged_to_the_apps_budget() {
+    let Some(library) = real_native_library() else {
+        return;
+    };
+    let here = Target::current().unwrap();
+    let ext = here.library_extension();
+    let project = tempdir().unwrap();
+    put(
+        project.path(),
+        &[
+            ("loom.config.luau", &manifest("allow = {}")),
+            ("loom.lock.luau", "return {}"),
+            (".luaurc", r#"{ "aliases": { "fast": "./native/fast" } }"#),
+            (
+                "main.luau",
+                "print('x')
+",
+            ),
+            ("Packages/Outer@v1/init.luau", "return 1"),
+        ],
+    );
+    fs::create_dir_all(project.path().join("native")).unwrap();
+    fs::copy(&library, project.path().join(format!("native/fast.{ext}"))).unwrap();
+    // 4 MiB of assets and a source of nearly the whole budget: together over it, alone each within it
+    let mib = 1024 * 1024;
+    fs::write(project.path().join("assets.txt"), vec![b'a'; 4 * mib]).unwrap();
+    fs::create_dir_all(project.path().join("vendor")).unwrap();
+    let source = project.path().join("vendor/fast-other.so");
+    fs::write(&source, vec![0u8; neoc_package::MAX_FILES - mib]).unwrap();
+    let other = if here == Target::LinuxArm64 {
+        "linux_x64"
+    } else {
+        "linux_arm64"
+    };
+    let native = format!("{other}:native/fast.so={}", source.display());
+    let sum = format!("{other}:native/fast.so={}", "0".repeat(64));
+    let home = Home::new();
+    let made = built(&home.neoc(
+        project.path(),
+        &[
+            "build",
+            "--target",
+            here.as_str(),
+            "--native",
+            &native,
+            "--sha256",
+            &sum,
+            "--out",
+            "dist",
+        ],
+    ));
+    let archive =
+        neoc_package::ntar::App::from_bytes(&fs::read(project.path().join(&made[0].0)).unwrap())
+            .unwrap();
+    assert!(archive.files().contains_key("assets.txt"));
+    assert!(
+        archive
+            .files()
+            .keys()
+            .all(|file| !file.starts_with("vendor/"))
+    );
+    // without the flag the same file is an app file (or library) of its own, and the app is over its limit
+    let output = home.neoc(
+        project.path(),
+        &["build", "--target", here.as_str(), "--out", "dist2"],
+    );
+    assert!(
+        !output.status.success() && err(&output).contains("over its limits"),
+        "{}",
+        err(&output)
     );
 }
