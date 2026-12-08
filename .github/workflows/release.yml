@@ -184,9 +184,33 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # The Windows binary starts on a stock Windows runner and runs Luau (story 036). neoc 0.3.0's didn't: it needed
+  # MinGW's libstdc++-6.dll.
+  smoke-windows-x86_64:
+    name: smoke:windows-x86_64
+    needs: [build-windows-x86_64]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: neoc-x86_64-pc-windows-gnu
+          path: bin
+      - name: Start and run Luau
+        run: |
+          set -eu
+          mv bin/neoc-x86_64-pc-windows-gnu.exe bin/neoc.exe
+          bin/neoc.exe --version
+          out=$(bin/neoc.exe run --no-prompt -e 'local json = require("@std/json"); print(json.serialize(json.deserialize("[1, null]")))')
+          echo "$out"
+          [ "$out" = "[1, null]" ]
+
   release:
     name: publish release
-    needs: [build, build-windows-x86_64]
+    needs: [build, build-windows-x86_64, smoke-windows-x86_64]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
