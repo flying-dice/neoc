@@ -48,48 +48,11 @@ impl PackageError {
     }
 }
 
-/// The configuration files Luau reads aliases from (`.luaurc`, `.config.luau`): dot-files that are part of a package,
-/// so its aliases lead where they do on disk.
-pub const LUAU_CONFIGS: [&str; 2] = [".luaurc", ".config.luau"];
-
-/// Whether `path` is one of Luau's configuration files ([`LUAU_CONFIGS`]), in any folder.
-#[must_use]
-pub fn is_luau_config(path: &str) -> bool {
-    LUAU_CONFIGS.contains(&path.rsplit('/').next().unwrap_or(path))
-}
-
 /// Whether any part of a `/`-separated path is hidden: a dot-file (macOS's `._name` among them), `node_modules` or
-/// `__MACOSX`. Never part of a package, unless the reader keeps Luau's configuration files ([`Configs::Keep`]).
+/// `__MACOSX`. Never part of a package.
 #[must_use]
 pub fn hidden(path: &str) -> bool {
-    path.split('/').any(hides)
-}
-
-/// Whether one part of a path is hidden ([`hidden`]).
-fn hides(part: &str) -> bool {
-    part.starts_with('.') || part == "node_modules" || part == "__MACOSX"
-}
-
-/// Whether a reader leaves `path` out of the package: it is [`hidden`], and with [`Configs::Keep`] it is not one of
-/// Luau's configuration files outside a hidden folder.
-pub(crate) fn skipped(path: &str, configs: Configs) -> bool {
-    let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let config = configs == Configs::Keep
-        && LUAU_CONFIGS.contains(&name)
-        && (folders.is_empty() || !folders.split('/').any(hides));
-    hidden(path) && !config
-}
-
-/// Whether a reader keeps Luau's configuration files ([`LUAU_CONFIGS`]), which are dot-files and so hidden otherwise.
-/// `neoc run` keeps them, so a package's aliases lead where they do on disk; the ingestion of `neocloud` leaves every hidden
-/// file out, as it always has.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Configs {
-    /// Every hidden file is left out.
-    #[default]
-    Skip,
-    /// `.luaurc` and `.config.luau` are kept, in any folder that is not hidden itself.
-    Keep,
+    path.split('/').any(|part| part.starts_with('.') || part == "node_modules" || part == "__MACOSX")
 }
 
 /// Whether `path` is a package's manifest file.
@@ -142,33 +105,19 @@ impl Package {
     /// The package a directory is. Only files `keep` names are read, besides the manifest and native libraries (which
     /// a reader must see to refuse them): a project folder may hold much that is not part of the package.
     pub fn from_dir(dir: &Path, keep: &dyn Fn(&str) -> bool) -> Result<Self, PackageError> {
-        Self::from_dir_with(dir, keep, Configs::Skip)
-    }
-
-    /// [`from_dir`](Self::from_dir), keeping Luau's configuration files or not ([`Configs`]).
-    pub fn from_dir_with(
-        dir: &Path,
-        keep: &dyn Fn(&str) -> bool,
-        configs: Configs,
-    ) -> Result<Self, PackageError> {
-        Ok(Self { files: read::dir(dir, keep, configs)? })
+        Ok(Self { files: read::dir(dir, keep)? })
     }
 
     /// The package in `bytes`, which is a `.tar.gz`, a `.zip`, or text: a bundle (its header is the manifest) or a plain
     /// script, which is a package of one file, `main.luau`.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, PackageError> {
-        Self::from_bytes_with(bytes, Configs::Skip)
-    }
-
-    /// [`from_bytes`](Self::from_bytes), keeping Luau's configuration files or not ([`Configs`]).
-    pub fn from_bytes_with(bytes: &[u8], configs: Configs) -> Result<Self, PackageError> {
         if bytes.len() > MAX_ARCHIVE {
             return Err(PackageError::new(format!("the package is over {} MiB", MAX_ARCHIVE / 1024 / 1024)));
         }
         let files = if bytes.starts_with(&[0x1f, 0x8b]) {
-            read::tar_gz(bytes, configs)?
+            read::tar_gz(bytes)?
         } else if bytes.starts_with(b"PK\x03\x04") {
-            read::zip(bytes, configs)?
+            read::zip(bytes)?
         } else {
             return Self::from_script(bytes);
         };

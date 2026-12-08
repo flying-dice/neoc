@@ -71,16 +71,15 @@ A module needs no test host of its own: the release `neoc` is the host that load
 
 [How-to in the crate's README](../../crates/neoc-module/README.md) · [Journal: the released neoc as test host](../extending-vm/log/2026-12-05-test-native-modules-with-the-released-neoc.md)
 
-## Ship it inside an app
+## Ship it inside an executable
 
-An app that uses a module carries the library with it, and reaches it through the same alias.
+`neoc compile app` carries each library that `neoc.json` grants, where the app's literal `require` of a path or an alias reaches it inside the app's folder, with the `.luaurc` files that lead there: `native/hello_native.so` with `{ "aliases": { "libs": "./native" } }` and `require("@libs/hello_native")`, say. The executable then runs from any folder, and a `.luaurc` where it runs cannot change where the alias leads. neoc reads the aliases of `.luaurc` only, not of `.config.luau`. A library the app requires by its bare name is still looked for on `package.cpath`, which is deprecated.
 
-- **A package** (a folder, a `.zip` or a `.tar.gz` run with `neoc run app.zip`) holds the library at a path, `native/hello_native.so` say, and its `.luaurc` maps the alias: `{ "aliases": { "libs": "./native" } }`, then `require("@libs/hello_native")`. A relative `require("./native/hello_native")` works too. neoc extracts the library to its cache (`~/.cache/neoc/native/<sha256>/`), checks its ABI and asks for the grant as for any library. A package reaches only the libraries it carries: an alias that climbs out of it (`"../native"`) finds nothing, even where a library of that name is on disk.
-- **A compiled executable** (`neoc compile app`) carries each library that `neoc.json` grants, where the app's literal `require` of a path or an alias reaches it, with the `.luaurc` files that lead there. It then runs from any folder. neoc reads the aliases of `.luaurc` only, not of `.config.luau`. A library it cannot reach that way is still looked for on `package.cpath`, which is deprecated.
+An app archive that carries its native libraries is the `.app.ntar` ([decision 041](../../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md)), which is not built yet. A folder, `.zip` or `.tar.gz` run with `neoc run` reaches a library it carries only through `package.cpath`.
 
 The library must be built for the system the app runs on: a `.so` does not load on macOS.
 
-[Journal: libraries ship inside packages and executables](log/2026-12-08-libraries-ship-inside-packages-and-executables.md)
+[Journal: libraries ship inside compiled executables](log/2026-12-08-libraries-ship-inside-compiled-executables.md)
 
 ## 5. Distribute
 
@@ -97,6 +96,6 @@ The skill for module authors, [neoc-module-dev](https://github.com/flying-dice/n
 ## What still works, and what does not yet
 
 - **`package.cpath` and a bare name are deprecated.** `require("hello_native")` with `package.cpath` or `LUA_CPATH` set still works in v0.3.0 and is retired after it, because neoc has no search path of its own: move to an alias or a path. The scaffold's `example.luau` still uses it, and works for now.
-- **Libraries inside packages and compiled executables** are reached through an alias or a path: see [Ship it inside an app](#ship-it-inside-an-app).
+- **Libraries inside a compiled executable** are reached through an alias or a path: see [Ship it inside an executable](#ship-it-inside-an-executable). Inside a package (folder, `.zip`, `.tar.gz`), only through `package.cpath`.
 
 [Journal: native libraries through aliases](../require-uri/log/2026-12-07-native-libraries-are-required-through-aliases.md) · [Module names and lookup](../require-uri/neoc.md) · [Building a native module](../extending-vm/neoc.md) · [Native module contract](../../crates/neoc/requirements/designs/004-native-module-contract.md) · [Native modules live in their own repositories](../../crates/neoc/requirements/designs/007-vendored-native-plugins.md)

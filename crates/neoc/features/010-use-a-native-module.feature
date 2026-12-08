@@ -159,70 +159,6 @@ Feature: Use a native module
     And stderr says `ambiguous`
 
   @ac-14
-  Scenario: A folder package's alias reaches a library the package carries
-    Given the native fixture module is at `app/native/hello_native.LIB`
-    And a file `app/.luaurc` containing:
-      """
-      { "aliases": { "libs": "./native" } }
-      """
-    And a file `app/main.luau` containing:
-      """
-      local n = require("@libs/hello_native")
-      print(n.add(2, 3), require("./native/hello_native") == n)
-      """
-    When I run neoc run --no-prompt --allow hello_native app
-    Then it exits with status 0
-    And stdout is `5	true`
-
-  @ac-14
-  Scenario: A zip package's alias reaches a library the package carries
-    Given the native fixture module is at `app/native/hello_native.LIB`
-    And a file `app/.luaurc` containing:
-      """
-      { "aliases": { "mine": "./native/hello_native" } }
-      """
-    And a file `app/main.luau` containing:
-      """
-      print(require("@mine").add(1, 1))
-      """
-    And a zip archive `app.zip` of the folder `app`
-    When I run neoc run --no-prompt --allow hello_native app.zip
-    Then it exits with status 0
-    And stdout is `2`
-
-  @ac-14
-  Scenario: A library a package carries is granted by its name, not the alias
-    Given the native fixture module is at `app/native/hello_native.LIB`
-    And a file `app/.luaurc` containing:
-      """
-      { "aliases": { "mine": "./native/hello_native" } }
-      """
-    And a file `app/main.luau` containing:
-      """
-      require("@mine")
-      """
-    And a zip archive `app.zip` of the folder `app`
-    When I run neoc run --no-prompt --allow mine app.zip
-    Then it exits with status 1
-    And stderr says `permission denied for module "hello_native"`
-
-  @ac-15
-  Scenario: A package's alias never reaches a library outside the package
-    Given the native fixture module is at `native/hello_native.LIB`
-    And a file `app/.luaurc` containing:
-      """
-      { "aliases": { "libs": "../native" } }
-      """
-    And a file `app/main.luau` containing:
-      """
-      require("@libs/hello_native")
-      """
-    And a zip archive `app.zip` of the folder `app`
-    When I run neoc run --no-prompt --allow hello_native app.zip
-    Then it exits with status 1
-    And stderr says `error requiring module "@libs/hello_native"`
-
-  @ac-16
   Scenario: A compiled executable carries the library its alias reaches, and runs anywhere
     Given the native fixture module is at `app/native/hello_native.LIB`
     And a file `app/neoc.json` containing:
@@ -243,7 +179,7 @@ Feature: Use a native module
     Then it exits with status 0
     And stdout is `42`
 
-  @ac-16
+  @ac-14
   Scenario: A compiled executable's alias leads where it did when built, whatever .luaurc is where it runs
     Given the native fixture module is at `app/native/hello_native.LIB`
     And a file `app/neoc.json` containing:
@@ -268,7 +204,7 @@ Feature: Use a native module
     Then it exits with status 0
     And stdout is `42`
 
-  @ac-16
+  @ac-14
   Scenario: One compiled executable reaches a library by its bare name and by an alias
     Given the native fixture module is at `app/native/hello_native.LIB`
     And the environment variable `LUA_CPATH` is `./native/?.so;./native/?.dylib`
@@ -291,7 +227,7 @@ Feature: Use a native module
     Then it exits with status 0
     And stdout is `3	7`
 
-  @ac-16
+  @ac-14
   Scenario: neoc compile refuses a library its alias reaches that was built for another neoc
     Given the native fixture module built for another neoc is at `app/native/hello_native.LIB`
     And a file `app/neoc.json` containing:
@@ -311,7 +247,7 @@ Feature: Use a native module
     And stderr says `was built for`
     And the file `app/app` does not exist
 
-  @ac-16
+  @ac-14
   Scenario: neoc compile carries nothing an alias reaches outside the app's folder
     Given the native fixture module is at `native/hello_native.LIB`
     And a file `app/neoc.json` containing:
@@ -330,7 +266,7 @@ Feature: Use a native module
     Then it exits with status 1
     And stderr says `native module `hello_native` is allowed in neoc.json but is not built`
 
-  @ac-16
+  @ac-14
   Scenario: One compiled executable reaches one library by its bare name and another by an alias
     Given the native fixture module's build b is at `app/build/hello_native.LIB`
     And the native fixture module is at `app/native/hello_native.LIB`
@@ -354,7 +290,7 @@ Feature: Use a native module
     Then it exits with status 0
     And stdout is `b	a`
 
-  @ac-16
+  @ac-14
   Scenario: The bare name's library stays first in an executable when an alias also reaches it
     Given the native fixture module is at `app/a/hello_native.LIB`
     And the native fixture module's build b is at `app/z/hello_native.LIB`
@@ -378,7 +314,7 @@ Feature: Use a native module
     Then it exits with status 0
     And stdout is `b	a	b`
 
-  @ac-16
+  @ac-14
   Scenario: neoc compile of an alias-only app never looks at package.cpath
     Given the native fixture module built for another neoc is at `app/build/hello_native.LIB`
     And the native fixture module is at `app/native/hello_native.LIB`
@@ -401,7 +337,7 @@ Feature: Use a native module
     Then it exits with status 0
     And stdout is `42`
 
-  @ac-16
+  @ac-14
   Scenario: neoc compile refuses to carry more than a package may hold
     Given a file `app/native/hello_native.LIB` of 33 MiB
     And a file `app/neoc.json` containing:
@@ -421,7 +357,7 @@ Feature: Use a native module
     And stderr says `the executable's files would be over 32 MiB`
     And the file `app/app` does not exist
 
-  @ac-16
+  @ac-14
   Scenario: An executable a script built before carried files reaches a library where it runs, as before
     Given the native fixture module is at `native/hello_native.LIB`
     And a file `.luaurc` containing:

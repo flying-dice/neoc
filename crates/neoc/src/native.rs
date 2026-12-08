@@ -1,9 +1,10 @@
 //! Native libraries that arrive inside something: a package (`neoc run app.zip`) or a compiled executable. A library
 //! cannot be loaded from memory, so each is written to a folder named for its SHA-256 under
-//! [`dirs::native_cache`] (a changed library is a new file, never one overwritten). The package's own path of each
-//! library is then a module of require-by-string ([`CarriedSource`]): an alias or a relative path inside the package
-//! reaches the extracted file, and nothing outside the package. The cpath templates that reach them are put first on
-//! `package.cpath` too. `neoc-native` then loads a library, ABI check included, as it loads any library.
+//! [`dirs::native_cache`] (a changed library is a new file, never one overwritten), and the cpath templates that reach
+//! it are put first on `package.cpath`. A compiled executable's library is also a module of require-by-string at its
+//! path in the app ([`CarriedSource`]): an alias or a relative path the app wrote reaches the extracted file. (A
+//! package reaches its libraries only through `package.cpath`: decision 041 makes the `.app.ntar` the only archive
+//! that carries native libraries.) `neoc-native` then loads a library, ABI check included, as it loads any library.
 
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Write};
@@ -115,10 +116,14 @@ fn extract_into<'a>(
     Ok(extracted)
 }
 
-/// A package's files as require-by-string reads them, with the native libraries it carries reachable at their own
-/// paths: `require("./native/my_lib")`, or an alias to it in the package's `.luaurc`, opens the file the library was
-/// extracted to. Only those: a path no carried library has is not a library here, so nothing outside the package is
-/// reached (a same-named `.so` in the working directory is never a candidate). `files` are what a compiled executable
+/// Whether `path` (normalised) is one of Luau's configuration files, `.luaurc` or `.config.luau`, in any folder.
+fn is_luau_config(path: &str) -> bool {
+    matches!(path.rsplit('/').next(), Some(".luaurc" | ".config.luau"))
+}
+
+/// A compiled executable's files as require-by-string reads them (`inner`, the file system it runs in), with the native
+/// libraries it carries reachable at their paths in the app: `require("./native/my_lib")`, or an alias to it in the
+/// app's `.luaurc`, opens the file the library was extracted to. `files` are what a compiled executable
 /// carries besides its bundle, its configuration files: once it carries them, they are the only `.luaurc` and
 /// `.config.luau` read, so one where it runs cannot change where a shipped alias leads. Any other file is `inner`'s.
 pub struct CarriedSource {
@@ -159,7 +164,7 @@ impl CarriedSource {
         let path = normalize(path);
         match files.get(&path) {
             Some(bytes) => Ok(Some(bytes)),
-            None if neoc_package::is_luau_config(&path) => Err(()),
+            None if is_luau_config(&path) => Err(()),
             None => Ok(None),
         }
     }

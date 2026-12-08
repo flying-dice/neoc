@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clap::Args;
-use neoc_package::{Configs, MANIFESTS, Package, bundle};
+use neoc_package::{MANIFESTS, Package, bundle};
 use neoc_vm::PackageConfig;
 use neoc_vm::resolve::{FsSource, ModuleSource, normalize};
 use serde_json::{Map, Value};
@@ -141,11 +141,9 @@ fn open(path: &str) -> Result<Opened, String> {
     if location.is_dir() {
         // the extensions `package.path`'s templates name, which are lower case
         #[allow(clippy::case_sensitive_file_extension_comparisons)]
-        let package = Package::from_dir_with(
-            location,
-            &|file| file.ends_with(".luau") || file.ends_with(".lua"),
-            Configs::Keep,
-        )
+        let package = Package::from_dir(location, &|file| {
+            file.ends_with(".luau") || file.ends_with(".lua")
+        })
         .map_err(|e| unreadable(&e))?;
         let home = std::fs::canonicalize(location).map_err(|e| unreadable(&e))?;
         let trust_name = format!(
@@ -162,7 +160,7 @@ fn open(path: &str) -> Result<Opened, String> {
     let trust_name = format!("{}.json", native::sha256_hex(&bytes));
     let answers = dirs::trust_store()?.join(&trust_name);
     Ok(Opened {
-        package: Package::from_bytes_with(&bytes, Configs::Keep).map_err(|e| unreadable(&e))?,
+        package: Package::from_bytes(&bytes).map_err(|e| unreadable(&e))?,
         answers,
         trust_name,
     })
@@ -261,7 +259,7 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
             .get(file)
             .map(|bytes| (file, bytes.as_slice()))
     });
-    let extracted = native::extract(libraries).map_err(runtime_error)?;
+    let cpath = native::extract(libraries).map_err(runtime_error)?.templates;
     let dir = std::env::current_dir()
         .map_err(|e| runtime_error(format!("cannot read the working directory: {e}")))?;
     let allow = trusted
@@ -271,11 +269,9 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
     let policy =
         Arc::new(policy_for(flags, allow, dir, Some(answers)).with_acceptance(accepted_in));
     let package = Arc::new(package);
-    // a library the package carries is reached at its own path in it, by an alias or a relative `require`
-    let carried = Arc::new(native::CarriedSource::new(package.clone(), extracted.files));
     let config = PackageConfig {
-        cpath_first: extracted.templates,
-        ..package_config(carried, Some(policy))
+        cpath_first: cpath,
+        ..package_config(package.clone(), Some(policy))
     };
     Ok(Launch {
         path: path.to_owned(),

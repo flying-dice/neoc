@@ -1,9 +1,6 @@
 //! Reading files into a package: from a directory, a `.tar.gz` or a `.zip`, under one set of limits.
 
-use crate::{
-    Configs, MAX_ENTRIES, MAX_FILES, MAX_PATH, PackageError, is_luau_config, is_manifest, is_native_file,
-    skipped,
-};
+use crate::{MAX_ENTRIES, MAX_FILES, MAX_PATH, PackageError, hidden, is_manifest, is_native_file};
 use std::{
     collections::BTreeMap,
     io::{Cursor, Read as _},
@@ -66,12 +63,11 @@ fn clean(name: &str) -> Result<Option<String>, PackageError> {
 
 /// The files under `dir`, by path relative to it. Hidden files and links are skipped, and so is a file `keep` doesn't
 /// name (a manifest and a native library are always named: the caller must see them to refuse them).
-pub(crate) fn dir(dir: &Path, keep: &dyn Fn(&str) -> bool, configs: Configs) -> Result<Files, PackageError> {
+pub(crate) fn dir(dir: &Path, keep: &dyn Fn(&str) -> bool) -> Result<Files, PackageError> {
     fn walk(
         root: &Path,
         dir: &Path,
         keep: &dyn Fn(&str) -> bool,
-        configs: Configs,
         budget: &mut Budget,
         files: &mut Files,
     ) -> Result<(), PackageError> {
@@ -85,23 +81,19 @@ pub(crate) fn dir(dir: &Path, keep: &dyn Fn(&str) -> bool, configs: Configs) -> 
                 .map_err(|e| PackageError::new(e.to_string()))?
                 .to_string_lossy()
                 .replace('\\', "/");
-            if skipped(&relative, configs) {
+            if hidden(&relative) {
                 continue;
             }
             budget.entry()?;
             // `file_type` does not follow a link: a link is neither a file nor a directory here
             let kind = entry.file_type().map_err(|e| unreadable(&path, e))?;
             if kind.is_dir() {
-                walk(root, &path, keep, configs, budget, files)?;
+                walk(root, &path, keep, budget, files)?;
             } else if kind.is_file() {
                 // every file counts against the size limit, read or not: the limits are the folder's, not the reader's
                 let size = entry.metadata().map_err(|e| unreadable(&path, e))?.len();
                 budget.file(&relative, usize::try_from(size).unwrap_or(usize::MAX))?;
-                if keep(&relative)
-                    || is_manifest(&relative)
-                    || is_native_file(&relative)
-                    || (configs == Configs::Keep && is_luau_config(&relative))
-                {
+                if keep(&relative) || is_manifest(&relative) || is_native_file(&relative) {
                     files.insert(relative, std::fs::read(&path).map_err(|e| unreadable(&path, e))?);
                 }
             }
@@ -109,12 +101,12 @@ pub(crate) fn dir(dir: &Path, keep: &dyn Fn(&str) -> bool, configs: Configs) -> 
         Ok(())
     }
     let mut files = Files::new();
-    walk(dir, dir, keep, configs, &mut Budget::default(), &mut files)?;
+    walk(dir, dir, keep, &mut Budget::default(), &mut files)?;
     Ok(files)
 }
 
 /// The files of a `.tar.gz`, hidden ones left out.
-pub(crate) fn tar_gz(bytes: &[u8], configs: Configs) -> Result<Files, PackageError> {
+pub(crate) fn tar_gz(bytes: &[u8]) -> Result<Files, PackageError> {
     // the decompressed stream is bounded too (headers and padding on top of the files), so a bomb of empty entries
     // can't grow without limit before the entry count is reached
     let stream_limit = u64::try_from(MAX_FILES + MAX_ENTRIES * 4096).unwrap_or(u64::MAX);
@@ -130,7 +122,7 @@ pub(crate) fn tar_gz(bytes: &[u8], configs: Configs) -> Result<Files, PackageErr
         }
         let name = entry.path().map_err(broken)?.to_string_lossy().into_owned();
         let Some(path) = clean(&name)? else { continue };
-        if skipped(&path, configs) {
+        if hidden(&path) {
             continue;
         }
         let size = usize::try_from(entry.size()).unwrap_or(usize::MAX);
@@ -143,7 +135,7 @@ pub(crate) fn tar_gz(bytes: &[u8], configs: Configs) -> Result<Files, PackageErr
 }
 
 /// The files of a `.zip`, hidden ones left out.
-pub(crate) fn zip(bytes: &[u8], configs: Configs) -> Result<Files, PackageError> {
+pub(crate) fn zip(bytes: &[u8]) -> Result<Files, PackageError> {
     let broken = |e: &dyn std::fmt::Display| PackageError::new(format!("a broken .zip: {e}"));
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| broken(&e))?;
     let (mut budget, mut files) = (Budget::default(), Files::new());
@@ -157,7 +149,7 @@ pub(crate) fn zip(bytes: &[u8], configs: Configs) -> Result<Files, PackageError>
         }
         let name = entry.name().map_err(|e| broken(&e))?.into_owned();
         let Some(path) = clean(&name)? else { continue };
-        if skipped(&path, configs) {
+        if hidden(&path) {
             continue;
         }
         // the size a zip declares is the writer's word: read no more than the limit allows, whatever it says

@@ -39,20 +39,13 @@ fn an_archive_is_the_directory_at_its_root_or_under_one_folder_and_hidden_files_
         ("app/._main.luau", b"mac"),
         ("app/main.luau", b"return 1"),
         ("app/.env", b"x"),
-        ("app/.luaurc", b"{}"),
-        ("app/.git/.luaurc", b"{}"),
-        ("app/lib/.config.luau", b"return {}"),
         ("__MACOSX/app/x", b"m"),
     ];
     for (name, make) in [("tar.gz", tar_gz as fn(&[(&str, &[u8])]) -> Vec<u8>), ("zip", zip_of)] {
         let package = Package::from_bytes(&make(&flat)).unwrap();
         assert_eq!(paths(&package), ["lib/a.luau", "main.luau", "neoc.json"], "{name}");
-        // NeoCloud's reading leaves every hidden file out, Luau's configuration files among them
         let package = Package::from_bytes(&make(&nested)).unwrap();
         assert_eq!(paths(&package), ["main.luau", "neoc.json"], "{name}");
-        // `neoc run`'s keeps those outside a hidden folder
-        let package = Package::from_bytes_with(&make(&nested), Configs::Keep).unwrap();
-        assert_eq!(paths(&package), [".luaurc", "lib/.config.luau", "main.luau", "neoc.json"], "{name}");
     }
 }
 
@@ -105,20 +98,15 @@ fn a_directory_skips_links_hidden_files_and_what_the_reader_does_not_keep_but_sh
         ("node_modules/x.luau", "n"),
         ("neoc.json", "{}"),
         ("lib/n.so", "elf"),
-        (".luaurc", "{}"),
-        (".git/.luaurc", "{}"),
     ] {
         std::fs::write(root.join(path), body).unwrap();
     }
     #[cfg(unix)]
     std::os::unix::fs::symlink("/etc/hosts", root.join("link.luau")).unwrap();
-    let luau = |path: &str| Path::new(path).extension().is_some_and(|e| e == "luau");
-    let package = Package::from_dir(root, &luau).unwrap();
+    let package =
+        Package::from_dir(root, &|path| Path::new(path).extension().is_some_and(|e| e == "luau")).unwrap();
     assert_eq!(paths(&package), ["lib/a.luau", "lib/n.so", "main.luau", "neoc.json"]);
     assert_eq!(package.natives(), ["lib/n.so"]);
-    let package = Package::from_dir_with(root, &luau, Configs::Keep).unwrap();
-    assert_eq!(paths(&package), [".luaurc", "lib/a.luau", "lib/n.so", "main.luau", "neoc.json"]);
-    assert!(hidden(".luaurc") && hidden("lib/.config.luau"));
 }
 
 #[test]
