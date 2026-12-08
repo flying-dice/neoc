@@ -171,10 +171,15 @@ return function(spec)
 			local lines = spec.lines(res.stdout)
 			local count = #FILES[kind]
 			spec.eq(lines[1], `wrote {count} files in my-lib:`)
+			-- the list is the indented lines; a development build's image adds a note after it that the commit must be
+			-- pushed (story 013), which is not a file
 			local listed = {}
 			for i = 2, #lines do
-				table.insert(listed, spec.trim(lines[i]))
+				if string.sub(lines[i], 1, 2) == "  " then
+					table.insert(listed, spec.trim(lines[i]))
+				end
 			end
+			spec.eq(#listed, count, res)
 			spec.eq(sorted(listed), sorted(FILES[kind]))
 		end)
 	end

@@ -48,7 +48,7 @@ end
 --- Compile one C file into a shared library: with the host's compiler, or in the builder image (Linux).
 function M.compileC(src: string, out: string, darwinFlags: { string })
 	if target.isDocker() then
-		M.inBuilder(`cc -shared -fPIC -o '{out}' '{src}'`, proc.join(src, ".."))
+		M.inBuilder(`cc -shared -fPIC -o '{out}' '{src}'`, proc.dirname(src))
 		return
 	end
 	local argv = { M.cc() :: string }
