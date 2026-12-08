@@ -9,6 +9,12 @@
 local yaml = {}
 
 local maps = setmetatable({}, { __mode = "k" })
+local present = setmetatable({}, { __mode = "k" }) -- map -> { key = true } for every key, null-valued or not
+
+--- Whether the mapping has `key`, even when its value is null (`pull_request:` with nothing after it).
+function yaml.has(map, key: string): boolean
+	return present[map] ~= nil and present[map][key] == true
+end
 
 function yaml.is_map(value): boolean
 	return type(value) == "table" and maps[value] == true
@@ -17,6 +23,7 @@ end
 local function newMap()
 	local map = {}
 	maps[map] = true
+	present[map] = {}
 	return map
 end
 
@@ -164,6 +171,7 @@ flow = function(text: string, line: number)
 			end
 			local key = flowValue(string.sub(item, 1, colon - 1), line)
 			map[tostring(key)] = flowValue(string.sub(item, colon + 1), line)
+			present[map][tostring(key)] = true
 		end
 		return map
 	end
@@ -281,6 +289,7 @@ local function parseLines(lines)
 			local rest = string.gsub(string.sub(entry.text, colon + 1), "^%s+", "")
 			pos += 1
 			map[tostring(key)] = value(rest, indent, entry.line)
+			present[map][tostring(key)] = true
 		end
 		return map
 	end

@@ -402,27 +402,53 @@ return function(K)
 	end
 
 	--- Path.resolve(): absolute, `..` folded, symbolic links followed (those that exist).
-	function P.resolve(path: string, depth: number?): string
-		local absolute = P.absolute(path)
-		local rest = {}
-		local dir = absolute
-		-- a final symbolic link is followed first
-		if (depth or 0) < 40 and P.is_symlink(absolute) then
-			local target = P.readlink(absolute)
-			if target then
-				return P.resolve(P.join(P.dirname(absolute), target), (depth or 0) + 1)
+	function P.resolve(path: string): string
+		-- Components are taken in filesystem order, as Python's resolve does: `..` is the parent of where the walk
+		-- is by then, after the symbolic links before it, never a lexical fold.
+		local walking = {}
+		local function parts(text: string)
+			local list = {}
+			for part in string.gmatch(text, "[^/]+") do
+				table.insert(list, part)
 			end
+			return list
 		end
-		while dir ~= "/" and not P.is_dir(dir) do
-			table.insert(rest, 1, P.basename(dir))
-			dir = P.dirname(dir)
+		if not P.isabs(path) then
+			K.extend(walking, parts(process.cwd()))
 		end
-		local done = process.run({ "sh", "-c", 'cd "$1" && pwd -P', "sh", dir })
-		local physical = if done.exitcode == 0 then (string.gsub(done.stdout, "\n$", "")) else dir
-		if #rest > 0 then
-			return P.normalize(physical .. "/" .. table.concat(rest, "/"))
+		K.extend(walking, parts(path))
+		local pending = {} -- a stack: the next component is last
+		for index = #walking, 1, -1 do
+			table.insert(pending, walking[index])
 		end
-		return physical
+		local current = {}
+		local links = 0
+		while #pending > 0 do
+			local part = table.remove(pending)
+			if part == "." then
+				continue
+			elseif part == ".." then
+				table.remove(current)
+				continue
+			end
+			local candidate = "/" .. table.concat(current, "/") .. (if #current > 0 then "/" else "") .. part
+			if links < 40 and P.is_symlink(candidate) then
+				local target = P.readlink(candidate)
+				if target then
+					links += 1
+					if P.isabs(target) then
+						current = {}
+					end
+					local targetParts = parts(target)
+					for index = #targetParts, 1, -1 do
+						table.insert(pending, targetParts[index])
+					end
+					continue
+				end
+			end
+			table.insert(current, part)
+		end
+		return "/" .. table.concat(current, "/")
 	end
 
 	--- os.path.relpath(path, start) for paths below start (what the kit prints); else the path itself.
@@ -529,7 +555,8 @@ return function(K)
 				local full = P.join(dir, entry.name)
 				local kind = entry.type
 				if kind == "link" then
-					kind = if P.is_dir(full) then "dir" else if P.is_file(full) then "file" else "other"
+					-- a symbolic link to a folder is not entered (nor was it by Python's rglob); one to a file matches
+					kind = if P.is_dir(full) then "linked folder" else if P.is_file(full) then "file" else "other"
 				end
 				if kind == "dir" then
 					walk(full)
@@ -660,38 +687,69 @@ return function(K)
 			table.insert(argv, tostring(word))
 		end
 		local env = kwargs.env or K.environ
-		local options = { cwd = kwargs.cwd, env = env, stdio = if kwargs.capture_output then "default" else "inherit" }
+		-- A program that cannot be started is refused here, as an OSError (a shell or `env` would only answer 127).
+		local program = argv[1]
+		local found = false
+		if string.find(program, "/", 1, true) then
+			found = P.is_file(program) and K.is_executable(program)
+		else
+			for dir in string.gmatch(env.PATH or process.env.PATH or "", "[^:]+") do
+				local candidate = P.join(dir, program)
+				if P.is_file(candidate) and K.is_executable(candidate) then
+					found = true
+					break
+				end
+			end
+		end
+		if not found then
+			error({ kind = "OSError", message = "Failed to spawn process: no such file or directory: " .. program })
+		end
+		-- Lute merges `env` into the parent's environment, so a variable left out of it is still set in the child:
+		-- the ones this process has and `env` has not are unset by `env -u`.
+		local launch = argv
+		local removed = {}
+		for key in process.env do
+			if env[key] == nil then
+				table.insert(removed, key)
+			end
+		end
+		if #removed > 0 then
+			table.sort(removed)
+			launch = { "env" }
+			for _, key in removed do
+				table.insert(launch, "-u")
+				table.insert(launch, key)
+			end
+			K.extend(launch, argv)
+		end
 		local result
 		if kwargs.capture_output then
 			-- Lute's process.run can close the pipes at the child's exit before their end is read, so a large output
-			-- comes back short: the child writes into files, which are read once it has exited. A program that cannot be
-			-- started is refused here, as an OSError, because the shell would only answer 127.
-			local program = argv[1]
-			local found = if string.find(program, "/", 1, true) then K.is_executable(program) and P.is_file(program) else false
-			if not string.find(program, "/", 1, true) then
-				for dir in string.gmatch(env.PATH or "", "[^:]+") do
-					local candidate = P.join(dir, program)
-					if P.is_file(candidate) and process.run({ "test", "-x", candidate }).exitcode == 0 then
-						found = true
-						break
-					end
-				end
-			end
-			if not found then
-				error({ kind = "OSError", message = "Failed to spawn process: no such file or directory: " .. program })
-			end
+			-- comes back short: the child writes into files, which are read once it has exited. A `timeout` (seconds) is
+			-- a watchdog in the shell: it kills the child and the call raises { kind = "SubprocessError" }.
 			local scratch = K.mkdtemp("neoc-kit-run-")
-			local shell = { "sh", "-c", 'out=$1; err=$2; shift 2; exec "$@" >"$out" 2>"$err"', "sh", scratch .. "/out", scratch .. "/err" }
-			K.extend(shell, argv)
+			local script = 'out=$1; err=$2; limit=$3; flag=$4; shift 4\n'
+				.. 'if [ "$limit" = 0 ]; then exec "$@" >"$out" 2>"$err"; fi\n'
+				.. '"$@" >"$out" 2>"$err" & pid=$!\n'
+				.. '( sleep "$limit"; : > "$flag"; kill -9 "$pid" 2>/dev/null ) >/dev/null 2>&1 & dog=$!\n'
+				.. 'wait "$pid"; rc=$?\n'
+				.. 'kill "$dog" 2>/dev/null\n'
+				.. 'exit "$rc"\n'
+			local shell = { "sh", "-c", script, "sh", scratch .. "/out", scratch .. "/err", tostring(kwargs.timeout or 0), scratch .. "/timeout" }
+			K.extend(shell, launch)
 			local ok, done = pcall(process.run, shell, { cwd = kwargs.cwd, env = env, stdio = "none" })
 			if not ok then
 				K.rmtree(scratch)
 				error({ kind = "OSError", message = tostring(done) })
 			end
+			if P.exists(scratch .. "/timeout") then
+				K.rmtree(scratch)
+				error({ kind = "SubprocessError", message = `Command '{table.concat(argv, " ")}' timed out after {kwargs.timeout} seconds` })
+			end
 			result = { returncode = K.exit_status(done), stdout = K.read_text(scratch .. "/out") or K.read_bytes(scratch .. "/out"), stderr = K.read_text(scratch .. "/err") or K.read_bytes(scratch .. "/err") }
 			K.rmtree(scratch)
 		else
-			local ok, done = pcall(process.run, argv, options)
+			local ok, done = pcall(process.run, launch, { cwd = kwargs.cwd, env = env, stdio = "inherit" })
 			if not ok then
 				error({ kind = "OSError", message = tostring(done) })
 			end
@@ -899,8 +957,8 @@ return function(K)
 		if references == nil then
 			error({ kind = "KeyError", message = "reference" })
 		end
-		if #references == 0 and next(references) ~= nil then
-			references = { references }
+		if not toml.is_array(references) then
+			references = { references } -- a single `[reference]` table
 		end
 		self.references = references
 		for _, ref in self.references do

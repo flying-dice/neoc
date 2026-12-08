@@ -193,6 +193,9 @@ return function(K)
 		return if passed then 0 else 1
 	end
 
+	-- How long a probe of the Lute binary (`--version`) may take, in seconds, before it is taken for hung.
+	K.LUTE_VERSION_TIMEOUT = 30
+
 	K._LUTE_VERSIONS = {}
 	K._LUTE_DIGESTS = {}
 
@@ -248,7 +251,7 @@ return function(K)
 		end
 		local key = P.resolve(binary)
 		if K._LUTE_VERSIONS[key] == nil then
-			local ok, done = pcall(K.subprocess_run, { key, "--version" }, { capture_output = true })
+			local ok, done = pcall(K.subprocess_run, { key, "--version" }, { capture_output = true, timeout = K.LUTE_VERSION_TIMEOUT })
 			if ok and done.returncode == 0 then
 				K._LUTE_VERSIONS[key] = K.strip(if done.stdout ~= "" then done.stdout else done.stderr)
 			else

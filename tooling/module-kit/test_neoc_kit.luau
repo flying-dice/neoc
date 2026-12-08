@@ -2340,6 +2340,116 @@ suite("Resolver", function(case)
 	end)
 end)
 
+-- --------------------------------------------------------------------------------------------- ReviewFixes
+
+suite("ReviewFixes", function(case)
+	case("a pull_request trigger with nothing after it is a trigger", function(ctx)
+		local root = ctx:tempdir()
+		writeFile(
+			root .. "/.github/workflows/ci.yml",
+			"on:\n  push:\n    branches: [main]\n  pull_request:\njobs:\n  test:\n    uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@develop\n    with:\n      neoc: edge\n"
+		)
+		local k = { release = false, version = "edge", tag = function() return nil end }
+		local found = {}
+		K.check_workflow(root, k, "ci.yml", "native-module-ci.yml", found)
+		eq(found, {})
+		writeFile(root .. "/.github/workflows/ci.yml", "on:\n  push:\njobs:\n  test:\n    uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@develop\n    with:\n      neoc: edge\n")
+		found = {}
+		K.check_workflow(root, k, "ci.yml", "native-module-ci.yml", found)
+		eq(#found, 1)
+		contains(found[1][2], "does not run on pull_request")
+	end)
+
+	case("a variable left out of a child's environment is unset in it, captured or not", function(ctx)
+		local name = "HOME"
+		if K.environ[name] == nil then
+			return skip("ReviewFixes: a variable left out", "no HOME to remove")
+		end
+		local env = K.env_with({})
+		env[name] = nil
+		local done = K.subprocess_run({ "sh", "-c", 'printf %s "${HOME-unset}"' }, { env = env, capture_output = true })
+		eq(done.stdout, "unset")
+		local root = ctx:tempdir()
+		local script = root .. "/probe"
+		writeFile(script, '#!/bin/sh\nprintf %s "${HOME-unset}" > "' .. root .. '/seen"\n')
+		K.chmod(script, "755")
+		K.subprocess_run({ script }, { env = env })
+		eq(readFile(root .. "/seen"), "unset")
+	end)
+
+	case("a timing that is not positive and finite is refused before grading", function()
+		local function run(time, theirs)
+			local mk = function(t)
+				return { time = json.object({ { "op", t } }), check = json.object({ { "op", "a" } }), error = {}, unsupported = {} }
+			end
+			return K.judge("op", { name = "r" }, { mk(time), mk(time) }, { mk(theirs), mk(theirs) }, true, 1.5, nil)
+		end
+		for _, pair in { { 0, 0 }, { -1, 1 }, { 1, 0 }, { 1, math.huge }, { 0 / 0, 1 } } do
+			local entry, result, _, _, problem = run(pair[1], pair[2])
+			eq(problem, "fail", show(pair))
+			contains(result, "not a positive, finite number")
+			eq(entry.ratio, nil)
+		end
+		eq(select(5, run(1, 1)), nil)
+	end)
+
+	case("an empty reference table still selects one openresty reference", function(ctx)
+		local module = newModule(ctx, MODULE("m"))
+		K.write_text(module.dir .. "/kit.toml", MODULE("m") .. "[reference]\n")
+		local cfg = module.config()
+		eq(#cfg.references, 1)
+		eq(cfg.references[1].kind, "openresty")
+	end)
+
+	case("a switch given a value is a usage error", function(ctx)
+		local captured = ctx:capture()
+		for _, word in { "--no-bench=false", "--coverage=0", "--unconstrained=no" } do
+			local err = raises(K.parse_args, { "spec", word }, "c")
+			eq(err.code, 2)
+			contains(captured.err(), "ignored explicit argument")
+		end
+		eq(K.parse_args({ "spec", "--no-bench" }, "c").no_bench, true)
+	end)
+
+	case("a hung lute binary is a diagnostic after the deadline", function(ctx)
+		local module = newModule(ctx, MODULE("m") .. LUTE_REFERENCE())
+		local cfg = module.config()
+		local lute = module.root .. "/lute"
+		writeFile(lute, "#!/bin/sh\nsleep 30\n")
+		K.chmod(lute, "755")
+		K.environ.LUTE = lute
+		ctx:patch(K, "LUTE_VERSION_TIMEOUT", 1)
+		contains(raisesDrift(K.lute_binary, cfg, cfg.references[1]), "reports 'no version'")
+	end)
+
+	case("a hung neoc is a diagnostic after the deadline when asked about a grant", function(ctx)
+		local root = ctx:tempdir()
+		writeFile(root .. "/neoc", "#!/bin/sh\nsleep 30\n")
+		K.chmod(root .. "/neoc", "755")
+		ctx:patch(K, "NEOC", root .. "/neoc")
+		ctx:patch(K, "GRANT_PROBE_TIMEOUT", 1)
+		contains(raisesDrift(K.builtin_grant, "@lute/fs"), "timed out after 1 seconds")
+	end)
+
+	case("resolve takes the parent of a symbolic link's target, not of the link", function(ctx)
+		local root = P.resolve(ctx:tempdir())
+		K.mkdir_p(root .. "/real/sub")
+		K.subprocess_run({ "ln", "-s", root .. "/real/sub", root .. "/link" }, { check = true })
+		eq(P.resolve(root .. "/link/.."), root .. "/real")
+		eq(P.resolve(root .. "/link/../sub/../link"), root .. "/real/link")
+		eq(P.resolve(root .. "/missing/../real"), root .. "/real")
+	end)
+
+	case("a search does not enter a symbolic link to a folder but matches a linked file", function(ctx)
+		local root = P.resolve(ctx:tempdir())
+		writeFile(root .. "/real/a.rs", "")
+		writeFile(root .. "/src/b.rs", "")
+		K.subprocess_run({ "ln", "-s", root .. "/real", root .. "/src/linked" }, { check = true })
+		K.subprocess_run({ "ln", "-s", root .. "/real/a.rs", root .. "/src/c.rs" }, { check = true })
+		eq(K.rglob(root .. "/src", ".rs"), { root .. "/src/b.rs", root .. "/src/c.rs" })
+	end)
+end)
+
 -- ------------------------------------------------------------------------------------------------------ run
 
 local registered = test._registered()

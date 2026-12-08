@@ -378,6 +378,9 @@ return function(K)
 		return names, nil
 	end
 
+	-- How long neoc may take to answer whether a grant is a built-in module, in seconds, before it is taken for hung.
+	K.GRANT_PROBE_TIMEOUT = 60
+
 	-- What neoc says of a grant that starts with @ (builtin_grant).
 	K.GRANT_PATTERN = regex.compile([[@[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*]])
 	local PERMISSION = regex.compile([[permission denied for module "([^"]+)"]])
@@ -406,6 +409,7 @@ return function(K)
 			cwd = empty,
 			env = env,
 			capture_output = true,
+			timeout = K.GRANT_PROBE_TIMEOUT,
 		})
 		K.rmtree(empty)
 		if not ok then

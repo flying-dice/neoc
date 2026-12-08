@@ -195,6 +195,9 @@ recommended there), and the kind defaults to openresty only so existing kit.toml
 				end
 				i += 1
 			elseif option.kind == "flag" then
+				if inline ~= nil then
+					usageError(`argument {name}: ignored explicit argument {K.repr(inline)}`)
+				end
 				args[option.name] = true
 				i += 1
 			else

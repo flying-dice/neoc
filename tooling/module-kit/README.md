@@ -383,7 +383,7 @@ REVISION="$(git rev-parse HEAD)" tooling/module-kit/smoke.sh neoc-module-kit:dev
 
 `neoc-kit` is Luau (story 030, "Repository tooling is Luau"): `tooling/module-kit/neoc-kit` is a shell launcher that runs
 `neoc-kit.luau` (its logic is `kit.luau`, `parts/` and `lib/`) on the pinned Lute, which the image carries as `/opt/kit/lute`
-(`KIT_LUTE_BIN` names another, `lute` on PATH is the last resort). The kit image has no Python.
+(`KIT_LUTE_BIN` names another; in a NeoC checkout the launcher uses `scripts/lute.sh`, the verified pinned Lute; `lute` on PATH is the last resort). The kit image has no Python.
 
 The kit's own logic (the `lute` reference kind, doctor's name rules, the harness) has unit tests that need no image,
 run by the pinned Lute (`scripts/lute.sh` fetches it). A few check the kit against neoc itself (the reserved namespaces,

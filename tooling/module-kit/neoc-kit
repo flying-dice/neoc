@@ -4,7 +4,7 @@
 #   neoc-kit [--config PATH] COMMAND ...      neoc-kit --help lists the commands
 #
 # The Lute that runs the kit is KIT_LUTE_BIN, else the kit image's own (/opt/kit/lute, the pinned release binary the
-# Dockerfile installs), else `lute` on PATH. It is not the Lute the `lute` references are measured against (LUTE).
+# Dockerfile installs), else, in a NeoC checkout, scripts/lute.sh (the pinned Lute, verified), else `lute` on PATH. It is not the Lute the `lute` references are measured against (LUTE).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
 case "$0" in
@@ -17,8 +17,12 @@ if [ -n "$link" ]; then
     *) here=$(cd "$(dirname "$0")/$(dirname "$link")" && pwd -P) ;;
   esac
 fi
-lute=${KIT_LUTE_BIN:-}
-if [ -z "$lute" ]; then
-  if [ -x /opt/kit/lute ]; then lute=/opt/kit/lute; else lute=lute; fi
+if [ -n "${KIT_LUTE_BIN:-}" ]; then
+  exec "$KIT_LUTE_BIN" run "$here/neoc-kit.luau" "$@"
+elif [ -x /opt/kit/lute ]; then
+  exec /opt/kit/lute run "$here/neoc-kit.luau" "$@"
+elif [ -f "$here/../../scripts/lute.sh" ]; then
+  # in a NeoC checkout: the verified pinned Lute, fetched and digest-checked by scripts/lute.sh
+  exec sh "$here/../../scripts/lute.sh" run "$here/neoc-kit.luau" "$@"
 fi
-exec "$lute" run "$here/neoc-kit.luau" "$@"
+exec lute run "$here/neoc-kit.luau" "$@"

@@ -74,6 +74,22 @@ return function(K)
 			entry.result = `not gated: raised \`{string.sub(message, 1, 60)}\``
 			return entry, entry.result, "–", "–", nil
 		end
+		local function usable(time): boolean
+			return type(time) == "number" and time == time and time > 0 and time < math.huge
+		end
+		local unusable = false
+		for index, run in refRuns do
+			if not (usable(run.time[name]) and usable(neocRuns[index].time[name])) then
+				unusable = true
+			end
+		end
+		if unusable then
+			-- a ratio of timings that are zero, negative or not numbers is nothing (0 / 0 is NaN, which would pass)
+			local text = "timing is not a positive, finite number"
+			local entry = json.object({ { "gated", gated }, { "measured", true }, { "provided", true }, { "error", text } })
+			entry.result = if gated then `FAIL: {text}` else `not gated: {text}`
+			return entry, entry.result, "–", "–", if gated then "fail" else nil
+		end
 		local theirs = {}
 		local ratios = {}
 		for index, run in refRuns do

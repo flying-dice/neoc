@@ -200,7 +200,7 @@ return function(K)
 			end
 		end
 		local triggers = data["on"]
-		if ci and not (yaml.is_map(triggers) and triggers["pull_request"] ~= nil) then
+		if ci and not (yaml.is_map(triggers) and yaml.has(triggers, "pull_request")) then
 			append(findings, "workflows", `{file} does not run on pull_request: on: push: branches: [main], pull_request:`)
 		end
 	end

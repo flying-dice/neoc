@@ -6,6 +6,13 @@
 
 local toml = {}
 
+local arrays = setmetatable({}, { __mode = "k" })
+
+--- Whether `value` is an array (an empty `[]` or an array of tables), as against a table (`[name]`, `{}`).
+function toml.is_array(value): boolean
+	return type(value) == "table" and arrays[value] == true
+end
+
 local function fail(state, message: string)
 	local line = 1
 	for _ in string.gmatch(string.sub(state.s, 1, state.i - 1), "\n") do
@@ -170,6 +177,7 @@ local parseValue
 local function parseArray(state)
 	state.i += 1
 	local list = {}
+	arrays[list] = true
 	while true do
 		skipAll(state)
 		local c = string.sub(state.s, state.i, state.i)
@@ -339,6 +347,7 @@ function toml.loads(text: string)
 				local list = parent[last]
 				if list == nil then
 					list = {}
+					arrays[list] = true
 					parent[last] = list
 				elseif type(list) ~= "table" then
 					fail(state, "key " .. last .. " is not an array of tables")
