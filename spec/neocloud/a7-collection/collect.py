@@ -606,7 +606,7 @@ def run_instance(root, index, binary, port, caches):
     assert not os.path.exists(node_data), "data directory must be new"
     started = time.time()
     rows, versions, records, trees = [], {}, {}, {}
-    revisions, grants, deployed = {}, {}, {}
+    grants, deployed = {}, {}
     node = Node(binary, state, port)
     ctx = Ctx(node, trees, deployed)
     print(f"== instance {index}: {scratch}")

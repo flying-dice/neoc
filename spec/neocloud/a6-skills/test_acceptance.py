@@ -6,7 +6,7 @@
 A synthetic sealed app (the shape `neoc build` writes: entries in byte order, one `ntar.json` label whose `files` hash
 every other entry) must pass; each way a seal can differ from the ported tree must be refused with its cause.
 """
-import copy, gzip, hashlib, importlib.util, io, json, os, sys, tarfile, tempfile, unittest
+import copy, gzip, hashlib, importlib.util, io, json, os, tarfile, tempfile, unittest
 
 spec = importlib.util.spec_from_file_location("acceptance", os.path.join(os.path.dirname(os.path.abspath(__file__)), "acceptance.py"))
 acc = importlib.util.module_from_spec(spec)
