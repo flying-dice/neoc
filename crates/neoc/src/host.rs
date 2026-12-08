@@ -84,8 +84,9 @@ pub async fn run_script(
 }
 
 /// What `package` and `require` are made of for a script run here: Luau files read from `source` (`./` is its root),
-/// native libraries opened by `neoc-native`, and every module asked about through `policy`. Where `require` looks is
-/// `package.path` and `package.cpath`, which start from `LUA_PATH` and `LUA_CPATH`.
+/// native libraries opened by `neoc-native`, and every module asked about through `policy`. A Luau file by name is
+/// looked for on `package.path`, which starts from `LUA_PATH`; a native library only through a `.luaurc` alias or a
+/// relative path (decision 033), never by a bare name, so no library templates are given.
 pub fn package_config(
     source: Arc<dyn ModuleSource>,
     policy: Option<Arc<Permissions>>,
@@ -185,7 +186,7 @@ fn detect_embedded_payload() -> Option<Carried> {
 /// Runs the in-memory payload bundled into a self-contained executable. It loads the modules it was built with and
 /// never asks for more; an executable built before permissions existed carries no list and loads any module. The
 /// native libraries it carries are extracted to the cache, reached at their paths in the app (with the `.luaurc` files
-/// it carries) and put first on `package.cpath`. The bundled Luau is in
+/// it carries). The bundled Luau is in
 /// `package.preload`; any other file is found as for any script, so a script that is not a bundle (`@neoc/compile`'s)
 /// finds the files it requires where it runs.
 async fn run_embedded(carried: &Carried) {
@@ -227,10 +228,7 @@ async fn run_embedded(carried: &Carried) {
                 .map(|file| (file.file.clone(), file.bytes.clone())),
         );
     }
-    let config = PackageConfig {
-        cpath_first: extracted.templates,
-        ..package_config(Arc::new(source), policy)
-    };
+    let config = package_config(Arc::new(source), policy);
     let engine = engine_with_args(&program, &user_args, &config);
 
     run_chunks(&engine, embedded.source.as_slice()).await;

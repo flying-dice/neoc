@@ -8,7 +8,7 @@
 * `node_b`        - a second node on `node`'s database (a cluster of two).
 * `auth_node`     - a node that requires an API token (`auth_node.token`).
 * `limits_node`   - small budgets (1 s call, 16 MiB heap, 1 VM per app, 4 s idle eviction, app domain `spec.test`).
-* `native_node`   - a node whose LUA_CPATH names the native fixture module (built once from crates/neoc-module).
+* `native_node`   - a node whose LUA_CPATH names the native fixture module (built once from crates/neoc-module), which it must not read (NEOC-728).
 * `source_node`   - a node that polls releases every 10 s, plus `hosts` (fake GitHub-shaped and GitLab-shaped hosts).
 * `fresh_node`    - a function-scoped node of its own (restarts, flags, signals).
 

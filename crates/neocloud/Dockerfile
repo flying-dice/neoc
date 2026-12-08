@@ -7,8 +7,8 @@
 # A fleet: every node gets the same NEOCLOUD_DATABASE_URL and NEOCLOUD_CLUSTER_KEY (see compose.yaml).
 # Configuration is the NEOCLOUD_* environment (every flag of `neocloud serve` reads one).
 #
-# Native modules for apps (operator-installed): mount them at /opt/neocloud/native. Nothing looks there by itself;
-# the loader follows Lua 5.1 section 5.3, so set LUA_CPATH, e.g. -e 'LUA_CPATH=/opt/neocloud/native/?.so;;'.
+# Native modules: none yet. A node no longer reads LUA_CPATH (NEOC-728); an app will carry its own native modules in its
+# .app.ntar (NEOC-768).
 
 ARG VERSION=dev
 ARG REVISION=unknown
@@ -65,7 +65,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home /var/lib/neocloud neocloud \
-    && mkdir -p /var/lib/neocloud/bundles /opt/neocloud/native && chown -R neocloud /var/lib/neocloud
+    && mkdir -p /var/lib/neocloud/bundles && chown -R neocloud /var/lib/neocloud
 COPY --from=builder /usr/local/bin/neocloud /usr/local/bin/neocloud
 # in a container the node listens on every interface and keeps its state (and an embedded Postgres) in the volume
 ENV NEOCLOUD_LISTEN=0.0.0.0:8080 \

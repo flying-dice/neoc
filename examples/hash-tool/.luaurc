@@ -1,0 +1,1 @@
+{ "aliases": { "hash_tool": "./rust/target/release/libhash_tool" } }

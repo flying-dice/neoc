@@ -181,7 +181,7 @@
       },
       "014": {
         "kind": "product-only",
-        "scope": "An operator-managed registry and per-app native-module grants are NeoCloud operations."
+        "scope": "A node that refuses native modules until an app carries its own in its .app.ntar (NEOC-768) is a NeoCloud operation."
       },
       "015": {
         "kind": "product-only",

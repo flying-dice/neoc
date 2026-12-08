@@ -4,8 +4,9 @@
 #   docker run --rm neoc --version
 #   docker run --rm -v "$PWD:/app" neoc run --allow @neoc/time main.luau
 #
-# Libraries: mount them and point LUA_PATH (Luau) or LUA_CPATH (native modules, Lua 5.1 section 5.3 templates) at them,
-#   docker run --rm -v "$PWD/libs:/opt/neoc/native:ro" -e LUA_CPATH='/opt/neoc/native/?.so;;' -v "$PWD:/app" neoc run --allow my_lib main.luau
+# Libraries: mount them. Point LUA_PATH at Luau libraries; reach a native module through an alias in the app's .luaurc
+# (`{ "aliases": { "my_lib": "/opt/neoc/native/my_lib" } }`, then `require("@my_lib")`): LUA_CPATH changes nothing,
+#   docker run --rm -v "$PWD/libs:/opt/neoc/native:ro" -v "$PWD:/app" neoc run --allow my_lib main.luau
 # A native module is allowed by its bare name and must be built against this neoc (the loader refuses a stale ABI).
 # `--target native-test` builds crates/neoc-module/tests/fixture and loads it into this binary: it proves the binary's
 # exported Luau symbols survive `strip`.
@@ -40,8 +41,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     CARGO_TARGET_DIR=/fixture-target cargo build --release --manifest-path crates/neoc-module/tests/fixture/Cargo.toml \
     && mkdir -p /native && cp /fixture-target/release/libhello_native.so /native/hello_native.so
 WORKDIR /t
-RUN echo 'local m = require("hello_native"); assert(m.greet("x") == "hello, x"); assert(m.add(1, 2) == 3); print("native ok")' > main.luau \
-    && LUA_CPATH='/native/?.so' /usr/local/bin/neoc run --allow hello_native main.luau | grep -q "native ok"
+RUN echo 'local m = require("@hello_native"); assert(m.greet("x") == "hello, x"); assert(m.add(1, 2) == 3); print("native ok")' > main.luau \
+    && echo '{ "aliases": { "hello_native": "/native/hello_native" } }' > .luaurc \
+    && /usr/local/bin/neoc run --allow hello_native main.luau | grep -q "native ok"
 
 FROM debian:bookworm-slim AS runner
 ARG VERSION

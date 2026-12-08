@@ -10,7 +10,7 @@ Keep this file current when a piece of work lands; it's the first thing to read 
 | **neoc** | `crates/neoc` (CLI), `crates/neoc-vm*`, `crates/neoc-vm-lib/*` | The Luau runtime: a rich module library backed by Rust crates, so scripts stay business logic. |
 | **NeoCloud** | `crates/neocloud` (binary) and `crates/neocloud/crates/*` (ten library crates) | A platform for Luau apps, between Lambda and Workers: one binary that hot-deploys them from a laptop to a multi-node cluster. |
 
-Native modules (Rust crates a script loads by bare name from `package.cpath`) are not built here: each lives in its own repository on `crates/neoc-module`, `crates/neoc-module-spec` and the module kit (`tooling/module-kit`, image `ghcr.io/flying-dice/neoc-module-kit`), and is distributed separately. The sixteen `vnd:` modules neoc used to link left this way on 6 December 2026 ([design 007](crates/neoc/requirements/designs/007-vendored-native-plugins.md)). The desktop host and its apps left the repository the same day; the apps live in their own repositories.
+Native modules (Rust crates a script loads through a `.luaurc` alias) are not built here: each lives in its own repository on `crates/neoc-module`, `crates/neoc-module-spec` and the module kit (`tooling/module-kit`, image `ghcr.io/flying-dice/neoc-module-kit`), and is distributed separately. The sixteen `vnd:` modules neoc used to link left this way on 6 December 2026 ([design 007](crates/neoc/requirements/designs/007-vendored-native-plugins.md)). The desktop host and its apps left the repository the same day; the apps live in their own repositories.
 
 Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / tar.gz / bundle reader), `neoc-native` and `neoc-abi` (native modules with a version check), `neoc-module` (the SDK line native modules add).
 
@@ -18,8 +18,8 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 
 ### neoc
 - **Zero trust like Deno:** a run loads only allowed modules. At a terminal neoc asks, naming the module and the call site: no / allow once / allow always (written to `neoc.json`). In CI or with `--no-prompt` it refuses with the fix. `--allow`, `-A`. A package's own `neoc.json` is a request you confirm once (trust store, keyed by an archive's content).
-- **Modules follow Lua 5.1 §5.3 exactly:** `package.loaded`, `preload`, `path`, `cpath`, all-in-one; `LUA_PATH` / `LUA_CPATH` with `;;`. Built-ins are `package.preload` entries.
-- **Native modules:** an mlua-ir module plus `neoc_module::module!`, with mlua from `neoc-module` (what `neoc init --kind rust-lib` writes and every module repository uses; a plain mlua module adds `neoc_module::abi!();`), found on `package.cpath`, version-checked by reading the file before it's loaded.
+- **Modules follow Lua 5.1 §5.3 for Luau files:** `package.loaded`, `preload`, `path`; `LUA_PATH` with `;;`. Native libraries are reached only through an alias or a path (no `package.cpath` since NEOC-728). Built-ins are `package.preload` entries.
+- **Native modules:** an mlua-ir module plus `neoc_module::module!`, with mlua from `neoc-module` (what `neoc init --kind rust-lib` writes and every module repository uses; a plain mlua module adds `neoc_module::abi!();`), required through an alias, version-checked by reading the file before it's loaded.
 - **Projects:** `neoc init` (app, Luau library, Rust library, app + Rust) writes files only; neoc never runs cargo. `neoc bundle`, `neoc run <dir|zip|tar.gz>`, `neoc compile` (one executable with prebuilt native libraries).
 - Requirements: [`crates/neoc/requirements/`](crates/neoc/requirements/index.md). Manual: [`crates/neoc/README.md`](crates/neoc/README.md).
 
@@ -28,7 +28,7 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 - **Catalog:** apps installed from GitHub/GitLab release archives, source per project, webhook only triggers a fetch, auto-deploy, previews.
 - **Zero trust:** apps declare modules in `apis`; grants decide; releases or rollbacks that need more are held until accepted (newest held wins); every grant change is logged with who made it (console, cli, dev, mcp).
 - **Security:** each app's SQL runs as its own login role; a single node without a cluster key generates one, so secrets and tokens are always encrypted.
-- **Packaging:** deploy or release a folder, zip, tar.gz or bundle; apps `require` their neighbours; native modules come from the node's `LUA_CPATH`, granted per app, never inside app packages.
+- **Packaging:** deploy or release a folder, zip, tar.gz or bundle; apps `require` their neighbours; no native module loads (a node no longer reads `LUA_CPATH`, NEOC-728; native modules come back inside an app's `.app.ntar`, NEOC-768), and a library inside an app package is refused.
 - **Resource URIs:** `require` resolves KV, SQL, queues and flat IPC exports through the consumer’s `resource_allowlist` and the provider’s active sharing policy. Globs cover later providers. Each operation rechecks access.
 - **Apps can be deleted** from the API, CLI, MCP and console. Exact authorized references to shared resources and historical required bindings block deletion unless forced.
 - **Console:** Svelte 5 + shadcn-svelte, atomic design, data layer separate from components, Storybook for everything (337 stories), stable `data-testid` on every interactive element (`bun run check:testids`).
@@ -40,7 +40,7 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 [`spec/`](spec/README.md): a pytest suite that drives neoc and NeoCloud as black boxes, every test tagged with the story and acceptance criterion it encodes (`pytest --spec-report` prints the coverage table). Criteria the vaults mark "not met" are strict xfails, so they fail the day the code catches up. Runs against local builds (`--target local`) or the Docker images and throwaway Compose stacks (`--target docker`); CI runs it against freshly built images (`.github/workflows/spec.yml`).
 
 ### Examples
-[`examples/`](examples/README.md): one of each project kind (`greeter-app`, `text_utils`, `fast_hash`, `hash-tool`) and `neocloud-demo` (a Luau library bundled in and a native module from the node's `LUA_CPATH`), each with "In neoc" and "In NeoCloud" instructions; [`spec/neoc/test_examples.py`](spec/neoc/test_examples.py) builds and runs them.
+[`examples/`](examples/README.md): one of each project kind (`greeter-app`, `text_utils`, `fast_hash`, `hash-tool`) and `neocloud-demo` (a Luau library bundled in), each with "In neoc" and "In NeoCloud" instructions; [`spec/neoc/test_examples.py`](spec/neoc/test_examples.py) builds and runs them.
 
 ### Apps already on NeoCloud
 

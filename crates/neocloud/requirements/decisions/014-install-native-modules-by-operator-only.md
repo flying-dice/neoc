@@ -5,6 +5,8 @@ decided_on: 2026-12-02
 
 # Install native modules by the operator only
 
+> **Superseded 2026-12-08** by [Native modules travel only in an app's `.app.ntar`](040-native-modules-travel-only-in-an-apps-ntar.md) (NEOC-728). A node no longer installs native modules from its `LUA_CPATH`. Kept as a record.
+
 A node's native modules come from its `LUA_CPATH` and are installed by the operator. They are never shipped inside an app and must be granted to each app. Every node needs them.
 
 ## Rationale

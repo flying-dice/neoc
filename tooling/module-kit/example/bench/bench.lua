@@ -5,7 +5,7 @@ local encode
 if jit then
   encode = require("cjson").encode
 else
-  encode = require("kit_example").encode_ints
+  encode = require("@kit_example").encode_ints
 end
 
 local list = {}

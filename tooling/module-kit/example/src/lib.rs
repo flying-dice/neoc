@@ -1,4 +1,4 @@
-//! `require("kit_example")` gives `{ encode_ints = function(list) }`: a list of integers as a JSON array, the one
+//! `require("@kit_example")` gives `{ encode_ints = function(list) }`: a list of integers as a JSON array, the one
 //! thing the kit's smoke test benches against OpenResty's cjson. It is written as every module repository writes
 //! its API: an mlua-ir module, from which the declarations are generated, and `neoc_module::module!`.
 

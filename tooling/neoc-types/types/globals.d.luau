@@ -13,8 +13,6 @@ declare collectgarbage: ((option: "collect"?) -> ()) & ((option: "count") -> num
 declare package: {
 	--- Where `require(name)` looks for a Luau or Lua file: `;`-separated templates in which `?` is the name.
 	path: string,
-	--- Where `require(name)` looks for a native library: `;`-separated templates in which `?` is the name.
-	cpath: string,
 	--- The modules loaded so far, by the name they were required by.
 	loaded: { [string]: unknown },
 	--- Loaders of modules by name, tried before the files.

@@ -47,11 +47,19 @@ return function(K)
 		K.mkdir_p(folder)
 		local library = P.join(folder, `neoc-{cfg.name}.so`)
 		K.copy_file(built, library)
+		-- and as cargo names it, which is the file the alias `@<name>` leads to: neoc finds a native library only through
+		-- an alias or a path (decision 033), and grants it by its file's name without the `lib`, so this one is `<name>`
+		K.copy_file(built, K.module_alias_target(cfg) .. ".so")
 		if not cfg.checked then
 			K.check_library(cfg, library)
 			cfg.checked = true
 		end
-		return { LUA_CPATH = P.join(folder, "neoc-?.so") }
+		return {}
+	end
+
+	--- Where the alias `@<name>` leads: the built library as cargo names it, without its extension (neoc adds it).
+	function K.module_alias_target(cfg): string
+		return P.resolve(P.join(cfg.lib, "module", `lib{cfg.name}`))
 	end
 
 	--- Would this kit's neoc load it? Reads the file: neoc_module_abi, luaopen_<name> and the ABI string.
@@ -398,6 +406,48 @@ return function(K)
 		end
 		K.rmtree(folder)
 		K.copytree(cfg.dir, folder, "out")
+		-- neoc requires the module through the alias of its name, `require("@<name>")`, as a user's script does. neoc's
+		-- search for configuration stops at the folder it runs in, and reads the first of `.luaurc` and `.config.luau` it
+		-- finds there, so the alias goes in the run folder's own configuration: written new when the bench folder has
+		-- none, added to its `.luaurc` when that is plain JSON without the alias, and left as it is when that already names
+		-- the module (the bench's own alias wins). A `.luaurc` the kit cannot rewrite without losing something (comments,
+		-- trailing commas), or a `.config.luau`, is kept as it is: when it does not name the module, the kit says which alias
+		-- to add, and the staged run itself decides (a configuration beside a script may name it).
+		local target = K.module_alias_target(cfg)
+		local luaurc, configLuau = P.join(folder, ".luaurc"), P.join(folder, ".config.luau")
+		local addIt = `add "{cfg.name}": "{target}" to its aliases (the kit's build of the module), or run the bench without it`
+		-- does the configuration at `path` already name the module? (read as the kit reads it, without running it)
+		local function names(path: string, read): boolean
+			local declared = read(path)
+			for _, alias in declared do
+				if string.lower(alias) == string.lower(cfg.name) then
+					return true
+				end
+			end
+			return false
+		end
+		if P.exists(luaurc) then
+			if not names(luaurc, K.luaurc_aliases) then
+				local ok, existing = pcall(json.loads, K.read_text(luaurc))
+				if not ok or type(existing) ~= "table" or (existing.aliases ~= nil and type(existing.aliases) ~= "table") then
+					K.log(
+						`kit: the bench folder's .luaurc does not name the module and is not plain JSON the kit can add its alias to without losing what it holds (comments, trailing commas), so it is left as it is; if no configuration nearer a script names the module, {addIt}`
+					)
+				else
+					existing.aliases = existing.aliases or {}
+					existing.aliases[cfg.name] = target
+					K.write_text(luaurc, json.dumps(existing) .. "\n")
+				end
+			end
+		elseif P.exists(configLuau) then
+			if not names(configLuau, K.config_luau_aliases) then
+				K.log(
+					`kit: the bench folder's .config.luau does not name the module, and the kit cannot add an alias to it (a .luaurc beside it would hide it), so it is left as it is; if no configuration nearer a script names the module, {addIt}`
+				)
+			end
+		else
+			K.write_text(luaurc, json.dumps({ aliases = { [cfg.name] = target } }) .. "\n")
+		end
 		for beside in besides do
 			K.mkdir_p(beside)
 			K.copy_file(P.join(K.KIT, "harness.lua"), P.join(beside, "harness.lua"))

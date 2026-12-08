@@ -1,11 +1,11 @@
 # kit_example
 
-The smallest module the neoc module kit can build, spec, bench and cover: `require("kit_example")` gives
+The smallest module the neoc module kit can build, spec, bench and cover: `require("@kit_example")` gives
 `encode_ints(list)`, a list of integers as a compact JSON array, benched against OpenResty's cjson. The kit image's smoke
 test (`tooling/module-kit/smoke.sh`) runs every kit command on it.
 
 ```luau
-local kit_example = require("kit_example")
+local kit_example = require("@kit_example")   -- the alias `kit_example` leads to the built library
 assert(kit_example.encode_ints({ 1, 2, 3 }) == "[1,2,3]")
 ```
 

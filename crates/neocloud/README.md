@@ -148,8 +148,6 @@ Ports: `NEOCLOUD_APPS_PORT` and `NEOCLOUD_API_PORT` (`0` picks a free one: `dock
   applied by whichever node starts first, under an advisory lock.
 - **Back up Postgres.** `docker compose exec -T postgres pg_dump -U neocloud -Fc neocloud > neocloud.dump`; restore with
   `pg_restore -U neocloud -d neocloud --clean` into a fresh stack. Keep the cluster key with the dump.
-- **Native modules for apps.** Mount a directory at `/opt/neocloud/native` and set `LUA_CPATH='/opt/neocloud/native/?.so;;'`
-  on the nodes; nothing else looks there.
 - **Another Postgres.** Set `NEOCLOUD_DATABASE_URL` on the nodes (and drop the `postgres` service). Without it a node
   runs an embedded Postgres in `/var/lib/neocloud`, which is what
   `docker run -v neocloud-data:/var/lib/neocloud -p 8080:8080 ghcr.io/flying-dice/neocloud` does.
@@ -241,8 +239,8 @@ Apps can also be offered these neoc modules:
 - the rest of the gap-fillers (formerly `lib:*`), except `@neoc/test`, `@neoc/compile`, `@neoc/tempfile`, `@neoc/vcr`,
   `@neoc/archive` and `@neoc/glob`.
 
-A format or protocol neoc does not carry (TOML, YAML, XML, JSON Schema and the like) is a native module the operator
-installs on the node's `LUA_CPATH`, granted per app like any other.
+A format or protocol neoc does not carry (TOML, YAML, XML, JSON Schema and the like) will be a native module an app
+carries in its `.app.ntar` (NEOC-768); until then NeoCloud loads no native module (see [Native modules](#native-modules)).
 
 Every module, platform or neoc, must be declared in `apis` and granted before an app can `require` it. Apps are never
 offered the filesystem, processes, raw sockets or the host environment.
@@ -287,25 +285,19 @@ granted; the rest fails at the `require`:
 
 ## Native modules
 
-A native module is a shared library built as `crates/neoc-module/README.md` describes (an mlua `cdylib` with `neoc_module::abi!()`), which runs with
-the process's full power. So **only the node's operator installs one**, and an app can't carry its own: a `.so`, `.dylib`
-or `.dll` in an app's folder, archive or bundle is refused at deploy (*native modules are installed by the node operator*).
+**Not yet.** NeoCloud loads no native module until an app carries its own in its `.app.ntar`
+([NEOC-768](https://flying-dice.atlassian.net/browse/NEOC-768), [decision 040](requirements/decisions/040-native-modules-travel-only-in-an-apps-ntar.md)).
+A node no longer installs native modules from its `LUA_CPATH` (NEOC-728):
 
-- **Installing.** The node's `LUA_CPATH` (set on the node's process, like `LUA_PATH`) is a `;`-separated list of
-  templates, as in Lua: `/opt/neocloud/native/?.so;/opt/neocloud/native/?.dylib`, where `?` stands for the module's name.
-  At startup NeoCloud lists the folders of those templates and checks each library whose file name matches one (it opens,
-  was built for this neoc's ABI, exports its entry point). One that fails is logged and left out. With `LUA_CPATH` unset
-  there are no native modules. A library `hello_native.so` under `?.so` (or `libhello_native.so` under `lib?.so`) is the
-  module `hello_native`; an optional `hello_native.json` beside it (`{ "summary": "…" }`) sets the line the console shows,
-  else "Native module installed on this node". Every app VM's `package.cpath` starts from the same `LUA_CPATH`, so
-  `require("hello_native")` finds it through the C loader of §5.3 (the same goes for `package.loadlib`); an app that
-  assigns its own `package.cpath` finds nothing else, and a library it was not granted does not load by any path.
-- **Granting.** An installed module is offered with kind `native` (the Add module dialog's *Native* group, `GET
-  /api/apps/<app>/grants`). It is granted and declared like any module (`"apis": ["hello_native"]`), with zero trust: an
-  app that hasn't been granted it can't `require` it. Granting one this node doesn't have is refused.
-- **Clusters.** Each node has its own environment and folders, so install the module on **every** node. The cluster view lists each node's
-  native modules and flags the nodes missing one the others have. An app granted a module its node lacks fails to load
-  there, with a log line saying which module and which node.
+- **Operators.** Unset `LUA_CPATH` on the nodes. A node started with it set logs once that it is not read, and offers
+  no native module (the Add module dialog's *Native* group is empty, the cluster view lists none per node).
+- **Authors.** Grant no native module: a grant of one is refused, naming NEOC-768. A `.so`, `.dylib` or `.dll` in an
+  app's folder, archive or bundle is refused at deploy (*carries none*). An app VM has no `package.cpath` and no C
+  loader, so `require("name")` finds no library by its bare name.
+
+A native module runs with the process's full power, so it will travel only in an app's `.app.ntar`, checked against
+its grant and this neoc's ABI. Until then, run the app with neoc, where a native module is reached through a `.luaurc`
+alias or a relative path (see [native modules in neoc](../../_docs/native-modules/neoc.md)).
 
 ## Resource URIs and exports
 
@@ -551,7 +543,7 @@ Trace a slow request, sample native stacks or investigate VM contention using th
 
 ## Not yet
 
-- native modules (`cpath`) for adapters;
+- native modules for apps and adapters (in an app's `.app.ntar`, NEOC-768);
 - more adapter-capable ports;
 - streaming responses and WebSockets;
 - multi-tenant auth;

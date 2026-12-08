@@ -2,7 +2,7 @@
 // writes one (https://github.com/flying-dice/neoc-module-template).
 //
 // #[mlua_ir::module("hash_tool")] declares the API; neoc_module::module!(hash_tool, api) makes the luaopen_hash_tool
-// entry that require("hash_tool") calls and the neoc_module_abi that tells neoc which neoc, Luau and mlua the library
+// entry that require("@hash_tool") calls and the neoc_module_abi that tells neoc which neoc, Luau and mlua the library
 // was built for. The name in both IS the module name: it must match the [lib] name in Cargo.toml.
 //
 // FFI rules: mlua turns a Rust panic into a Lua error, but don't lean on it. No unwrap or expect in a function Lua
@@ -16,7 +16,7 @@ mod api {
     use sha2::{Digest, Sha256};
     use std::{fmt::Write, fs, io};
 
-    /// The library's version. Prove the load from Lua: `print(require("hash_tool").version)`.
+    /// The library's version. Prove the load from Lua: `print(require("@hash_tool").version)`.
     #[allow(non_upper_case_globals)]
     pub const version: &str = env!("CARGO_PKG_VERSION");
 

@@ -25,7 +25,7 @@ Cluster
 ```
 
 - A node with no heartbeat for 15 seconds is shown as missing; its row is never removed.
-- A node missing a native module that other nodes have is flagged in its row.
+- A node missing a native module that other nodes have is flagged in its row (nothing to flag since NEOC-728: no node offers one, [decision 040](../decisions/040-native-modules-travel-only-in-an-apps-ntar.md)).
 
 ## Notes
 
@@ -37,4 +37,4 @@ Needs the prototype stage (see the index Open Questions).
 - Story: [Install native modules on a node](../stories/014-install-native-modules-on-a-node.md)
 - Story: [See the cluster](../stories/029-see-the-cluster.md)
 - Story: [Keep an app within limits](../stories/033-keep-an-app-within-limits.md)
-- Decision: [Install native modules by the operator only](../decisions/014-install-native-modules-by-operator-only.md)
+- Decision: [Install native modules by the operator only](../decisions/014-install-native-modules-by-operator-only.md) (superseded by [decision 040](../decisions/040-native-modules-travel-only-in-an-apps-ntar.md))

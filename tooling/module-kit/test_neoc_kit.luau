@@ -1083,10 +1083,10 @@ suite("LuteBinary", function(case)
 		local self = setUp(ctx)
 		K.environ.LUTE = self.lute
 		ctx:patch(K, "build_module", function()
-			return { LUA_CPATH = "x" }
+			return { NEOC_X = "x" }
 		end)
-		eq(K.build(self.cfg), { neoc = { LUA_CPATH = "x" }, ["lute-json"] = {} })
-		eq(K.build(self.cfg, { neoc = true }), { neoc = { LUA_CPATH = "x" } })
+		eq(K.build(self.cfg), { neoc = { NEOC_X = "x" }, ["lute-json"] = {} })
+		eq(K.build(self.cfg, { neoc = true }), { neoc = { NEOC_X = "x" } })
 	end)
 
 	case("a reference that is not measured is not built and needs no lute", function(ctx)
@@ -1139,7 +1139,104 @@ suite("Staging", function(case)
 		end
 		ok(P.is_file(folder .. "/cases/bench.lute.luau"))
 		ok(not P.exists(folder .. "/out"))
+		-- neoc requires the module through the alias of its name, which leads to the built library as cargo names it
+		local cfg = module.config()
+		local luaurc = K.json.loads(K.read_text(folder .. "/.luaurc"))
+		eq(luaurc.aliases[cfg.name], K.module_alias_target(cfg))
+		eq(P.basename(K.module_alias_target(cfg)), `lib{cfg.name}`)
 	end)
+
+	local function stageWith(ctx, files)
+		local all = { ["bench/cases/bench.lua"] = "-- neoc\n" }
+		for path, text in files do
+			all[path] = text
+		end
+		local module = newModule(ctx, MODULE("m") .. '[bench]\nscript = "cases/bench.lua"\n' .. LUTE_REFERENCE(""), all)
+		ctx:patch(K, "KIT", HERE)
+		ctx:patch(K, "CACHE", module.root .. "/cache")
+		local cfg = module.config()
+		local passed, result = pcall(K.stage, cfg)
+		return cfg, passed, result
+	end
+
+	case("the bench folder's own .luaurc keeps its aliases and gains the module's", function(ctx)
+		local cfg, passed, folder = stageWith(ctx, { ["bench/.luaurc"] = '{"aliases": {"util": "./util"}, "languageMode": "strict"}' })
+		ok(passed, tostring(folder))
+		local luaurc = K.json.loads(K.read_text(folder .. "/.luaurc"))
+		eq(luaurc.aliases.util, "./util")
+		eq(luaurc.languageMode, "strict")
+		eq(luaurc.aliases[cfg.name], K.module_alias_target(cfg))
+	end)
+
+	case("the bench folder's own alias of the module wins", function(ctx)
+		local cfg, passed, folder = stageWith(ctx, { ["bench/.luaurc"] = '{"aliases": {"m": "./mine"}}' })
+		ok(passed, tostring(folder))
+		eq(K.json.loads(K.read_text(folder .. "/.luaurc")).aliases[cfg.name], "./mine")
+	end)
+
+	case("a root .luaurc the kit cannot rewrite, or a .config.luau, without the module's alias is kept, saying the alias to add", function(ctx)
+		for _, files in {
+			{ ["bench/.luaurc"] = '{\n  "aliases": { "util": "./util", }, // mine\n}\n' },
+			{ ["bench/.config.luau"] = "return { luau = { aliases = { util = './util' } } }\n" },
+		} do
+			local logged = {}
+			ctx:patch(K, "log", function(message)
+				table.insert(logged, message)
+			end)
+			local cfg, passed, folder = stageWith(ctx, files)
+			ok(passed, tostring(folder))
+			for path, text in files do
+				eq(K.read_text(P.join(folder, P.basename(path))), text)
+			end
+			ok(not (files["bench/.config.luau"] and P.exists(P.join(folder, ".luaurc"))), "no .luaurc hides the .config.luau")
+			contains(table.concat(logged, "\n"), `"{cfg.name}": "{K.module_alias_target(cfg)}"`)
+		end
+	end)
+
+	case("a script's own .luaurc names the module when the root .config.luau does not, and the script runs", function(ctx)
+		local neocBin = realNeoc()
+		if not neocBin then
+			return skip("Stage: a nested .luaurc names the module", "no neoc: set KIT_NEOC")
+		end
+		ctx:patch(K, "log", function() end)
+		local _, passed, folder = stageWith(ctx, {
+			["bench/.config.luau"] = "return { luau = { aliases = { util = './util' } } }\n",
+			["bench/cases/.luaurc"] = '{"aliases": {"m": "./lib/m"}}',
+			["bench/cases/lib/m.luau"] = 'return "nested"\n',
+			["bench/cases/bench.lua"] = "print(require('@m'))\n",
+		})
+		ok(passed, tostring(folder))
+		local run = K.subprocess_run({ neocBin, "run", "--no-prompt", "cases/bench.lua" }, { cwd = folder, capture_output = true })
+		eq(run.returncode, 0, run.stderr)
+		contains(run.stdout, "nested")
+	end)
+
+	-- each form of the bench folder's own configuration that names the module is kept as it is, and neoc, run in the
+	-- staged folder, resolves `@m` through it (to a Luau file standing in for the library, so no build is needed)
+	for _, form in {
+		{ "a .luaurc with comments and trailing commas", ".luaurc", '{\n  "aliases": { "m": "./lib/m", }, // mine\n}\n' },
+		{ "a .config.luau", ".config.luau", "return { luau = { aliases = { m = './lib/m' } } }\n" },
+		{ "a plain .luaurc", ".luaurc", '{"aliases": {"m": "./lib/m"}}' },
+	} do
+		case(`the bench folder's {form[1]} naming the module is kept, and neoc resolves the alias through it`, function(ctx)
+			local neocBin = realNeoc()
+			if not neocBin then
+				return skip(`Stage: {form[1]} naming the module resolves in neoc`, "no neoc: set KIT_NEOC")
+			end
+			local text = form[3]
+			local cfg, passed, folder = stageWith(ctx, { [`bench/{form[2]}`] = text, ["bench/lib/m.luau"] = 'return "staged"\n' })
+			ok(passed, tostring(folder))
+			eq(K.read_text(P.join(folder, form[2])), text)
+			ok(not (form[2] == ".config.luau" and P.exists(P.join(folder, ".luaurc"))), "no .luaurc hides the .config.luau")
+			local run = K.subprocess_run(
+				{ neocBin, "run", "--no-prompt", "-e", "print(require('@m'))" },
+				{ cwd = folder, capture_output = true }
+			)
+			eq(run.returncode, 0, run.stderr)
+			contains(run.stdout, "staged")
+			local _ = cfg
+		end)
+	end
 
 	local function staged(ctx, bench: string, reference: string, env)
 		local module = newModule(
@@ -2055,13 +2152,13 @@ suite("Commands", function(case)
 		return exec.calls[1]
 	end
 
-	case("neoc runs with the module on the path", function(ctx)
+	case("neoc runs after the module is built and no lua cpath is set", function(ctx)
 		local self = setUp(ctx)
-		ctx:patch(K, "build_module", function()
-			return { LUA_CPATH = "/m/neoc-?.so" }
-		end)
+		local built = ctx:patch(K, "build_module", spy({}))
+		K.environ.LUA_CPATH = nil
 		eq(passthrough(ctx, self, "neoc"), { K.NEOC, { K.NEOC, "x" } })
-		eq(K.environ.LUA_CPATH, "/m/neoc-?.so")
+		eq(#built.calls, 1)
+		eq(K.environ.LUA_CPATH, nil) -- neoc finds a native library only through an alias or a path (decision 033)
 	end)
 
 	case("lute runs the pinned binary even when it is the unoptimised one because it only runs a script", function(ctx)

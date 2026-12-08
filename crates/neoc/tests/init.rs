@@ -1,7 +1,7 @@
 //! `neoc init` writes each kind of project, and each one works the way its README says: for the Rust kinds the test
 //! drives cargo itself (`cargo build --release`, as the user would; neoc runs no cargo), then neoc runs what was built.
 //! The scaffolds' `target` folders are links to one shared directory, so the first build compiles mlua and Luau and
-//! the rest reuse them while the scripts' `package.cpath` still finds the artifact where cargo's default puts it. The
+//! the rest reuse them while each project's `.luaurc` alias still leads to the artifact where cargo's default puts it. The
 //! projects are written inside this checkout (under `target/`), where the `neoc-module` dependency is a relative path.
 
 // clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
@@ -89,6 +89,24 @@ fn cargo_build_release(crate_dir: &Path, from: &Path, manifest_path: bool) {
     );
 }
 
+/// The crate's `target` link to the shared target folder replaced by a folder of its own that holds the library
+/// `module` built there, as `cargo build --release` leaves it for a user, who has no shared target folder.
+fn own_target(crate_dir: &Path, module: &str) {
+    let file = format!(
+        "lib{module}.{}",
+        if cfg!(target_os = "macos") {
+            "dylib"
+        } else {
+            "so"
+        }
+    );
+    let built = fs::read(shared_target().join("release").join(&file)).unwrap();
+    let target = crate_dir.join("target");
+    fs::remove_file(&target).unwrap();
+    fs::create_dir_all(target.join("release")).unwrap();
+    fs::write(target.join("release").join(file), built).unwrap();
+}
+
 #[test]
 fn an_app_runs_and_its_test_passes() {
     let (_root, dir) = init("app", "my-app");
@@ -131,11 +149,15 @@ fn a_rust_lib_is_the_files_cargo_needs_and_its_example_runs_after_cargo_build() 
         "{manifest}"
     );
     assert!(!dir.join("Cargo.lock").exists());
-    // the example points `package.cpath` at cargo's output itself, and neoc.json only allows the module
+    // `.luaurc` names cargo's output itself as the module's alias, the example requires it, and neoc.json only allows it
+    assert_eq!(
+        fs::read_to_string(dir.join(".luaurc")).unwrap().trim(),
+        r#"{ "aliases": { "my_native": "./target/release/libmy_native" } }"#
+    );
     assert!(
         fs::read_to_string(dir.join("example.luau"))
             .unwrap()
-            .starts_with("-- cargo's own output first")
+            .contains(r#"require("@my_native")"#)
     );
     assert_eq!(
         fs::read_to_string(dir.join("neoc.json")).unwrap().trim(),
@@ -158,7 +180,10 @@ fn an_app_rust_runs_after_cargo_build_and_compiles_to_an_executable_that_needs_n
     cargo_build_release(&dir.join("rust"), &dir, true);
     assert_eq!(neoc_ok(&dir, &["run", "main.luau"]), "hello, my-app\t0.1.0");
 
-    // no cargo in neoc compile: it packs what is built, and says so when something is not
+    // no cargo in neoc compile: it packs what is built, and says so when something is not. It carries only what is
+    // inside the app's folder, never through a link out of it, so the shared target folder is replaced by what a
+    // build of the user's own leaves there
+    own_target(&dir.join("rust"), "my_app");
     neoc_ok(&dir, &["compile"]);
     let exe = dir.join("my-app");
     assert!(exe.is_file());
@@ -190,7 +215,7 @@ fn compile_refuses_a_native_module_that_is_not_built_and_says_how() {
     assert!(!out.status.success());
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("is not built")
+        err.contains("no `require` of a path or an alias in the app reaches its library")
             && err.contains("cargo build --release")
             && err.contains("libunbuilt"),
         "{err}"

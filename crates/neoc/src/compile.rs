@@ -5,14 +5,13 @@
 //! native libraries among them. A library is found where the bundled scripts' literal `require` of a path or an alias
 //! leads inside the app's folder (`require("@my_lib")` with `.luaurc` `{"aliases": {"my_lib": "./native/my_lib"}}`),
 //! as the runtime's own resolver answers it, and is carried at that path with the configuration files that resolver
-//! read on the way (no Luau file is run and no library opened to find out). A grant the bundle requires by its bare name, or
-//! that no literal `require` reaches, is looked for on `package.cpath` too (`LUA_CPATH`, and the templates the app's
-//! own Luau gives it) where the user's own `cargo build --release` put it, and carried first, so a `require` by the
-//! bare name reaches what it did before aliases. What is carried is held to a
-//! package's limits (decision 014), and each library is checked from the bytes carried, never opened here. When the
-//! executable starts it extracts the libraries to the cache (`native.rs`, the code `neoc run app.zip` uses), reaches
-//! each at its path in the app, puts them first on `package.cpath` and loads them as any library, ABI check included.
-//! Nothing is built here: a library that is not built yet is an error that says so.
+//! read on the way (no Luau file is run and no library opened to find out). There is no lookup by a bare name (decision
+//! 033, NEOC-728): a grant that no literal `require` of a path or an alias reaches, built (one required by its bare
+//! name, by a name built at run time, or not at all), is refused with the alias to add, and `LUA_CPATH` is never read.
+//! What is carried is held to a package's limits (decision 014), and each library is checked from the bytes carried,
+//! never opened here. When the executable starts it extracts the libraries to the cache (`native.rs`), reaches each at
+//! its path in the app and loads it as any library, ABI check included. Nothing is built here: a library that is not
+//! built yet is reached by nothing, and refused so.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
@@ -20,17 +19,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use clap::Args;
-use neoc_package::{
-    MAX_ENTRIES, MAX_FILES, MAX_PATH, bundle, literal_cpath_templates, literal_requires,
-};
+use neoc_package::{MAX_ENTRIES, MAX_FILES, MAX_PATH, bundle, literal_requires};
 use neoc_vm::PackageConfig;
 use neoc_vm::luau_require::is_path;
 use neoc_vm::mlua::{self, Function, Lua};
 use neoc_vm::modules::lib::compile::{Allowed, Native, pack_carrying};
 use neoc_vm::package::module_of_file;
-use neoc_vm::resolve::{
-    ModuleSource, NativeLoader, PathStyle, expand, lute_path, normalize, templates,
-};
+use neoc_vm::resolve::{ModuleSource, NativeLoader, PathStyle, lute_path, normalize};
 
 use crate::config::{Config, FILE_NAME};
 use crate::errors::NeocError;
@@ -164,24 +159,25 @@ impl Discovery {
     }
 }
 
-/// Where the native module `name` is found on `cpath`: the first file there, or every file looked for.
-fn on_cpath(cpath: &str, name: &str) -> Result<String, Vec<String>> {
-    let files: Vec<String> = templates(cpath)
-        .map(|template| expand(template, name))
-        .collect();
-    files
-        .iter()
-        .find(|file| Path::new(file).is_file())
-        .cloned()
-        .ok_or(files)
-}
-
-/// Why the native module `name` was carried by no `require` and found nowhere on `package.cpath` (`looked`).
-fn not_built(name: &str, looked: &[String]) -> String {
+/// Why the granted native module `name`, which a literal `require` of a path or an alias in the app leads to, is carried
+/// by nothing: no library is at any of the files the resolver looked for (`looked`).
+fn not_built(name: &str, looked: &[&str]) -> String {
     format!(
         "native module `{name}` is allowed in {FILE_NAME} but is not built: looked for {}. Build it first, with \
          `cargo build --release` in its crate, or take it out of \"allow\"",
         looked.join(", ")
+    )
+}
+
+/// Why the granted native module `name` is carried by nothing: no literal `require` of a path or an alias in the app
+/// leads to a library of it, and a bare name no longer finds one (decision 033, NEOC-728).
+fn unreached(name: &str) -> String {
+    format!(
+        "native module `{name}` is allowed in {FILE_NAME}, but no `require` of a path or an alias in the app reaches \
+         its library, and a bare `require(\"{name}\")` no longer finds a native library: build it (`cargo build \
+         --release` in its crate, inside the app's folder), add {{ \"aliases\": {{ \"{name}\": \"./path/to/lib{name}\" \
+         }} }} to the app's .luaurc and `require(\"@{name}\")`, or require it by its relative path \
+         (`require(\"./path/to/lib{name}\")`), or take it out of \"allow\""
     )
 }
 
@@ -208,9 +204,9 @@ fn carry(
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Reached {
     libraries: BTreeMap<String, PathBuf>,
+    /// The library files a `require` led the resolver to look for where none is (not built yet), normalised.
+    missing: BTreeSet<String>,
     configs: BTreeMap<String, Vec<u8>>,
-    /// The names required bare (`require("my_lib")`), which the old lookup on `package.cpath` answers.
-    bare: BTreeSet<String>,
 }
 
 /// The file at `path` (normalised, relative to the app's folder `root`, which is canonical), when it is a file inside
@@ -230,6 +226,8 @@ fn inside(root: &Path, path: &str) -> Option<PathBuf> {
 #[derive(Debug, Default)]
 struct Touched {
     libraries: BTreeSet<String>,
+    /// The library files the resolver looked for and did not find.
+    missing: BTreeSet<String>,
     configs: BTreeMap<String, Vec<u8>>,
     /// What the configuration files are counted against, before each is read ([`Budget::read`]).
     budget: Budget,
@@ -338,7 +336,13 @@ struct Unopened {
 
 impl NativeLoader for Unopened {
     fn exists(&self, path: &str) -> bool {
-        self.root.join(path).is_file()
+        let found = self.root.join(path).is_file();
+        if !found {
+            note(&self.record, |touched| {
+                touched.missing.insert(normalize(path));
+            });
+        }
+        found
     }
 
     fn open(&self, _: &Lua, path: &str, _: &str) -> mlua::Result<Option<Function>> {
@@ -446,14 +450,10 @@ fn reached(
                 )
             });
         }
-        let mut specs = Vec::new();
-        for spec in literal_requires(&text) {
-            if is_path(&spec) {
-                specs.push(spec);
-            } else if !spec.starts_with(['.', '/']) {
-                reached.bare.insert(spec);
-            }
-        }
+        let specs: Vec<String> = literal_requires(&text)
+            .into_iter()
+            .filter(|spec| is_path(spec))
+            .collect();
         discovery.ask(&file, specs.len())?;
         // each fails here (a Luau file is not run, a library not opened, or it is not there): what it touched is noted
         ask(&lua, &chunk, specs)?;
@@ -476,6 +476,7 @@ fn reached(
     }
     let touched = std::mem::take(&mut *record.lock().unwrap_or_else(PoisonError::into_inner));
     *budget = touched.budget;
+    reached.missing = touched.missing;
     for library in touched.libraries {
         if let Some(file) = inside(root, &library) {
             reached.libraries.insert(library, file);
@@ -548,31 +549,32 @@ fn granted_in(config: Option<&Config>) -> (Vec<String>, String) {
 }
 
 /// The native libraries to bundle for the grants `allow` (written in `origin`): each that the app's `require` of a
-/// path or an alias reaches ([`reached`]), and, independently, the one on `cpath` where the old bare-name lookup
-/// still applies: the bundle requires the grant by its bare name, or nothing reaches it by a path or an alias (a name
-/// built at run time). That one is carried first, so a `require` by the bare name reaches what it did before aliases,
-/// and it must be built. An alias-only grant never looks at `cpath`. A file both reach for the same grant is carried
-/// once, at its path in the app, where both still reach it. A grant neoc has no such name for is refused before any
-/// is looked for.
+/// path or an alias reaches ([`reached`]), at its path in the app. A grant nothing reaches is refused ([`unreached`]):
+/// there is no bare-name lookup to fall back on. A grant neoc has no such name for is refused before any is looked
+/// for.
 fn natives(
     reached: &Reached,
-    cpath: &str,
     allow: &[String],
     origin: &str,
     budget: &mut Budget,
 ) -> Result<Vec<Native>, Failure> {
     let mut natives = Vec::new();
     for name in native_grants(allow, origin).map_err(Failure::Refused)? {
-        let by_alias = reached
-            .libraries
-            .keys()
-            .any(|path| module_of_file(path) == name);
-        let bare = if !by_alias || reached.bare.contains(name) {
-            Some(on_cpath(cpath, name).map_err(|looked| Failure::Error(not_built(name, &looked)))?)
-        } else {
-            None
-        };
-        for planned in plan(reached, name, bare.as_deref()) {
+        let planned = plan(reached, name);
+        if planned.is_empty() {
+            let looked: Vec<&str> = reached
+                .missing
+                .iter()
+                .filter(|path| module_of_file(path) == name)
+                .map(String::as_str)
+                .collect();
+            return Err(Failure::Error(if looked.is_empty() {
+                unreached(name)
+            } else {
+                not_built(name, &looked)
+            }));
+        }
+        for planned in planned {
             natives.push(carry(
                 budget,
                 &planned.file,
@@ -593,11 +595,10 @@ struct Planned {
     carried: String,
 }
 
-/// The libraries of the grant `name`, in the order carried: the one the bare name chose on `package.cpath` (`bare`)
-/// first, since the executable searches its libraries in that order, then each that a path or an alias reaches. When
-/// the bare name's file is one an alias reaches too, it is carried once, at its path in the app, and still first.
-fn plan(reached: &Reached, name: &str, bare: Option<&str>) -> Vec<Planned> {
-    let mut planned: Vec<Planned> = reached
+/// The libraries of the grant `name` that a path or an alias reaches, in path order, each carried at its path in the
+/// app.
+fn plan(reached: &Reached, name: &str) -> Vec<Planned> {
+    reached
         .libraries
         .iter()
         .filter(|(path, _)| module_of_file(path) == name)
@@ -606,24 +607,7 @@ fn plan(reached: &Reached, name: &str, bare: Option<&str>) -> Vec<Planned> {
             shown: path.clone(),
             carried: path.clone(),
         })
-        .collect();
-    if let Some(path) = bare {
-        let file = std::fs::canonicalize(path).ok();
-        let first = match planned
-            .iter()
-            .position(|reached| Some(&reached.file) == file.as_ref())
-        {
-            Some(at) => planned.remove(at),
-            None => Planned {
-                file: PathBuf::from(path),
-                shown: path.to_owned(),
-                // the file's name, whichever separator the template wrote (`\` on Windows)
-                carried: path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
-            },
-        };
-        planned.insert(0, first);
-    }
-    planned
+        .collect()
 }
 
 /// Writes the executable and returns where.
@@ -653,10 +637,6 @@ pub fn run(args: &Compile) -> Result<PathBuf, Failure> {
     }
     let source = project.bundle(entry)?;
     let (allow, origin) = granted_in(project.config.as_ref());
-    // Where a native library is built is where the app points `package.cpath` (the bundle holds every script), then
-    // `LUA_CPATH`.
-    let cpath =
-        literal_cpath_templates(&source).join(";") + ";" + &PackageConfig::default().cpath();
     let root = std::fs::canonicalize(".").map_err(|e| format!("{}: {e}", args.dir.display()))?;
     let mut budget = Budget::default();
     budget.bundle(source.len())?;
@@ -664,7 +644,7 @@ pub fn run(args: &Compile) -> Result<PathBuf, Failure> {
     for failure in &failures {
         eprintln!("warning: {failure}");
     }
-    let natives = natives(&reached, &cpath, &allow, &origin, &mut budget)?;
+    let natives = natives(&reached, &allow, &origin, &mut budget)?;
     let files = configs(&reached);
     let stub = std::env::current_exe().map_err(|e| format!("cannot find neoc itself: {e}"))?;
     let allowed = Allowed {
@@ -741,11 +721,9 @@ mod tests {
 
     #[test]
     fn a_native_library_is_looked_for_only_after_every_grant_is_known() {
-        let nowhere = "/nonexistent/neoc-compile-test/?.so";
         let budget = &mut Budget::default();
         let Ok(none) = natives(
             &Reached::default(),
-            nowhere,
             &grants(&["@neoc/time", "@lute/system"]),
             "neoc.json",
             budget,
@@ -755,24 +733,58 @@ mod tests {
         assert!(none.is_empty());
         let Err(Failure::Refused(_)) = natives(
             &Reached::default(),
-            nowhere,
             &grants(&["lib:json"]),
             "neoc.json",
             budget,
         ) else {
             panic!("lib:json was not refused");
         };
-        let Err(Failure::Error(missing)) = natives(
-            &Reached::default(),
-            nowhere,
-            &grants(&["my_lib"]),
-            "neoc.json",
-            budget,
-        ) else {
-            panic!("an unbuilt library was not reported");
+    }
+
+    /// A granted library that no literal `require` of a path or an alias reaches (required by its bare name, by a name
+    /// built at run time, not built, or not at all) is refused, saying how to add the alias: nothing looks for it by its
+    /// bare name, `LUA_CPATH` included.
+    #[test]
+    fn a_grant_nothing_reaches_is_refused_with_the_alias_to_add() {
+        let (_dir, root) = app(&[(&format!("libmy_lib.{NATIVE_EXTENSION}"), "x")]);
+        let source = "--[[neoc-chunk main.luau]]\nlocal m = require(\"my_lib\")\n";
+        let budget = &mut Budget::default();
+        let (reached, _) = reached(&root, source, budget).unwrap();
+        assert!(reached.libraries.is_empty());
+        let Err(Failure::Error(unreached)) =
+            natives(&reached, &grants(&["my_lib"]), "neoc.json", budget)
+        else {
+            panic!("a grant nothing reaches was not refused");
         };
         assert!(
-            missing.contains("native module `my_lib` is allowed in neoc.json but is not built"),
+            unreached.contains(
+                "native module `my_lib` is allowed in neoc.json, but no `require` of a path or an alias in the app \
+                 reaches its library, and a bare `require(\"my_lib\")` no longer finds a native library"
+            ) && unreached.contains(
+                "add { \"aliases\": { \"my_lib\": \"./path/to/libmy_lib\" } } to the app's .luaurc and \
+                 `require(\"@my_lib\")`"
+            ),
+            "{unreached}"
+        );
+    }
+
+    /// A granted library that a `require` of a path or an alias leads to but that is not there yet is refused as not
+    /// built, naming the file looked for and the build to run.
+    #[test]
+    fn a_grant_a_require_leads_to_but_not_built_names_the_file_to_build() {
+        let (_dir, root) = app(&[("main.luau", "")]);
+        let source = "--[[neoc-chunk main.luau]]\nlocal m = require(\"./libmy_lib\")\n";
+        let budget = &mut Budget::default();
+        let (reached, _) = reached(&root, source, budget).unwrap();
+        let Err(Failure::Error(missing)) =
+            natives(&reached, &grants(&["my_lib"]), "neoc.json", budget)
+        else {
+            panic!("a library not built was not refused");
+        };
+        assert!(
+            missing.contains(&format!(
+                "native module `my_lib` is allowed in neoc.json but is not built: looked for libmy_lib.{NATIVE_EXTENSION}"
+            )) && missing.contains("cargo build --release"),
             "{missing}"
         );
     }
@@ -938,49 +950,35 @@ mod tests {
         assert_eq!(reached.configs.keys().collect::<Vec<_>>(), [".luaurc"]);
         // only the grant's own library is carried, and it is checked first, from the bytes read: this one is not a
         // library
-        assert!(plan(&reached, "other", None).is_empty());
+        assert!(plan(&reached, "other").is_empty());
         let Err(Failure::Error(refused)) =
-            natives(&reached, "", &grants(&["my_lib"]), "neoc.json", budget)
+            natives(&reached, &grants(&["my_lib"]), "neoc.json", budget)
         else {
             panic!("a file that is not a library was carried");
         };
         assert!(refused.contains("is not a shared library"), "{refused}");
     }
 
-    /// The library the bare name chose on `package.cpath` is carried first, ahead of every one an alias reaches, and
-    /// once when an alias reaches that same file, which keeps its path in the app; without a bare-name choice, only
-    /// what the aliases reach, in path order.
+    /// Every library of the grant a path or an alias reaches is carried, in path order, at its path in the app.
     #[test]
-    fn the_bare_names_library_is_carried_first_and_once() {
+    fn each_library_a_path_or_an_alias_reaches_is_carried_at_its_path() {
         let library = |path: &str| format!("{path}.{NATIVE_EXTENSION}");
         let (_dir, root) = app(&[
             (library("a/my_lib").as_str(), "a"),
             (library("b/my_lib").as_str(), "b"),
-            (library("build/my_lib").as_str(), "c"),
         ]);
         let reached = Reached {
-            libraries: [library("a/my_lib"), library("b/my_lib")]
+            libraries: [library("b/my_lib"), library("a/my_lib")]
                 .into_iter()
                 .map(|path| (path.clone(), root.join(path)))
                 .collect(),
             ..Reached::default()
         };
-        let carried = |bare: Option<&Path>| -> Vec<String> {
-            let bare = bare.map(|path| path.to_string_lossy().into_owned());
-            plan(&reached, "my_lib", bare.as_deref())
-                .into_iter()
-                .map(|planned| planned.carried)
-                .collect()
-        };
-        assert_eq!(carried(None), [library("a/my_lib"), library("b/my_lib")]);
-        assert_eq!(
-            carried(Some(&root.join(library("build/my_lib")))),
-            [library("my_lib"), library("a/my_lib"), library("b/my_lib")]
-        );
-        assert_eq!(
-            carried(Some(&root.join(library("b/my_lib")))),
-            [library("b/my_lib"), library("a/my_lib")]
-        );
+        let carried: Vec<String> = plan(&reached, "my_lib")
+            .into_iter()
+            .map(|planned| planned.carried)
+            .collect();
+        assert_eq!(carried, [library("a/my_lib"), library("b/my_lib")]);
     }
 
     /// Nothing outside the app's folder is reached or read: not by an alias that climbs out or is absolute, not a

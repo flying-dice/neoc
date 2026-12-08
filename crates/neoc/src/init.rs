@@ -1,7 +1,7 @@
 //! `neoc init`: a new project of one of four kinds, written from the templates in `templates/`.
 //!
-//! neoc only writes the files; it never runs cargo. A Rust project is what `cargo build --release` needs, and its Luau
-//! points `package.cpath` at cargo's own output folder.
+//! neoc only writes the files; it never runs cargo. A Rust project is what `cargo build --release` needs, and its
+//! `.luaurc` names cargo's own output as the module's alias (`require("@<module>")`).
 //!
 //! Every kind is a list of template files; a file has a destination (which may name the project) and a body, and
 //! both are rendered by [`render`], the one template engine here (`{{name}}` and the other variables of [`Vars`]).
@@ -128,10 +128,12 @@ const RUST_CRATE: &[File] = &[
     file!("src/lib.rs", "rust-crate/lib.rs"),
     file!(".gitignore", "rust-crate/gitignore"),
 ];
-/// What a Rust project has at its root, wherever its crate is: the module its app is allowed to load, and the macOS
-/// link setting (cargo reads `.cargo/config.toml` from the folder it runs in and the ones above).
+/// What a Rust project has at its root, wherever its crate is: the module its app is allowed to load, the alias that
+/// leads to cargo's output (the file is `lib<module>.<ext>`, and `require` adds this platform's extension), and the
+/// macOS link setting (cargo reads `.cargo/config.toml` from the folder it runs in and the ones above).
 const RUST_PROJECT: &[File] = &[
     file!("neoc.json", "rust-neoc.json"),
+    file!(".luaurc", "rust-luaurc"),
     // the config the SDK's own fixture is built with: the macOS link argument is written once
     File {
         dest: ".cargo/config.toml",
@@ -747,5 +749,23 @@ mod tests {
             .collect();
         assert!(files.contains(&"rust/src/lib.rs".to_owned()), "{files:?}");
         assert!(files.contains(&"/main.luau".to_owned()), "{files:?}");
+    }
+
+    #[test]
+    fn a_rust_project_names_cargos_output_as_the_modules_alias() {
+        let config = |kind: Kind, crate_dir: &str| {
+            let (_, file) = kind
+                .files()
+                .into_iter()
+                .find(|(_, f)| f.dest == ".luaurc")
+                .unwrap();
+            // a checkout on Windows may give the template CRLF line ends
+            render(file.body, &[("module", "fast"), ("crate_dir", crate_dir)]).replace("\r\n", "\n")
+        };
+        assert_eq!(
+            config(Kind::RustLib, ""),
+            "{ \"aliases\": { \"fast\": \"./target/release/libfast\" } }\n"
+        );
+        assert!(config(Kind::AppRust, "rust/").contains("\"./rust/target/release/libfast\""));
     }
 }

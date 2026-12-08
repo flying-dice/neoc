@@ -3,8 +3,8 @@
 //! Reading a package, its limits and the bundle format are `neoc-package`'s. A package runs its entry (`main.luau`, or
 //! `main` in its `neoc.json`) with `require` reading the package's files (`./` in `package.path` is its root). The
 //! modules its `neoc.json` allows are a request: the first run asks once about all of them, and the answer is kept in
-//! the trust store (below). A native library inside it is written to a cache folder named for its hash
-//! (`~/.cache/neoc/native/<sha256>/`) and goes through the same prompt as any native module. An "allow always" answer
+//! the trust store (below). A package carries no native library (decision 041, NEOC-728): one that holds a `.so`,
+//! `.dylib` or `.dll` is refused before anything runs or is asked ([`no_natives`]). An "allow always" answer
 //! is written to the package's own `neoc.json` when it is a directory; an archive cannot be changed, so the answer is
 //! kept in the trust store (`~/.config/neoc/trust/<sha256 of the archive>.json`) and read on later runs of that archive.
 //! What was accepted of a package's request is kept there too: for an archive in the same file, for a directory in one
@@ -207,12 +207,28 @@ fn confirm(
     }
 }
 
+/// Refuses a package that holds a native library, naming the first: a folder, `.zip` or `.tar.gz` carries none
+/// (decision 041; NEOC-728 retired the `package.cpath` lookup that reached one), so a library in it would never load,
+/// and saying so before anything runs is plainer than a `require` that fails later. What to do instead goes with it.
+fn no_natives(path: &str, package: &Package) -> Result<(), Box<NeocError>> {
+    match package.natives().first() {
+        None => Ok(()),
+        Some(native) => Err(runtime_error(format!(
+            "{path} holds the native library {native}, and a package (a folder, .zip or .tar.gz) carries no native \
+             libraries. Run the app's script from its folder instead (neoc run main.luau), with a .luaurc alias or a \
+             relative path that reaches the library, or make one executable of it with neoc compile; an app's native \
+             libraries will travel in its .app.ntar (NEOC-767)"
+        ))),
+    }
+}
+
 fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>> {
     let Opened {
         package,
         answers,
         trust_name,
     } = open(path).map_err(runtime_error)?;
+    no_natives(path, &package)?;
     // what `neoc.json` says about modules is read as it is for a project on disk
     let text = package.files().get(MANIFESTS[0]).map_or_else(
         || "{}".to_owned(),
@@ -253,13 +269,6 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
                 "{path}: there is no {entry} (set \"main\" in neoc.json to name the entry)"
             ))
         })?;
-    let libraries = package.natives().into_iter().filter_map(|file| {
-        package
-            .files()
-            .get(file)
-            .map(|bytes| (file, bytes.as_slice()))
-    });
-    let cpath = native::extract(libraries).map_err(runtime_error)?.templates;
     let dir = std::env::current_dir()
         .map_err(|e| runtime_error(format!("cannot read the working directory: {e}")))?;
     let allow = trusted
@@ -269,10 +278,7 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
     let policy =
         Arc::new(policy_for(flags, allow, dir, Some(answers)).with_acceptance(accepted_in));
     let package = Arc::new(package);
-    let config = PackageConfig {
-        cpath_first: cpath,
-        ..package_config(package.clone(), Some(policy))
-    };
+    let config = package_config(package.clone(), Some(policy));
     Ok(Launch {
         path: path.to_owned(),
         package,

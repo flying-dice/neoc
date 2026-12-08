@@ -1,5 +1,5 @@
 """Stories 029, 014 AC5 and 002 AC5 as the Cluster screen shows them. These use nodes of their own (a fresh database each),
-so a node that is stopped or lacks a native module never changes what the shared nodes report to other tests."""
+so a node that is stopped or names a native library never changes what the shared nodes report to other tests."""
 import time
 
 import pytest
@@ -67,18 +67,14 @@ def test_a_node_that_stops_heartbeating_is_shown_as_missing(ui_for, fresh_node):
     assert a.get("/api/healthz").status == 200
 
 
-@pytest.mark.story("neocloud", "029", ac=3)
 @pytest.mark.story("neocloud", "014", ac=5)
-def test_a_node_missing_a_native_module_the_others_have_is_flagged(ui_for, fresh_node, native_lib):
-    """The Cluster screen lists each node's native modules and flags a node missing one that others have."""
+def test_a_node_whose_lua_cpath_names_a_library_lists_no_native_module(ui_for, fresh_node, native_lib):
+    """The Cluster screen lists each node's native modules: none, on a node whose `LUA_CPATH` names a library too (a node
+    no longer installs native modules from its `LUA_CPATH`, decision 040), so no node is flagged as missing one."""
     has = fresh_node("ui-native", native_modules=native_lib)
     fresh_node("ui-plain", database_url=has.database())
     ui = ui_for(has).goto("#/cluster")
-    expect(ui.t("node-card-ui-native-native")).to_be_visible()
-    listed = ui.page.locator('[data-testid^="node-card-ui-native-native-"]')
-    expect(listed).to_have_count(1)
-    expect(listed.first).to_contain_text("hello_native")
-    flag = ui.page.locator('[data-testid^="node-card-ui-plain-native-"][data-testid$="-missing"]')
-    expect(flag).to_have_count(1)
-    expect(flag.first).to_contain_text("missing")
-    expect(ui.page.locator('[data-testid^="node-card-ui-native-native-"][data-testid$="-missing"]')).to_have_count(0)
+    expect(ui.t("node-card-ui-native")).to_be_visible()
+    expect(ui.t("node-card-ui-plain")).to_be_visible()
+    expect(ui.page.locator('[data-testid^="node-card-ui-native-native-"]')).to_have_count(0)
+    expect(ui.page.locator('[data-testid^="node-card-ui-plain-native-"]')).to_have_count(0)

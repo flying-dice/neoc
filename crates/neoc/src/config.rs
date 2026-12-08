@@ -5,8 +5,8 @@
 //! ```
 //!
 //! `allow` names built-in modules with their namespace (`@neoc/http`) and native modules bare (`my_lib`). Where `require`
-//! looks for files and libraries is not here: it is `package.path` and `package.cpath`, which start from `LUA_PATH` and
-//! `LUA_CPATH` as in Lua.
+//! looks for files and libraries is not here: Luau files by name are `package.path`, which starts from `LUA_PATH` as in
+//! Lua, and native libraries are reached through `.luaurc` aliases and paths.
 //!
 //! The file is found by walking up from the working directory, as `deno.json` is. Other keys are kept as they were
 //! written, in order, when "allow always" adds a module to `allow`, which is kept sorted.

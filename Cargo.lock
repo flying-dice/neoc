@@ -3459,7 +3459,6 @@ dependencies = [
  "bytes",
  "http",
  "mlua-ir",
- "neoc-native",
  "neoc-vm",
  "neoc-vm-lib-json",
  "neocloud-domain",

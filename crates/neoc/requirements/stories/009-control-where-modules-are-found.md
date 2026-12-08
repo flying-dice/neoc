@@ -12,15 +12,15 @@ As a product engineer, I want to point neoc at my libraries the way Lua does, so
 ## Acceptance criteria
 
 - `package.path` starts as the value of `LUA_PATH`, and a `;;` in it stands for the default path. An empty `LUA_PATH` is an empty path.
-- `package.cpath` starts as the value of `LUA_CPATH`, with `;;` standing for the default `./?.so;./?.dylib` (`./?.dll` where there is no Unix).
+- There is no `package.cpath`, and `LUA_CPATH` changes nothing: a native library is reached through an alias or a relative path (story 010, decision 033).
 - With neither variable set, `package.path` is `./?.luau;./?.lua;./?/init.luau;./?/init.lua`.
-- A script that assigns `package.path` or `package.cpath` changes where the next `require` looks.
+- A script that assigns `package.path` changes where the next `require` looks.
 - `LUA_PATH="../text_utils/?.luau;;" neoc run main.luau` loads `text_utils` from the sibling folder and still finds the script's neighbours.
-- `package.loaded`, `package.preload`, `package.loaders` (four loaders: preload, Lua, C, all-in-one), `package.loadlib` and `package.seeall` exist and behave as in the Lua 5.1 manual §5.3.
+- `package.loaded`, `package.preload`, `package.loaders` (two loaders: preload and Lua; there is no C or all-in-one loader), `package.loadlib` and `package.seeall` exist and behave as in the Lua 5.1 manual §5.3.
 - `neoc.json` has no key that changes search paths, and there is no neoc-specific environment variable for them.
-- In a package or a compiled executable, the folder where its native libraries were extracted comes first on `package.cpath`, before `LUA_CPATH`.
+- A compiled executable reaches the native libraries it carries through its aliases and paths, never through a search path, and a package carries none: one that holds a library is refused, whatever `LUA_CPATH` says (story 010, criteria 14 and 15).
 
-**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8.
+**Status today:** met 1-8. Criteria 2, 6 and 8 changed when the bare-name `package.cpath` lookup was retired (NEOC-728, breaking).
 
 ## Notes
 

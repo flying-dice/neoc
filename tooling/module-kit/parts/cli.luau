@@ -21,7 +21,7 @@ KIT_CONFIG picks another, before the command):
   neoc-kit doctor [--strict]       the module's names (never a reserved one), this kit's NeoC, the module's pins
                                    checked against it, and the DRY rules (warned; --strict, as CI runs it, fails on
                                    them). Builds nothing
-  neoc-kit neoc ARGS...            neoc with the module on LUA_CPATH
+  neoc-kit neoc ARGS...            the image's neoc (require the built module through an alias)
   neoc-kit lute ARGS...            the pinned Lute (LUTE, or lute in kit.toml)
   neoc-kit luajit|resty ARGS...    with a reference loadable (KIT_REFERENCE, default the first)
   neoc-kit sh

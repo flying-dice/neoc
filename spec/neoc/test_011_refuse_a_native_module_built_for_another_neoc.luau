@@ -11,7 +11,7 @@ local STALE = "neoc-module/1 luau/1 mlua/0.0.0" -- what the stale-abi fixture ex
 
 local function requireHello(sandbox: any, lib: string): any
 	sandbox:putNative(lib)
-	return sandbox:script('local ok, err = pcall(require, "hello_native")\nprint(ok)\nprint(err)', { "--allow", "hello_native" })
+	return sandbox:script('local ok, err = pcall(require, "./hello_native")\nprint(ok)\nprint(err)', { "--allow", "hello_native" })
 end
 
 return function(spec)
@@ -64,7 +64,7 @@ return function(spec)
 		t.native_libs()
 		proc.copy(t.ctor_library(), `{sandbox.work}/ctor_lib.{nat.ext()}`)
 		local opened = sandbox.root .. "/opened"
-		local res = sandbox:script('print(pcall(require, "ctor_lib"))', { "--allow", "ctor_lib" }, { env = { NEOC_SPEC_MARK_OPEN = opened } })
+		local res = sandbox:script('print(pcall(require, "./ctor_lib"))', { "--allow", "ctor_lib" }, { env = { NEOC_SPEC_MARK_OPEN = opened } })
 		spec.has(res.flat, "is not a neoc module", res)
 		spec.ok(not proc.exists(opened))
 	end)
@@ -74,14 +74,14 @@ return function(spec)
 		t.native_libs()
 		proc.copy(t.ctor_library(), `{sandbox.work}/ctor_lib.{nat.ext()}`)
 		local mark = sandbox.root .. "/mark"
-		sandbox:script('print(pcall(require, "ctor_lib"))', { "--allow", "ctor_lib" }, { env = { NEOC_SPEC_MARK = mark } })
+		sandbox:script('print(pcall(require, "./ctor_lib"))', { "--allow", "ctor_lib" }, { env = { NEOC_SPEC_MARK = mark } })
 		spec.ok(not proc.exists(mark))
 	end)
 
 	spec.test("a library that cannot be opened names the file and the systems reason", { story = STORY, ac = 7, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
 		sandbox:write(`broken_lib.{nat.ext()}`, "this is not a shared library")
-		local res = sandbox:script('print(pcall(require, "broken_lib"))', { "--allow", "broken_lib" })
+		local res = sandbox:script('print(pcall(require, "./broken_lib"))', { "--allow", "broken_lib" })
 		local out = flat(res.stdout)
 		spec.startsWith(out, "false", res)
 		spec.has(out, `native module broken_lib (broken_lib.{nat.ext()}) cannot be opened:`)

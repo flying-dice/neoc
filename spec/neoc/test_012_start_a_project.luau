@@ -8,8 +8,8 @@ local STORY = { "neoc", "012" }
 local FILES = {
 	app = { "main.luau", "greet.luau", "greet.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "loom.config.luau", "README.md" },
 	["luau-lib"] = { "my_lib.luau", "example.luau", "my_lib.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "loom.config.luau", "README.md" },
-	["rust-lib"] = { "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", "example.luau", "README.md" },
-	["app-rust"] = { "main.luau", "neoc.json", ".cargo/config.toml", "README.md", "rust/Cargo.toml", "rust/src/lib.rs", "rust/.gitignore" },
+	["rust-lib"] = { "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", ".luaurc", "example.luau", "README.md" },
+	["app-rust"] = { "main.luau", "neoc.json", ".luaurc", ".cargo/config.toml", "README.md", "rust/Cargo.toml", "rust/src/lib.rs", "rust/.gitignore" },
 }
 local KINDS = { "app", "luau-lib", "rust-lib", "app-rust" }
 

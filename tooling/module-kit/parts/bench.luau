@@ -750,9 +750,8 @@ return function(K)
 
 	function K.passthrough(cfg, tool: string, rest)
 		if tool == "neoc" then
-			for key, value in K.build_module(cfg) do
-				K.environ[key] = value
-			end
+			K.build_module(cfg)
+			K.log(`kit: a script requires the module through an alias to {K.module_alias_target(cfg)} in its .luaurc`)
 			local argv = { K.NEOC }
 			K.extend(argv, rest)
 			return K.execvp(K.NEOC, argv)

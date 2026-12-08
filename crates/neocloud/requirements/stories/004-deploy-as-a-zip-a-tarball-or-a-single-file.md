@@ -13,10 +13,10 @@ As an app developer, I want to deploy a folder, a `.zip`, a `.tar.gz` or one bun
 - A package over 64 MiB, over 32 MiB of files, over 2,000 entries, or that is not a readable archive is refused with the limit it broke.
 - Links and hidden files and folders (dot-files, `node_modules`, `__MACOSX`) are never part of the app: they are left out without an error.
 - Only Luau modules (`.luau`, `.lua`) and files under `public/` are kept, and one revision's kept files may weigh 8 MiB together; more is refused with `the bundle exceeds 8 MiB`. A kept file that is not UTF-8 text is left out, and the command line says which.
-- A native library (`.so`, `.dylib`, `.dll`) in a package is refused with a message that native modules are installed by the node operator.
+- A native library (`.so`, `.dylib`, `.dll`) in a package is refused with a message that an app's package carries none and that NeoCloud loads native modules only once an app carries them in its `.app.ntar` ([NEOC-768](https://flying-dice.atlassian.net/browse/NEOC-768); [decision 040](../decisions/040-native-modules-travel-only-in-an-apps-ntar.md)).
 - The CLI, the API and a catalog release accept all four forms under the same limits; MCP and the console editor send the app's files as JSON under the 8 MiB limit.
 
-**Status today:** criteria 1, 2, 3, 4, 5, 6 met (criterion 4: the CLI prints `skipped <path>: only text files can be deployed`; a package deployed through the API answers with `skipped`, the paths left out; MCP and the editor send text).
+**Status today:** criteria 1, 2, 3, 4, 5, 6 met (criterion 5's message changed when a node stopped installing native modules from its `LUA_CPATH`, NEOC-728; criterion 4: the CLI prints `skipped <path>: only text files can be deployed`; a package deployed through the API answers with `skipped`, the paths left out; MCP and the editor send text).
 
 Evidence from the code: (2) links and hidden files are left out, not refused (next criterion). (3) corrects the README's "no links, no hidden files", which reads as a refusal. (6) the earlier wording had every surface accept every form; MCP and the editor do not take a package.
 

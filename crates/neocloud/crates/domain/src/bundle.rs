@@ -334,8 +334,9 @@ impl AppFiles {
     pub fn from_package(package: Package) -> Result<Self, String> {
         if let Some(native) = package.natives().first() {
             return Err(format!(
-                "`{native}` is a native library: native modules are installed by the node operator (in the node's LUA_CPATH \
-                 on every node), not deployed with an app; see \"Native modules\" in the NeoCloud README"
+                "`{native}` is a native library: an app's folder, archive or bundle carries none, and NeoCloud loads no \
+                 native module until an app carries its own in its .app.ntar (NEOC-768); see \"Native modules\" in the \
+                 NeoCloud README"
             ));
         }
         let mut settings =
@@ -477,7 +478,9 @@ mod tests {
         let native =
             AppFiles::from_package(package(&[("main.luau", "x"), ("native/m.dylib", "elf")])).unwrap_err();
         assert!(
-            native.contains("installed by the node operator") && native.contains("native/m.dylib"),
+            native.contains("carries none")
+                && native.contains("NEOC-768")
+                && native.contains("native/m.dylib"),
             "{native}"
         );
     }

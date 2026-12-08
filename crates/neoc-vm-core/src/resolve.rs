@@ -2,8 +2,10 @@
 //! templates (Lua 5.1 manual §5.3) and the names a native library is opened by.
 //!
 //! A *path* is a `;`-separated list of templates, `?` in each is the module name with `.` turned into `/`, and the
-//! first template that names a file wins. `package.path` names Luau files, `package.cpath` native libraries. Both
-//! start from an environment variable (`LUA_PATH`, `LUA_CPATH`) or a default, and a script may change them at any time.
+//! first template that names a file wins. `package.path` names Luau files; it starts from `LUA_PATH` or a default, and a
+//! script may change it at any time. A native library has no search path of neoc's: it is a module of require-by-string,
+//! found where a `.luau` file would resolve (decision 033): there is no `package.cpath`, and `LUA_CPATH` is not read
+//! (NEOC-728).
 //!
 //! Files are read through a [`ModuleSource`] (the file system, an archive, a map in memory), so the CLI, a compiled
 //! executable and a hosted app search the same way, each in its own namespace: `./` is the working directory for
@@ -20,13 +22,6 @@ use mlua::{Function, Lua};
 
 /// `package.path` when `LUA_PATH` is not set: Lua's default, with the file extensions Luau scripts have.
 pub const DEFAULT_PATH: &str = "./?.luau;./?.lua;./?/init.luau;./?/init.lua";
-
-/// `package.cpath` when `LUA_CPATH` is not set. (`./?.dll` is reserved: mlua's module mode is not available for Luau on
-/// Windows.)
-#[cfg(unix)]
-pub const DEFAULT_CPATH: &str = "./?.so;./?.dylib";
-#[cfg(not(unix))]
-pub const DEFAULT_CPATH: &str = "./?.dll";
 
 /// The reason given for a file found and then not read, when its source has no better one.
 pub fn gone_or_unreadable() -> String {
@@ -72,7 +67,7 @@ pub trait ModuleSource: Send + Sync {
     /// (`<name>.so`, `<name>.dylib`), found by `require` of a path or an alias (decision 033); `None` where the source
     /// holds no library there. The native loader opens files of the file system, so the file system's own source
     /// answers with the path itself, and a source of its own names (an archive, files in memory) answers only for a
-    /// library it carries and has put on the file system (a package's, extracted to neoc's cache): never with a path
+    /// library it carries and has put on the file system (a compiled executable's, extracted to neoc's cache): never with a path
     /// of the working directory, which would reach a library the source does not hold. The default is the path itself
     /// for a source that still answers the former [`finds_libraries`](Self::finds_libraries) with yes, and none
     /// otherwise.
@@ -256,7 +251,7 @@ pub fn is_folder_of<'a>(mut paths: impl Iterator<Item = &'a String>, path: &str)
     paths.any(|file| file.starts_with(&prefix))
 }
 
-/// An embedder's loader of native libraries, behind `package.cpath` and `package.loadlib`.
+/// An embedder's loader of native libraries, behind `require` of an alias or a path and `package.loadlib`.
 pub trait NativeLoader: Send + Sync {
     /// Whether there is a library file at `path`.
     fn exists(&self, path: &str) -> bool;
@@ -342,8 +337,8 @@ pub fn lute_path(path: &str) -> String {
     }
 }
 
-/// The initial `package.path` / `package.cpath`: the environment variable's value when it is set, with every `;;` in it
-/// replaced by `default` (manual §5.3), else `default`.
+/// The initial `package.path`: the environment variable's value when it is set, with every `;;` in it replaced by
+/// `default` (manual §5.3), else `default`.
 #[must_use]
 pub fn initial_path(variable: Option<&str>, default: &str) -> String {
     variable.map_or_else(|| default.to_owned(), |value| value.replace(";;", &format!(";{default};")))
@@ -356,7 +351,7 @@ pub fn templates(path: &str) -> impl Iterator<Item = &str> {
 
 /// The extension of a native library on this platform, which `require` of a path or an alias looks for: `dylib` on
 /// macOS, `dll` on Windows (reserved: no module loads there), `so` elsewhere. One, so a leftover library of another
-/// system is never mistaken for a second candidate. (The legacy `package.cpath` keeps its own list, [`DEFAULT_CPATH`].)
+/// system is never mistaken for a second candidate.
 pub const NATIVE_EXTENSION: &str = if cfg!(target_os = "macos") {
     "dylib"
 } else if cfg!(windows) {
@@ -395,7 +390,14 @@ mod tests {
     /// opens and then fails to read (a folder, on Unix) gives the reason of the read itself, not of a second open.
     #[test]
     fn a_library_has_one_extension_on_this_platform() {
-        assert!(DEFAULT_CPATH.contains(&format!("?.{NATIVE_EXTENSION}")));
+        let expected = if cfg!(target_os = "macos") {
+            "dylib"
+        } else if cfg!(windows) {
+            "dll"
+        } else {
+            "so"
+        };
+        assert_eq!(NATIVE_EXTENSION, expected);
         assert!(!FsSource.exists("no/such/file") && FsSource.library_file("a.so").as_deref() == Some("a.so"));
         assert!(MemorySource::new(Vec::new()).library_file("a.so").is_none());
         #[allow(deprecated)]

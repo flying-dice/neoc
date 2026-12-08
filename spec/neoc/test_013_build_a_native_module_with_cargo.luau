@@ -8,8 +8,8 @@ local target = require("../harness/target")
 
 local STORY = { "neoc", "013" }
 
-local RUST_LIB = { "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", "example.luau", "README.md" }
-local APP_RUST = { "main.luau", "neoc.json", ".cargo/config.toml", "README.md", "rust/Cargo.toml", "rust/src/lib.rs", "rust/.gitignore" }
+local RUST_LIB = { "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", ".luaurc", "example.luau", "README.md" }
+local APP_RUST = { "main.luau", "neoc.json", ".luaurc", ".cargo/config.toml", "README.md", "rust/Cargo.toml", "rust/src/lib.rs", "rust/.gitignore" }
 
 local function sorted(list: { string }): { string }
 	local out = table.clone(list)
@@ -80,9 +80,12 @@ end
 
 return function(spec)
 	spec.test("init rust-lib writes the crate files", { story = STORY, ac = 1 }, function(t)
-		-- `neoc init --kind rust-lib` writes `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json`, `example.luau` and `README.md`.
+		-- `neoc init --kind rust-lib` writes `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json`, `.luaurc`, `example.luau` and `README.md`. `.luaurc` names cargo's own output as the module's alias, and `example.luau` requires it as `require("@<name>")`.
 		local sandbox = t.sandbox()
-		spec.eq(files(init(spec, sandbox, "rust-lib")), sorted(RUST_LIB))
+		local root = init(spec, sandbox, "rust-lib", "fast-hash")
+		spec.eq(files(root), sorted(RUST_LIB))
+		spec.eq(spec.json.deserialize(proc.read(root .. "/.luaurc")), { aliases = { fast_hash = "./target/release/libfast_hash" } })
+		spec.has(proc.read(root .. "/example.luau"), 'require("@fast_hash")')
 	end)
 
 	spec.test("package lib and lua module name are one identifier and the crate type is cdylib", { story = STORY, ac = 2 }, function(t)
@@ -98,7 +101,8 @@ return function(spec)
 		local libRs = proc.read(root .. "/src/lib.rs")
 		spec.has(libRs, `module!({lib}, api)`) -- what makes luaopen_<name>
 		spec.eq(spec.json.deserialize(proc.read(root .. "/neoc.json")), { allow = { lib } })
-		spec.has(proc.read(root .. "/example.luau"), `require("{lib}")`)
+		spec.has(proc.read(root .. "/example.luau"), `require("@{lib}")`)
+		spec.has(proc.read(root .. "/.luaurc"), `"{lib}": "./target/release/lib{lib}"`)
 	end)
 
 	spec.test("neoc module is the one pin and brings mlua", { story = STORY, ac = 3 }, function(t)
@@ -168,7 +172,7 @@ return function(spec)
 		env.RUSTFLAGS = nil -- it would replace .cargo/config.toml: one of the footguns the README names
 		local done = proc.run({ "cargo", "build", "--release", "--offline" }, { cwd = root, env = env, timeout = 3600 })
 		spec.eq(done.code, 0, string.sub(done.stdout .. done.stderr, -3000))
-		-- example.luau points package.cpath at ./target/release: put cargo's output there, as a default target dir would
+		-- .luaurc names ./target/release/libfast_hash as the alias: put cargo's output there, as a default target dir would
 		local outDir = root .. "/target/release"
 		proc.mkdirp(outDir)
 		local name = "libfast_hash." .. native.ext()
@@ -190,13 +194,14 @@ return function(spec)
 		spec.ok(spec.contains(readme, "RUSTFLAGS") and spec.contains(proc.read(root .. "/.cargo/config.toml"), "REPLACES"))
 	end)
 
-	spec.test("init app rust writes an app pointing at rust target release and the crate in rust", { story = STORY, ac = 7 }, function(t)
-		-- `--kind app-rust` writes a Luau app that points `package.cpath` at `./rust/target/release/`, plus the library crate in `rust/`.
+	spec.test("init app rust writes an app whose alias leads to rust target release and the crate in rust", { story = STORY, ac = 7 }, function(t)
+		-- `--kind app-rust` writes a Luau app whose `.luaurc` names `./rust/target/release/lib<name>` as the module's alias, which `main.luau` requires as `require("@<name>")`, plus the library crate in `rust/`.
 		local sandbox = t.sandbox()
 		local root = init(spec, sandbox, "app-rust", "duo")
 		spec.eq(files(root), sorted(APP_RUST))
+		spec.eq(spec.json.deserialize(proc.read(root .. "/.luaurc")), { aliases = { duo = "./rust/target/release/libduo" } })
 		local main = proc.read(root .. "/main.luau")
-		spec.ok(spec.contains(main, "./rust/target/release/lib?.dylib") and spec.contains(main, "./rust/target/release/lib?.so") and spec.contains(main, "package.cpath"))
+		spec.ok(spec.contains(main, 'require("@duo")') and not spec.contains(main, "package.cpath"), main)
 		spec.has(proc.read(root .. "/rust/Cargo.toml"), 'name = "duo"')
 	end)
 

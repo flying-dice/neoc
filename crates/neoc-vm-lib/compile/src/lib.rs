@@ -155,8 +155,9 @@ fn detect_embedded_payload_from(exe: &Path) -> Result<Option<Vec<u8>>, TrailerEr
     Ok(detect_embedded_from(exe)?.map(|embedded| embedded.source))
 }
 
-/// A file an executable carries: its path in the app (`native/x.dylib`; the file's name alone for a library found on
-/// `package.cpath`) and its bytes.
+/// A file an executable carries: its path in the app (`native/x.dylib`, where the app's alias or path reaches it) and its
+/// bytes. (An executable built by neoc 0.3 or earlier may carry a library under its file's name alone, which it found on
+/// `package.cpath`; such an executable is a copy of that neoc and reaches it as that neoc did.)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Native {
     pub file: String,

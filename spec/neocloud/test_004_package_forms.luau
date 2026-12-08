@@ -254,16 +254,16 @@ return function(spec)
 
 	for _, ext in { "so", "dylib", "dll" } do
 		spec.test(`a native library in a package is refused [{ext}]`, { story = STORY, ac = 5 }, function(t)
-			-- A native library (`.so`, `.dylib`, `.dll`) in a package is refused with a message that native modules are
-			-- installed by the node operator.
+			-- A native library (`.so`, `.dylib`, `.dll`) in a package is refused with a message that an app's package carries
+			-- none and that native modules wait for the app's `.app.ntar` (NEOC-768).
 			local node = t.node()
 			local files = { ["main.luau"] = echo_app(), [`native/hello.{ext}`] = "not really a library" }
 			local r = node:deploy_package(node:unique("smuggle"), make_zip(files), "application/zip", "")
-			spec.ok(r.status == 400 and spec.contains(r.error, "installed by the node operator"), r)
+			spec.ok(r.status == 400 and spec.contains(r.error, "carries none"), r)
 			local name = node:unique("smuggle")
 			local d = write_tree(`{t:tmp()}/{name}`, { ["main.luau"] = echo_app(), [`lib.{ext}`] = "x" })
 			local c = node:cli({ "deploy", d })
-			spec.ok(c.returncode ~= 0 and spec.contains(c.stderr .. c.stdout, "installed by the node operator"), c)
+			spec.ok(c.returncode ~= 0 and spec.contains(c.stderr .. c.stdout, "carries none"), c)
 		end)
 	end
 

@@ -5,7 +5,7 @@ use std::process::Output;
 
 use cucumber::{given, then, when};
 
-use crate::{Placement, Reach, Spec, config, run_in_project, run_script, run_script_as};
+use crate::{Placement, Reach, Spec, config, run_in_project, run_script, run_script_as, run_script_with};
 
 fn the_module(name: &str) {
     let module = &config().module;
@@ -50,13 +50,13 @@ fn raises(world: &mut Spec, words: String) {
 
 // ---------------------------------------------------------------- require
 
-#[given(regex = r"^(\S+) is installed on LUA_CPATH$")]
+#[given(regex = r"^(\S+) is installed where its alias leads$")]
 fn installed(world: &mut Spec, name: String) {
     the_module(&name);
     world.installed = true;
 }
 
-#[given(regex = r"^(\S+) is not on LUA_CPATH$")]
+#[given(regex = r"^(\S+) is not where its alias leads$")]
 fn not_installed(world: &mut Spec, name: String) {
     the_module(&name);
     world.installed = false;
@@ -78,9 +78,16 @@ fn not_allowed(world: &mut Spec, name: String) {
 fn require(world: &mut Spec, name: String) {
     the_module(&name);
     let script = format!(
-        "local m = require(\"{name}\")\nlocal n = 0\nfor _ in pairs(m) do n += 1 end\nprint(type(m), n > 0)\n"
+        "local m = require(\"@{name}\")\nlocal n = 0\nfor _ in pairs(m) do n += 1 end\nprint(type(m), n > 0)\n"
     );
     world.output = Some(run_script_as(&script, world.installed, world.allowed));
+}
+
+#[when(regex = r"^the script requires (\S+) by its bare name, with LUA_CPATH naming its folder$")]
+fn require_bare(world: &mut Spec, name: String) {
+    the_module(&name);
+    let script = format!("return require(\"{name}\")\n");
+    world.output = Some(run_script_with(&script, world.installed, world.allowed, true));
 }
 
 #[given(regex = r"^(\S+) is installed in a folder an alias names$")]
@@ -137,12 +144,17 @@ fn refused(world: &mut Spec, name: String) {
     assert!(stderr.contains("permission denied") && stderr.contains(&name), "{stderr}");
 }
 
-#[then(regex = r"^neoc reports the module is not found and lists the paths it tried$")]
+#[then(regex = r"^neoc reports the module is not found and says how to require it through an alias$")]
 fn not_found(world: &mut Spec) {
     let (output, stderr) = required(world);
     assert!(!output.status.success(), "the script ran: {}", String::from_utf8_lossy(&output.stdout));
+    let module = &config().module;
+    // the help is wrapped to the terminal's width: compare its words
+    let words = stderr.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
-        stderr.contains("not found") && stderr.contains(&format!("neoc-{}", config().module)),
+        words.contains(&format!("module '{module}' not found"))
+            && words.contains("it is not found by its bare name")
+            && words.contains(&format!("require(\"@{module}\")")),
         "{stderr}"
     );
 }
@@ -151,9 +163,15 @@ fn not_found(world: &mut Spec) {
 fn not_found_at_alias(world: &mut Spec) {
     let (output, stderr) = required(world);
     assert!(!output.status.success(), "the script ran: {}", String::from_utf8_lossy(&output.stdout));
-    // Luau's own diagnostic for a child that is not there: the library's file stem, as the script wrote it
-    let missing = format!("could not resolve child component \"lib{}\"", config().module);
-    assert!(stderr.contains(&missing), "{missing} not in {stderr}");
+    // Luau's own diagnostics: an alias that names the library itself and leads nowhere (`@<module>`), or a child of a
+    // folder alias that is not there (`@libs/lib<module>`); both name the library's file stem
+    let stem = format!("lib{}", config().module);
+    let child = format!("could not resolve child component \"{stem}\"");
+    let alias = format!("/{stem}\"");
+    assert!(
+        stderr.contains(&child) || (stderr.contains("could not jump to alias") && stderr.contains(&alias)),
+        "no library {stem} reported missing in {stderr}"
+    );
     // Luau appends " (ambiguous)" to the same text when two files answer: that is not a missing library
     assert!(!stderr.contains("(ambiguous)"), "the library is ambiguous, not missing: {stderr}");
 }
@@ -197,7 +215,7 @@ fn declarations(world: &mut Spec, name: String) {
 fn exports(world: &mut Spec, name: String) {
     the_module(&name);
     let script = format!(
-        "local m = require(\"{name}\")\nfor name, value in pairs(m) do print(name .. \"\\t\" .. type(value)) end\n"
+        "local m = require(\"@{name}\")\nfor name, value in pairs(m) do print(name .. \"\\t\" .. type(value)) end\n"
     );
     let output = run_script(&script);
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));

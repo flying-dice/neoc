@@ -19,7 +19,7 @@ As a product engineer, I want `require("name")` to load my own Luau files, so th
 - A require cycle is an error that contains `loop or previous error loading module`.
 - A name that contains `/`, `\` or `:` is never looked up as a file or library; `require("a/b")` says `'a/b' is a path, not a module name: use dots for folders`. A name that starts with `./`, `../` or `@` is a path, resolved by Luau's require-by-string ([story 031](031-use-lutes-json-library-unchanged.md)).
 - A local Luau file loads with no prompt and no entry in `allow`; what it requires itself is still checked against the allowed modules.
-- When no loader finds a module, the error lists each place tried (the preload entry, each `package.path` file, each `package.cpath` file).
+- When no loader finds a module, the error lists each place tried (the preload entry, each `package.path` file), and says how to require a native library through an alias.
 - A module with a syntax or run-time fault names the module and its file, and a failed module is not remembered as loaded.
 - Requiring my own file responds within 1.5x of the pinned OpenResty reference for the same program; above 1.1x it warns. ([decision](../decisions/024-grade-performance-against-the-openresty-reference.md))
 

@@ -1,6 +1,6 @@
 # {{name}}
 
-A native module for neoc: a Rust `cdylib` that a script loads with `require("{{module}}")`. Scaffolded by `neoc init`.
+A native module for neoc: a Rust `cdylib` that a script loads with `require("@{{module}}")`. Scaffolded by `neoc init`.
 
 ## Prerequisites
 
@@ -29,17 +29,18 @@ neoc run example.luau          # hello, world   0.1.0
   dynamic_lookup`). Linux needs nothing.
 - `neoc.json`: `allow` names the module (a native module is allowed by its bare name, and has the process's full
   power).
-- `example.luau`: puts cargo's own output on `package.cpath`, so there is no copy step, then requires the module and
-  calls it. `?` is the module name, and cargo's file is `lib<name>.<ext>`, hence `lib?.dylib` and `lib?.so`. (Windows is
-  not supported.) `LUA_CPATH` does the same from outside.
+- `.luaurc`: the alias `{{module}}`, which leads to cargo's own output, `./target/release/lib{{module}}`, so there is no
+  copy step.
+- `example.luau`: requires the module through that alias, `require("@{{module}}")`, and calls it.
 
 ## How `require` finds it
 
-`require("{{module}}")` is Lua's (manual §5.3): it tries `package.preload`, then Luau files by `package.path`, then each
-`package.cpath` template with `?` replaced by `{{module}}`, here
-`./target/release/lib{{module}}.dylib`. The file is opened, its `neoc_module_abi` is checked against this neoc, and its
-`luaopen_{{module}}` is called. The name must match everywhere: the `[lib]` name, the name in `src/lib.rs`
-(`#[mlua_ir::module("{{module}}")]` and `module!({{module}}, api)`), and the string passed to `require`.
+`require("@{{module}}")` is Luau's require-by-string: the alias in `.luaurc` leads to `./target/release/lib{{module}}`,
+and `require` adds this platform's extension (`.dylib` on macOS, `.so` on Linux; Windows is not supported). The file is
+opened, its `neoc_module_abi` is checked against this neoc, and its `luaopen_{{module}}` is called (the file's name
+without a leading `lib`). A bare `require("{{module}}")` never finds a library: it says how to add the alias. The name
+must match everywhere: the `[lib]` name, the name in `src/lib.rs` (`#[mlua_ir::module("{{module}}")]` and
+`module!({{module}}, api)`), the alias, and `neoc.json`.
 
 ## Footguns
 

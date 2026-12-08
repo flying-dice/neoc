@@ -1,4 +1,5 @@
-//! `require` of Luau files (`package.path`) and native libraries (`package.cpath`), driven through the `neoc` binary.
+//! `require` of Luau files (`package.path`) and native libraries (through an alias or a path), driven through the `neoc`
+//! binary.
 
 // clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
 // step should fail the test
@@ -119,19 +120,14 @@ fn a_missing_module_lists_every_place_tried_and_lua_path_comes_first() {
         "./nope.luau",
         "./nope.lua",
         "./nope/init.luau",
-    ]
-    .into_iter()
-    .chain(
-        if cfg!(unix) {
-            ["./nope.so", "./nope.dylib"].as_slice()
-        } else {
-            ["./nope.dll"].as_slice()
-        }
-        .iter()
-        .copied(),
-    ) {
+    ] {
         assert!(err.contains(place), "{place} missing from {err}");
     }
+    // a bare name is never looked for as a native library
+    assert!(
+        !err.contains("./nope.so") && !err.contains("./nope.dylib"),
+        "{err}"
+    );
     assert!(
         err.find("vendor/nope.luau") < err.find("./nope.luau"),
         "{err}"
@@ -229,7 +225,10 @@ fn fixture(features: &str) -> PathBuf {
     target.join("debug").join(format!("libhello_native.{EXT}"))
 }
 
-/// A project with the fixture copied in as `hello_native.<ext>` and a script that uses it.
+/// The `.luaurc` that names the library `hello_native.<ext>` beside it as `@hello_native`.
+const ALIAS: &str = r#"{ "aliases": { "hello_native": "./hello_native" } }"#;
+
+/// A project with the fixture copied in as `hello_native.<ext>`, the alias to it, and a script that uses it.
 fn native_project(features: &str, script: &str) -> tempfile::TempDir {
     let dir = tempdir().unwrap();
     fs::copy(
@@ -237,11 +236,12 @@ fn native_project(features: &str, script: &str) -> tempfile::TempDir {
         dir.path().join(format!("hello_native.{EXT}")),
     )
     .unwrap();
+    write(dir.path(), ".luaurc", ALIAS);
     write(dir.path(), "main.luau", script);
     dir
 }
 
-const USES_NATIVE: &str = "local n = require('hello_native')\nprint(n.greet('neoc'), n.add(2, 3), require('hello_native') == n)";
+const USES_NATIVE: &str = "local n = require('@hello_native')\nprint(n.greet('neoc'), n.add(2, 3), require('@hello_native') == n)";
 
 #[test]
 #[cfg_attr(
@@ -273,7 +273,7 @@ fn a_native_module_is_denied_without_allow_and_loads_with_it() {
     ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
 )]
 fn a_native_module_tells_an_empty_array_neoc_built_from_an_empty_table() {
-    let script = "local n, json = require('hello_native'), require('@neoc/json')\n\
+    let script = "local n, json = require('@hello_native'), require('@neoc/json')\n\
                   local doc = json.object()\ndoc:set('list', json.array())\ndoc:set('map', json.object())\n\
                   local t = doc:to_table()\nprint(n.host_array(t.list), n.host_array(t.map), n.host_array({}))";
     let dir = native_project("", script);
@@ -383,33 +383,29 @@ fn a_native_module_allowed_in_neoc_json_by_its_bare_name_loads() {
     windows,
     ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
 )]
-fn lua_cpath_and_a_script_assigning_package_cpath_say_where_libraries_are() {
-    let dir = native_project("", USES_NATIVE);
-    fs::create_dir(dir.path().join("native")).unwrap();
-    fs::rename(
-        dir.path().join(format!("hello_native.{EXT}")),
-        dir.path().join(format!("native/hello_native.{EXT}")),
-    )
-    .unwrap();
-    let args = ["run", "--allow", "hello_native", "main.luau"];
-    assert_eq!(neoc(dir.path(), &args, &[]).status.code(), Some(1));
-    let template = format!("native/?.{EXT};;");
-    assert!(
-        neoc(dir.path(), &args, &[("LUA_CPATH", &template)])
-            .status
-            .success()
-    );
-    write(
-        dir.path(),
-        "assigned.luau",
-        &format!("package.cpath = './native/?.{EXT};' .. package.cpath\n{USES_NATIVE}"),
-    );
-    let assigned = neoc(
-        dir.path(),
-        &["run", "--allow", "hello_native", "assigned.luau"],
-        &[],
-    );
-    assert!(assigned.status.success(), "{}", stderr(&assigned));
+fn a_bare_name_finds_no_library_and_says_how_to_alias_it() {
+    let dir = native_project("", "return require('hello_native')");
+    for env in [[].as_slice(), &[("LUA_CPATH", "./?.so;./?.dylib")]] {
+        let out = neoc(
+            dir.path(),
+            &["run", "--allow", "hello_native", "main.luau"],
+            env,
+        );
+        assert_eq!(out.status.code(), Some(1));
+        // the help is wrapped to the terminal's width: compare its words
+        let err = stderr(&out)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            err.contains("module 'hello_native' not found")
+                && err.contains("it is not found by its bare name")
+                && err.contains(r#"{ "aliases": { "hello_native":"#)
+                && err.contains(r#"require("@hello_native")"#)
+                && !err.contains(&format!("hello_native.{EXT}")),
+            "{err}"
+        );
+    }
 }
 
 #[test]
@@ -473,24 +469,18 @@ fn a_native_module_prompts_with_its_file_and_always_writes_the_bare_name() {
     assert!(config.contains("\"hello_native\""), "{config}");
 }
 
-/// A library cargo named `lib<name>.<ext>` inside a zip: extracted to the cache, reached as `<name>`, and loaded after the
-/// permission and ABI checks, with nothing on disk but the archive.
+/// A zip that holds a native library is refused before anything runs or is asked, naming the library and what to do
+/// instead: a package carries no native libraries (decision 041, NEOC-728), so nothing is extracted to the cache and no
+/// grant brings it back.
 #[test]
-#[cfg_attr(
-    windows,
-    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
-)]
-fn a_native_library_inside_a_zip_loads_with_allow() {
+fn a_native_library_inside_a_zip_is_refused_with_what_to_do_instead() {
     use std::io::Write as _;
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let library = fs::read(fixture("")).unwrap();
+    let library = format!("target/release/libhello_native.{EXT}");
     for (path, body) in [
-        ("neoc.json", b"{}".as_slice()),
-        ("main.luau", USES_NATIVE.as_bytes()),
-        (
-            &format!("target/release/libhello_native.{EXT}"),
-            library.as_slice(),
-        ),
+        ("neoc.json", b"{ \"allow\": [\"hello_native\"] }".as_slice()),
+        ("main.luau", b"print('ran')".as_slice()),
+        (library.as_str(), b"never loaded".as_slice()),
     ] {
         writer
             .start_file(path, zip::write::SimpleFileOptions::default())
@@ -505,20 +495,22 @@ fn a_native_library_inside_a_zip_loads_with_allow() {
     .unwrap();
     let cache = tempdir().unwrap();
     let env = [("XDG_CACHE_HOME", cache.path().to_str().unwrap())];
-    let refused = neoc(elsewhere.path(), &["run", "--no-prompt", "app.zip"], &env);
-    assert_eq!(refused.status.code(), Some(1));
-    assert!(
-        stderr(&refused).contains("permission denied for module \"hello_native\""),
-        "{}",
-        stderr(&refused)
-    );
-    let ok = neoc(
+    let refused = neoc(
         elsewhere.path(),
         &["run", "--allow", "hello_native", "app.zip"],
         &env,
     );
-    assert!(ok.status.success(), "{}", stderr(&ok));
-    assert_eq!(stdout(&ok), "hello, neoc\t5\ttrue");
-    // it was extracted by hash, not unpacked beside the archive
-    assert!(cache.path().join("neoc/native").is_dir());
+    assert_eq!(refused.status.code(), Some(1));
+    let err = stderr(&refused)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        err.contains(&format!("app.zip holds the native library {library}"))
+            && err.contains("a package (a folder, .zip or .tar.gz) carries no native libraries")
+            && err.contains("neoc compile"),
+        "{err}"
+    );
+    assert!(!stdout(&refused).contains("ran"));
+    assert!(!cache.path().join("neoc/native").exists());
 }

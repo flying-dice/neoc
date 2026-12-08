@@ -63,8 +63,8 @@ pub fn is_offered(name: &str) -> bool {
     OFFERED.iter().any(|offered| offered.name == name)
 }
 
-/// Whether `name` is written like a native module's: a bare name (no namespace). Which native modules exist is the
-/// node operator's (the node's `LUA_CPATH`), so a node decides whether one is installed; the domain only knows the form.
+/// Whether `name` is written like a native module's: a bare name (no namespace). Whether one loads is the node's (none
+/// does until an app carries its own in its `.app.ntar`, NEOC-768); the domain only knows the form.
 pub fn is_native_name(name: &str) -> bool {
     crate::bundle::valid_name(name)
 }

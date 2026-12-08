@@ -1,19 +1,16 @@
-//! Native libraries that arrive inside something: a package (`neoc run app.zip`) or a compiled executable. A library
-//! cannot be loaded from memory, so each is written to a folder named for its SHA-256 under
-//! [`dirs::native_cache`] (a changed library is a new file, never one overwritten), and the cpath templates that reach
-//! it are put first on `package.cpath`. A compiled executable's library is also a module of require-by-string at its
-//! path in the app ([`CarriedSource`]): an alias or a relative path the app wrote reaches the extracted file. (A
-//! package reaches its libraries only through `package.cpath`: decision 041 makes the `.app.ntar` the only archive
-//! that carries native libraries.) `neoc-native` then loads a library, ABI check included, as it loads any library.
+//! Native libraries that arrive inside a compiled executable. A library cannot be loaded from memory, so each is
+//! written to a folder named for its SHA-256 under [`dirs::native_cache`] (a changed library is a new file, never one
+//! overwritten). It is then a module of require-by-string at its path in the app ([`CarriedSource`]): an alias or a
+//! relative path the app wrote reaches the extracted file, and nothing reaches it by a bare name (decision 033,
+//! NEOC-728). `neoc-native` then loads a library, ABI check included, as it loads any library. (A package, a folder,
+//! `.zip` or `.tar.gz`, carries no native library: `neoc run` refuses one that holds any.)
 
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::sync::Arc;
 
-use neoc_vm::resolve::{
-    DEFAULT_CPATH, ModuleSource, PathStyle, is_folder_of, normalize, templates,
-};
+use neoc_vm::resolve::{ModuleSource, NATIVE_EXTENSION, PathStyle, is_folder_of, normalize};
 use sha2::{Digest, Sha256};
 
 use crate::dirs;
@@ -29,12 +26,9 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         })
 }
 
-/// The file extension this platform's libraries have, if `file` has it: the extensions the default cpath names.
-fn extension_of(file: &str) -> Option<&'static str> {
-    templates(DEFAULT_CPATH)
-        .filter_map(|template| template.rsplit_once("?."))
-        .map(|(_, extension)| extension)
-        .find(|extension| file.ends_with(&format!(".{extension}")))
+/// Whether `file` has the extension this platform's libraries have ([`NATIVE_EXTENSION`]).
+fn is_library(file: &str) -> bool {
+    file.ends_with(&format!(".{NATIVE_EXTENSION}"))
 }
 
 /// Writes `bytes` as `name` in `dir`, beside and renamed, so a library another run is opening is never half there.
@@ -61,18 +55,16 @@ fn write_once(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     }
 }
 
-/// The libraries a package or an executable carries, once extracted.
+/// The libraries an executable carries, once extracted.
 #[derive(Debug, Default)]
 pub struct Extracted {
-    /// The cpath templates that reach them by name.
-    pub templates: Vec<String>,
-    /// Each library's path in the package (normalised), and the file it was extracted to.
+    /// Each library's path in the app (normalised), and the file it was extracted to.
     pub files: BTreeMap<String, String>,
 }
 
-/// Extracts the libraries for this platform among `libraries` (`(path in the package, bytes)`; others are skipped).
-/// Each is reached at its own path by require-by-string ([`CarriedSource`]), and by name through the cpath
-/// templates returned: a file named `lib<name>.<ext>`, as cargo makes it, is reached as the module `<name>` too.
+/// Extracts the libraries for this platform among `libraries` (`(path in the app, bytes)`; others are skipped).
+/// Each is reached at its own path by require-by-string ([`CarriedSource`]): through an alias or a relative path, never
+/// by a bare name.
 ///
 /// # Errors
 /// There is a library to extract and the cache folder cannot be found or written. With none, nothing is looked up.
@@ -89,25 +81,17 @@ fn extract_into<'a>(
 ) -> Result<Extracted, String> {
     let libraries: Vec<_> = libraries
         .into_iter()
-        .filter_map(|(path, bytes)| Some((path, bytes, extension_of(path)?)))
+        .filter(|(path, _)| is_library(path))
         .collect();
     if libraries.is_empty() {
         return Ok(Extracted::default());
     }
     let cache = cache()?;
     let mut extracted = Extracted::default();
-    for (path, bytes, extension) in libraries {
+    for (path, bytes) in libraries {
         let name = path.rsplit('/').next().unwrap_or(path);
         let dir = cache.join(sha256_hex(bytes));
         write_once(&dir, name, bytes)?;
-        extracted
-            .templates
-            .push(format!("{}/?.{extension}", dir.display()));
-        if name.starts_with("lib") {
-            extracted
-                .templates
-                .push(format!("{}/lib?.{extension}", dir.display()));
-        }
         extracted.files.insert(
             normalize(path),
             dir.join(name).to_string_lossy().into_owned(),
@@ -133,7 +117,7 @@ pub struct CarriedSource {
 }
 
 impl CarriedSource {
-    /// `inner`'s files, with `libraries` (a library's path in the package, and the file it was extracted to).
+    /// `inner`'s files, with `libraries` (a library's path in the app, and the file it was extracted to).
     pub fn new(inner: Arc<dyn ModuleSource>, libraries: BTreeMap<String, String>) -> Self {
         Self {
             files: None,
@@ -239,24 +223,15 @@ mod tests {
         let foreign = if cfg!(windows) { "a.so" } else { "a.dll" };
         let extracted =
             extract([("main.luau", b"x".as_slice()), (foreign, b"x".as_slice())]).unwrap();
-        assert!(extracted.templates.is_empty() && extracted.files.is_empty());
+        assert!(extracted.files.is_empty());
     }
 
     #[test]
     fn nothing_to_extract_needs_no_cache_folder() {
         let no_home = || Err("cannot tell where to keep neoc's files".to_owned());
         let extracted = extract_into(no_home, [("main.luau", b"x".as_slice())]).unwrap();
-        assert!(extracted.templates.is_empty() && extracted.files.is_empty());
-        let (name, bytes) = (
-            format!(
-                "x.{}",
-                extension_of("x.so")
-                    .or(extension_of("x.dylib"))
-                    .or(extension_of("x.dll"))
-                    .unwrap()
-            ),
-            b"x".as_slice(),
-        );
+        assert!(extracted.files.is_empty());
+        let (name, bytes) = (format!("x.{NATIVE_EXTENSION}"), b"x".as_slice());
         assert!(
             extract_into(no_home, [(name.as_str(), bytes)])
                 .unwrap_err()
@@ -296,7 +271,6 @@ mod tests {
         .unwrap();
         let opened = extracted.files.get(&library).unwrap().clone();
         assert_eq!(std::fs::read(&opened).unwrap(), b"abc");
-        assert_eq!(extracted.templates.len(), 2);
         let package =
             neoc_vm::resolve::MemorySource::new([("main.luau".to_owned(), b"return 1".to_vec())]);
         let source = CarriedSource::new(Arc::new(package), extracted.files)
@@ -378,7 +352,7 @@ mod tests {
 
     #[test]
     fn a_library_is_written_whole_and_only_once() {
-        assert_eq!(extension_of("x.exe"), None);
+        assert!(!is_library("x.exe"));
         let dir = tempfile::tempdir().unwrap();
         write_once(dir.path(), "libx.so", b"abc").unwrap();
         write_once(dir.path(), "libx.so", b"never written").unwrap();

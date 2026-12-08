@@ -74,7 +74,7 @@ return function(K)
 	K.STANDARD_FEATURES = { "require.feature", "types.feature", "performance.feature" }
 	-- Steps of the standard features: a module feature that uses them is a copy of one.
 	K.STANDARD_STEPS = rx(
-		[[^\s*(Given|When|Then|And|But)\s+(\S+ is installed on LUA_CPATH|\S+ is not on LUA_CPATH|the script is (not )?allowed]]
+		[[^\s*(Given|When|Then|And|But)\s+(\S+ is installed where its alias leads|\S+ is not where its alias leads|the script is (not )?allowed]]
 			.. [[|\S+ is installed in a folder an alias names|\S+ is not in the folder an alias names]]
 			.. [[|a copy of \S+ built for another neoc|neoc refuses the library|neoc reports no library of that name]]
 			.. [[|the script requires|it gets the module|neoc refuses with a permission error|neoc reports the module is not found]]

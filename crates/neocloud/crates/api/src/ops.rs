@@ -215,15 +215,10 @@ pub async fn grants_view(runtime: &Runtime, app: &str) -> Op {
         None => Vec::new(),
     };
     let pending = apis::exceeding(&declared, &granted);
-    let native = runtime
-        .platform()
-        .native
-        .installed()
-        .map(|m| json!({ "module": m.name, "kind": "native", "summary": m.summary }));
+    // no native module is offered until an app carries its own in its `.app.ntar` (NEOC-768)
     let offered: Vec<Value> = apis::OFFERED
         .iter()
         .map(|o| json!({ "module": o.name, "kind": apis::kind(o.name), "summary": o.summary }))
-        .chain(native)
         .collect();
     Ok(
         json!({ "app": app, "granted": granted, "declared": declared, "pending": pending, "offered": offered }),

@@ -4,9 +4,9 @@ What a native neoc module builds on: the mlua and mlua-ir NeoC builds with (one 
 ABI marker neoc checks (`neoc_module::module!`), a Lua-serde bridge and test helpers. A module repository
 (`flying-dice/neoc-vnd-<name>`) gets the rest from the module kit ([A module repository](#a-module-repository)).
 
-A native module is an mlua `cdylib` that a script loads with `require("my_lib")`. neoc never builds it: `neoc init
---kind rust-lib` writes the files, `cargo build --release` builds it, and the script points `package.cpath` at cargo's
-own output folder.
+A native module is an mlua `cdylib` that a script loads through an alias, `require("@my_lib")`. neoc never builds it:
+`neoc init --kind rust-lib` writes the files, `cargo build --release` builds it, and the project's `.luaurc` names
+cargo's own output as the alias.
 
 ## Write it
 
@@ -99,11 +99,11 @@ local my_lib = require("@my_lib")   -- or require("./target/release/libmy_lib")
 A native library resolves where a `.luau` file would: `<name>.so` on Linux, `<name>.dylib` on macOS, so the same alias
 works on both; cargo's own `lib<name>` file is reached by naming it, as above. A module is allowed by the library's
 name (`"allow"`, `--allow my_lib`, or "allow always" at the prompt), never by the alias: it has the process's full
-power. The older bare-name lookup (`require("my_lib")` with `package.cpath` or `LUA_CPATH`) still works in v0.3.0, is
-deprecated and is retired after it. `neoc compile` packs the libraries an app allows into its executable, and
-`neoc run app.zip` extracts those in an archive (which you confirm, as for any package's `allow`); both write them to
-`~/.cache/neoc/native/<sha256>/` first, and reach them by `package.cpath` for now: a library inside a package is not yet
-reachable through an alias.
+power. A bare `require("my_lib")` never finds a library, and `LUA_CPATH` changes nothing: the error says how to add the
+alias (retired after v0.3.0, NEOC-728). `neoc compile` packs the libraries an app allows into its executable, at the
+path the app's alias reaches, and the executable writes them to `~/.cache/neoc/native/<sha256>/` when it starts and
+reaches them through the app's own alias or path. A package (folder, `.zip`, `.tar.gz`) carries no library: `neoc run` refuses one that holds
+any.
 
 [The end-to-end guide for module authors](../../_docs/native-modules/neoc.md)
 
@@ -261,8 +261,8 @@ module needs:
 |---|---|
 | `When I call <luau>`, `Then I get the value <luau>` | any call, its result compared in Luau |
 | `Then I get nil and a message [mentioning "..."]`, `Then the call raises "..."` | content refused; a wrong call |
-| `Given <name> is installed on LUA_CPATH` / `is not on LUA_CPATH`, `Given the script is [not] allowed <name>`, `When the script requires <name>`, `Then it gets the module`, `Then neoc refuses with a permission error naming <name>`, `Then neoc reports the module is not found and lists the paths it tried` | require |
-| `Given the declarations in types/<name>.d.luau`, `When I list what require("<name>") exports`, `Then every export is declared, a function as a function`, `Then every declaration is exported` | types |
+| `Given <name> is installed where its alias leads` / `is not where its alias leads`, `Given <name> is installed in a folder an alias names`, `Given the script is [not] allowed <name>`, `When the script requires <name>` (through `@<name>`), `... through the alias`, `... by a relative path`, `... by its bare name`, `Then it gets the module`, `Then neoc refuses with a permission error naming <name>`, `Then neoc reports no library of that name where the alias leads`, `Then neoc reports the module is not found and says how to require it through an alias` | require |
+| `Given the declarations in types/<name>.d.luau`, `When I list what require("<name>") exports` (the script requires `@<name>`), `Then every export is declared, a function as a function`, `Then every declaration is exported` | types |
 | `When the neoc module kit benches <operation> against <reference>`, `Then <name> takes at most <ratio> times <reference>'s time` | performance (`@kit`) |
 
 It runs the module's `features/` and its standard features, rendered for the module, in one run: `require.feature`,

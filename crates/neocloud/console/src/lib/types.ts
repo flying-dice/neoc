@@ -13,7 +13,7 @@ type ProjectSource = {
   needs_approval: string | null; extra: string[];
 };
 type LoadedApp = { revision: string; vms: number; memory_bytes: number; idle_secs: number; load_ms: number; loaded_from: string };
-/** `native` lists the modules the node's operator installed on it (its `LUA_CPATH`). */
+/** `native` lists the native modules the node offers: none until an app carries its own in its `.app.ntar` (NEOC-768). */
 export type ClusterNode = { name: string; heartbeat_age_secs: number; healthy: boolean; loaded: Record<string, LoadedApp>; native: string[] };
 export type Cluster = { served_by: string; nodes: ClusterNode[] };
 export type Platform = {

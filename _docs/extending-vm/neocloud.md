@@ -1,13 +1,11 @@
-# Making a native module available to apps
+# Native modules on NeoCloud: not yet
 
-A native extension runs with the node process’s privileges. The operator installs it and the app owner requests access by module name. Keep the binary out of the app release archive. NeoCloud rejects bundled native libraries.
+A NeoCloud node no longer installs native modules. Until 8 December 2026 an operator put a library where the node's `LUA_CPATH` named, and apps that were granted it required it by its bare name. That discovery is retired ([NEOC-728](https://flying-dice.atlassian.net/browse/NEOC-728)), and nothing replaces it yet: native dependencies will travel inside an app's `.app.ntar`, which NeoCloud does not run yet ([NEOC-768](https://flying-dice.atlassian.net/browse/NEOC-768), neoc's [decision 041](../../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md)).
 
-1. Install a compatible library on **every node** that can serve the app. For example, on Linux a file at `/opt/neocloud/native/libhello_native.so` matches `LUA_CPATH='/opt/neocloud/native/lib?.so'`.
-2. Set that variable on the node process and start the node with it. The startup scan checks the library and its entry point. Check the Cluster view for nodes missing the module.
-3. Add `hello_native` to the app’s `apis` and grant it on the Environment page. The app can now use `local native = require("hello_native")`.
+**For operators.** Unset `LUA_CPATH` on your nodes and remove the libraries you installed for NeoCloud. A node started with `LUA_CPATH` set loads nothing from it and logs, once, `LUA_CPATH is set but no longer read`. The Cluster view lists no native module on any node, so it flags no node as missing one. There is no install step, no fallback and nothing fetched while an app runs.
 
-Formats and protocols neoc does not carry, such as TOML or YAML, are native modules too: NeoCloud offers no `vnd:` modules since 2026-12-06.
+**For app authors.** An app cannot load a native module for now. A grant of one is refused (`native module ... can't be granted: NeoCloud loads no native module until an app carries its own in its .app.ntar`), an app granted one before cannot load, and an app VM has no native loader at all: neither `require("my_lib")`, a `package.cpath` of the app's own, nor `package.loadlib` loads a library. An app whose folder, archive or bundle holds a `.so`, `.dylib` or `.dll` is refused at deploy, as before. Take the native module out of `apis`, or keep the app on neoc (where it reaches the library through a `.luaurc` alias) until NeoCloud runs `.app.ntar` files.
 
-If a grant works on one node but the app fails to load elsewhere, compare the installed libraries and node logs. Changing an app’s `package.cpath` cannot install a library or create a grant.
+Formats and protocols neoc does not carry, such as TOML or YAML, are native modules too: NeoCloud offers no `vnd:` modules since 2026-12-06, and none loads until the `.app.ntar`.
 
-[Journal: the vendor modules left neoc](log/2026-12-06-vendor-modules-left-neoc.md) · [Journal: installation and authorization](log/2026-12-04-native-code-has-two-installation-steps.md) · [Operator installation contract](../../crates/neocloud/requirements/stories/014-install-native-modules-on-a-node.md)
+[Journal: the bare-name lookup is retired](../native-modules/log/2026-12-08-the-bare-name-lookup-is-retired.md) · [Journal: the vendor modules left neoc](log/2026-12-06-vendor-modules-left-neoc.md) · [Journal: installation and authorization](log/2026-12-04-native-code-has-two-installation-steps.md) (superseded) · [Decision 040: native modules travel only in an app's `.app.ntar`](../../crates/neocloud/requirements/decisions/040-native-modules-travel-only-in-an-apps-ntar.md)

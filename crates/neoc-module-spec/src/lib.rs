@@ -30,12 +30,13 @@
 //! The kit runs it (`neoc-kit spec`) with:
 //!
 //! - `NEOC`: the neoc binary to run scenarios with.
-//! - `SPEC_LIBRARY`: the built library, `neoc-<name>.so` (`.dylib` on macOS); its folder goes on `LUA_CPATH`.
+//! - `SPEC_LIBRARY`: the built library, `neoc-<name>.so` (`.dylib` on macOS). A copy named as cargo names it,
+//!   `lib<name>.<ext>`, is what the alias `@<name>` of the scenario scripts' `.luaurc` leads to.
 //! - `SPEC_BENCH_REPORT`: the kit's bench.json; `@kit` scenarios (performance) run only when it is given.
 //! - `SPEC_CONFIG` and `SPEC_MODULE`: the kit.toml it read and the module's name, checked against what the spec reads.
 //!
-//! Each scenario is one Luau script that requires the module as a user's script would and prints one result line;
-//! the Rust steps judge it.
+//! Each scenario is one Luau script that requires the module as a user's script would, `require("@<name>")`, and prints
+//! one result line; the Rust steps judge it.
 
 // This crate is a test harness: a step that does not hold, or a fixture that cannot be read, panics, which is how
 // cucumber fails a scenario (and the kit fails its run). cucumber passes captured arguments by value.
@@ -137,7 +138,7 @@ fn for_another_neoc(library: &[u8]) -> Vec<u8> {
 }
 
 /// Runs a script that requires the module under test the way `reach` says, in a project of its own (a `.luaurc` with
-/// the alias `libs`, the folder `libs` as `placement` says), with the module granted or not, and no `LUA_CPATH`.
+/// the alias `libs`, the folder `libs` as `placement` says), with the module granted or not.
 fn run_in_project(reach: Reach, placement: Placement, allowed: bool) -> Output {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
     let project = scratch("projects").join(format!("project{}", COUNT.fetch_add(1, Ordering::Relaxed)));
@@ -173,7 +174,6 @@ fn run_in_project(reach: Reach, placement: Placement, allowed: bool) -> Output {
     command
         .arg("main.luau")
         .current_dir(&project)
-        .env_remove("LUA_CPATH")
         .output()
         .unwrap_or_else(|e| panic!("cannot run NEOC {}: {e}", neoc().display()))
 }
@@ -204,7 +204,7 @@ impl Spec {
         let call = self.call.as_deref().expect("a When step sets the call");
         let module = config().module.as_str();
         let script = format!(
-            "local {module} = require(\"{module}\")\n{HELPERS}\n\
+            "local {module} = require(\"@{module}\")\n{HELPERS}\n\
              local ok, value, err = pcall(function() return {call} end)\n\
              if not ok then print(\"raised\\t\" .. (string.gsub(tostring(value), \"%s+\", \" \"))) return end\n\
              if value == nil then print(\"nil\\t\" .. tostring(if type(err) == \"table\" then err.message else err)) return end\n\
@@ -356,14 +356,28 @@ pub fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// The `LUA_CPATH` that finds the library under test, or (not installed) nothing.
-fn cpath(installed: bool) -> String {
-    if !installed {
-        return format!("{}/neoc-?.so", scratch("empty").display());
-    }
-    let library = library();
-    let ext = library.extension().unwrap_or_default().to_string_lossy();
-    format!("{}/neoc-?.{ext}", library.parent().unwrap_or(Path::new(".")).display())
+/// The folder of scenario scripts whose `.luaurc` aliases the module, `@<name>`, to `lib<name>` in a folder of this
+/// run's own: a copy of the library under test there when `installed`, else nothing.
+fn scripts(installed: bool) -> &'static Path {
+    static FOLDERS: [OnceLock<PathBuf>; 2] = [OnceLock::new(), OnceLock::new()];
+    FOLDERS[usize::from(installed)].get_or_init(|| {
+        let module = &config().module;
+        let (scripts, libraries) =
+            if installed { ("scripts", "installed") } else { ("scripts-uninstalled", "uninstalled") };
+        let libraries = scratch(libraries);
+        if installed {
+            let library = library();
+            let ext = library.extension().unwrap_or_default().to_string_lossy();
+            let copy = libraries.join(format!("lib{module}.{ext}"));
+            std::fs::copy(library, &copy).unwrap_or_else(|e| panic!("{}: {e}", copy.display()));
+        }
+        let scripts = scratch(scripts);
+        let target = libraries.join(format!("lib{module}")).to_string_lossy().replace('\\', "/");
+        let config = serde_json::json!({ "aliases": { module.as_str(): target } });
+        std::fs::write(scripts.join(".luaurc"), config.to_string())
+            .unwrap_or_else(|e| panic!("{}: {e}", scripts.display()));
+        scripts
+    })
 }
 
 /// Runs a Luau script under neoc with the module installed and granted.
@@ -371,17 +385,31 @@ pub fn run_script(script: &str) -> Output {
     run_script_as(script, true, true)
 }
 
-/// Runs a Luau script under neoc with the module installed on `LUA_CPATH` or not, and granted to the script or not.
+/// Runs a Luau script under neoc with the module where its alias `@<name>` leads or not, and granted to the script or
+/// not.
 pub fn run_script_as(script: &str, installed: bool, allowed: bool) -> Output {
+    run_script_with(script, installed, allowed, false)
+}
+
+/// [`run_script_as`], with `LUA_CPATH` naming the folder that holds the installed copy (`lib?.<ext>`) when
+/// `with_lua_cpath`: the variable the retired bare-name lookup read, which no longer finds a library.
+pub fn run_script_with(script: &str, installed: bool, allowed: bool, with_lua_cpath: bool) -> Output {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
-    let file = scratch("scripts").join(format!("scenario{}.luau", COUNT.fetch_add(1, Ordering::Relaxed)));
+    let folder = scripts(installed);
+    let file = folder.join(format!("scenario{}.luau", COUNT.fetch_add(1, Ordering::Relaxed)));
     std::fs::write(&file, script).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     let mut command = Command::new(neoc());
     command.args(["run", "--no-prompt"]);
     if allowed {
         command.args(["--allow", &config().module]);
     }
-    command.env("LUA_CPATH", cpath(installed));
+    if with_lua_cpath {
+        let ext = library().extension().unwrap_or_default().to_string_lossy().into_owned();
+        let libraries = scratch(if installed { "installed" } else { "uninstalled" });
+        command.env("LUA_CPATH", format!("{}/lib?.{ext}", libraries.display()));
+    } else {
+        command.env_remove("LUA_CPATH");
+    }
     command.arg(&file).output().unwrap_or_else(|e| panic!("cannot run NEOC {}: {e}", neoc().display()))
 }
 

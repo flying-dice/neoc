@@ -13,3 +13,5 @@ operator installs it on every node and grants it per app.
 
 Holds from neoc 0.2.0. [Design 007](../../../crates/neoc/requirements/designs/007-vendored-native-plugins.md) ·
 [Built-in modules](../../../crates/neoc/requirements/stories/018-use-built-in-modules.md)
+
+Superseded on 2026-12-08 for `LUA_CPATH` and bare names: [the bare-name lookup is retired](../../native-modules/log/2026-12-08-the-bare-name-lookup-is-retired.md); a library is reached through a `.luaurc` alias or a relative path.

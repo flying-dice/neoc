@@ -4,9 +4,9 @@ name = "{{module}}"
 version = "0.1.0"
 edition = "2024"
 
-# The lib name is the Lua module name: require("{{module}}") looks for lib{{module}}.dylib (.so on Linux) on package.cpath
-# (example.luau / main.luau put cargo's output there), and calls the luaopen_{{module}} that
-# neoc_module::module!({{module}}, api) in src/lib.rs makes. Keep the three in sync.
+# The lib name is the Lua module name: cargo writes lib{{module}}.dylib (.so on Linux), which .luaurc names as the alias
+# @{{module}}, and require("@{{module}}") calls the luaopen_{{module}} that neoc_module::module!({{module}}, api) in
+# src/lib.rs makes. Keep the three in sync.
 [lib]
 name = "{{module}}"
 crate-type = ["cdylib"]

@@ -119,39 +119,28 @@ return function(spec)
 		end)
 	end
 
-	spec.test("a native library in a package is extracted to the cache and asks permission", { story = STORY, ac = 4, tags = { "native" } }, function(t)
-		local sandbox = t.sandbox()
-		local libs = t.native_libs()
-		local libBytes = proc.read(libs:good())
-		local name = "hello_native." .. string.match(libs:filename(), "%.([^.]+)$")
-		local archive = sandbox:makeZip("pkg.zip", { ["main.luau"] = 'print(require("hello_native").add(20, 22))', [name] = libBytes })
-		local r = sandbox:tty({ "run", archive }, { typed = { "o" } })
-		spec.has(flat(r.prompt), "neoc wants to load native module hello_native", r)
-		spec.ok(r.status == 0 and spec.contains(r.text, "42"), r)
-		local cacheNative = sandbox.cache_dir .. "/native"
-		local extracted = filesUnder(cacheNative)
-		spec.eq(#extracted, 1, extracted)
-		local folder, file = string.match(extracted[1], "^([^/]+)/([^/]+)$")
-		spec.eq(file, name)
-		spec.ok(#folder == 64 and string.match(folder, "^%x+$") ~= nil, folder) -- a sha-256 folder
-		spec.ok(proc.read(`{cacheNative}/{extracted[1]}`) == libBytes)
-		-- and under $XDG_CACHE_HOME when that is set
-		local xdg = sandbox.root .. "/xdg-cache"
-		local res = sandbox:run({ "--allow", "hello_native", archive }, { env = { XDG_CACHE_HOME = xdg } })
-		spec.ok(res.code == 0 and spec.trim(res.stdout) == "42", res)
-		local inXdg = filesUnder(xdg .. "/neoc/native")
-		spec.eq(#inXdg, 1, inXdg)
-		spec.eq(string.match(inXdg[1], "([^/]+)$"), name)
-	end)
-
-	spec.test("an unallowed native library in a package is refused without a terminal", { story = STORY, ac = 4, tags = { "native" } }, function(t)
-		local sandbox = t.sandbox()
-		local libs = t.native_libs()
-		local name = "hello_native." .. string.match(libs:filename(), "%.([^.]+)$")
-		local archive = sandbox:makeZip("pkg.zip", { ["main.luau"] = 'print(require("hello_native").add(1, 1))', [name] = proc.read(libs:good()) })
-		local res = sandbox:run({ archive })
-		spec.ok(res.code == 1 and spec.contains(res.output, "permission denied") and spec.contains(res.output, "hello_native"), res)
-	end)
+	for _, kind in { "zip", "dir" } do
+		spec.test(`a package that holds a native library is refused before anything runs [{kind}]`, { story = STORY, ac = 4, tags = { "native" } }, function(t)
+			-- A package that holds a native library is refused before anything runs or is asked, naming the library and
+			-- saying what to do instead; nothing is extracted to the cache, and no grant brings it back.
+			local sandbox = t.sandbox()
+			local libs = t.native_libs()
+			local name = "hello_native." .. string.match(libs:filename(), "%.([^.]+)$")
+			local files = { ["main.luau"] = 'print("ran")\nprint(require("./hello_native").add(1, 1))', [name] = proc.read(libs:good()) }
+			local target
+			if kind == "dir" then
+				sandbox:writeAll(files, "pkg")
+				target = "pkg"
+			else
+				target = sandbox:makeZip("pkg.zip", files)
+			end
+			local res = sandbox:run({ "--allow", "hello_native", target })
+			spec.ok(res.code == 1 and spec.contains(res.flat_stderr, `holds the native library {name}`), res)
+			spec.ok(spec.contains(res.flat_stderr, "a package (a folder, .zip or .tar.gz) carries no native libraries"), res)
+			spec.ok(not spec.contains(res.stdout, "ran"), res)
+			spec.eq(#filesUnder(sandbox.cache_dir .. "/native"), 0)
+		end)
+	end
 
 	for _, kind in { "zip", "dir" } do
 		spec.test(`over 32 MiB of files is refused with the limit [{kind}]`, { story = STORY, ac = 5 }, function(t)

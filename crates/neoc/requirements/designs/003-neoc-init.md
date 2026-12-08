@@ -55,7 +55,7 @@ The question goes to stderr and is asked only when stdin is a terminal; it takes
 - `Cargo.toml`: `cdylib`; `neoc-module`, the one pin, which brings this neoc's mlua and mlua-ir; features `default = ["module"]`, `module = ["neoc-module/module"]`; its own `[workspace]`; no `Cargo.lock`.
 - `src/lib.rs`: `use neoc_module::{mlua, mlua_ir};`, `#[mlua_ir::module("<name>")] mod api { ... }` and `neoc_module::module!(<name>, api);`, the module template's style.
 - `.cargo/config.toml`: `-undefined dynamic_lookup` on macOS.
-- `example.luau` and `main.luau` begin by pointing `package.cpath` at cargo's output.
+- `.luaurc` names cargo's output as the module's alias (`./target/release/lib<name>`, `./rust/target/release/lib<name>` in `app-rust`), and `example.luau` and `main.luau` require it as `require("@<name>")`.
 - Comments name the footguns; the generated `README.md` names `RUSTFLAGS` too.
 
 ## Related

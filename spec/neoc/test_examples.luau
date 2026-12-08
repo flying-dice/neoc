@@ -3,7 +3,7 @@
 --
 -- Each test copies examples/ into its sandbox (so the docker target sees it) and runs the example there. The two Rust
 -- examples are built with cargo once per session by the `example_libs` fixture (neoc never runs cargo), and the built
--- library is put where the example's `package.cpath` line looks, cargo's own `target/release/`. NeoCloud's example
+-- library is put where the example's `.luaurc` alias leads, cargo's own `target/release/`. NeoCloud's example
 -- (neocloud-demo) is bundled here; deploying it is a NeoCloud test.
 
 local nat = require("../harness/native")
@@ -21,7 +21,7 @@ local function examples(sandbox: any): string
 	return copy
 end
 
---- Put a built library where its example's `package.cpath` line looks: cargo's default target/release/.
+--- Put a built library where its example's `.luaurc` alias leads: cargo's default target/release/.
 local function install(copy: string, exampleLibs: any, lib: string)
 	local folder, crate
 	for _, ex in nat.RUST_EXAMPLES do
@@ -82,9 +82,9 @@ return function(spec)
 		spec.ok(res.code == 0 and spec.contains(proc.read(bundle), "text_utils"), res)
 	end)
 
-	-- With `package.cpath = "./target/release/lib?.dylib;..."`, `require("my_lib")` opens `libmy_lib` from cargo's own output
-	-- folder; a native library is allowed by its bare name.
-	spec.test("fast hash loads from its cpath line and is refused unless allowed", { story = { "neoc", "010" }, ac = { 1, 5 }, tags = { "native" } }, function(t)
+	-- With `.luaurc` `{ "aliases": { "my_lib": "./target/release/libmy_lib" } }`, `require("@my_lib")` opens `libmy_lib`
+	-- from cargo's own output folder; a native library is allowed by its bare name.
+	spec.test("fast hash loads through its alias and is refused unless allowed", { story = { "neoc", "010" }, ac = { 1, 5 }, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
 		local example_libs = t.example_libs()
 		local copy = examples(sandbox)
@@ -93,8 +93,9 @@ return function(spec)
 		spec.ok(res.code == 0 and trim(res.stdout) == "9555e8555c62dcfd\t3\t0.1.0", res)
 		local elsewhere = sandbox.root .. "/elsewhere" -- no neoc.json here or above it
 		proc.mkdirp(elsewhere)
-		local cpath = `{copy}/fast_hash/target/release/lib?.{nat.ext()}`
-		res = sandbox:run({ "--no-prompt", "-e", `package.cpath = "{cpath}"; require("fast_hash")` }, { cwd = elsewhere })
+		proc.write(`{elsewhere}/.luaurc`, `\{ "aliases": \{ "fast_hash": "{copy}/fast_hash/target/release/libfast_hash" } }`)
+		proc.write(`{elsewhere}/main.luau`, 'require("@fast_hash")')
+		res = sandbox:run({ "--no-prompt", "main.luau" }, { cwd = elsewhere })
 		spec.ok(res.code ~= 0 and spec.contains(res.flat_stderr, 'permission denied for module "fast_hash"'), res)
 	end)
 

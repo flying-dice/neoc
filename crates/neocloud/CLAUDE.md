@@ -34,7 +34,7 @@ how to verify a change, the traps found so far, and what remains before rc1.
     apps per repository) and has an auto-deploy switch (off: pick the version). The **webhook only triggers the
     fetch**: a secret URL per app, nothing in a delivery is read or trusted, so no per-host signature schemes. Raw-source deploys from git were
     tried and dropped: apps with a build step need an artifact;
-  - telemetry takes **Luau adapters only**. The adapter runtime is neoc plus cpath; native modules come later, and
+  - telemetry takes **Luau adapters only**. The adapter runtime is neoc; native modules come later (for apps, in an `.app.ntar`, NEOC-768), and
     the WASM adapters were dropped.
 - **Resource URIs:** apps import canonical `kv://`, `sql://`, `queue://` and `ipc://` addresses with `require`. A
   `resource_allowlist` admits literals and globs. The provider's active manifest must share the resource with the
@@ -168,7 +168,7 @@ Rules for these runs:
    accent-aware for every app and not only where `COLLATE pg_c_utf8` is written out.
 3. **Binary assets in bundles.** Files are text only today; `neocloud deploy` and `dev` skip anything that isn't
    UTF-8.
-4. **Native modules (cpath) for adapters, and more adapter-capable ports** (only telemetry today).
+4. **Native modules for apps and adapters (in an `.app.ntar`, NEOC-768), and more adapter-capable ports** (only telemetry today).
 5. **Not yet built:** streaming responses and WebSockets, multi-tenant auth, an egress policy for apps' own
    `@neoc/http`, and binding-level API docs.
 

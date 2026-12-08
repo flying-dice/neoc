@@ -223,8 +223,8 @@ impl LuteRequirer {
         self
     }
 
-    /// Finds native libraries where a `.luau` file would resolve, and loads them with `libraries`: the same lookup as
-    /// `package.cpath` makes (the permission for the library's name, the ABI check, `luaopen_<name>`).
+    /// Finds native libraries where a `.luau` file would resolve, and loads them with `libraries` (the permission for the
+    /// library's name, the ABI check, `luaopen_<name>`).
     #[must_use]
     pub(crate) fn finding_libraries(mut self, libraries: Arc<Natives>) -> Self {
         self.libraries = Some(libraries);
@@ -233,7 +233,7 @@ impl LuteRequirer {
 
     /// The file of the file system the native loader opens for `file`, when `file` is a native library the engine can
     /// open: a path with this platform's library extension that the source puts on the file system
-    /// ([`ModuleSource::library_file`]: the file system's own path, or a package's library where it was extracted;
+    /// ([`ModuleSource::library_file`]: the file system's own path, or a compiled executable's library where it was extracted;
     /// never a path of the working directory for an archive) and that the native loader finds there.
     fn library_file(&self, file: &str) -> Option<String> {
         if !file.strip_suffix(NATIVE_EXTENSION).is_some_and(|rest| rest.ends_with('.')) {

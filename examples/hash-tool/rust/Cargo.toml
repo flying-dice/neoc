@@ -4,9 +4,9 @@ name = "hash_tool"
 version = "0.1.0"
 edition = "2024"
 
-# The lib name is the Lua module name: require("hash_tool") looks for libhash_tool.dylib (.so on Linux) on
-# package.cpath (main.luau puts cargo's output there), and calls the luaopen_hash_tool that
-# neoc_module::module!(hash_tool, api) in src/lib.rs makes. Keep the three in sync.
+# The lib name is the Lua module name: cargo writes libhash_tool.dylib (.so on Linux), which .luaurc names as the alias
+# @hash_tool, and require("@hash_tool") calls the luaopen_hash_tool that neoc_module::module!(hash_tool, api) in src/lib.rs makes.
+# Keep the three in sync.
 [lib]
 name = "hash_tool"
 crate-type = ["cdylib"]

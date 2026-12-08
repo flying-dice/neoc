@@ -48,7 +48,7 @@ Reports go to `out/` beside kit.toml.
 | `profile OPERATION [--side neoc\|REFERENCE\|all] [--iterations N] [--perf] [--save-baseline NAME \| --baseline NAME]` | Callgrind instructions per call (N calls minus none, so start-up cancels out), the functions that cost most per call, an annotated listing, and with `--perf` a perf sample and an inferno flamegraph. Baselines go to `out/baselines/`. |
 | `build` | Builds and checks the library, prints each side's environment. |
 | `doctor [--strict]` | First the module's [names](#reserved-names) (a reserved name, or an `@` in a grant, is always a refusal, exit 2), then the kit's NeoC and the module's pins checked against it, then the [DRY rules](#dry-rules): broken ones are warnings, and with `--strict` a refusal (exit 2). Builds nothing; the reusable workflows run `doctor --strict` first. |
-| `neoc ARGS...` | The image's neoc with the built module on `LUA_CPATH`. |
+| `neoc ARGS...` | The image's neoc, after building the module. A script requires the module through an alias to the built library, `bench/out/lib/module/lib<name>` (the kit logs the path): neoc finds a native library only through an alias or a path. The bench and the spec give the alias `@<name>` themselves. |
 | `lute ARGS...` | The pinned Lute (`LUTE`, or `lute` in kit.toml), to try a reference script. |
 | `luajit ARGS...`, `resty ARGS...` | OpenResty with a reference loadable (`KIT_REFERENCE`, default the first). |
 | `sh` | A shell in the image. |
@@ -371,7 +371,9 @@ kind = "lute"          # a Luau script on the pinned Lute (recommended for a neo
 
 `bench.lua` lists the operations with the [harness](harness.lua), which runs unchanged under neoc (Luau), Lute (Luau)
 and LuaJIT: `harness.run({ { name = "decode", fn = json.decode, input = text, check = optional } })`. A `nil` fn means
-that side has no such operation (reported, not gated). `check` turns a result into what both sides must agree on.
+that side has no such operation (reported, not gated). Under neoc, `bench.lua` requires the module through its alias,
+`require("@<name>")`, which the kit points at the built library (a `.luaurc` above the run folder; one in the bench
+folder wins). `check` turns a result into what both sides must agree on.
 A `lute` reference lists its operations the same way in its own script.
 
 ## Build and test the kit
