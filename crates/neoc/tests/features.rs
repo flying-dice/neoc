@@ -791,32 +791,112 @@ fn file_mentions(cli: &mut Cli, path: String, text: String) {
     );
 }
 
-/// Puts this checkout's type definitions (`crates/neoc-vm/types`) where the project's `.luaurc` aliases `neoc` to (its
-/// parent folder): where `lute pkg install` puts the `neoc-types` package the project depends on.
-#[given(regex = r"^the types package is installed in `([^`]+)`$")]
-fn types_installed(cli: &mut Cli, folder: String) {
-    fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
-        fs::create_dir_all(to).unwrap();
-        for entry in fs::read_dir(from).unwrap().flatten() {
+/// Installs the `neoc-types` package the project's `loom.config.luau` names with the pinned Lute's `lute pkg install`,
+/// as a user does, from a stand-in for GitHub on this machine: it serves this checkout's `tooling/neoc-types/types` as
+/// the archive of the tag the release workflow adds (`/archive/<rev>.zip`, one top folder, as GitHub lays it out) and
+/// answers anything else with 404, so the install passes only when the project pins the revision this neoc's types are
+/// published at. Only the `source` the project names is pointed at it.
+#[given(regex = r"^the types package is installed in `([^`]+)` with the pinned Lute$")]
+fn types_installed_with_lute(cli: &mut Cli, folder: String) {
+    use std::io::{BufRead as _, BufReader};
+    let project = cli.work().join(folder);
+    let loom_path = project.join("loom.config.luau");
+    let loom = fs::read_to_string(&loom_path).unwrap();
+    let rev = loom
+        .split("rev = \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("loom.config.luau pins a rev")
+        .to_owned();
+    let source = "https://github.com/flying-dice/neoc";
+    assert!(loom.contains(source), "{loom}");
+
+    let types = PathBuf::from(REPO).join("tooling/neoc-types/types");
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let mut pending = vec![types.clone()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir).unwrap().flatten() {
             let path = entry.path();
             if path.is_dir() {
-                copy_tree(&path, &to.join(entry.file_name()));
-            } else {
-                fs::copy(&path, to.join(entry.file_name())).unwrap();
+                pending.push(path);
+                continue;
             }
+            let inside = path
+                .strip_prefix(&types)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            writer
+                .start_file(
+                    format!("neoc-types-{rev}/{inside}"),
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .unwrap();
+            writer.write_all(&fs::read(&path).unwrap()).unwrap();
         }
     }
-    let project = cli.work().join(folder);
-    let luaurc: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(project.join(".luaurc")).unwrap()).unwrap();
-    let neoc = luaurc["aliases"]["neoc"]
-        .as_str()
-        .expect("the .luaurc aliases neoc");
-    let target = project.join(neoc).parent().unwrap().to_path_buf();
-    copy_tree(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../neoc-vm/types"),
-        &target,
+    let archive = writer.finish().unwrap().into_inner();
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let wanted = format!("/archive/{rev}.zip");
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let server = {
+        let (asked, wanted) = (asked.clone(), wanted.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                if reader.read_line(&mut request).is_err() {
+                    continue;
+                }
+                let path = request.split_whitespace().nth(1).unwrap_or("").to_owned();
+                if path == "/stop" {
+                    break;
+                }
+                let mut header = String::new();
+                while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
+                    header.clear();
+                }
+                let (status, body): (&str, &[u8]) = if path == wanted {
+                    ("200 OK", &archive)
+                } else {
+                    ("404 Not Found", b"")
+                };
+                asked.lock().unwrap().push(path);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/zip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(body);
+            }
+        })
+    };
+    fs::write(
+        &loom_path,
+        loom.replace(source, &format!("http://{address}")),
+    )
+    .unwrap();
+    let installed = Command::new(pinned_lute())
+        .args(["pkg", "install"])
+        .current_dir(&project)
+        .stdin(Stdio::null())
+        .output();
+    let _ = std::net::TcpStream::connect(address)
+        .and_then(|mut stop| stop.write_all(b"GET /stop HTTP/1.1\r\n\r\n"));
+    server.join().unwrap();
+    let installed = installed.unwrap();
+    assert!(
+        installed.status.success(),
+        "lute pkg install failed (it asked for {:?}; {wanted} is published):\n{}{}",
+        asked.lock().unwrap(),
+        String::from_utf8_lossy(&installed.stdout),
+        String::from_utf8_lossy(&installed.stderr)
     );
+    // back to the project as neoc wrote it
+    fs::write(&loom_path, loom).unwrap();
 }
 
 /// luau-lsp: on `PATH`, else `~/.local/bin/luau-lsp`. `@needs-luau-lsp` scenarios fail without it, never skip; a lane

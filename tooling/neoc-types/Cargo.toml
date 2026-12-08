@@ -1,0 +1,26 @@
+[package]
+name = "neoc-types"
+description = "The luau-lsp type definitions of every neoc runtime API, generated from the modules' Rust; published per release as the neoc-types package"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_types"
+path = "src/lib.rs"
+
+[dependencies]
+neoc-vm = { workspace = true }
+neoc-vm-lute = { workspace = true }
+mlua-ir = { workspace = true }
+mlua-ir-gen = { workspace = true }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
+
+[lints]
+workspace = true

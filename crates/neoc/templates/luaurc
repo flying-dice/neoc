@@ -1,7 +1,7 @@
 {
 	"languageMode": "strict",
 	"aliases": {
-		"neoc": "./Packages/neoc-types@{{types_rev}}/crates/neoc-vm/types/neoc",
-		"lute": "./Packages/neoc-types@{{types_rev}}/crates/neoc-vm/types/lute"
+		"neoc": "./Packages/neoc-types@{{types_rev}}/neoc",
+		"lute": "./Packages/neoc-types@{{types_rev}}/lute"
 	}
 }

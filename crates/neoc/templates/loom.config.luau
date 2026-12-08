@@ -1,6 +1,7 @@
 -- The project's Lute packages: `lute pkg install` puts them in Packages/.
--- neoc-types holds the type definitions of the runtime's APIs at the neoc this project was made with; .luaurc and
--- .vscode/settings.json point into it. When you upgrade neoc, change its rev and those two paths to match.
+-- neoc-types holds the type definitions of the runtime's APIs, tagged types-v<version> for each neoc release, here the
+-- neoc this project was made with. .luaurc and .vscode/settings.json point into it: when you upgrade neoc, change rev
+-- and those paths to the new version.
 return {
 	package = {
 		name = "{{name}}",

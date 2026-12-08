@@ -1,7 +1,7 @@
 {
 	"languageMode": "strict",
 	"aliases": {
-		"neoc": "../../types/neoc",
-		"lute": "../../types/lute"
+		"neoc": "../../../../tooling/neoc-types/types/neoc",
+		"lute": "../../../../tooling/neoc-types/types/lute"
 	}
 }

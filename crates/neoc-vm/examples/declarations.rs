@@ -1,6 +1,6 @@
 //! Writes the declarations of every module: `cargo run -p neoc-vm --example declarations -- <dir>`
-//! (`schema.json`, `types.d.ts`, and the luau-lsp type definitions under `types/`, one file per module; with no
-//! directory, the schema on stdout).
+//! (`schema.json` and `types.d.ts`; with no directory, the schema on stdout). The luau-lsp type definitions are
+//! `tooling/neoc-types`'s.
 
 use std::path::PathBuf;
 
@@ -13,12 +13,5 @@ fn main() -> std::io::Result<()> {
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("schema.json"), schema + "\n")?;
     std::fs::write(dir.join("types.d.ts"), neoc_vm::declarations::typescript())?;
-    for (path, text) in neoc_vm::types::tree() {
-        let file = dir.join("types").join(path);
-        if let Some(folder) = file.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        std::fs::write(file, text)?;
-    }
     Ok(())
 }

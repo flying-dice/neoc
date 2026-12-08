@@ -333,7 +333,7 @@ pub fn run(args: &Init) -> Result<(), String> {
         Some(dir) => format!("{dir}/"),
     };
     let dependency = neoc_module_dependency(&args.dir.join(&crate_dir));
-    let types_rev = types_rev(env!("NEOC_RELEASE_TAG"), env!("NEOC_GIT_REV"));
+    let types_rev = types_rev(env!("CARGO_PKG_VERSION"));
     let vars = [
         ("name", name.as_str()),
         ("module", module.as_str()),
@@ -396,15 +396,11 @@ fn neoc_module_dependency(crate_dir: &Path) -> String {
     )
 }
 
-/// The revision of the `neoc-types` package that matches this neoc: its release tag (`v0.3.0`), else the commit it was
-/// built from (a development build: that commit must be on GitHub for `lute pkg install` to fetch it), else the
-/// repository's default branch.
-fn types_rev(tag: &str, rev: &str) -> String {
-    [tag, rev]
-        .into_iter()
-        .find(|r| !r.is_empty())
-        .unwrap_or("main")
-        .to_owned()
+/// The revision of the `neoc-types` package that matches a neoc of `version`: the tag each release adds beside its
+/// own, `types-v<version>`, on a commit that holds only the type definitions (decision 040). It never moves, and a
+/// development build pins the version it will be released as.
+fn types_rev(version: &str) -> String {
+    format!("types-v{version}")
 }
 
 /// The git dependency a build of neoc outside the checkout pins: its release tag (`v0.3.0`, published, so a fresh
@@ -663,10 +659,8 @@ mod tests {
     }
 
     #[test]
-    fn the_types_are_pinned_to_the_release_tag_else_the_commit_else_the_default_branch() {
-        assert_eq!(types_rev("v0.4.0", "abc123"), "v0.4.0");
-        assert_eq!(types_rev("", "abc123"), "abc123");
-        assert_eq!(types_rev("", ""), "main");
+    fn the_types_are_pinned_to_the_types_tag_of_this_neocs_version() {
+        assert_eq!(types_rev("0.4.0"), "types-v0.4.0");
     }
 
     #[test]
@@ -674,21 +668,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vars = [
             ("name", "x"),
-            ("types_rev", "v9.9.9"),
+            ("types_rev", "types-v9.9.9"),
             ("repository", "https://github.com/o/r"),
         ];
         write(dir.path(), Kind::App, &vars).unwrap();
         let read = |path: &str| std::fs::read_to_string(dir.path().join(path)).unwrap();
         let loom = read("loom.config.luau");
         assert!(
-            loom.contains("name = \"neoc-types\"") && loom.contains("rev = \"v9.9.9\""),
+            loom.contains("name = \"neoc-types\"") && loom.contains("rev = \"types-v9.9.9\""),
             "{loom}"
         );
         assert!(
             loom.contains("source = \"https://github.com/o/r\""),
             "{loom}"
         );
-        let types = "Packages/neoc-types@v9.9.9/crates/neoc-vm/types";
+        let types = "Packages/neoc-types@types-v9.9.9";
         assert!(
             read(".luaurc").contains(&format!("\"./{types}/neoc\"")),
             "{}",

@@ -241,7 +241,7 @@ fn a_rust_scaffold_says_a_development_builds_commit_must_be_pushed_and_a_luau_on
 }
 
 /// luau-lsp: the first on `PATH`, else `~/.local/bin/luau-lsp`, as the strict-mode check of the runtime's scripts
-/// looks for it (`crates/neoc-vm/tests/it/strict_luau.rs`). `None` when it is not installed, unless
+/// looks for it (`tooling/neoc-types/tests/strict_luau.rs`). `None` when it is not installed, unless
 /// `NEOC_REQUIRE_LUAU_LSP` is set, which makes a missing luau-lsp a failure (a skipped check is not a pass).
 fn luau_lsp() -> Option<PathBuf> {
     let found = std::env::var_os("PATH")
@@ -268,7 +268,7 @@ fn install_types(project: &Path) -> PathBuf {
         serde_json::from_str(&fs::read_to_string(project.join(".luaurc")).unwrap()).unwrap();
     let neoc = luaurc["aliases"]["neoc"].as_str().unwrap();
     let target = project.join(neoc).parent().unwrap().to_path_buf();
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neoc-vm/types");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tooling/neoc-types/types");
     copy_tree(&source, &target);
     target
 }

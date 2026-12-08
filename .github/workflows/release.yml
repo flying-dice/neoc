@@ -7,7 +7,8 @@ name: Release
 # Assets: one `neoc-<target>` binary per platform, one `neocloud-<target>`
 # binary per Linux and macOS platform (NeoCloud, with its console embedded),
 # `neoc-module-abi.txt` (the native module ABI every binary loads) and
-# `SHA256SUMS`. A native module repo downloads the neoc binary for its runner
+# `SHA256SUMS`. Beside the release tag, `types-vX.Y.Z` tags a commit holding
+# only the type definitions, the `neoc-types` package a project installs. A native module repo downloads the neoc binary for its runner
 # and builds against `neoc-module` at the same tag (see
 # crates/neoc-module/README.md).
 #
@@ -173,6 +174,31 @@ jobs:
           path: artifacts/
           retention-days: 7
           if-no-files-found: error
+
+  # The type definitions as their own package (decision 040): a commit that holds only tooling/neoc-types/types, at its
+  # root and with no parent, tagged types-<tag>. `neoc init` pins it at its own version and `lute pkg install` fetches
+  # the archive of that tag, so a project downloads the definitions and nothing else. Published with the binaries.
+  types:
+    name: publish types package
+    needs: [build, build-windows-x86_64]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag the types tree
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          tree="$(git rev-parse "$GITHUB_SHA:tooling/neoc-types/types")"
+          commit="$(git commit-tree "$tree" -m "neoc-types ${GITHUB_REF_NAME#v}: the type definitions of neoc $GITHUB_REF_NAME ($GITHUB_SHA)")"
+          git tag "types-$GITHUB_REF_NAME" "$commit"
+          git push origin "refs/tags/types-$GITHUB_REF_NAME"
 
   release:
     name: publish release

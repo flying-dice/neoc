@@ -4,7 +4,7 @@ Every runtime API neoc offers has a type definition: each `@neoc/*` module, each
 
 ## Get them
 
-The types ship outside the runtime, as the `neoc-types` package at each neoc release's version. A project depends on it the way a Node project depends on `@types/node`: neoc 0.4.0 pairs with neoc-types `v0.4.0`. A new project already has the dependency:
+The types ship outside the runtime, as the `neoc-types` package at each neoc release's version. A project depends on it the way a Node project depends on `@types/node`: neoc 0.4.0 pairs with neoc-types `types-v0.4.0`. A new project already has the dependency:
 
 ```sh
 neoc init my-app --kind app      # or --kind luau-lib
@@ -23,7 +23,7 @@ return {
 		dependencies = {
 			neoc_types = {
 				name = "neoc-types",
-				rev = "v0.4.0", -- the neoc you run
+				rev = "types-v0.4.0", -- the neoc you run
 				source = "https://github.com/flying-dice/neoc",
 				sourceKind = "github",
 			},
@@ -32,7 +32,7 @@ return {
 }
 ```
 
-`lute pkg install` puts the package in `Packages/neoc-types@v0.4.0/`. The set is in its `crates/neoc-vm/types/` folder ([decision 040](../../crates/neoc/requirements/decisions/040-type-definitions-ship-as-a-package-a-project-installs.md)):
+`lute pkg install` puts the package in `Packages/neoc-types@types-v0.4.0/`. Each release tags it as `types-v<version>`, a commit holding only the definitions ([decision 040](../../crates/neoc/requirements/decisions/040-type-definitions-ship-as-a-package-a-project-installs.md)):
 
 | File | What it types |
 | --- | --- |
@@ -50,8 +50,8 @@ When you upgrade neoc, change `rev` and the two paths below to the new version, 
 {
 	"languageMode": "strict",
 	"aliases": {
-		"neoc": "./Packages/neoc-types@v0.4.0/crates/neoc-vm/types/neoc",
-		"lute": "./Packages/neoc-types@v0.4.0/crates/neoc-vm/types/lute"
+		"neoc": "./Packages/neoc-types@types-v0.4.0/neoc",
+		"lute": "./Packages/neoc-types@types-v0.4.0/lute"
 	}
 }
 ```
@@ -65,7 +65,7 @@ VS Code (`.vscode/settings.json`, which `neoc init` writes):
 	"luau-lsp.platform.type": "standard",
 	"luau-lsp.sourcemap.enabled": false,
 	"luau-lsp.fflags.enableNewSolver": true,
-	"luau-lsp.types.definitionFiles": { "neoc": "Packages/neoc-types@v0.4.0/crates/neoc-vm/types/globals.d.luau" }
+	"luau-lsp.types.definitionFiles": { "neoc": "Packages/neoc-types@types-v0.4.0/globals.d.luau" }
 }
 ```
 
@@ -76,7 +76,7 @@ An agent or a CI step, from the project folder:
 
 ```sh
 luau-lsp analyze --platform=standard --flag:LuauSolverV2=true \
-  --definitions:@neoc=Packages/neoc-types@v0.4.0/crates/neoc-vm/types/globals.d.luau main.luau
+  --definitions:@neoc=Packages/neoc-types@types-v0.4.0/globals.d.luau main.luau
 ```
 
 ## Read a module's types

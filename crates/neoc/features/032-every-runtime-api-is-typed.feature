@@ -1,4 +1,4 @@
-@story-032 @needs-luau-lsp
+@story-032 @needs-luau-lsp @needs-lute
 Feature: Every runtime API is typed in my editor
   As a script author or a coding agent
   I want every runtime API typed
@@ -7,14 +7,15 @@ Feature: Every runtime API is typed in my editor
   Story: [032 Every runtime API is typed in my editor](../requirements/stories/032-every-runtime-api-is-typed.md)
 
   The type definitions ship outside the runtime, as the `neoc-types` package a project installs with `lute pkg install`
-  (decision 040). Here the package is put in place from this checkout, where `lute pkg install` would put it. luau-lsp
-  checks the way an editor opened on the project does: the `.luaurc` the project holds, and the platform, solver and
-  definitions files its `.vscode/settings.json` names.
+  (decision 040). Here the pinned Lute's `lute pkg install` installs it in a project `neoc init` wrote, from a stand-in
+  for GitHub that serves this checkout's types as the archive of the `types-v<version>` tag a release adds, and nothing
+  else. luau-lsp checks the way an editor opened on the project does: the `.luaurc` the project holds, and the platform,
+  solver and definitions files its `.vscode/settings.json` names.
 
   @ac-1 @ac-3
   Scenario Outline: A project neoc init writes is typed with nothing more to set up
     Given I have run neoc init proj --kind <kind>
-    And the types package is installed in `proj`
+    And the types package is installed in `proj` with the pinned Lute
     And a file `proj/typed.luau` containing:
       """
       --!strict
@@ -52,12 +53,13 @@ Feature: Every runtime API is typed in my editor
     And stdout contains `run `lute pkg install` in proj`
     And the file `proj/loom.config.luau` mentions `name = "neoc-types"`
     And the file `proj/loom.config.luau` mentions `source = "https://github.com/flying-dice/neoc"`
-    And the file `proj/.luaurc` mentions `/crates/neoc-vm/types/neoc"`
+    And the file `proj/loom.config.luau` mentions `rev = "types-v`
+    And the file `proj/.luaurc` mentions `"./Packages/neoc-types@types-v`
 
   @ac-3
   Scenario: A task body and a fallible call check as the runtime has them
     Given I have run neoc init proj --kind app
-    And the types package is installed in `proj`
+    And the types package is installed in `proj` with the pinned Lute
     And a file `proj/main.luau` containing:
       """
       --!strict

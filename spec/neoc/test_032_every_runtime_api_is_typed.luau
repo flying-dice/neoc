@@ -14,11 +14,11 @@ return function(spec)
 		local loom = proc.read(sandbox.work .. "/proj/loom.config.luau")
 		local rev = string.match(loom, 'rev = "([^"]+)"')
 		spec.ok(rev ~= nil, loom)
-		-- a release pins its tag; a development build pins the commit it was built from
+		-- the tag each release adds for the types, which never moves
 		local version = sandbox:neoc({ "--version" })
 		spec.eq(version.code, 0, version)
-		local tag = string.match(version.stdout, "(%d+%.%d+%.%d+)")
-		spec.ok(rev == `v{tag}` or string.match(rev, "^%x+$") ~= nil or rev == "main", { rev = rev, version = version.stdout })
-		spec.has(proc.read(sandbox.work .. "/proj/.luaurc"), `Packages/neoc-types@{rev}/crates/neoc-vm/types/neoc`)
+		local semver = string.match(version.stdout, "(%d+%.%d+%.%d+)")
+		spec.eq(rev, `types-v{semver}`, { version = version.stdout })
+		spec.has(proc.read(sandbox.work .. "/proj/.luaurc"), `"./Packages/neoc-types@{rev}/neoc"`)
 	end)
 end

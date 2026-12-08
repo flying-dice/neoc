@@ -241,7 +241,7 @@ jobs:
           scripts/lute.sh --version
           scripts/lute.sh run scripts/lute-tests.cache-check.luau
       # luau-lsp (pinned, sha256-verified) for the strict-mode type checks: the runtime's scripts against the generated
-      # type definitions (crates/neoc-vm/tests/it/strict_luau.rs) and a project `neoc init` writes
+      # type definitions (tooling/neoc-types/tests/strict_luau.rs) and a project `neoc init` writes
       # (crates/neoc/tests/init.rs). The Linux lane installs it and sets NEOC_REQUIRE_LUAU_LSP, so a missing luau-lsp
       # fails those checks there instead of skipping them; the other lanes skip them, saying so. The `@needs-luau-lsp`
       # features (story 032) fail without it, so the other lanes leave them out by tag (below).

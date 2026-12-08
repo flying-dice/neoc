@@ -194,8 +194,8 @@ return function(spec)
 			spec.has(loom, 'source = "https://github.com/flying-dice/neoc"')
 			spec.has(loom, 'sourceKind = "github"')
 			local rev = string.match(loom, 'rev = "([^"]+)"')
-			spec.ok(rev ~= nil and rev ~= "", loom)
-			local types = `Packages/neoc-types@{rev}/crates/neoc-vm/types`
+			spec.ok(rev ~= nil and string.match(rev, "^types%-v%d+%.%d+%.%d+") ~= nil, loom)
+			local types = `Packages/neoc-types@{rev}`
 			local rc = spec.json.deserialize(proc.read(root .. "/.luaurc"))
 			spec.eq(rc.languageMode, "strict")
 			spec.eq(rc.aliases, { neoc = `./{types}/neoc`, lute = `./{types}/lute` })
