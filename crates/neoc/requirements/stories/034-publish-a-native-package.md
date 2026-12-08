@@ -15,7 +15,7 @@ As a native module author, I want to publish my module once with a binary for ea
 4. A Luau package that depends on a native package names it as a dependency; installing it brings the native package in, and the Luau package ships no binaries.
 5. After installing, one step gives the developer the aliases and this machine's binary, so `neoc run main.luau` works in the project folder, and pins every target's binary in `neoc.lock.json`.
 
-**Status today:** not met in neoc. The proof of concept meets all five, with Lute v1.0.0's Loom as the installer, for `fast_hash` and for simd_json's published v0.1.0 release (steps 0, 1, 10 and 11). The installer will follow the Lute NeoC pins. Jira: [NEOC-755](https://flying-dice.atlassian.net/browse/NEOC-755).
+**Status today:** not met in neoc. NeoC's `native-module-release` workflow now also writes `neoc-<name>-<version>.package.zip` from the per-target archives (criteria 1 and 3, for modules with no Luau of their own; checked against simd_json's v0.1.0 archives, not yet run in a release). The proof of concept meets all five, with Lute v1.0.0's Loom as the installer, for `fast_hash` and for simd_json's published v0.1.0 release (steps 0, 1, 10 and 11). The installer will follow the Lute NeoC pins. Jira: [NEOC-755](https://flying-dice.atlassian.net/browse/NEOC-755).
 
 ## Related
 

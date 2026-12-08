@@ -6,6 +6,8 @@ name: Native module release
 #
 #   neoc-<name>-<version>-<target>.tar.gz    neoc-<name>.<so|dylib>, types/<name>.d.luau, manifest.json
 #   neoc-<name>-<version>-<target>.tar.gz.sha256
+#   neoc-<name>-<version>.package.zip       loom.config.luau (each archive's URL and sha256) and types/<name>.d.luau:
+#                                           the native package an app installs (decision 040, design 009)
 #
 # manifest.json: name, version, target, abi (what `neoc module check` read from the library), neoc (the NeoC release),
 # library and types (paths in the archive). Each library is checked with the neoc release binary for its target, then
@@ -288,6 +290,44 @@ jobs:
           pattern: neoc-${{ needs.pins.outputs.name }}-*
           path: dist
           merge-multiple: true
+      - name: Write the native package (decision 040, design 009)
+        # neoc-<name>-<version>.package.zip: the package an app installs, holding only loom.config.luau (native.abi and
+        # one release archive per target, with its sha256) and the types. Made from the archives above alone, so
+        # installing never downloads the module's source.
+        env:
+          NAME: ${{ needs.pins.outputs.name }}
+          VERSION: ${{ needs.pins.outputs.version }}
+        shell: python3 {0}
+        run: |
+          import hashlib, io, json, os, tarfile, zipfile
+          name, version, repo, tag = (os.environ[k] for k in ("NAME", "VERSION", "GITHUB_REPOSITORY", "GITHUB_REF_NAME"))
+          targets = {"x86_64-unknown-linux-gnu": "linux_x64", "aarch64-unknown-linux-gnu": "linux_arm64",
+                     "aarch64-apple-darwin": "macos_arm64"}
+          def luau(v, ind=0):
+              pad = "\t" * ind
+              if isinstance(v, dict):
+                  if not v:
+                      return "{}"
+                  return "{\n" + ",\n".join(f"{pad}\t{k} = {luau(x, ind + 1)}" for k, x in v.items()) + f",\n{pad}}}"
+              return json.dumps(v)
+          binaries, abis, types = {}, set(), None
+          for triple, target in targets.items():
+              asset = f"neoc-{name}-{version}-{triple}.tar.gz"
+              data = open(f"dist/{asset}", "rb").read()
+              published = open(f"dist/{asset}.sha256").read().split()[0]
+              assert hashlib.sha256(data).hexdigest() == published, f"{asset} does not match its .sha256"
+              with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+                  manifest = json.load(tar.extractfile("manifest.json"))
+                  types = types or (manifest["types"], tar.extractfile(manifest["types"]).read())
+              abis.add(manifest["abi"])
+              binaries[target] = {"url": f"https://github.com/{repo}/releases/download/{tag}/{asset}", "sha256": published}
+          assert len(abis) == 1, f"the archives were built for different ABIs: {sorted(abis)}"
+          package = {"package": {"name": name, "version": version, "dependencies": {}},
+                     "native": {"module": name, "alias": f"{name}_native", "abi": abis.pop(), "binaries": binaries}}
+          with zipfile.ZipFile(f"dist/neoc-{name}-{version}.package.zip", "w") as z:
+              z.writestr(f"{name}-{version}/loom.config.luau", "return " + luau(package) + "\n")
+              z.writestr(f"{name}-{version}/{types[0]}", types[1])
+          print(luau(package))
       - name: Attach the archives and checksums
         env:
           GH_TOKEN: ${{ github.token }}
