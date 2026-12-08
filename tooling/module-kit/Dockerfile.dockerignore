@@ -40,5 +40,5 @@ _docs
 AGENTS.md
 CLAUDE.md
 
-# The kit copies neoc-kit and harness.lua; its example module is mounted at run time, never built into the image.
+# The kit copies neoc-kit, its Luau files and harness.lua; its example module is mounted at run time, never built into the image.
 tooling/module-kit/example
