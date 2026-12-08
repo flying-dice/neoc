@@ -178,4 +178,22 @@ t.test("replay archived decisions from raw timings", function()
 	end
 end)
 
+t.test("a control written with the default arguments is accepted by the candidate run", function()
+	local host = run.host_info()
+	local builds = pylib.ordered({ baseline = { sha256 = "abc" }, candidate = { sha256 = "def" } }, { "baseline", "candidate" })
+	local report = pylib.ordered({
+		host = host,
+		control = true,
+		builds = builds,
+		target_sample_ms = run.TARGET_NS // 1000000,
+		grants = pylib.array({}),
+		rounds = run.ROUNDS,
+		max_iterations = run.MAX_ITERATIONS,
+	}, { "host", "control", "builds", "target_sample_ms", "grants", "rounds", "max_iterations" })
+	local read_back = pylib.loads(pylib.dumps(report, { indent = 2 }))
+	local defaults = { grant = {}, sample_ms = run.TARGET_NS // 1000000, max_iterations = run.MAX_ITERATIONS }
+	t.assertTrue(run.control_usable(read_back, builds, run.host_info(), defaults))
+	t.assertFalse(run.control_usable(read_back, builds, run.host_info(), { grant = { "@neoc/fs" }, sample_ms = defaults.sample_ms, max_iterations = defaults.max_iterations }))
+end)
+
 t.run()

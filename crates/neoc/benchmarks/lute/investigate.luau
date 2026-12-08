@@ -63,7 +63,7 @@ function investigate.check(workload, runtimes, cwd, env)
 	local outputs = {}
 	for _, runtime in runtimes do
 		local argv = paired.command(runtime.kind, runtime.path, workload.script, paired.script_args(workload, "check"))
-		local code, out, err = paired.execute(argv, cwd, env)
+		local code, out, err = paired.execute(argv, cwd, env, true)
 		if code ~= 0 then
 			error(paired.workload_error(`{runtime.name} exited {code}: {string.sub(err, -500)}`), 0)
 		end

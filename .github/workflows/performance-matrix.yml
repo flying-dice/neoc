@@ -46,9 +46,11 @@ jobs:
       - run: pip install -r spec/requirements.txt
       - name: Test the measurement and evidence gates
         run: |
-          for test in test_bench test_accept test_grade_libraries test_ratio_lanes platform/test_measure; do
+          for test in test_bench test_accept test_grade_libraries test_ratio_lanes test_cli_cases platform/test_measure ../../../neoc/benchmarks/lib/test_pylib; do
             "$GITHUB_WORKSPACE/scripts/lute.sh" run crates/neocloud/benchmarks/features/$test.luau
           done
+          # compose's `measure` service still runs platform/measure.py (an image with Python and no Lute)
+          (cd crates/neocloud/benchmarks/features/platform && python3 -B -m unittest test_measure.py)
       - run: ${{ github.workspace }}/scripts/lute.sh run crates/neocloud/benchmarks/features/bench.luau validate --out "$RUNNER_TEMP/inventory"
       - name: Verify the published coverage matrix
         if: github.event_name == 'push' || inputs.mode == 'check'

@@ -156,4 +156,10 @@ t.test("a relative runtime path is made absolute once and a bare name is left fo
 	t.assertEqual(investigate.parse_runtime("n=neoc:/opt/neoc").path, "/opt/neoc")
 end)
 
+t.test("a check's large output is captured whole", function()
+	local code, out = paired.execute({ "sh", "-c", "yes a | head -c 600000" }, nil, nil, true)
+	t.assertEqual(code, 0)
+	t.assertEqual(#out, 600000)
+end)
+
 t.run()

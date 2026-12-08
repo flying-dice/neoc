@@ -44,6 +44,7 @@ jobs:
         run: |
           "$GITHUB_WORKSPACE/scripts/lute.sh" run test_regression.luau
           bash -n run.sh
+          bash -n measure.sh
           "$GITHUB_WORKSPACE/scripts/lute.sh" run select.luau
 
   measure:
@@ -113,7 +114,7 @@ jobs:
       - name: Measure the candidate ten-app workload
         working-directory: crates/neocloud/benchmarks/openresty/neighbors
         run: |
-          ./run.sh
+          ./measure.sh
           "$GITHUB_WORKSPACE/scripts/lute.sh" run "$GITHUB_WORKSPACE/crates/neocloud/benchmarks/openresty/neighbors/regression.luau" "$BENCH_RESULTS" \
             --operation "$NEIGHBOR_NOISE_OPERATION" --profile github-hosted-ubuntu-24.04-x64-4cpu \
             --cpu-model "$(awk -F': ' '/^model name/{print $2;exit}' /proc/cpuinfo)" \
@@ -156,10 +157,13 @@ jobs:
           BENCH_NEO_IMAGE: neocloud:neighbors-accepted
         run: |
           export BENCH_RESULTS="$NEIGHBOR_OUTPUT/replay/trials"
-          ./run.sh
+          control="$GITHUB_WORKSPACE/control-src/crates/neocloud/benchmarks/openresty/neighbors"
+          # the accepted revision's own run.sh, with this checkout's Luau report
+          NEIGHBOR_SOURCE="$control" "$GITHUB_WORKSPACE/crates/neocloud/benchmarks/openresty/neighbors/measure.sh"
           "$GITHUB_WORKSPACE/scripts/lute.sh" run "$GITHUB_WORKSPACE/crates/neocloud/benchmarks/openresty/neighbors/regression.luau" "$BENCH_RESULTS" \
             --operation "$NEIGHBOR_NOISE_OPERATION" --profile github-hosted-ubuntu-24.04-x64-4cpu \
             --cpu-model "$(awk -F': ' '/^model name/{print $2;exit}' /proc/cpuinfo)" \
+            --fixtures "$control" \
             --snapshot "$NEIGHBOR_OUTPUT/replay/baseline.json"
       - name: Grade the same-runner replay
         if: steps.control.outputs.source != ''

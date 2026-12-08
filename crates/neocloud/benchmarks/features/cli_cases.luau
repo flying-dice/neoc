@@ -4,9 +4,9 @@
 --   scripts/lute.sh run crates/neocloud/benchmarks/features/cli_cases.luau --neoc-bin PATH --runner R --revision SHA \
 --       --image-id ID --out DIR [--resty-bin PATH] [--baseline FILE] [--rounds N] [--tolerance X] [--noise-floor-ms X]
 --
--- Lute v1.0.0's `process.run` has no timeout and no stdin handle: a trial runs under `timeout 30` where the system
--- has it (the Python `timeout=30` ended the trial as `{"outcome": "timeout"}`; exit 124 is that here), and the child's
--- stdin is a pipe nothing writes to rather than /dev/null.
+-- Lute v1.0.0's `process.run` has no timeout (the Python `timeout=30` ended a trial as `{"outcome": "timeout"}`; a
+-- hung trial is not cut short here) and no stdin handle: the child's stdin is a pipe nothing writes to rather than
+-- /dev/null.
 
 local pylib = require("../../../neoc/benchmarks/lib/pylib")
 
@@ -70,18 +70,11 @@ end
 function cli_cases.trial(runtime, command, work, env, expected, expected_exit, diagnostic)
 	expected_exit = expected_exit or 0
 	diagnostic = diagnostic or ""
-	local start = pylib.nowNs()
-	local result = pylib.run(with_timeout(command), { cwd = work, env = env, replaceEnv = true })
-	local elapsed = pylib.nowNs() - start
-	if result.code == 124 then
-		return pylib.ordered({
-			runtime = runtime,
-			command = command,
-			duration_ns = elapsed,
-			valid = false,
-			outcome = "timeout",
-		}, { "runtime", "command", "duration_ns", "valid", "outcome" })
-	end
+	-- The clock covers only the child's launch and run: `direct` hands the argv to Lute's `process.run` with no
+	-- wrapper shell, no `timeout` and no capture folder (those would be inside the interval); a trial's output is a few
+	-- lines, so the direct path cannot truncate it.
+	local result = pylib.run(command, { cwd = work, env = env, replaceEnv = true, direct = true })
+	local elapsed = result.wall_ns
 	return pylib.ordered({
 		runtime = runtime,
 		command = command,
@@ -282,9 +275,32 @@ function cli_cases.compare_cli(args, out)
 	return if valid then 0 else 1
 end
 
+--- The environment of a report as the comparison reads it. The Luau tool writes no `python` field (the Python
+--- interpreter's version is not part of a Luau run), so that field is ignored when it is present in a pre-port
+--- reference, as `grade_libraries.source_for_replay` ignores `cpu_model`.
+function cli_cases.comparable_environment(environment)
+	local copy = pylib.deepcopy(environment)
+	copy.python = nil
+	local mt = getmetatable(copy)
+	if mt and mt.__order then
+		local kept = {}
+		for _, k in mt.__order do
+			if k ~= "python" then
+				table.insert(kept, k)
+			end
+		end
+		mt.__order = kept
+	end
+	return copy
+end
+
 function cli_cases.grade(before, after, tolerance, floor_ns)
 	for _, key in { "schema", "environment", "rounds" } do
-		if not pylib.equal(before[key], after[key]) then
+		local old, new = before[key], after[key]
+		if key == "environment" then
+			old, new = cli_cases.comparable_environment(old), cli_cases.comparable_environment(new)
+		end
+		if not pylib.equal(old, new) then
 			return pylib.array({ `CLI reference requires matching {key}` })
 		end
 	end

@@ -72,7 +72,7 @@ The benchmark tooling runs as Luau on the pinned Lute (`scripts/lute.sh run ...`
 
 - **`crates/neoc/benchmarks/openresty/generate_inputs.py`** runs while the OpenResty image builds. It needs libzstd through `ctypes` (no FFI or zstd in Lute) and the image has no Lute.
 - **`crates/neoc/benchmarks/openresty/upstream.py`** is the HTTP and WebSocket peer that runs in a compose service of that image, which has Python and no Lute. Lute has no raw socket server.
-- **`crates/neocloud/benchmarks/features/platform/measure.py`** is the compose `measure` service's entrypoint, in an image with Python only. `measure.luau` beside it carries the same `valid_report`, `grade` and `medians`; the two must stay in step, and the Python copy has no test of its own (`test_measure.py` became `test_measure.luau`, which tests the Luau twin).
+- **`crates/neocloud/benchmarks/features/platform/measure.py`** is the compose `measure` service's entrypoint, in an image with Python only. `measure.luau` beside it carries the same `valid_report`, `grade` and `medians`; the two must stay in step, so `platform/test_measure.py` keeps testing the Python copy (its three `measure` cases) and `test_measure.luau` tests the Luau twin and the grader.
 - **`crates/neocloud/benchmarks/features/feature_receipts.py`** is a pytest plugin. It goes when the spec runner can emit the same receipts (see below).
 - **`crates/neocloud/benchmarks/diagnostics/verify.py`** needs `neocloud.helpers.Node` from the spec's Python tree and a `ThreadingHTTPServer` as a slow upstream.
 - `crates/neoc/benchmarks/modules/results/io-compile-20261207-cloud/paired.py` is an archived result, left as recorded.

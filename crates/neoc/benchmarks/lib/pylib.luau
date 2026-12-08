@@ -253,6 +253,10 @@ end
 
 --- Python's `a == b` for decoded JSON values.
 function pylib.equal(a, b): boolean
+	-- JSON null is a sentinel compared by identity: it never equals `{}`
+	if a == pylib.null or b == pylib.null then
+		return rawequal(a, b)
+	end
 	if type(a) ~= type(b) then
 		return false
 	end

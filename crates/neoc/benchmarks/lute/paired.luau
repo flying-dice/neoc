@@ -83,8 +83,11 @@ function paired.script_args(workload, mode: string): { string }
 end
 
 --- Run one process; returns (returncode, stdout, stderr, wall nanoseconds).
-function paired.execute(argv: { string }, cwd: string?, env: { [string]: string }?)
-	local result = pylib.run(argv, { cwd = cwd, env = env, direct = true })
+--- `full` captures through files (nothing can be cut short, but the process is launched under a shell, so the wall
+--- time is not the child's alone): for output that can be large, as a check's. Timed samples leave it off and read
+--- only the driver's short ELAPSED_NS line, or no output at all.
+function paired.execute(argv: { string }, cwd: string?, env: { [string]: string }?, full: boolean?)
+	local result = pylib.run(argv, { cwd = cwd, env = env, direct = not full })
 	return result.code, result.stdout, result.stderr, result.wall_ns
 end
 
@@ -124,7 +127,7 @@ function paired.check(workload, binaries, cwd, env)
 	local outputs = {}
 	for _, runtime in RUNTIMES do
 		local argv = paired.command(runtime, binaries[runtime], workload.script, paired.script_args(workload, "check"))
-		local code, out, err = paired.execute(argv, cwd, env)
+		local code, out, err = paired.execute(argv, cwd, env, true)
 		if code ~= 0 then
 			error(workload_error(`{runtime} exited {code}: {string.sub(err, -500)}`), 0)
 		end

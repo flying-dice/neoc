@@ -150,4 +150,4 @@ for ((round = 1; round <= rounds; round++)); do
         measure openresty clean "$round"
     fi
 done
-"$root/scripts/lute.sh" run "$here/report.luau" "$BENCH_RESULTS" | tee "$BENCH_RESULTS/report.md"
+python3 "$here/report.py" "$BENCH_RESULTS" | tee "$BENCH_RESULTS/report.md"

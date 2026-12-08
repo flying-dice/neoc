@@ -268,6 +268,19 @@ end
 
 local SIDE_NAMES = { "baseline", "candidate" }
 
+--- Whether a control report (read back from JSON) was taken with this baseline, host, grants and bounds. The grants
+--- are compared as an array: a report written with no `--grant` holds `[]`, which reads back as an array, not as `{}`.
+function run.control_usable(calibration, builds, host, args): boolean
+	local calibration_max = pylib.get(calibration, "max_iterations") or MAX_ITERATIONS
+	return calibration.control == true
+		and pylib.equal(calibration.host, host)
+		and calibration.builds.baseline.sha256 == builds.baseline.sha256
+		and pylib.equal(calibration.grants, pylib.array(table.clone(args.grant)))
+		and calibration.rounds == ROUNDS
+		and calibration.target_sample_ms == args.sample_ms
+		and calibration_max == args.max_iterations
+end
+
 function run.compare(args)
 	if args.sample_ms < 1 then
 		error("sample duration must be positive", 0)
@@ -293,18 +306,7 @@ function run.compare(args)
 			error("first compare the baseline to itself, then supply that report with --control", 0)
 		end
 		calibration = pylib.readJson(args.control)
-		local calibration_max = pylib.get(calibration, "max_iterations") or MAX_ITERATIONS
-		if
-			not (
-				calibration.control == true
-				and pylib.equal(calibration.host, host)
-				and calibration.builds.baseline.sha256 == builds.baseline.sha256
-				and pylib.equal(calibration.grants, args.grant)
-				and calibration.rounds == ROUNDS
-				and calibration.target_sample_ms == args.sample_ms
-				and calibration_max == args.max_iterations
-			)
-		then
+		if not run.control_usable(calibration, builds, host, args) then
 			error("control report must use this baseline, host and grants", 0)
 		end
 	end

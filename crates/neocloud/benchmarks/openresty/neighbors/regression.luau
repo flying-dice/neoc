@@ -287,8 +287,11 @@ function regression.main(argv: { string }): number
 		{ name = "--cpu-model", required = true },
 		{ name = "--snapshot", required = true },
 		{ name = "--baseline" },
+		{ name = "--fixtures" },
 	})
-	local here = pylib.dirname(pylib.resolve(require("@lute/process").args[1]))
+	-- The folder whose files are hashed as the fixtures and whose checkout names the source revision: this folder,
+	-- or, for a replay of an accepted revision, that revision's own checkout (`--fixtures`).
+	local here = if args.fixtures then pylib.resolve(args.fixtures) else pylib.dirname(pylib.resolve(require("@lute/process").args[1]))
 	local current = regression.snapshot(here, args.samples, args.operation, args.profile, args.cpu_model)
 	local ok, problems = pcall(function()
 		regression.summarize(current)
