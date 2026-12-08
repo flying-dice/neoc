@@ -160,6 +160,7 @@ local function main(): number
 
 	require("./features/steps/affected_steps")(features.step)
 	require("./features/steps/lockfiles_steps")(features.step)
+	require("./features/steps/windows_binary_steps")(features.step)
 
 	local files = featureFiles(args)
 	if #files == 0 then

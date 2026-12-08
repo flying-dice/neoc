@@ -93,6 +93,8 @@ local INERT = {
 	-- the out-of-workspace lockfile check (lint, every change) and its unit tests; the images workflow lists with it on a
 	-- tag, which runs everything anyway
 	"scripts/lockfiles.luau",
+	-- the Windows release binary's checks (story 036): run by the release workflow, specced by the lint job's features
+	"scripts/windows-binary.luau",
 	"scripts/lockfiles.test.luau",
 	-- its black-box spec (in the lint job) and the step definitions: they drive that script alone
 	"scripts/features/steps/lockfiles_steps.luau",

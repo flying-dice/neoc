@@ -172,13 +172,9 @@ jobs:
           mkdir -p target/static-cxx
           cp "$(x86_64-w64-mingw32-g++ -print-file-name=libstdc++.a)" target/static-cxx/
       - run: cargo build --release -p neoc --target "$TARGET"
+      # Story 036: refuse a binary that imports a DLL Windows doesn't ship (scripts/features/windows-binary.feature)
       - name: Imports only Windows' own DLLs
-        run: |
-          imports=$(objdump -p "target/${TARGET}/release/neoc.exe" | awk '/DLL Name/ {print tolower($3)}' | sort -u)
-          echo "$imports"
-          if echo "$imports" | grep -Ev '^(api-ms-win-[a-z0-9-]+|advapi32|bcrypt|bcryptprimitives|crypt32|kernel32|msvcrt|ntdll|ole32|oleaut32|pdh|powrprof|psapi|shell32|user32|userenv|ws2_32|secur32|ncrypt|iphlpapi|dbghelp)\.dll$'; then
-            echo "neoc.exe imports a DLL that Windows doesn't ship (above)"; exit 1
-          fi
+        run: scripts/lute.sh run scripts/windows-binary.luau imports "target/${TARGET}/release/neoc.exe"
       - name: Stage artifact
         run: |
           mkdir -p artifacts
@@ -201,18 +197,14 @@ jobs:
       run:
         shell: bash
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: neoc-x86_64-pc-windows-gnu
           path: bin
+      # Story 036: the candidate starts and runs Luau (scripts/features/windows-binary.feature)
       - name: Start and run Luau
-        run: |
-          set -eu
-          mv bin/neoc-x86_64-pc-windows-gnu.exe bin/neoc.exe
-          bin/neoc.exe --version
-          out=$(bin/neoc.exe run --no-prompt -e 'local json = require("@std/json"); print(json.serialize(json.deserialize("[1, null]")))')
-          echo "$out"
-          [ "$out" = "[1, null]" ]
+        run: scripts/lute.sh run scripts/windows-binary.luau smoke bin/neoc-x86_64-pc-windows-gnu.exe
 
   release:
     name: publish release
