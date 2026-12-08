@@ -1,4 +1,5 @@
-//! `require("hello_native")` gives `{ greet = function(name), add = function(a, b), host_array = function(t) }`.
+//! `require("hello_native")` gives `{ greet = function(name), add = function(a, b), host_array = function(t),
+//! build = "a" }`: `build` is `"b"` in the `build-b` variant, so a test can tell two copies apart.
 
 use mlua::prelude::*;
 
@@ -7,6 +8,7 @@ pub fn hello_native(lua: &Lua) -> LuaResult<LuaTable> {
     let exports = lua.create_table()?;
     exports.set("greet", lua.create_function(|_, name: String| Ok(format!("hello, {name}")))?)?;
     exports.set("add", lua.create_function(|_, (a, b): (f64, f64)| Ok(a + b))?)?;
+    exports.set("build", if cfg!(feature = "build-b") { "b" } else { "a" })?;
     // whether `t` carries the array metatable the host publishes: this module's own mlua has another one
     exports.set(
         "host_array",

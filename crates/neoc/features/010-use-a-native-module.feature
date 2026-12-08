@@ -332,7 +332,7 @@ Feature: Use a native module
 
   @ac-16
   Scenario: One compiled executable reaches one library by its bare name and another by an alias
-    Given the native fixture module is at `app/build/hello_native.LIB`
+    Given the native fixture module's build b is at `app/build/hello_native.LIB`
     And the native fixture module is at `app/native/hello_native.LIB`
     And the environment variable `LUA_CPATH` is `./build/?.so;./build/?.dylib`
     And a file `app/neoc.json` containing:
@@ -346,13 +346,37 @@ Feature: Use a native module
     And a file `app/main.luau` containing:
       """
       local bare, aliased = require("hello_native"), require("@libs/hello_native")
-      print(bare.add(1, 2), aliased.add(3, 4))
+      print(bare.build, aliased.build)
       """
     And I have run neoc compile app
     And I am in the folder `elsewhere`
     When I run ./app/app
     Then it exits with status 0
-    And stdout is `3	7`
+    And stdout is `b	a`
+
+  @ac-16
+  Scenario: The bare name's library stays first in an executable when an alias also reaches it
+    Given the native fixture module is at `app/a/hello_native.LIB`
+    And the native fixture module's build b is at `app/z/hello_native.LIB`
+    And the environment variable `LUA_CPATH` is `./z/?.so;./z/?.dylib`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/.luaurc` containing:
+      """
+      { "aliases": { "a": "./a", "z": "./z" } }
+      """
+    And a file `app/main.luau` containing:
+      """
+      local first, z = require("@a/hello_native"), require("@z/hello_native")
+      print(require("hello_native").build, first.build, z.build)
+      """
+    And I have run neoc compile app
+    And I am in the folder `elsewhere`
+    When I run ./app/app
+    Then it exits with status 0
+    And stdout is `b	a	b`
 
   @ac-16
   Scenario: neoc compile of an alias-only app never looks at package.cpath

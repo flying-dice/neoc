@@ -13,6 +13,8 @@ crate-type = ["cdylib"]
 # variants the loader must refuse
 stale-abi = []
 no-abi = []
+# a loadable copy that tells itself apart (`build` is "b")
+build-b = []
 
 [dependencies]
 mlua = { version = "=0.12.2", features = ["luau", "module", "macros"] }

@@ -440,6 +440,11 @@ fn stale_native_fixture_at(cli: &mut Cli, path: String) {
     place_native_fixture(cli, "stale-abi", &path);
 }
 
+#[given(regex = r"^the native fixture module's build b is at `([^`]+)`$")]
+fn build_b_native_fixture_at(cli: &mut Cli, path: String) {
+    place_native_fixture(cli, "build-b", &path);
+}
+
 #[given(regex = r"^the native fixture module with no ABI is at `([^`]+)`$")]
 fn bare_native_fixture_at(cli: &mut Cli, path: String) {
     place_native_fixture(cli, "no-abi", &path);
