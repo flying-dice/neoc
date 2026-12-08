@@ -1,0 +1,195 @@
+-- Small helpers the repository's Luau tooling shares (story 030, "Repository tooling is Luau"): run a program, write to
+-- stderr, read and write files, walk folders, exit. Runs on the pinned Lute (scripts/lute.sh) and on neoc.
+--
+-- Lute v1.0.0 has no stderr writer, so `eprint` hands the text to a child shell in its environment (nothing is quoted);
+-- and it exits 0 when the main thread raises after it has yielded, so `guard` runs a script's main under `xpcall` and
+-- exits 1 itself.
+
+local fs = require("@std/fs")
+local process = require("@lute/process")
+
+local tooling = {}
+
+export type Result = process.ProcessResult
+export type Options = { cwd: string?, env: { [string]: string }?, stdio: process.StdioKind? }
+
+--- Runs `argv` with `env` added to this process's environment; captured unless `stdio` says otherwise.
+function tooling.run(argv: { string }, options: Options?): Result
+	local opts = options or {}
+	local env: { [string]: string }? = nil
+	if opts.env then
+		local merged: { [string]: string } = {}
+		for k, v in process.env do
+			merged[k] = v
+		end
+		for k, v in opts.env do
+			merged[k] = v
+		end
+		env = merged
+	end
+	local ok, result = pcall(process.run, argv, { cwd = opts.cwd, env = env, stdio = opts.stdio })
+	if not ok then
+		-- the program could not be started (not found, not executable): as a shell reports it
+		return { stdout = "", stderr = tostring(result), ok = false, exitcode = 127, signal = nil }
+	end
+	return result
+end
+
+--- Runs a shell command line (sh -c).
+function tooling.sh(command: string, options: Options?): Result
+	return tooling.run({ "sh", "-c", command }, options)
+end
+
+--- Writes to stderr, with a newline.
+function tooling.eprint(message: string)
+	tooling.run({ "sh", "-c", 'printf "%s\\n" "$TOOLING_MESSAGE" >&2' }, { stdio = "inherit", env = { TOOLING_MESSAGE = message } })
+end
+
+--- Runs `main` and exits with its status (a number it returns, else 0); an error it raises is printed to stderr, exit 1.
+function tooling.guard(main: () -> number?)
+	local ok, result = xpcall(main, debug.traceback)
+	if not ok then
+		tooling.eprint(tostring(result))
+		process.exit(1)
+	end
+	process.exit(if typeof(result) == "number" then result else 0)
+end
+
+--- Is this script the one Lute was asked to run (and not a module a test required)?
+function tooling.isMain(name: string): boolean
+	local arg1 = process.args[1] or ""
+	return string.sub(arg1, -#name) == name
+end
+
+function tooling.exists(path: string): boolean
+	return fs.exists(path)
+end
+
+function tooling.isDir(path: string): boolean
+	return fs.exists(path) and fs.type(path) == "dir"
+end
+
+function tooling.isFile(path: string): boolean
+	return fs.exists(path) and fs.type(path) == "file"
+end
+
+--- The text of a file, or nil when it cannot be read.
+function tooling.read(path: string): string?
+	local ok, text = pcall(fs.readFileToString, path)
+	if ok then
+		return text
+	end
+	return nil
+end
+
+--- Writes a file, making its folder first.
+function tooling.writeFile(path: string, text: string)
+	local dir = string.match(path, "^(.*)/[^/]*$")
+	if dir and dir ~= "" and not fs.exists(dir) then
+		tooling.run({ "mkdir", "-p", dir })
+	end
+	fs.writeStringToFile(path, text)
+end
+
+--- A new temporary folder.
+function tooling.mktemp(prefix: string): string
+	local base = process.env.TMPDIR or "/tmp"
+	base = string.gsub(base, "/+$", "")
+	local made = tooling.run({ "mktemp", "-d", `{base}/{prefix}.XXXXXX` })
+	if not made.ok then
+		error(`cannot create a temporary folder in {base}`)
+	end
+	return (string.gsub(made.stdout, "%s+$", ""))
+end
+
+--- rm -rf, after making the tree writable.
+function tooling.rmrf(path: string)
+	tooling.run({ "chmod", "-R", "u+w", path })
+	tooling.run({ "rm", "-rf", path })
+end
+
+--- Every file under `dir` (recursively), as paths relative to `dir`, in no particular order; a folder that cannot be
+--- listed is skipped, as `os.walk` does.
+function tooling.walk(dir: string, prefix: string?, into: { string }?): { string }
+	local found = into or {}
+	local ok, entries = pcall(fs.listDirectory, dir)
+	if not ok then
+		return found
+	end
+	for _, entry in entries do
+		local rel = (prefix or "") .. entry.name
+		if entry.type == "dir" then
+			tooling.walk(`{dir}/{entry.name}`, `{rel}/`, found)
+		else
+			table.insert(found, rel)
+		end
+	end
+	return found
+end
+
+function tooling.trim(text: string): string
+	local trimmed = string.gsub(text, "^%s+", "")
+	trimmed = string.gsub(trimmed, "%s+$", "")
+	return trimmed
+end
+
+--- Lines of a text, as Python's `splitlines` gives them (no final empty line).
+function tooling.lines(text: string): { string }
+	local out = {}
+	for line in string.gmatch(text, "([^\n]*)\n") do
+		table.insert(out, line)
+	end
+	local tail = string.match(text, "([^\n]+)$")
+	if tail then
+		table.insert(out, tail)
+	end
+	return out
+end
+
+function tooling.split(text: string, sep: string): { string }
+	local out = {}
+	local from = 1
+	while true do
+		local at = string.find(text, sep, from, true)
+		if not at then
+			table.insert(out, string.sub(text, from))
+			break
+		end
+		table.insert(out, string.sub(text, from, at - 1))
+		from = at + #sep
+	end
+	return out
+end
+
+function tooling.contains(text: string, needle: string): boolean
+	return string.find(text, needle, 1, true) ~= nil
+end
+
+function tooling.startsWith(text: string, prefix: string): boolean
+	return string.sub(text, 1, #prefix) == prefix
+end
+
+function tooling.endsWith(text: string, suffix: string): boolean
+	return suffix == "" or string.sub(text, -#suffix) == suffix
+end
+
+--- The sorted keys of a map.
+function tooling.keys(map: { [string]: any }): { string }
+	local out = {}
+	for k in map do
+		table.insert(out, k)
+	end
+	table.sort(out)
+	return out
+end
+
+--- The real path of an existing folder or file (`realpath`), or the path itself when it does not resolve.
+function tooling.realpath(path: string): string
+	local made = tooling.run({ "realpath", path })
+	if made.ok then
+		return tooling.trim(made.stdout)
+	end
+	return path
+end
+
+return tooling

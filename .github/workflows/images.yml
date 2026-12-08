@@ -13,7 +13,7 @@ on:
   push:
     branches: [develop]
     tags: ["v*"]
-  # No `paths:` filter: the selector (scripts/affected.py) knows which crates the images are built from. When nothing
+  # No `paths:` filter: the selector (scripts/affected.luau) knows which crates the images are built from. When nothing
   # an image is built from changed, the build is skipped (a push to develop leaves `edge` at the previous, identical
   # image); a tag, a manual run and a change to this workflow build everything.
   pull_request:
@@ -82,15 +82,15 @@ jobs:
           submodules: true
       - name: Stamp version from tag
         if: startsWith(github.ref, 'refs/tags/v')
-        run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
+        run: scripts/lute.sh run scripts/stamp-version.luau "$GITHUB_REF_NAME"
       # The examples, the kit example and the module test fixture have lockfiles of their own that record their path
       # dependencies (neoc-module, neoc-abi, neoc-module-spec) at the workspace version; once the stamp moves it, `cargo
-      # build --locked` in them fails. `scripts/lockfiles.py list` finds them by search, as the lint job's check does.
+      # build --locked` in them fails. `scripts/lute.sh run scripts/lockfiles.luau list` finds them by search, as the lint job's check does.
       # Re-record the workspace's own packages only (`--workspace` leaves every other locked package as it is).
       - name: Refresh path-dependency lockfiles after the stamp
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          projects=$(scripts/lockfiles.py list)
+          projects=$(scripts/lute.sh run scripts/lockfiles.luau list)
           test -n "$projects"
           while read -r project; do
             cargo update --workspace --manifest-path "$project/Cargo.toml"

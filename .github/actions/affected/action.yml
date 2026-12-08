@@ -1,6 +1,6 @@
 name: Select what a change affects
 description: >-
-  Runs scripts/affected.py for the event that started the workflow and exposes what the change can affect. The job
+  Runs scripts/affected.luau for the event that started the workflow and exposes what the change can affect. The job
   must have checked out the repository with `fetch-depth: 0` first (a local action is read from the checkout).
   Everything runs, with the reason in `reason`, on a tag, a nightly schedule, a manual run (unless `full: false`), a shared
   root, or a base that cannot be resolved (new branch, force push, first push).
@@ -64,7 +64,7 @@ runs:
           esac
         fi
         # cargo metadata needs no dependencies, so any recent cargo will do: avoid installing the pinned toolchain here
-        run() { python3 scripts/affected.py "${args[@]}" --github-output "$GITHUB_OUTPUT"; }
+        run() { scripts/lute.sh run scripts/affected.luau "${args[@]}" --github-output "$GITHUB_OUTPUT"; }
         RUSTUP_TOOLCHAIN=stable run || { rustup show >/dev/null; run; }
         {
           echo "### What this change affects"
