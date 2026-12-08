@@ -6,7 +6,7 @@ name: Native module CI
 # digest-checked here, is the Lute; on linux/arm64 Lute's published binary is unoptimised, so a `lute` reference is reported
 # NOT MEASURED, with the reason, and never as a pass), runs its spec and its gungraun unit benches, lints it, and holds two
 # coverage gates, each 100% of the lines of the
-# module's src/: the spec against an instrumented library (black box) and the Rust unit tests (white box). On macOS arm64 and x86-64 the neoc release binary of that
+# module's src/: the spec against an instrumented library (black box) and the Rust unit tests (white box). On macOS arm64 the neoc release binary of that
 # version runs the spec against the release library (no bench). Call it at the version you give as `neoc`, which is
 # also the version the module's neoc-module is pinned to:
 #
@@ -52,7 +52,7 @@ on:
         type: boolean
         default: true
       macos:
-        description: Run the spec on macOS arm64 and x86-64 with the neoc release binaries (never for edge).
+        description: Run the spec on macOS arm64 with the neoc release binaries (never for edge).
         type: boolean
         default: true
       kit-image:
@@ -283,8 +283,6 @@ jobs:
         include:
           - runner: macos-15
             target: aarch64-apple-darwin
-          - runner: macos-15-intel
-            target: x86_64-apple-darwin
     permissions:
       contents: read
     runs-on: ${{ matrix.runner }}

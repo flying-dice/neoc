@@ -82,7 +82,7 @@ jobs:
           submodules: true
       - name: Stamp version from tag
         if: startsWith(github.ref, 'refs/tags/v')
-        run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
+        run: scripts/lute.sh run scripts/stamp-version.luau "$GITHUB_REF_NAME"
       # The examples, the kit example and the module test fixture have lockfiles of their own that record their path
       # dependencies (neoc-module, neoc-abi, neoc-module-spec) at the workspace version; once the stamp moves it, `cargo
       # build --locked` in them fails. `scripts/lute.sh run scripts/lockfiles.luau list` finds them by search, as the lint job's check does.

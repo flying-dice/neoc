@@ -66,7 +66,7 @@ local FULL = {
 	"scripts/tooling.luau",
 	"scripts/features/*",
 	"scripts/check-toolchain-pin.luau",
-	"scripts/stamp-version.sh",
+	"scripts/stamp-version.luau",
 }
 
 -- Paths that touch an image or a benchmark and no Rust package, even when they sit inside a package's directory.

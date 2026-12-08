@@ -171,9 +171,6 @@ jobs:
           - target: aarch64-apple-darwin
             runner: macos-15
             ext: dylib
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
-            ext: dylib
     permissions:
       contents: read
     runs-on: ${{ matrix.runner }}
