@@ -1,0 +1,7 @@
+{
+	"languageMode": "strict",
+	"aliases": {
+		"neoc": "../../../neoc-vm/types/neoc",
+		"lute": "../../../neoc-vm/types/lute"
+	}
+}

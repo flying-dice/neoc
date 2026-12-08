@@ -2,7 +2,7 @@
 //! this crate generates (`crates/neoc-vm/types`, one file per module, which `neoc_vm::types` keeps current): what a
 //! script may write is what the definitions say, so a definition that goes wrong (or a script that stops being
 //! careful) fails here. So does `crates/neoc/tests/fixtures/syntax.luau`, the typed script `crates/neoc/tests/cli.rs`
-//! runs with `neoc run`. A script reaches `require("@neoc/fs")`'s file through the repository's `.luaurc`, as a
+//! runs with `neoc run`. A script reaches `require("@neoc/fs")`'s file through the `.luaurc` beside it, as a
 //! project reaches it through the one `neoc init` writes.
 //!
 //! luau-lsp does the checking. It is looked for on `PATH`, then at `~/.local/bin/luau-lsp`, as
@@ -242,14 +242,27 @@ fn only_type_and_syntax_errors_are_kept_with_their_continuation() {
     assert_eq!(found[1], "b.luau:1:1: (E0) SyntaxError: Expected identifier");
 }
 
-/// The repository's `.luaurc` points `@neoc` and `@lute` at the committed type definitions, so the scripts here (and
-/// an editor opened on the repository) are typed as a project `neoc init` wrote is.
+/// The `.luaurc` beside the scripts (and beside the CLI's fixture) points `@neoc` and `@lute` at the committed type
+/// definitions, so they are typed as a project `neoc init` wrote is. It is not at the repository's root: the module kit
+/// refuses a root `.luaurc` that declares an alias in a reserved namespace, as a module project must not.
 #[test]
-fn the_repositorys_luaurc_points_at_the_type_definitions() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let luaurc = std::fs::read_to_string(root.join(".luaurc")).expect("the repository has a .luaurc");
-    for (alias, folder) in [("neoc", neoc_vm::types::NEOC), ("lute", neoc_vm::types::LUTE)] {
-        let line = format!("\"{alias}\": \"./crates/neoc-vm/types/{folder}\"");
-        assert!(luaurc.contains(&line), "{line} is in .luaurc:\n{luaurc}");
+fn the_luaurc_beside_the_scripts_points_at_the_type_definitions() {
+    let types = Path::new(env!("CARGO_MANIFEST_DIR")).join("types");
+    for folder in [scripts_dir(), syntax_fixture().parent().expect("the fixture's folder").to_path_buf()] {
+        let path = folder.join(".luaurc");
+        let luaurc: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("a .luaurc")).expect("JSON");
+        for (alias, name) in [("neoc", neoc_vm::types::NEOC), ("lute", neoc_vm::types::LUTE)] {
+            let target = luaurc["aliases"][alias]
+                .as_str()
+                .unwrap_or_else(|| panic!("{} aliases {alias}", path.display()));
+            let reached = std::fs::canonicalize(folder.join(target)).expect("the alias names a folder");
+            assert_eq!(
+                reached,
+                std::fs::canonicalize(types.join(name)).expect("the types"),
+                "{}",
+                path.display()
+            );
+        }
     }
 }

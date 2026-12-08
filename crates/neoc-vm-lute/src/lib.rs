@@ -52,7 +52,8 @@ pub fn definitions() -> Vec<(String, String)> {
     let mut files: Vec<(String, String)> = Definitions::iter()
         .filter_map(|path| {
             let text = String::from_utf8(Definitions::get(&path)?.data.into_owned()).ok()?;
-            Some((path.into_owned(), text))
+            // a checkout on Windows may end the submodule's lines with `\r\n`: the set is the same on every host
+            Some((path.into_owned(), text.replace("\r\n", "\n")))
         })
         .collect();
     files.sort();
