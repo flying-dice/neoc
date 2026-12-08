@@ -208,12 +208,23 @@ return function(K)
 			"|---|---|--:|--:|--:|---|",
 		}
 		local neocMedian = {}
+		local neocInvalid = {} -- operations whose neoc timing is zero, negative or not finite
 		for _, name in operations do
 			local times = {}
 			for _, run in neocRuns do
-				table.insert(times, run.time[name])
+				local time = run.time[name]
+				table.insert(times, time)
+				if not (type(time) == "number" and time == time and time > 0 and time < math.huge) then
+					neocInvalid[name] = true
+				end
 			end
-			neocMedian[name] = K.median(times)
+			if neocInvalid[name] then
+				-- never a number that is not finite in bench.json: the operation is a failure, and the rest still runs
+				failed = true
+				K.log(`neoc {name} failed: timing is not a positive, finite number`)
+			else
+				neocMedian[name] = K.median(times)
+			end
 		end
 		local operationPairs = {}
 		for _, name in operations do
@@ -222,6 +233,9 @@ return function(K)
 				table.insert(times, run.time[name])
 			end
 			local perOperation = { { "neoc", json.object({ { "times", json.array(times) } }) } }
+			if neocInvalid[name] then
+				perOperation = { { "neoc", json.object({ { "error", "timing is not a positive, finite number" } }) } }
+			end
 			for _, ref in cfg.references do
 				local gated = true
 				if ref.gate ~= nil then
@@ -244,7 +258,7 @@ return function(K)
 					end
 				end
 				table.insert(perOperation, { ref.name, entry })
-				table.insert(rows, `| {name} | {ref.name} | {fixed(neocMedian[name] * 1e6, 1)} | {refUs} | {ratioText} | {result} |`)
+				table.insert(rows, `| {name} | {ref.name} | {if neocMedian[name] then fixed(neocMedian[name] * 1e6, 1) else "–"} | {refUs} | {ratioText} | {result} |`)
 			end
 			table.insert(operationPairs, { name, json.object(perOperation) })
 		end

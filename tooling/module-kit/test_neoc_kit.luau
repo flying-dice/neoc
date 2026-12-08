@@ -1786,6 +1786,21 @@ suite("LuteBench", function(case)
 		contains(err, "neoc op failed: boom")
 	end)
 
+	case("a neoc timing that is not finite is a failure and never reaches bench.json", function(ctx)
+		for _, spec in { false, true } do
+			local code, report, _, err, self = runBench(ctx, finished("time op 1e999\ncheck op same"), lines({ { "op", 0.002, "same" } }), { spec = spec })
+			ok(code ~= 0)
+			contains(err, "neoc op failed: timing is not a positive, finite number")
+			eq(report.operations.op.neoc.times, nil)
+			contains(report.operations.op.neoc.error, "not a positive, finite number")
+			lacks(readFile(self.cfg.out .. "/bench.json"), "Infinity")
+			lacks(readFile(self.cfg.out .. "/bench.json"), "NaN")
+			if spec then
+				eq(#self.cargoCalls, 1) -- the functional tests still ran
+			end
+		end
+	end)
+
 	case("a constrained run is pinned and capped and says so", function(ctx)
 		local code, report, tableText = runBench(ctx, lines({ { "op", 0.002, "same" } }), lines({ { "op", 0.002, "same" } }), { constrained = true })
 		eq(code, 0)
@@ -2386,7 +2401,7 @@ suite("ReviewFixes", function(case)
 		end
 		for _, pair in { { 0, 0 }, { -1, 1 }, { 1, 0 }, { 1, math.huge }, { 0 / 0, 1 } } do
 			local entry, result, _, _, problem = run(pair[1], pair[2])
-			eq(problem, "fail", show(pair))
+			eq(problem, "fail", tostring(pair[1]) .. "," .. tostring(pair[2]))
 			contains(result, "not a positive, finite number")
 			eq(entry.ratio, nil)
 		end

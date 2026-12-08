@@ -296,12 +296,8 @@ local function escapeString(text: string): string
 end
 
 local function number(n: number): string
-	if n ~= n then
-		return "NaN"
-	elseif n == math.huge then
-		return "Infinity"
-	elseif n == -math.huge then
-		return "-Infinity"
+	if n ~= n or n == math.huge or n == -math.huge then
+		error({ kind = "ValueError", message = "Out of range float values are not JSON compliant" })
 	end
 	if n == math.floor(n) and math.abs(n) < 1e15 then
 		return string.format("%d", n)
