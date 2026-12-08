@@ -305,8 +305,51 @@ jobs:
       # list) run one by one on Lute v1.0.0 and on the `neoc` built above (this job's `cargo build`), compared file by file and case by case. It fails
       # on a file either runtime omits or cannot finish, a skipped or lost case, a case count that differs between the
       # runtimes, or any failed case on Lute or on neoc outside scripts/lute-tests.gaps.json (a listed case that passes
-      # fails it too). Linux only, like the scoreboard (the Windows host refuses `fs`'s symlink case on both runtimes).
-      # It runs after the wider scoreboard, in the `test (ubuntu-latest)` check, which is the required one.
+      # fails it too). Linux runs it on every lane that has the pinned checkout, like the scoreboard. This paired gate
+      # follows the wider Linux scoreboard above, in the `test (ubuntu-latest)` check, which is the required one.
       - name: Lute and neoc paired suites (story 037)
         if: env.ARGS != '' && matrix.os == 'ubuntu-latest' && needs.changes.outputs.lute == 'true'
         run: scripts/lute.sh run scripts/lute-paired.luau
+      # The same gate on the Windows lane, through the PowerShell launcher, on the `neoc.exe` the `cargo build` above made.
+      # A developer's Windows host without the symlink privilege refuses `fs`'s symlink case on Lute and on neoc alike; the
+      # GitHub-hosted runner's account may create symlinks, so nothing is excused here: no case is skipped, listed in
+      # scripts/lute-tests.gaps.json or filtered by tag. The probe only names the cause when the privilege is missing (it
+      # changes no setting); the gate runs regardless and fails on that case, so the step is red either way.
+      - name: Lute and neoc paired suites (story 037, Windows)
+        if: env.ARGS != '' && matrix.os == 'windows-latest' && needs.changes.outputs.lute == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $probe = Join-Path $env:RUNNER_TEMP ('symlink-probe-' + [guid]::NewGuid().ToString('N'))
+          $file = Join-Path $probe 'target.txt'
+          $dir = Join-Path $probe 'target-dir'
+          $fileLink = Join-Path $probe 'file-link'
+          $dirLink = Join-Path $probe 'dir-link'
+          $symlinks = $false
+          try {
+            New-Item -ItemType Directory -Path $probe | Out-Null
+            Set-Content -LiteralPath $file -Value 'probe'
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            New-Item -ItemType SymbolicLink -Path $fileLink -Target $file | Out-Null
+            New-Item -ItemType SymbolicLink -Path $dirLink -Target $dir | Out-Null
+            if ((Get-Content -LiteralPath $fileLink) -ne 'probe') { throw 'the file symlink does not read through to its target' }
+            $symlinks = $true
+            Write-Host 'symlink probe: this runner can create file and directory symlinks'
+          } catch {
+            Write-Host "::error title=Windows symlinks::this runner cannot create a symlink ($($_.Exception.Message)); the account needs SeCreateSymbolicLinkPrivilege, so the symlink case of the fs tests will fail below"
+          } finally {
+            # remove what the probe made, one literal path at a time and never recursively, even when it failed partway
+            Remove-Item -LiteralPath $fileLink -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $dirLink -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+          }
+          # the pinned Lute is fetched and checked against its digests by the launcher; its status is the gate's status
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/lute.ps1 run scripts/lute-paired.luau
+          $status = $LASTEXITCODE
+          if ($status -ne 0) {
+            if (-not $symlinks) { Write-Host '::error title=Windows symlinks::the gate failed on a runner without symlink permission (see the probe above)' }
+            exit $status
+          }
+          if (-not $symlinks) { exit 1 }
