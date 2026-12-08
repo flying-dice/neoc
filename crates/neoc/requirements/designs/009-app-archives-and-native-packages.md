@@ -45,6 +45,8 @@ A dependency is required by the alias its importer chose, which may differ from 
 <base>/<key>/<name>/...      the package                init.luau, other Luau, types, native/<module>.<ext>
 ```
 
+**An alias points at the package's entry**, chosen by the pinned Lute's rules, not at the package folder: Lute 1.0.0 tries `src/init.luau`, `src/init.lua`, `init.luau`, then `init.lua` ([packagerun.cpp](https://github.com/luau-lang/lute/blob/v1.0.0/lute/cli/src/packagerun.cpp#L56-L75)). So a package whose only entry is `src/init.luau` is aliased to `<base>/<key>/<name>/src`, in development and in an archive alike, and every file the entry can reach ships, `src/` included. NeoC's own directory resolution does not descend into `src`, so the alias names that folder itself. The rules follow the Lute NeoC pins.
+
 Luau looks up an `init.luau`'s aliases from the folder above its package, and the package's other files' from their own folder upwards, so the one `.luaurc` at `<base>/<key>` serves every file of that package and no two packages share one. A native package's binary is under its own `alias` in its package's `.luaurc`; a native package with no Luau of its own is its binary, under whatever alias its importer chose.
 
 ## Developing
@@ -97,4 +99,5 @@ The runtime reads `ntar.json`, makes the one check, asks once for `allow` (keyed
 
 ## Not in the proof of concept
 
+Entry selection: the prototype aliases a package's folder and expects a root `init.luau` (its shipping rule also leaves out `src/`).
 The Mach-O and PE linkage checks (only ELF's is written); a registry of each runtime's built-in modules (the prototype compares namespace prefixes); NeoCloud deploying or admitting an `.app.ntar`; `neoc compile` from an `.app.ntar`; editor types; the real publisher (NeoC's `native-module-release` workflow is unchanged) and installing from a revision the pinned installer fetches: the prototype serves its own artifact host.

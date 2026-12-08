@@ -24,6 +24,9 @@ Not product code: nothing builds or tests this folder, and CI ignores it.
   check compares namespace prefixes (`@neoc/`, `@neocloud/`, ...), not a registry of what a runtime provides.
 - `run --host neocloud` runs that Python check with NeoCloud's prefixes; NeoCloud itself is not driven.
 
+- Packages here have a root `init.luau`. The prototype aliases a package's folder and does not apply Lute's entry rules
+  (`src/init.luau`, `src/init.lua`, `init.luau`, `init.lua`; design 009), and its shipping rule leaves out `src/`.
+
 What the released `neoc` binary shows is narrower: it runs an unpacked app folder, unchanged, with every package and
 native library resolved through one root `.luaurc`.
 
