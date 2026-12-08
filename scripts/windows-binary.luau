@@ -82,11 +82,15 @@ function windowsBinary.imports(data: string): { string }
 		need(text ~= "", "cannot read its imports (an empty DLL name)")
 		return text
 	end
-	-- Walks a table of `size`-byte entries at `rva` until its all-zero entry, calling `each` with every other entry.
-	local function walk(rva: number, size: number, what: string, each: (number) -> ())
+	-- Walks the table a data directory names (`rva`, `declared` bytes) of `size`-byte entries until its all-zero entry,
+	-- calling `each` with every other entry. The zero entry must lie within both the declared span and the section's
+	-- bytes on disk.
+	local function walk(rva: number, declared: number, size: number, what: string, each: (number) -> ())
+		need(declared >= size, `cannot read its imports (the {what} directory declares {declared} bytes, less than one entry)`)
 		local at, stop = locate(rva)
+		stop = math.min(stop, at + declared)
 		while true do
-			need(at + size <= stop, `cannot read its imports (the {what} table has no end)`)
+			need(at + size <= stop, `cannot read its imports (the {what} table has no end within its declared size)`)
 			if string.sub(data, at + 1, at + size) == string.rep("\0", size) then
 				return
 			end
@@ -94,15 +98,29 @@ function windowsBinary.imports(data: string): { string }
 			at += size
 		end
 	end
+	-- A data directory: nil when it is absent (address and size both zero), an error when only one of them is.
+	local function directory(index: number, what: string): (number?, number)
+		if entries <= index then
+			return nil, 0
+		end
+		local rva, declared = u32(directories + index * 8), u32(directories + index * 8 + 4)
+		if rva == 0 and declared == 0 then
+			return nil, 0
+		end
+		need(rva ~= 0 and declared ~= 0, `cannot read its imports (the {what} directory has an address or a size but not both)`)
+		return rva, declared
+	end
 
 	local names = {}
-	if entries > 1 and u32(directories + 8) ~= 0 then
-		walk(u32(directories + 8), 20, "import", function(at)
+	local importRva, importSize = directory(1, "import")
+	if importRva then
+		walk(importRva, importSize, 20, "import", function(at)
 			table.insert(names, name(u32(at + 12)))
 		end)
 	end
-	if entries > 13 and u32(directories + 13 * 8) ~= 0 then
-		walk(u32(directories + 13 * 8), 32, "delay-load import", function(at)
+	local delayRva, delaySize = directory(13, "delay-load import")
+	if delayRva then
+		walk(delayRva, delaySize, 32, "delay-load import", function(at)
 			-- bit 0 of the attributes says the entry holds RVAs; the old form holds addresses, which this doesn't read
 			need(bit32.band(u32(at), 1) == 1, "cannot read its imports (an old-style delay-load entry)")
 			table.insert(names, name(u32(at + 4)))

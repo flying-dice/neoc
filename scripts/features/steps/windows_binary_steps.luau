@@ -10,11 +10,12 @@ local function script(): string
 	return tooling.realpath(`{string.match(process.args[1], "^(.*)/[^/]*$") or "."}/windows-binary.luau`)
 end
 
-type Shape = { delay: { string }?, unterminated: boolean?, nameOutside: boolean? }
+type Shape = { delay: { string }?, unterminated: boolean?, nameOutside: boolean?, declared: number? }
 
 --- A PE32+ file with one section at RVA 0x1000 (file offset 0x200): the DLL names, then the import descriptors, then
 --- the delay-load descriptors. `unterminated` ends the section's bytes on disk right after the last import descriptor,
---- with no zero entry; `nameOutside` points the first name at an RVA no section holds.
+--- with no zero entry; `nameOutside` points the first name at an RVA no section holds; `declared` replaces the import
+--- directory's size.
 local function pe(dlls: { string }, shape: Shape?): string
 	local opts = shape or {}
 	local delay = opts.delay or {}
@@ -49,7 +50,7 @@ local function pe(dlls: { string }, shape: Shape?): string
 	local directory = {}
 	for i = 0, 15 do
 		if i == 1 and #dlls > 0 then
-			table.insert(directory, string.pack("<I4I4", 0x1000 + importsAt, (#dlls + 1) * 20))
+			table.insert(directory, string.pack("<I4I4", 0x1000 + importsAt, opts.declared or (#dlls + 1) * 20))
 		elseif i == 13 and #delay > 0 then
 			table.insert(directory, string.pack("<I4I4", 0x1000 + delayAt, (#delay + 1) * 32))
 		else
@@ -94,6 +95,10 @@ return function(step)
 
 	step('a Windows binary that imports "{dlls}" with the first name outside the file', function(context, dlls)
 		binary(context, pe(list(dlls), { nameOutside = true }))
+	end)
+
+	step('a Windows binary whose import directory for "{dlls}" declares {bytes} bytes', function(context, dlls, bytes)
+		binary(context, pe(list(dlls), { declared = assert(tonumber(bytes)) }))
 	end)
 
 	step("a Windows binary that imports nothing", function(context)
