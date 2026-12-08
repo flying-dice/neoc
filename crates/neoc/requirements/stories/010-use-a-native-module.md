@@ -22,8 +22,11 @@ As a core engineer, I want to `require` a Rust library I wrote, so that a busine
 - A library the alias does not lead to is not found, said as for a missing `.luau` file, and no code of any library runs.
 - A library built for another neoc is refused through an alias as through `package.cpath`, with both ABI strings, before any of its code runs; the file is read and checked as the permission is given.
 - A name that a `.luau` or `.lua` file and a library both answer is ambiguous, as two Luau files are.
+- A package (a folder, `.zip` or `.tar.gz`) reaches a library it carries through its own `.luaurc` alias or a relative path, as on disk: with `app/native/my_lib.<ext>` and `app/.luaurc` `{ "aliases": { "libs": "./native" } }`, `neoc run app.zip` loads `require("@libs/my_lib")`. The library is extracted to neoc's cache, granted by its name and ABI-checked before any of its code runs.
+- A package reaches only the libraries it carries: an alias or a path that leads out of it (`"../native"`) finds nothing, said as for a missing module, even where a library of that name is on disk.
+- `neoc compile` carries each granted library that the bundled scripts' literal `require` of a path or an alias reaches, at that path, with the `.luaurc` files that lead there; the executable loads it the same way from any working directory, never prompting.
 
-**Status today:** met 8-13 (feature `010-use-a-native-module`; a library inside a package or a compiled executable is not yet reached through an alias, see design 004). Met 1, 2, 3, 4, 5, 6, 7 (mlua's own behaviour; no neoc test covers it). `loadlib` is asked about under the name `require` uses: the file's name up to its first dot, without the `lib` cargo puts in front, so `libmy_lib.dylib` is `my_lib`. Corrected from the README: the prompt shows `(my_lib.dylib)`, not `(./my_lib.dylib)`.
+**Status today:** met 8-16 (feature `010-use-a-native-module`). For 16, an alias defined only in `.config.luau`, or a name built at run time, is not followed at compile time, and such a library is looked for on `package.cpath` (design 005). Met 1, 2, 3, 4, 5, 6, 7 (mlua's own behaviour; no neoc test covers it). `loadlib` is asked about under the name `require` uses: the file's name up to its first dot, without the `lib` cargo puts in front, so `libmy_lib.dylib` is `my_lib`. Corrected from the README: the prompt shows `(my_lib.dylib)`, not `(./my_lib.dylib)`.
 
 ## Notes
 
@@ -33,4 +36,5 @@ The grant is the bare name and never a file hash (decided): rebuilding your own 
 
 - Design: [Permission prompt and refusal](../designs/001-permission-prompt-and-refusal.md)
 - Design: [Native module contract](../designs/004-native-module-contract.md)
+- Design: [Packages, bundles and compiled executables](../designs/005-package-bundle-and-compile.md)
 - Decision: [Native allow always records the module name only](../decisions/021-native-grants-record-the-name-only.md)

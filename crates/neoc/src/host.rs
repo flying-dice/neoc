@@ -184,7 +184,8 @@ fn detect_embedded_payload() -> Option<Embedded> {
 
 /// Runs the in-memory payload bundled into a self-contained executable. It loads the modules it was built with and
 /// never asks for more; an executable built before permissions existed carries no list and loads any module. The
-/// native libraries it carries are extracted to the cache and put first on `package.cpath`. The bundled Luau is in
+/// native libraries it carries are extracted to the cache, reached at their paths in the app (with the `.luaurc` files
+/// it carries) and put first on `package.cpath`. The bundled Luau is in
 /// `package.preload`; any other file is found as for any script, so a script that is not a bundle (`@neoc/compile`'s)
 /// finds the files it requires where it runs.
 async fn run_embedded(embedded: &Embedded) {
@@ -211,10 +212,19 @@ async fn run_embedded(embedded: &Embedded) {
         .natives
         .iter()
         .map(|native| (native.file.as_str(), native.bytes.as_slice()));
-    let cpath = native::extract(libraries).unwrap_or_else(|e| report_error(NeocError::Runtime(e)));
+    let extracted =
+        native::extract(libraries).unwrap_or_else(|e| report_error(NeocError::Runtime(e)));
+    // a library it carries is reached at its path in the app, by the aliases of the `.luaurc` files it carries; any
+    // other file is the file system's, where it runs
+    let carried = embedded
+        .files
+        .iter()
+        .map(|file| (file.file.clone(), file.bytes.clone()));
+    let source =
+        native::CarriedSource::new(Arc::new(FsSource), extracted.files).with_files(carried);
     let config = PackageConfig {
-        cpath_first: cpath,
-        ..fs_package_config(policy)
+        cpath_first: extracted.templates,
+        ..package_config(Arc::new(source), policy)
     };
     let engine = engine_with_args(&program, &user_args, &config);
 

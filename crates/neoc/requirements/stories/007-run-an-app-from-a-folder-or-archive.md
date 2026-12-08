@@ -12,7 +12,7 @@ As a product engineer or home-lab user, I want to run a project as one thing, so
 - `neoc run <dir>` runs the folder's entry: `main.luau`, or the `"main"` (or `"entry"`) named in its `neoc.json`.
 - `neoc run app.zip`, `app.tar.gz` and `app.tgz` run the same entry from inside the archive, whose files may sit at its root or under the one folder that holds everything.
 - Inside a package, `./` in `package.path` is the package's root and `require` reads only the package's files, never the disk around it.
-- A native library inside a package is written to `~/.cache/neoc/native/<sha256>/` (under `$XDG_CACHE_HOME`) and goes through the native permission prompt.
+- A native library inside a package is written to `~/.cache/neoc/native/<sha256>/` (under `$XDG_CACHE_HOME`), reached at its path in the package through the package's `.luaurc` alias or a relative path (story 010), and goes through the native permission prompt.
 - A package over 64 MiB (an archive), over 32 MiB of files, over 2,000 entries or with a path over 240 characters is refused with the limit that was hit.
 - Links and hidden entries (dot-files, `node_modules`, `__MACOSX`) are skipped; an entry whose path is absolute or contains `..` makes neoc refuse the whole package, naming the entry.
 - The `allow` list in a package's `neoc.json` is a request, not a grant: on the first run one prompt lists the requested modules, and the answer is stored in the trust store (for an archive keyed by its content, so a changed archive asks again). Without a terminal the request is refused like any module. The working directory's `neoc.json` plays no part.

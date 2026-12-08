@@ -231,13 +231,21 @@ impl LuteRequirer {
         self
     }
 
-    /// Whether `file` is a native library the engine can open: a file of a source that opts in
-    /// ([`ModuleSource::finds_libraries`]: the file system, never an archive, whose paths the native loader would
-    /// probe in the working directory) with this platform's library extension that the native loader finds.
+    /// The file of the file system the native loader opens for `file`, when `file` is a native library the engine can
+    /// open: a path with this platform's library extension that the source puts on the file system
+    /// ([`ModuleSource::library_file`]: the file system's own path, or a package's library where it was extracted;
+    /// never a path of the working directory for an archive) and that the native loader finds there.
+    fn library_file(&self, file: &str) -> Option<String> {
+        if !file.strip_suffix(NATIVE_EXTENSION).is_some_and(|rest| rest.ends_with('.')) {
+            return None;
+        }
+        let libraries = self.libraries.as_ref()?;
+        self.source.library_file(file).filter(|opened| libraries.has_library(opened))
+    }
+
+    /// Whether `file` is a native library the engine can open ([`library_file`](Self::library_file)).
     fn is_library(&self, file: &str) -> bool {
-        self.source.finds_libraries()
-            && file.strip_suffix(NATIVE_EXTENSION).is_some_and(|rest| rest.ends_with('.'))
-            && self.libraries.as_ref().is_some_and(|libraries| libraries.has_library(file))
+        self.library_file(file).is_some()
     }
 
     /// Offers only the native modules `allowed` names (`@lute/process`), as an engine offers only the built-in
@@ -581,10 +589,10 @@ impl Require for LuteRequirer {
             // the file, as Lute keys a file by its real path (`RequireVfs::getCacheKey`), not by its chunk name, and as
             // its source reads the path: `a\b.luau` and `a/b.luau` are one file and one key on Windows, and two where
             // `\` is no separator, though both are named `./a/b.luau`
-            Root::Source if self.is_library(file) => {
+            Root::Source if let Some(opened) = self.library_file(file) => {
                 // one library is one module however it was reached (a relative path, an absolute alias, a link): it
-                // runs `luaopen_` once, and the key is its real path
-                let normalised = self.style(Root::Source).normalize(file);
+                // runs `luaopen_` once, and the key is the real path of the file opened
+                let normalised = self.style(Root::Source).normalize(&opened);
                 format!(
                     "file:{}",
                     std::fs::canonicalize(&normalised)
@@ -639,9 +647,9 @@ impl Require for LuteRequirer {
             return Self::native_loader(lua, module);
         }
         if let (Root::Source, Some(libraries)) = (self.root, &self.libraries)
-            && self.resolved.as_deref().is_some_and(|file| self.is_library(file))
+            && let Some(opened) = self.resolved.as_deref().and_then(|file| self.library_file(file))
         {
-            return libraries.library_loader(lua, file);
+            return libraries.library_loader(lua, file, &opened);
         }
         if let Some(name) = self.built_in {
             // resolved only when the engine offers it, so its loader is there

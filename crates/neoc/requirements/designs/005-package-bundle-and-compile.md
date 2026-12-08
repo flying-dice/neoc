@@ -11,7 +11,7 @@ type: design
 |---|---|---|
 | Package | Public | A folder, `.zip`, `.tar.gz` or `.tgz` holding an app's files. Entry is `main.luau`, or `"main"` / `"entry"` in `neoc.json`. |
 | Bundle | Public | One `.luau` file: a header comment with the manifest, every literally required Luau file as a `package.preload` entry, then the entry script. |
-| Executable | Public | A copy of neoc with a payload: the bundle, the carried module list, the native libraries. |
+| Executable | Public | A copy of neoc with a payload: the bundle, the carried module list, the native libraries (each at its path in the app) and the `.luaurc` files that lead to them. |
 | Grants | Public | Modules allowed: `neoc.json`, flags, allow always answers. Allow once answers are not carried. |
 | Native cache | **Private** | `$XDG_CACHE_HOME/neoc/native/<sha256>/` (else `~/.cache/neoc/native/`), where libraries are extracted. |
 
@@ -21,13 +21,13 @@ type: design
 |---|---|---|---|
 | `neoc run <dir\|app.zip\|app.tar.gz\|app.tgz> [flags] [-- args]` | The package | Native cache; trust file or `neoc.json` on allow always | The script's output |
 | `neoc bundle <entry> -o <file>` | Entry, files found through `package.path`, `neoc.json`, `neocloud.json` | One `.luau` | `built <file>` |
-| `neoc compile [dir] [--entry main.luau] [-o file]` | App, `neoc.json`, built libraries on `package.cpath` | `<dir>/<folder name>` by default, made executable, overwritten if present | `built <file>` |
+| `neoc compile [dir] [--entry main.luau] [-o file]` | App, `neoc.json`, the built libraries its literal `require`s of a path or an alias reach (else on `package.cpath`), the `.luaurc` files on the way | `<dir>/<folder name>` by default, made executable, overwritten if present | `built <file>` |
 
 `neoc bundle` and `neoc compile` take no permission flags and never prompt. `neoc compile` works from the app's folder and reads the nearest `neoc.json` from there upward.
 
 ### Limits
 
-Archive at most 64 MiB, 32 MiB of files, 2,000 entries (files, folders and links count; folders count too), a path at most 240 characters. Links and hidden entries (dot-files, `node_modules`, `__MACOSX`) are skipped. An absolute path or one containing `..` refuses the whole package. The same limits apply to a folder.
+Archive at most 64 MiB, 32 MiB of files, 2,000 entries (files, folders and links count; folders count too), a path at most 240 characters. Links and hidden entries (dot-files, `node_modules`, `__MACOSX`) are skipped, except Luau's configuration files `.luaurc` and `.config.luau` outside a hidden folder, which a package carries so its aliases lead where they do on disk. An absolute path or one containing `..` refuses the whole package. The same limits apply to a folder.
 
 ### Failure behaviour
 
@@ -44,7 +44,11 @@ Archive at most 64 MiB, 32 MiB of files, 2,000 entries (files, folders and links
 
 ### What an executable runs
 
-The bundle's files are `package.preload` entries; any other Luau file is looked for from the working directory, as for a script (this is how a `@neoc/compile` executable, which embeds only its script, finds its files). The executable never reads neoc's command line: every argument is the script's.
+The bundle's files are `package.preload` entries; any other Luau file is looked for from the working directory, as for a script (this is how a `@neoc/compile` executable, which embeds only its script, finds its files). The native libraries it carries are extracted to the native cache and reached at their paths in the app, through the `.luaurc` files it carries, which it reads before the working directory's; a path no carried library has is not a library. The executable never reads neoc's command line: every argument is the script's.
+
+### Libraries a package or an executable carries
+
+A package's library is extracted to the native cache and reached at its path in the package by an alias or a relative `require` (story 010, criteria 14 and 15); a path the package does not carry is not a library, so an alias that leaves the package reaches nothing. For an executable, `neoc compile` follows each literal `require` of a path (`./`, `../`) or an alias (`@x/...`) in the bundled files. A path is resolved from the requiring file's folder. An alias is resolved from the nearest `.luaurc` that defines it, between that folder and the app's, relative to that file's folder and whatever its case. The `<path>.<ext>` found is carried at that path when it is the library of a native grant, and so is each `.luaurc` read on the way. Not followed: aliases in `.config.luau`, `@self`, and names built at run time. A grant no literal `require` leads to is looked for on `package.cpath`. The payload's header lists the carried files beside the libraries (`"files"`, absent in executables built before them).
 
 ## Notes
 

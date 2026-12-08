@@ -20,7 +20,7 @@
 
 use std::fs;
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -482,6 +482,35 @@ fn a_zip(cli: &mut Cli, archive: String, path: String, step: &Step) {
     zip.finish().unwrap();
 }
 
+#[given(regex = r"^a zip archive `([^`]+)` of the folder `([^`]+)`$")]
+fn a_zip_of_a_folder(cli: &mut Cli, archive: String, folder: String) {
+    fn add(zip: &mut zip::ZipWriter<fs::File>, root: &Path, dir: &Path) {
+        let mut entries: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                add(zip, root, &path);
+            } else {
+                let name = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                zip.start_file(name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(&fs::read(&path).unwrap()).unwrap();
+            }
+        }
+    }
+    let root = cli.work().join(folder);
+    let mut zip = zip::ZipWriter::new(fs::File::create(cli.work().join(archive)).unwrap());
+    add(&mut zip, &root, &root);
+    zip.finish().unwrap();
+}
+
 #[given(regex = r"^a copy of neoc at `([^`]+)`$")]
 fn a_copy_of_neoc(cli: &mut Cli, path: String) {
     let copy = cli.work().join(path);
@@ -525,6 +554,8 @@ fn standard_input(cli: &mut Cli, step: &Step) {
 
 #[given(regex = r"^I am in the folder `([^`]+)`$")]
 fn in_folder(cli: &mut Cli, folder: String) {
+    let path = cli.work().join(&folder);
+    fs::create_dir_all(path).unwrap();
     cli.folder = PathBuf::from(folder);
 }
 

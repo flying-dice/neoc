@@ -259,7 +259,7 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
             .get(file)
             .map(|bytes| (file, bytes.as_slice()))
     });
-    let cpath = native::extract(libraries).map_err(runtime_error)?;
+    let extracted = native::extract(libraries).map_err(runtime_error)?;
     let dir = std::env::current_dir()
         .map_err(|e| runtime_error(format!("cannot read the working directory: {e}")))?;
     let allow = trusted
@@ -269,9 +269,11 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
     let policy =
         Arc::new(policy_for(flags, allow, dir, Some(answers)).with_acceptance(accepted_in));
     let package = Arc::new(package);
+    // a library the package carries is reached at its own path in it, by an alias or a relative `require`
+    let carried = Arc::new(native::CarriedSource::new(package.clone(), extracted.files));
     let config = PackageConfig {
-        cpath_first: cpath,
-        ..package_config(package.clone(), Some(policy))
+        cpath_first: extracted.templates,
+        ..package_config(carried, Some(policy))
     };
     Ok(Launch {
         path: path.to_owned(),

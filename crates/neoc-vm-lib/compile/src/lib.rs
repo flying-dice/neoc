@@ -14,10 +14,12 @@
 //! ```
 //! Total: 20 bytes, the last 20 of the file.
 //!
-//! A version 2 payload is `[u32 LE n][n bytes: a JSON header][source][native libraries]`. The header is
-//! `{"allow": [module names], "natives": [{"file": name, "len": bytes}]}`: the modules the executable may `require`,
-//! which it never asks anyone to widen, and the native libraries it carries, whose bytes follow the source in the order
-//! listed (`neoc compile` writes them; the executable extracts them when it starts). A version 1 payload (every
+//! A version 2 payload is `[u32 LE n][n bytes: a JSON header][source][native libraries][files]`. The header is
+//! `{"allow": [module names], "natives": [{"file": path, "len": bytes}], "files": [{"file": path, "len": bytes}]}`:
+//! the modules the executable may `require`, which it never asks anyone to widen, the native libraries it carries, and
+//! the other files it carries (the app's `.luaurc` files, which say where its aliases lead), whose bytes follow the
+//! source in the order listed (`neoc compile` writes them; the executable extracts the libraries when it starts, and
+//! reaches each at its path in the app). A header written before there were files has no `"files"`, and carries none. A version 1 payload (every
 //! executable built before permissions) is the source alone and runs with every module, as it always did. A script
 //! that builds an executable on an engine with a require policy gets version 2 with the modules that policy has
 //! granted; on an engine without one, version 1.
@@ -150,7 +152,8 @@ fn detect_embedded_payload_from(exe: &Path) -> Result<Option<Vec<u8>>, TrailerEr
     Ok(detect_embedded_from(exe)?.map(|embedded| embedded.source))
 }
 
-/// A native library an executable carries: its file's name (`libx.dylib`) and its bytes.
+/// A file an executable carries: its path in the app (`native/x.dylib`; the file's name alone for a library found on
+/// `package.cpath`) and its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Native {
     pub file: String,
@@ -166,6 +169,8 @@ pub struct Embedded {
     pub allow: Option<Vec<String>>,
     /// The native libraries the script's modules are in; none for an executable built before there were any.
     pub natives: Vec<Native>,
+    /// The other files the app carries at their paths (its `.luaurc` files); none for one built before there were any.
+    pub files: Vec<Native>,
 }
 
 /// What a version 2 payload starts with.
@@ -174,6 +179,8 @@ struct Header {
     allow: Vec<String>,
     #[serde(default)]
     natives: Vec<NativeEntry>,
+    #[serde(default)]
+    files: Vec<NativeEntry>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -207,7 +214,7 @@ pub fn detect_embedded_from(exe: &Path) -> Result<Option<Embedded>, TrailerError
         return Ok(None);
     };
     if version == TRAILER_VERSION {
-        return Ok(Some(Embedded { source: payload, allow: None, natives: Vec::new() }));
+        return Ok(Some(Embedded { source: payload, allow: None, natives: Vec::new(), files: Vec::new() }));
     }
     split_header(&payload).map(Some)
 }
@@ -222,41 +229,48 @@ fn split_header(payload: &[u8]) -> Result<Embedded, TrailerError> {
     let carried = header
         .natives
         .iter()
+        .chain(&header.files)
         .try_fold(0usize, |sum, native| sum.checked_add(native.len))
         .ok_or_else(corrupt)?;
     let source_end =
         payload.len().checked_sub(carried).filter(|source_end| *source_end >= end).ok_or_else(corrupt)?;
-    // the libraries are the last `carried` bytes, so each `split_at` below is inside them
+    // the libraries and files are the last `carried` bytes, so each `split_at` below is inside them
     let mut rest = &payload[source_end..];
-    let natives = header
-        .natives
-        .into_iter()
-        .map(|native| {
-            let (bytes, after) = rest.split_at(native.len);
-            rest = after;
-            Native { file: native.file, bytes: bytes.to_vec() }
-        })
-        .collect();
-    Ok(Embedded { source: payload[end..source_end].to_vec(), allow: Some(header.allow), natives })
+    let mut take = |entries: Vec<NativeEntry>| -> Vec<Native> {
+        entries
+            .into_iter()
+            .map(|native| {
+                let (bytes, after) = rest.split_at(native.len);
+                rest = after;
+                Native { file: native.file, bytes: bytes.to_vec() }
+            })
+            .collect()
+    };
+    let natives = take(header.natives);
+    let files = take(header.files);
+    Ok(Embedded { source: payload[end..source_end].to_vec(), allow: Some(header.allow), natives, files })
 }
 
-/// A version 2 payload: the header, the source, then the libraries.
+/// A version 2 payload: the header, the source, then the libraries and the files.
 fn join_header(allowed: &Allowed<'_>, source: &[u8]) -> Result<Vec<u8>, BundleError> {
-    let header = Header {
-        allow: allowed.allow.to_vec(),
-        natives: allowed
-            .natives
+    let entries = |carried: &[Native]| -> Vec<NativeEntry> {
+        carried
             .iter()
             .map(|native| NativeEntry { file: native.file.clone(), len: native.bytes.len() })
-            .collect(),
+            .collect()
+    };
+    let header = Header {
+        allow: allowed.allow.to_vec(),
+        natives: entries(allowed.natives),
+        files: entries(allowed.files),
     };
     let list = serde_json::to_vec(&header).map_err(|_| BundleError::TooLarge)?;
     let len = u32::try_from(list.len()).map_err(|_| BundleError::TooLarge)?;
     let mut payload = len.to_le_bytes().to_vec();
     payload.extend_from_slice(&list);
     payload.extend_from_slice(source);
-    for native in allowed.natives {
-        payload.extend_from_slice(&native.bytes);
+    for carried in allowed.natives.iter().chain(allowed.files) {
+        payload.extend_from_slice(&carried.bytes);
     }
     Ok(payload)
 }
@@ -309,6 +323,8 @@ pub struct Allowed<'a> {
     pub allow: &'a [String],
     /// The native libraries it needs, extracted when it starts.
     pub natives: &'a [Native],
+    /// The other files it carries at their paths in the app (its `.luaurc` files).
+    pub files: &'a [Native],
 }
 
 /// Writes `output`: the binary at `stub` (without a payload it may carry), `source`, the trailer; executable on Unix.
@@ -361,7 +377,7 @@ pub(crate) fn bundle_with(
         path: entrypoint.display().to_string(),
         reason: e.to_string(),
     })?;
-    pack(stub, &source, allow.map(|allow| Allowed { allow, natives: &[] }), output)
+    pack(stub, &source, allow.map(|allow| Allowed { allow, natives: &[], files: &[] }), output)
 }
 
 /// Sets the executable bits on `output`. Unix only; nothing elsewhere.
@@ -630,10 +646,21 @@ mod tests {
         bundle_with(&path("stub"), &path("main.lua"), &path("v1"), None).unwrap();
 
         let v2 = detect_embedded_from(&path("v2")).unwrap().unwrap();
-        assert_eq!(v2, Embedded { source: b"print('x')".to_vec(), allow: Some(allow), natives: Vec::new() });
+        assert_eq!(
+            v2,
+            Embedded {
+                source: b"print('x')".to_vec(),
+                allow: Some(allow),
+                natives: Vec::new(),
+                files: Vec::new()
+            }
+        );
         assert_eq!(detect_embedded_payload_from(&path("v2")).unwrap().unwrap(), b"print('x')");
         let v1 = detect_embedded_from(&path("v1")).unwrap().unwrap();
-        assert_eq!(v1, Embedded { source: b"print('x')".to_vec(), allow: None, natives: Vec::new() });
+        assert_eq!(
+            v1,
+            Embedded { source: b"print('x')".to_vec(), allow: None, natives: Vec::new(), files: Vec::new() }
+        );
         // rebundling a version 2 executable replaces its payload too
         bundle_with(&path("v2"), &path("main.lua"), &path("again"), None).unwrap();
         assert_eq!(detect_embedded_from(&path("again")).unwrap().unwrap().allow, None);
@@ -647,13 +674,28 @@ mod tests {
         std::fs::write(path("stub"), b"stub").unwrap();
         let allow = vec!["my_lib".to_owned()];
         let natives = vec![
-            Native { file: "libmy_lib.so".to_owned(), bytes: vec![0, 1, 2, 3] },
+            Native { file: "native/libmy_lib.so".to_owned(), bytes: vec![0, 1, 2, 3] },
             Native { file: "libother.so".to_owned(), bytes: Vec::new() },
         ];
-        pack(&path("stub"), b"print('x')", Some(Allowed { allow: &allow, natives: &natives }), &path("exe"))
-            .unwrap();
+        let files = vec![Native { file: ".luaurc".to_owned(), bytes: b"{}".to_vec() }];
+        let allowed = Allowed { allow: &allow, natives: &natives, files: &files };
+        pack(&path("stub"), b"print('x')", Some(allowed), &path("exe")).unwrap();
         let carried = detect_embedded_from(&path("exe")).unwrap().unwrap();
-        assert_eq!(carried, Embedded { source: b"print('x')".to_vec(), allow: Some(allow), natives });
+        assert_eq!(carried, Embedded { source: b"print('x')".to_vec(), allow: Some(allow), natives, files });
+    }
+
+    /// A header written before executables carried files has no `"files"`: it carries none, and its libraries are
+    /// still the bytes after the source.
+    #[test]
+    fn a_header_without_files_carries_none() {
+        let header = br#"{"allow":["my_lib"],"natives":[{"file":"libmy_lib.so","len":2}]}"#;
+        let mut payload = u32::try_from(header.len()).unwrap().to_le_bytes().to_vec();
+        payload.extend_from_slice(header);
+        payload.extend_from_slice(b"print('x')ab");
+        let embedded = split_header(&payload).unwrap();
+        assert_eq!(embedded.source, b"print('x')");
+        assert_eq!(embedded.natives, vec![Native { file: "libmy_lib.so".to_owned(), bytes: b"ab".to_vec() }]);
+        assert!(embedded.files.is_empty());
     }
 
     #[test]

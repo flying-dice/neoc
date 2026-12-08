@@ -48,11 +48,24 @@ impl PackageError {
     }
 }
 
+/// The configuration files Luau reads aliases from (`.luaurc`, `.config.luau`): dot-files that are part of a package,
+/// so its aliases lead where they do on disk.
+pub const LUAU_CONFIGS: [&str; 2] = [".luaurc", ".config.luau"];
+
+/// Whether `path` is one of Luau's configuration files ([`LUAU_CONFIGS`]), in any folder.
+#[must_use]
+pub fn is_luau_config(path: &str) -> bool {
+    LUAU_CONFIGS.contains(&path.rsplit('/').next().unwrap_or(path))
+}
+
 /// Whether any part of a `/`-separated path is hidden: a dot-file (macOS's `._name` among them), `node_modules` or
-/// `__MACOSX`. Never part of a package.
+/// `__MACOSX`. Never part of a package. Luau's configuration files ([`LUAU_CONFIGS`]) are not hidden themselves,
+/// though they are in a hidden folder.
 #[must_use]
 pub fn hidden(path: &str) -> bool {
-    path.split('/').any(|part| part.starts_with('.') || part == "node_modules" || part == "__MACOSX")
+    let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let hides = |part: &str| part.starts_with('.') || part == "node_modules" || part == "__MACOSX";
+    (!folders.is_empty() && folders.split('/').any(hides)) || (hides(name) && !LUAU_CONFIGS.contains(&name))
 }
 
 /// Whether `path` is a package's manifest file.

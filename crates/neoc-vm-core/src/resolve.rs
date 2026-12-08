@@ -68,12 +68,14 @@ pub trait ModuleSource: Send + Sync {
         false
     }
 
-    /// Whether a native library at a path of this source (`<name>.so`, `<name>.dylib`) may be found by `require` of a
-    /// path or an alias (decision 033). Only a source whose paths are the file system's own says yes: the native
-    /// loader opens files of the file system, so for an archive or files in memory it would probe the working
-    /// directory for what the source does not hold.
-    fn finds_libraries(&self) -> bool {
-        false
+    /// The file of the file system the native loader opens for the native library at `path` of this source
+    /// (`<name>.so`, `<name>.dylib`), found by `require` of a path or an alias (decision 033); `None` where the source
+    /// holds no library there. The native loader opens files of the file system, so the file system's own source
+    /// answers with the path itself, and a source of its own names (an archive, files in memory) answers only for a
+    /// library it carries and has put on the file system (a package's, extracted to neoc's cache): never with a path
+    /// of the working directory, which would reach a library the source does not hold. The default holds none.
+    fn library_file(&self, _path: &str) -> Option<String> {
+        None
     }
 
     /// How the source reads a path: which characters separate its parts, and what a leading `//` is. A source of its
@@ -178,8 +180,8 @@ impl ModuleSource for FsSource {
         Path::new(path).is_file()
     }
 
-    fn finds_libraries(&self) -> bool {
-        true
+    fn library_file(&self, path: &str) -> Option<String> {
+        Some(path.to_owned())
     }
 
     fn read_or_why(&self, path: &str) -> Result<Vec<u8>, String> {
@@ -378,8 +380,8 @@ mod tests {
     #[test]
     fn a_library_has_one_extension_on_this_platform() {
         assert!(DEFAULT_CPATH.contains(&format!("?.{NATIVE_EXTENSION}")));
-        assert!(!FsSource.exists("no/such/file") && FsSource.finds_libraries());
-        assert!(!MemorySource::new(Vec::new()).finds_libraries());
+        assert!(!FsSource.exists("no/such/file") && FsSource.library_file("a.so").as_deref() == Some("a.so"));
+        assert!(MemorySource::new(Vec::new()).library_file("a.so").is_none());
     }
 
     #[test]

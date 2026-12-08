@@ -1,6 +1,8 @@
 //! Reading files into a package: from a directory, a `.tar.gz` or a `.zip`, under one set of limits.
 
-use crate::{MAX_ENTRIES, MAX_FILES, MAX_PATH, PackageError, hidden, is_manifest, is_native_file};
+use crate::{
+    MAX_ENTRIES, MAX_FILES, MAX_PATH, PackageError, hidden, is_luau_config, is_manifest, is_native_file,
+};
 use std::{
     collections::BTreeMap,
     io::{Cursor, Read as _},
@@ -93,7 +95,11 @@ pub(crate) fn dir(dir: &Path, keep: &dyn Fn(&str) -> bool) -> Result<Files, Pack
                 // every file counts against the size limit, read or not: the limits are the folder's, not the reader's
                 let size = entry.metadata().map_err(|e| unreadable(&path, e))?.len();
                 budget.file(&relative, usize::try_from(size).unwrap_or(usize::MAX))?;
-                if keep(&relative) || is_manifest(&relative) || is_native_file(&relative) {
+                if keep(&relative)
+                    || is_manifest(&relative)
+                    || is_native_file(&relative)
+                    || is_luau_config(&relative)
+                {
                     files.insert(relative, std::fs::read(&path).map_err(|e| unreadable(&path, e))?);
                 }
             }
