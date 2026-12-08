@@ -6,6 +6,10 @@ is built into neoc. `./demo.sh` runs it from a clean state; [`transcript.txt`](t
 
 Not product code: nothing builds or tests this folder, and CI ignores it.
 
+Its `link` step predates the manual steps that replaced it: while developing, the developer writes the aliases and fetches
+native libraries by hand ([design 009](../../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md),
+[the packages guide](../../_docs/packages/neoc.md)). The `.neoc/deps` layout and `neoc.lock.json` here are not built.
+
 ## What is real
 
 - **Installing:** Lute v1.0.0's Loom (`lute pkg install`, through `scripts/lute.sh`).

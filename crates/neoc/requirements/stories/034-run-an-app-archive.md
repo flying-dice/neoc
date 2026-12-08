@@ -16,7 +16,7 @@ As an app developer or operator, I want an app that cannot run here to be refuse
 5. `neoc run` refuses a `.lib.ntar`, and installing refuses an `.app.ntar`.
 6. Nothing is resolved, fetched or re-verified when an app runs.
 
-**Status today:** not met by either runtime. Two kinds of evidence, kept apart: released neoc 0.3.0, unchanged, runs an unpacked app folder whose native libraries load through `.luaurc` aliases (criterion 4's loading; transcript steps 1, 3 and 11). The admission checks of criteria 1, 3, 5 and 6 are the Python prototype's, not neoc's: its built-in module check compares namespace prefixes (`@neoc/`, `@neocloud/`, ...), not a registry of the modules a runtime provides, and it does not drive NeoCloud, so criterion 2 has no evidence. Jira: [NEOC-754](https://flying-dice.atlassian.net/browse/NEOC-754), [NEOC-729](https://flying-dice.atlassian.net/browse/NEOC-729).
+**Status today:** not met by either runtime. Two kinds of evidence, kept apart: released neoc 0.3.0, unchanged, runs an unpacked app folder whose native libraries load through `.luaurc` aliases (criterion 4's loading; transcript steps 1, 3 and 11). The admission checks of criteria 1, 3, 5 and 6 are the Python prototype's, not neoc's: its built-in module check compares namespace prefixes (`@neoc/`, `@neocloud/`, ...), not a registry of the modules a runtime provides, and it does not drive NeoCloud, so criterion 2 has no evidence. Jira: [NEOC-767](https://flying-dice.atlassian.net/browse/NEOC-767), [NEOC-768](https://flying-dice.atlassian.net/browse/NEOC-768), [NEOC-729](https://flying-dice.atlassian.net/browse/NEOC-729) (epic [NEOC-759](https://flying-dice.atlassian.net/browse/NEOC-759)).
 
 ## Related
 
