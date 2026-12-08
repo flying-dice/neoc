@@ -51,7 +51,7 @@ cargo test -p neoc --test features -- --input "$PWD/crates/neoc-vm-lute-native/c
 # both coverage gates for this crate (white box: the unit tests; black box: the instrumented neoc driven by these
 # features alone), each 100% of the lines of src/ less those marked `coverage-excluded` (both gates) or
 # `coverage-unit-only` (the black box); the markers are listed and counted at the end
-scripts/lute-coverage.sh target/coverage-crypto both neoc-vm-lute-crypto
+scripts/lute.sh run scripts/lute-coverage.luau target/coverage-crypto both neoc-vm-lute-crypto
 ```
 
 A scenario tagged `@lute-bug` pins neoc's behaviour where Lute is buggy (the issue is logged under `.issues/lute/`); its

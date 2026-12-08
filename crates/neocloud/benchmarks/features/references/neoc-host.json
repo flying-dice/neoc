@@ -21,7 +21,7 @@
     "PASSED": 4
   },
   "tests": {
-    "neoc/test_002_decide_at_a_permission_prompt.py::test_the_prompt_names_the_module_the_call_site_and_goes_to_stderr": {
+    "neoc/test_002_decide_at_a_permission_prompt::the prompt names the module the call site and goes to stderr": {
       "criteria": [
         [
           "neoc",
@@ -32,7 +32,7 @@
       "outcome": "PASSED",
       "median_call_ns": 168531102
     },
-    "neoc/test_004_refuse_clearly_without_a_terminal.py::test_with_no_terminal_an_unallowed_module_does_not_wait_for_input": {
+    "neoc/test_004_refuse_clearly_without_a_terminal::with no terminal an unallowed module does not wait for input": {
       "criteria": [
         [
           "neoc",
@@ -43,7 +43,7 @@
       "outcome": "PASSED",
       "median_call_ns": 117987936
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it": {
+    "neoc/test_013_build_a_native_module_with_cargo::a scaffolded crate builds with cargo build release and neoc runs it": {
       "criteria": [
         [
           "neoc",
@@ -54,7 +54,7 @@
       "outcome": "PASSED",
       "median_call_ns": 18323265804
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_dependency_is_a_relative_path_inside_a_checkout": {
+    "neoc/test_013_build_a_native_module_with_cargo::neoc module dependency is a relative path inside a checkout": {
       "criteria": [
         [
           "neoc",

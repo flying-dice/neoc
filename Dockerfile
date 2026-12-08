@@ -15,7 +15,7 @@ ARG REVISION=unknown
 # the git tag a release image is built from (v0.3.0), empty otherwise: `neoc init` pins a module to it, not to REVISION
 ARG RELEASE_TAG=
 
-# Toolchain pin: must match rust-toolchain.toml (checked by scripts/check-toolchain-pin.sh).
+# Toolchain pin: must match rust-toolchain.toml (checked by scripts/check-toolchain-pin.luau).
 FROM rust:1.100.0-bookworm AS builder
 ARG REVISION
 ARG RELEASE_TAG

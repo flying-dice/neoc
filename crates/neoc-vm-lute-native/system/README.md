@@ -64,5 +64,5 @@ cargo test -p neoc --test features -- --input "$PWD/crates/neoc-vm-lute-native/s
 # features alone), each 100% of the lines of src/ less those marked `coverage-excluded` (both gates) or
 # `coverage-unit-only` (the black box: what only a unit test can cause; `except linux`: counted on Linux, where a
 # container reaches it); the markers are listed and counted at the end
-scripts/lute-coverage.sh target/coverage-system both neoc-vm-lute-system
+scripts/lute.sh run scripts/lute-coverage.luau target/coverage-system both neoc-vm-lute-system
 ```

@@ -43,7 +43,7 @@ jobs:
           fetch-depth: 0
       - name: Tag is a release tag
         if: github.ref_type == 'tag'
-        run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
+        run: scripts/lute.sh run scripts/stamp-version.luau "$GITHUB_REF_NAME"
       - name: Tag is on main
         if: github.ref_type == 'tag'
         run: |
@@ -72,9 +72,6 @@ jobs:
           - target: aarch64-apple-darwin
             runner: macos-15
             ext: dylib
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
-            ext: dylib
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -88,7 +85,7 @@ jobs:
           submodules: true
       - name: Stamp version from tag
         if: github.ref_type == 'tag'
-        run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
+        run: scripts/lute.sh run scripts/stamp-version.luau "$GITHUB_REF_NAME"
       - name: Install pinned toolchain
         run: rustup show
       # NeoCloud's build script embeds its console when bun is on PATH
@@ -160,7 +157,7 @@ jobs:
           submodules: true
       - name: Stamp version from tag
         if: github.ref_type == 'tag'
-        run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
+        run: scripts/lute.sh run scripts/stamp-version.luau "$GITHUB_REF_NAME"
       - name: Install MinGW
         run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64
       - name: Install pinned toolchain
@@ -217,7 +214,7 @@ jobs:
             *-*) flags+=(--prerelease) ;;
           esac
           abi="$(cat artifacts/neoc-module-abi.txt)"
-          notes="neoc and neocloud for Linux (x86-64, arm64, glibc 2.35 or later) and macOS (arm64, x86-64); neoc for Windows. Images: \`ghcr.io/flying-dice/neoc:${GITHUB_REF_NAME#v}\`, \`ghcr.io/flying-dice/neocloud:${GITHUB_REF_NAME#v}\` and \`ghcr.io/flying-dice/neoc-module-kit:${GITHUB_REF_NAME#v}\`. Native module ABI: \`$abi\`. Build a module against \`neoc-module = { git = \"https://github.com/$GITHUB_REPOSITORY\", tag = \"$GITHUB_REF_NAME\" }\` with \`mlua\` pinned to the version in that string."
+          notes="neoc and neocloud for Linux (x86-64, arm64, glibc 2.35 or later) and macOS (arm64); neoc for Windows. Images: \`ghcr.io/flying-dice/neoc:${GITHUB_REF_NAME#v}\`, \`ghcr.io/flying-dice/neocloud:${GITHUB_REF_NAME#v}\` and \`ghcr.io/flying-dice/neoc-module-kit:${GITHUB_REF_NAME#v}\`. Native module ABI: \`$abi\`. Build a module against \`neoc-module = { git = \"https://github.com/$GITHUB_REPOSITORY\", tag = \"$GITHUB_REF_NAME\" }\` with \`mlua\` pinned to the version in that string."
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \

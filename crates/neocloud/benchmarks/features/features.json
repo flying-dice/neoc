@@ -280,7 +280,7 @@
   "platform_modules": {
     "neocloud:http": {
       "tests": {
-        "neocloud/test_035_routing.py::test_a_handler_may_answer_with_text_a_handle_a_response_a_table_or_nothing": "neocloud/035/4"
+        "neocloud/test_035_routing::a handler may answer with text a handle a response a table or nothing": "neocloud/035/4"
       },
       "comparisons": [
         "http",
@@ -300,7 +300,7 @@
     },
     "neocloud:kv": {
       "tests": {
-        "neocloud/test_021_kv.py::test_a_value_put_on_one_node_is_read_on_another_straight_away": "neocloud/021/1"
+        "neocloud/test_021_kv::a value put on one node is read on another straight away": "neocloud/021/1"
       },
       "comparisons": [
         "platform-kv"
@@ -309,7 +309,7 @@
     },
     "neocloud:sql": {
       "tests": {
-        "neocloud/test_022_sql.py::test_query_exec_and_batch_run_in_the_apps_own_schema_and_a_batch_is_one_transaction": "neocloud/022/1"
+        "neocloud/test_022_sql::query exec and batch run in the apps own schema and a batch is one transaction": "neocloud/022/1"
       },
       "comparisons": [
         "postgres"
@@ -318,7 +318,7 @@
     },
     "neocloud:queue": {
       "tests": {
-        "neocloud/test_023_queue.py::test_a_message_sent_with_a_delay_is_handled_no_earlier_than_the_delay": "neocloud/023/1"
+        "neocloud/test_023_queue::a message sent with a delay is handled no earlier than the delay": "neocloud/023/1"
       },
       "comparisons": [
         "platform-queue"
@@ -327,7 +327,7 @@
     },
     "neocloud:cron": {
       "tests": {
-        "neocloud/test_024_cron.py::test_each_cron_expression_calls_on_schedule_with_the_schedule_and_the_scheduled_time": "neocloud/024/1"
+        "neocloud/test_024_cron::each cron expression calls on schedule with the schedule and the scheduled time": "neocloud/024/1"
       },
       "comparisons": [
         "platform-cron"
@@ -336,7 +336,7 @@
     },
     "neocloud:env": {
       "tests": {
-        "neocloud/test_025_vars_secrets.py::test_env_get_returns_a_variable_then_a_secret_of_that_name": "neocloud/025/1"
+        "neocloud/test_025_vars_secrets::env get returns a variable then a secret of that name": "neocloud/025/1"
       },
       "comparisons": [
         "platform-env"
@@ -345,7 +345,7 @@
     },
     "neocloud:cache": {
       "tests": {
-        "neocloud/test_026_027_ports.py::test_the_cache_works_on_postgres_by_default": "neocloud/026/1"
+        "neocloud/test_026_027_ports::the cache works on postgres by default": "neocloud/026/1"
       },
       "comparisons": [
         "redis",
@@ -355,7 +355,7 @@
     },
     "neocloud:node": {
       "tests": {
-        "neocloud/test_002_cluster.py::test_any_node_serves_any_app_with_no_affinity": "neocloud/002/1"
+        "neocloud/test_002_cluster::any node serves any app with no affinity": "neocloud/002/1"
       },
       "comparisons": [
         "platform-node"
@@ -373,7 +373,7 @@
       "workload_scope": "Evaluate the same inline Lua arithmetic and validate stdout and exit status.",
       "scope_limits": "Includes cold launcher and VM startup, using the common Lua syntax subset.",
       "fixtures": [
-        "crates/neocloud/benchmarks/features/cli_cases.py"
+        "crates/neocloud/benchmarks/features/cli_cases.luau"
       ]
     },
     "cli-args": {
@@ -386,7 +386,7 @@
       "workload_scope": "Run a Lua file with two arguments and validate their order and the process result.",
       "scope_limits": "Uses each launcher's argument convention. Package and executable argument handling are outside the fixture.",
       "fixtures": [
-        "crates/neocloud/benchmarks/features/cli_cases.py"
+        "crates/neocloud/benchmarks/features/cli_cases.luau"
       ]
     },
     "cli-require": {
@@ -401,7 +401,7 @@
       "workload_scope": "Set the same package.path, load a dotted Lua module, and check that repeated require uses the same package.loaded value.",
       "scope_limits": "Uses identical .lua fixture files and identical Lua text. Default Luau extension order, security policy and language-specific diagnostics are outside the fixture.",
       "fixtures": [
-        "crates/neocloud/benchmarks/features/cli_cases.py"
+        "crates/neocloud/benchmarks/features/cli_cases.luau"
       ]
     },
     "http": {
@@ -594,7 +594,7 @@
       "workload_scope": "Cold launch a two-line script that raises the same error. Validate exit 1, empty stdout, and the filename, line and marker on stderr.",
       "scope_limits": "Measures a user script error surfaced by the native resty launcher. Module policy and product-specific diagnostic codes are outside this operation.",
       "fixtures": [
-        "crates/neocloud/benchmarks/features/cli_cases.py"
+        "crates/neocloud/benchmarks/features/cli_cases.luau"
       ]
     }
   },

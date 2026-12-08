@@ -1,6 +1,7 @@
 name: Native module release
 
-# Packages a native module for the four targets neoc loads native modules on, against one NeoC release, and on a tag
+# Packages a native module for the three targets neoc loads native modules on (x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu and
+# aarch64-apple-darwin; no Intel Macs), against one NeoC release, and on a tag
 # attaches the archives to the calling repository's GitHub Release:
 #
 #   neoc-<name>-<version>-<target>.tar.gz    neoc-<name>.<so|dylib>, types/<name>.d.luau, manifest.json
@@ -170,9 +171,6 @@ jobs:
             ext: so
           - target: aarch64-apple-darwin
             runner: macos-15
-            ext: dylib
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
             ext: dylib
     permissions:
       contents: read

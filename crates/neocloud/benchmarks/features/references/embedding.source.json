@@ -5,12 +5,18 @@
   "source": "9d6310380b2e803d9702660e4067aa0ce5fe9e76",
   "artifact_id": 15969910710,
   "artifact_digest": "sha256:3272725f05c798d5f1419457feb7770f46db15deb3ff06d229175e039c50c069",
-  "snapshot_sha256": "cc6a95133781968a3c9f22dec4330e560b05e1daf00fb6b9aebd18980d4d3a31",
+  "snapshot_sha256": "60739f5fb68112734774dca1f394e5bada5cd1974fb2084d2a0604f8ecaea71a",
   "runner_hardware": {
     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
     "cpu_count": "4",
     "architecture": "x86_64",
     "kernel": "7.0.0-1020-azure"
   },
-  "raw_sha256": "8747eb6c16afbd6a7272975ef8f8b7703fec4985dadb533d3aea4de9eb26ab4a"
+  "raw_sha256": "8747eb6c16afbd6a7272975ef8f8b7703fec4985dadb533d3aea4de9eb26ab4a",
+  "id_migration": {
+    "id_map": "spec/pytest-ids.json",
+    "id_map_sha256": "97ff9064de8394a51d575fbe7a79a747862df265ed619625fbf3453581fafcbe",
+    "from_snapshot_sha256": "cc6a95133781968a3c9f22dec4330e560b05e1daf00fb6b9aebd18980d4d3a31",
+    "renamed_ids": 8
+  }
 }

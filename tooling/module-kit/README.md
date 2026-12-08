@@ -164,7 +164,7 @@ neoc-module-kit: 2 name(s) refused (decision 033; tooling/module-kit/README.md, 
   - [names] kit.toml [bench] allow has '@simd_json', which is no built-in module of neoc: a third-party module is granted by its library name, never an alias (decision 033: as `simd_json`, not `@simd_json`), and a built-in module by its own name (`@lute/fs`): use 'simd_json'
 ```
 
-The reserved names are neoc's own, so `test_neoc_kit.py` ties them to it: it reads the namespaces neoc's resolver mounts
+The reserved names are neoc's own, so `test_neoc_kit.luau` ties them to it: it reads the namespaces neoc's resolver mounts
 (`neoc_vm_lute::MOUNTS`, `neoc_vm_core::lute::ALIAS` and `neoc_vm_core::modules::ALIAS`, which the resolver
 matches without regard to case) from neoc's sources, runs neoc to show that a project alias in each of them, in any
 case, loses to the built-in while other names (`stdlib`, `lutes`) win, and asks it which grants are built-in modules
@@ -381,19 +381,21 @@ docker build -f tooling/module-kit/Dockerfile --build-arg REVISION="$(git rev-pa
 REVISION="$(git rev-parse HEAD)" tooling/module-kit/smoke.sh neoc-module-kit:dev
 ```
 
+`neoc-kit` is Luau (story 030, "Repository tooling is Luau"): `tooling/module-kit/neoc-kit` is a shell launcher that runs
+`neoc-kit.luau` (its logic is `kit.luau`, `parts/` and `lib/`) on the pinned Lute, which the image carries as `/opt/kit/lute`
+(`KIT_LUTE_BIN` names another; in a NeoC checkout the launcher uses `scripts/lute.sh`, the verified pinned Lute; `lute` on PATH is the last resort). The kit image has no Python.
+
 The kit's own logic (the `lute` reference kind, doctor's name rules, the harness) has unit tests that need no image,
-Python 3.11 or newer. A few check the kit against neoc itself (the reserved namespaces, the built-in names, the harness
-under neoc): they run the neoc `KIT_NEOC` names (default `neoc` on PATH, which the image has), read neoc's sources from
-the checkout, and are skipped, saying so, without them:
+run by the pinned Lute (`scripts/lute.sh` fetches it). A few check the kit against neoc itself (the reserved namespaces,
+the built-in names, the harness under neoc): they run the neoc `KIT_NEOC` names (default `neoc` on PATH, which the image
+has), read neoc's sources from the checkout, and are skipped, saying so, without them:
 
 ```sh
-KIT_NEOC=target/debug/neoc python3 -m unittest discover -s tooling/module-kit -p 'test_*.py'
+KIT_NEOC=target/debug/neoc scripts/lute.sh run tooling/module-kit/test_neoc_kit.luau [filter]
 ```
 
-Every line of every function the kit has for the `lute` references, the reserved names and `spec`/`bench`'s reports is
-run by a test that asserts on what it does; measure it with the standard library (coverage.py is not needed):
-`python3 -m trace --count --missing --coverdir=DIR --module unittest test_neoc_kit` in `tooling/module-kit` writes
-`DIR/neoc-kit.cover`, in which `>>>>>>` marks a line no test ran.
+Neither neoc nor the pinned Lute measures Luau line coverage (story 030, "Luau coverage for repository tooling"), so the
+tests are the Python kit's 151 cases ported one for one (same names, spaces for underscores), all of which pass.
 
 The build context is the repository root, filtered by [`Dockerfile.dockerignore`](Dockerfile.dockerignore) (the root
 `.dockerignore` leaves the kit out of the neoc and neocloud images). [`smoke.sh`](smoke.sh), which images.yml runs on

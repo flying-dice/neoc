@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud
 #
 # Arguments: the binaries to install, `neoc` and/or `neocloud` (default: neoc).
-# Platforms: the release targets, Linux x86_64 and arm64 (glibc 2.35 or later) and macOS arm64 and x86_64. On Windows,
+# Platforms: the release targets, Linux x86_64 and arm64 (glibc 2.35 or later) and macOS arm64 (not Intel Macs: decision 039). On Windows,
 # use install.ps1 (neoc only).
 #
 # Environment variables:
@@ -35,7 +35,15 @@ detect_target() {
     esac
     case "$os" in
         Linux) echo "$arch-unknown-linux-gnu" ;;
-        Darwin) echo "$arch-apple-darwin" ;;
+        Darwin)
+            # a shell run under Rosetta on an Apple silicon Mac reports x86_64; the hardware is still arm64
+            if [ "$arch" = "x86_64" ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = "1" ]; then
+                arch="aarch64"
+            fi
+            [ "$arch" = "aarch64" ] ||
+                fail "Intel Macs (x86_64 macOS) are not supported: releases ship macOS arm64 only (Lute v1.0.0 has no Intel macOS binary)"
+            echo "$arch-apple-darwin"
+            ;;
         *) fail "unsupported OS: $os (releases ship Linux and macOS binaries; on Windows use install.ps1)" ;;
     esac
 }

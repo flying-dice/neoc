@@ -40,9 +40,15 @@ trap cleanup EXIT
 container=$(docker create "$neoc_image")
 docker cp "$container:/usr/local/bin/neoc" "$scratch/neoc"
 chmod a+rx "$scratch/neoc"
+# The runner is Luau: the host's pinned Lute (scripts/lute.sh) runs it inside the image, with the runner and the shared
+# library mounted where the script's relative requires expect them.
+root=$(cd -- "$here/../../../.." && pwd)
+lute=$("$root/scripts/lute.sh" --path)
 
 mounts=(
-    --mount "type=bind,src=$here,dst=/feature-runner,readonly"
+    --mount "type=bind,src=$lute,dst=/feature-lute,readonly"
+    --mount "type=bind,src=$here,dst=/crates/neocloud/benchmarks/features,readonly"
+    --mount "type=bind,src=$root/crates/neoc/benchmarks/lib,dst=/crates/neoc/benchmarks/lib,readonly"
     --mount "type=bind,src=$scratch/neoc,dst=/feature-neoc,readonly"
     --mount "type=bind,src=$out,dst=/feature-out"
 )
@@ -53,7 +59,7 @@ if [[ -n "$baseline" ]]; then
 fi
 
 docker run --rm --cpus=2 --cpuset-cpus="${NEOC_BENCH_CPUSET:-0,1}" --memory=2g --memory-swap=2g \
-    --network none --user "$(id -u):$(id -g)" --entrypoint /usr/bin/python3 \
+    --network none --user "$(id -u):$(id -g)" --entrypoint /feature-lute \
     "${mounts[@]}" \
-    "$resty_image" -B /feature-runner/cli_cases.py --neoc-bin /feature-neoc --out /feature-out \
+    "$resty_image" run /crates/neocloud/benchmarks/features/cli_cases.luau --neoc-bin /feature-neoc --out /feature-out \
     --revision "$revision" --image-id "$image_id" "${extra[@]}"

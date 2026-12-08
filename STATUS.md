@@ -49,6 +49,7 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 **[v0.3.0](https://github.com/flying-dice/neoc/releases/tag/v0.3.0)**, released 7 December 2026 from commit `339b1a2b`: neoc as a drop-in replacement for Lute v1.0.0.
 
 - **Assets:** `neoc` for Linux x86-64 and arm64, macOS arm64 and x86-64, and Windows x86-64; `neocloud` for Linux and macOS; `SHA256SUMS` and `neoc-module-abi.txt`.
+- **Next release:** drops Intel Macs (`x86_64-apple-darwin`): macOS is arm64 only ([decision 039](crates/neoc/requirements/decisions/039-intel-macs-are-not-supported.md)).
 - **Install:** `curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud` (both; the default is `neoc` alone).
 - **Images:** `ghcr.io/flying-dice/{neoc,neocloud,neoc-module-kit}:0.3.0`, mirrored at `flyingdice/…` on Docker Hub.
 - **ABI:** `neoc-module/1 luau/740 mlua/0.12.2`.

@@ -1,7 +1,7 @@
 Feature: Select what a change can affect
-  CI runs scripts/affected.py to learn which suites a change needs, so a change is tested for what it can break and
+  CI runs scripts/affected.luau to learn which suites a change needs, so a change is tested for what it can break and
   nothing else. Each scenario builds a small Git repository shaped like the workspace, commits a change and runs the
-  selector the way the shared action does: `affected.py --base <sha> --head <sha>`.
+  selector the way the shared action does: `affected.luau --base <sha> --head <sha>`.
 
   Background:
     Given a workspace with the crates neoc-vm-core, neoc, neoc-module and neocloud
