@@ -4,7 +4,8 @@
 //! (the entry and every Luau file it requires, as `neoc bundle` writes them), the modules `neoc.json` allows, and the
 //! native libraries among them. A library is found where the bundled scripts' literal `require` of a path or an alias
 //! leads inside the app's folder (`require("@my_lib")` with `.luaurc` `{"aliases": {"my_lib": "./native/my_lib"}}`),
-//! and is carried at that path with the `.luaurc` files that say so. A grant the bundle requires by its bare name, or
+//! as the runtime's own resolver answers it, and is carried at that path with the configuration files that resolver
+//! read on the way (no Luau file is run and no library opened to find out). A grant the bundle requires by its bare name, or
 //! that no literal `require` reaches, is looked for on `package.cpath` too (`LUA_CPATH`, and the templates the app's
 //! own Luau gives it) where the user's own `cargo build --release` put it, and carried first, so a `require` by the
 //! bare name reaches what it did before aliases. What is carried is held to a
@@ -16,15 +17,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use clap::Args;
 use neoc_package::{
     MAX_ENTRIES, MAX_FILES, MAX_PATH, bundle, literal_cpath_templates, literal_requires,
 };
 use neoc_vm::PackageConfig;
+use neoc_vm::luau_require::is_path;
+use neoc_vm::mlua::{self, Function, Lua};
 use neoc_vm::modules::lib::compile::{Allowed, Native, pack_carrying};
 use neoc_vm::package::module_of_file;
-use neoc_vm::resolve::{NATIVE_EXTENSION, child, expand, normalize, templates};
+use neoc_vm::resolve::{
+    ModuleSource, NativeLoader, PathStyle, expand, lute_path, normalize, templates,
+};
 
 use crate::config::{Config, FILE_NAME};
 use crate::errors::NeocError;
@@ -133,13 +139,11 @@ fn carry(
     Ok(Native { file, bytes })
 }
 
-/// The aliases no `.luaurc` defines: neoc's and Lute's own, and Luau's `@self`.
-const RESERVED_ALIASES: [&str; 5] = ["neoc", "lute", "std", "batteries", "self"];
-
 /// What the bundled scripts reach by a literal `require` of a path or an alias, as the executable will resolve it
-/// where it runs: the native libraries (their paths, relative to the app's folder and normalised as `require`
-/// normalises them, and the file each is), and the `.luaurc` files read on the way, with the bytes read. Only what is
-/// inside the app's folder is reached ([`inside`]), and each `.luaurc` is read once, under the limits.
+/// where it runs: the native libraries (their paths, relative to the app's folder, as the resolver names them, and the
+/// file each is), and the configuration files (`.luaurc`, `.config.luau`) the resolver read on the way, with the bytes
+/// read. Only what is inside the app's folder is reached ([`inside`]), and each configuration file is read once, under
+/// the limits.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Reached {
     libraries: BTreeMap<String, PathBuf>,
@@ -159,131 +163,230 @@ fn inside(root: &Path, path: &str) -> Option<PathBuf> {
         .filter(|file| file.starts_with(root) && file.is_file())
 }
 
-/// The folder `file` (a normalised path) is in: `""` for the app's folder.
-fn folder_of(file: &str) -> &str {
-    file.rsplit_once('/').map_or("", |(folder, _)| folder)
+/// What the runtime's own resolver touched while it resolved the `require`s it was asked for: the libraries it would
+/// open, the configuration files it read, and the Luau files it would run. Paths are normalised.
+#[derive(Debug, Default)]
+struct Touched {
+    libraries: BTreeSet<String>,
+    configs: BTreeSet<String>,
+    /// The configuration file read last: the one a `require` that fails reading configuration could not read.
+    last_config: Option<String>,
+    modules: BTreeSet<String>,
 }
 
-/// The folder a `require` of `spec` from a file in `folder` names, when it is a path (`./x`, `../x`) or an alias a
-/// `.luaurc` defines (`@x`, `@x/y`), with each `.luaurc` read on the way recorded in `configs`. The nearest `.luaurc`
-/// that defines the alias wins, from `folder` up to the app's folder, and its value is relative to that file's folder,
-/// as Luau has it; alias names are matched whatever their case. Only a `.luaurc` inside the app's folder is read
-/// ([`inside`]), once, under the limits. (A `.config.luau` is not read: a library it leads to is looked for on
-/// `package.cpath`.)
-fn resolve_literal(
-    root: &Path,
-    spec: &str,
-    folder: &str,
-    configs: &mut BTreeMap<String, Vec<u8>>,
-    budget: &mut Budget,
-) -> Result<Option<String>, String> {
-    if spec.starts_with("./") || spec.starts_with("../") {
-        return Ok(Some(normalize(&child(folder, spec))));
+type Record = Arc<Mutex<Touched>>;
+
+/// Notes into `record` what `note` adds.
+fn note(record: &Record, note: impl FnOnce(&mut Touched)) {
+    note(&mut record.lock().unwrap_or_else(PoisonError::into_inner));
+}
+
+/// The app's files as the runtime's resolver reads them where `neoc run` runs (the file system, the app's folder
+/// `root` being the working directory), with this difference: a Luau file it would run is not read (it is noted, and its
+/// `require` fails), so no app code runs at compile time. A configuration file is read, and noted, as the runtime reads
+/// it.
+struct Probe {
+    root: PathBuf,
+    record: Record,
+}
+
+impl Probe {
+    /// Where the file system has `path` of the source (relative to `root`; `""` is `root`).
+    fn at(&self, path: &str) -> PathBuf {
+        self.root.join(path)
     }
-    let Some(named) = spec.strip_prefix('@') else {
-        return Ok(None);
+}
+
+impl ModuleSource for Probe {
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        let path = normalize(path);
+        if !crate::native::is_luau_config(&path) {
+            return None;
+        }
+        let bytes = std::fs::read(self.at(&path)).ok()?;
+        note(&self.record, |touched| {
+            touched.last_config = Some(path.clone());
+            touched.configs.insert(path);
+        });
+        Some(bytes)
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        self.at(path).is_file()
+    }
+
+    fn read_or_why(&self, path: &str) -> Result<Vec<u8>, String> {
+        note(&self.record, |touched| {
+            touched.modules.insert(normalize(path));
+        });
+        Err(UNREAD.to_owned())
+    }
+
+    fn is_dir(&self, path: &str) -> bool {
+        self.at(path).is_dir()
+    }
+
+    fn library_file(&self, path: &str) -> Option<String> {
+        Some(path.to_owned())
+    }
+
+    fn path_style(&self) -> PathStyle {
+        PathStyle::NATIVE
+    }
+}
+
+/// Why a Luau file the resolver reached is not run at compile time.
+const UNREAD: &str = "not run by neoc compile";
+
+/// Native libraries as the runtime finds them (a file there is a library), never opened: the one the resolver would
+/// open is noted, and its `require` fails.
+struct Unopened {
+    root: PathBuf,
+    record: Record,
+}
+
+impl NativeLoader for Unopened {
+    fn exists(&self, path: &str) -> bool {
+        self.root.join(path).is_file()
+    }
+
+    fn open(&self, _: &Lua, path: &str, _: &str) -> mlua::Result<Option<Function>> {
+        note(&self.record, |touched| {
+            touched.libraries.insert(normalize(path));
+        });
+        Err(mlua::Error::runtime("not opened by neoc compile"))
+    }
+
+    fn link(&self, _: &str) -> mlua::Result<()> {
+        Err(mlua::Error::runtime("not opened by neoc compile"))
+    }
+}
+
+/// An alias no configuration defines: requiring it walks every configuration file from the requiring file's folder up,
+/// as an alias the file computes where it runs would, and fails saying it is no alias once they are all read.
+const NO_ALIAS: &str = "@neoc-compile-no-such-alias";
+
+/// Requires each name given, under `pcall`, from the chunk this is loaded as: what each that fails says, by name.
+const ASK: &str = "local failed = {} for _, spec in ipairs((...)) do local ok, why = pcall(require, spec) \
+                   if not ok then failed[spec] = tostring(why) end end return failed";
+
+/// What `require` of each of `specs` fails with in `lua`, from a chunk named `chunk`, by the name required.
+fn ask(lua: &Lua, chunk: &str, specs: Vec<String>) -> Result<BTreeMap<String, String>, String> {
+    lua.load(ASK)
+        .set_name(chunk)
+        .call(specs)
+        .map_err(|e| format!("{chunk}: {e}"))
+}
+
+/// What the runtime's own resolver says of a configuration file it cannot read, from the error of the `require` that
+/// read it: the words after `error requiring module "<spec>": `.
+fn why_unreadable<'a>(spec: &str, error: &'a str) -> Option<&'a str> {
+    let why = error
+        .strip_prefix(&format!("error requiring module \"{spec}\": "))
+        .unwrap_or(error);
+    (why != format!("{spec} is not a valid alias")).then_some(why)
+}
+
+/// What the bundle `source`'s files reach (see [`Reached`]), read from the app's folder `root` (canonical), and a
+/// warning for each configuration file there the runtime cannot read. The runtime's own resolver answers (`require` in
+/// an engine made as `neoc run` makes it, over [`Probe`] and [`Unopened`]), so compile reads each `.luaurc` exactly as
+/// the executable will, and never with a grammar of its own. Each literal `require` of a path or an alias in a bundled
+/// file is asked from a chunk named as the executable names that file, and so is an alias no file defines ([`NO_ALIAS`]),
+/// so the configuration on each file's way is carried for an alias it computes where it runs too. A Luau file inside
+/// the app the resolver reaches is followed the same way, since the executable reads it from disk. A configuration
+/// file the runtime cannot read is carried as it is, so the executable's `require` that reads it fails as `neoc run`'s
+/// does, and nothing is reached through it.
+fn reached(
+    root: &Path,
+    source: &str,
+    budget: &mut Budget,
+) -> Result<(Reached, Vec<String>), String> {
+    let record = Record::default();
+    let config = PackageConfig {
+        allowed: Some(Vec::new()),
+        ..PackageConfig::default()
+            .reading(Arc::new(Probe {
+                root: root.to_owned(),
+                record: record.clone(),
+            }))
+            .loading_native(Arc::new(Unopened {
+                root: root.to_owned(),
+                record: record.clone(),
+            }))
     };
-    let (alias, rest) = named.split_once('/').unwrap_or((named, ""));
-    let alias = alias.to_ascii_lowercase();
-    if RESERVED_ALIASES.contains(&alias.as_str()) {
-        return Ok(None);
-    }
-    let mut at = folder.to_owned();
-    loop {
-        let config = normalize(&child(&at, ".luaurc"));
-        if !configs.contains_key(&config)
-            && let Some(file) = inside(root, &config)
-        {
-            let bytes = budget.read(&file, &config)?;
-            configs.insert(config.clone(), bytes);
-        }
-        if let Some(bytes) = configs.get(&config) {
-            // read leniently, as Luau reads it (trailing commas allowed; JSON5 also takes comments, which Luau
-            // refuses at run time anyway); one even that cannot read is broken where it runs too, so stop and name it
-            let json = json5::from_str::<serde_json::Value>(&String::from_utf8_lossy(bytes))
-                .map_err(|e| format!("{config}: this .luaurc cannot be read: {e}"))?;
-            let value = Some(json).and_then(|json| {
-                json.get("aliases")?
-                    .as_object()?
-                    .iter()
-                    .find(|(name, _)| name.to_ascii_lowercase() == alias)
-                    .and_then(|(_, value)| value.as_str().map(str::to_owned))
-            });
-            if let Some(value) = value {
-                let base = if value.starts_with('/') {
-                    normalize(&value)
-                } else {
-                    normalize(&child(&at, &value))
-                };
-                return Ok(Some(if rest.is_empty() {
-                    base
-                } else {
-                    normalize(&child(&base, rest))
-                }));
-            }
-        }
-        if at.is_empty() || at == ".." || at.starts_with("../") {
-            return Ok(None);
-        }
-        at = folder_of(&at).to_owned();
-    }
-}
-
-/// What the bundle `source`'s files reach (see [`Reached`]), read from the app's folder `root` (canonical).
-fn reached(root: &Path, source: &str, budget: &mut Budget) -> Result<Reached, String> {
+    let lua =
+        neoc_vm::package::make_engine(neoc_vm::Life::new(), &config).map_err(|e| e.to_string())?;
     let mut reached = Reached::default();
-    for chunk in bundle::chunks(source) {
-        let folder = folder_of(&normalize(chunk.file)).to_owned();
-        chain(root, &folder, &mut reached.configs, budget)?;
-        for spec in literal_requires(chunk.text) {
-            let Some(path) = resolve_literal(root, &spec, &folder, &mut reached.configs, budget)?
-            else {
-                if !spec.starts_with(['@', '.', '/']) {
-                    reached.bare.insert(spec);
-                }
-                continue;
-            };
-            if spec.starts_with('.') {
-                chain(root, folder_of(&path), &mut reached.configs, budget)?;
-            }
-            let library = format!("{path}.{NATIVE_EXTENSION}");
-            if let Some(file) = inside(root, &library) {
-                reached.libraries.insert(library, file);
+    let mut unreadable = BTreeMap::new();
+    let mut files: Vec<(String, String, String)> = bundle::chunks(source)
+        .iter()
+        .map(|chunk| {
+            (
+                format!("@{}", chunk.file),
+                normalize(chunk.file),
+                chunk.text.to_owned(),
+            )
+        })
+        .collect();
+    let mut seen: BTreeSet<String> = files.iter().map(|(_, file, _)| file.clone()).collect();
+    while let Some((chunk, file, text)) = files.pop() {
+        note(&record, |touched| touched.last_config = None);
+        let failed = ask(&lua, &chunk, vec![NO_ALIAS.to_owned()])?;
+        let last = record
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .last_config
+            .take();
+        if let (Some(error), Some(config)) = (failed.get(NO_ALIAS), last)
+            && let Some(why) = why_unreadable(NO_ALIAS, error)
+            && inside(root, &config).is_some()
+        {
+            unreadable.entry(config.clone()).or_insert_with(|| {
+                format!(
+                    "{config}: the runtime cannot read this configuration ({why}): a require of an alias from {file} \
+                     that reaches it fails where the executable runs, as it does under neoc run"
+                )
+            });
+        }
+        let mut specs = Vec::new();
+        for spec in literal_requires(&text) {
+            if is_path(&spec) {
+                specs.push(spec);
+            } else if !spec.starts_with(['.', '/']) {
+                reached.bare.insert(spec);
             }
         }
-    }
-    Ok(reached)
-}
-
-/// Each Luau configuration file (`.luaurc`, `.config.luau`) from `folder` up to the app's folder `root` (canonical),
-/// added to `configs` under the limits when it is a file inside the app and not read already. Called for the folder of
-/// each bundled file and of each file a literal `./` path names, so a Luau file the executable reads from disk where
-/// it runs (a path the bundle does not hold) keeps the aliases it has here; nothing else in the app's folder is read.
-fn chain(
-    root: &Path,
-    folder: &str,
-    configs: &mut BTreeMap<String, Vec<u8>>,
-    budget: &mut Budget,
-) -> Result<(), String> {
-    let mut at = normalize(folder);
-    loop {
-        if at == ".." || at.starts_with("../") || at.starts_with('/') {
-            return Ok(());
-        }
-        for name in [".luaurc", ".config.luau"] {
-            let config = normalize(&child(&at, name));
-            if let std::collections::btree_map::Entry::Vacant(slot) = configs.entry(config)
-                && let Some(file) = inside(root, slot.key())
+        // each fails here (a Luau file is not run, a library not opened, or it is not there): what it touched is noted
+        ask(&lua, &chunk, specs)?;
+        let modules = std::mem::take(
+            &mut record
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .modules,
+        );
+        for module in modules {
+            if let Some(path) = inside(root, &module)
+                && seen.insert(module.clone())
+                && let Ok(bytes) = std::fs::read(path)
             {
-                let bytes = budget.read(&file, slot.key())?;
-                slot.insert(bytes);
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                files.push((format!("@{}", lute_path(&module)), module, text));
             }
         }
-        if at.is_empty() {
-            return Ok(());
-        }
-        at = folder_of(&at).to_owned();
     }
+    let touched = std::mem::take(&mut *record.lock().unwrap_or_else(PoisonError::into_inner));
+    for library in touched.libraries {
+        if let Some(file) = inside(root, &library) {
+            reached.libraries.insert(library, file);
+        }
+    }
+    for config in touched.configs {
+        if let Some(file) = inside(root, &config) {
+            let bytes = budget.read(&file, &config)?;
+            reached.configs.insert(config, bytes);
+        }
+    }
+    Ok((reached, unreadable.into_values().collect()))
 }
 
 /// The configuration files `reached` holds, carried at their paths, as read, so the executable's aliases lead where
@@ -460,7 +563,10 @@ pub fn run(args: &Compile) -> Result<PathBuf, Failure> {
     let root = std::fs::canonicalize(".").map_err(|e| format!("{}: {e}", args.dir.display()))?;
     let mut budget = Budget::default();
     budget.bundle(source.len())?;
-    let reached = reached(&root, &source, &mut budget)?;
+    let (reached, failures) = reached(&root, &source, &mut budget)?;
+    for failure in &failures {
+        eprintln!("warning: {failure}");
+    }
     let natives = natives(&reached, &cpath, &allow, &origin, &mut budget)?;
     let files = configs(&reached);
     let stub = std::env::current_exe().map_err(|e| format!("cannot find neoc itself: {e}"))?;
@@ -475,6 +581,7 @@ pub fn run(args: &Compile) -> Result<PathBuf, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neoc_vm::resolve::NATIVE_EXTENSION;
 
     fn grants(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -585,33 +692,119 @@ mod tests {
         (dir, root)
     }
 
+    /// The libraries a bundle with `main.luau` requiring `specs` reaches in an app of `files`, by path, and the
+    /// warnings.
+    fn reach(files: &[(&str, &str)], main: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
+        let (_dir, root) = app(files);
+        let source = format!("--[[neoc-chunk main.luau]]\n{main}\n");
+        let (reached, warnings) = reached(&root, &source, &mut Budget::default()).unwrap();
+        (
+            reached.libraries.into_keys().collect(),
+            reached.configs.into_keys().collect(),
+            warnings,
+        )
+    }
+
+    /// Compile reads a `.luaurc` with the runtime's own resolver, so it takes what Luau takes (a `//` comment after
+    /// the first key, trailing commas, single quotes) and refuses what Luau refuses (an unquoted key, an unknown key), carrying the file either
+    /// way: a library is reached only through one the runtime reads, and one it cannot read is named in a warning.
     #[test]
-    fn a_luaurc_is_read_as_luau_reads_it_and_one_that_cannot_be_read_is_named() {
-        let (_dir, root) = app(&[
+    fn a_luaurc_is_read_by_the_runtimes_own_resolver() {
+        let library = format!("native/my_lib.{NATIVE_EXTENSION}");
+        let main = "require(\"@libs/my_lib\")";
+        for (luaurc, reached) in [
             (
-                "src/.luaurc",
-                "{ // native libraries\n \"aliases\": {\"libs\": \"./native\",},}",
+                "{\"aliases\": { // libraries\n \"libs\": \"./native\",},}",
+                true,
             ),
-            ("bad/.luaurc", "{ \"aliases\": "),
-        ]);
-        let resolve = |spec, folder| {
-            resolve_literal(
-                &root,
-                spec,
-                folder,
-                &mut BTreeMap::new(),
-                &mut Budget::default(),
-            )
-        };
+            ("{ \"aliases\": { 'libs': './native' } }", true),
+            ("{ \"aliases\": { libs: \"./native\" } }", false),
+            ("{ aliases: { \"libs\": \"./native\" } }", false),
+            (
+                "{ \"aliases\": { \"libs\": \"./native\" }, \"bogus\": 1 }",
+                false,
+            ),
+            ("{ \"aliases\": ", false),
+            // Luau's lexer keeps a `--` comment as a token, which its JSON reader refuses
+            (
+                "{ \"aliases\": { -- libraries\n \"libs\": \"./native\" } }",
+                false,
+            ),
+            // not JSON to mlua, which runs it as Luau configuration: a syntax error there
+            (
+                "{ // libraries\n \"aliases\": {\"libs\": \"./native\"}}",
+                false,
+            ),
+        ] {
+            let (libraries, configs, warnings) =
+                reach(&[(".luaurc", luaurc), (library.as_str(), "x")], main);
+            assert_eq!(libraries.is_empty(), !reached, "{luaurc}: {libraries:?}");
+            assert_eq!(configs, [".luaurc"], "{luaurc}");
+            assert_eq!(
+                warnings.len(),
+                usize::from(!reached),
+                "{luaurc}: {warnings:?}"
+            );
+            if let Some(warning) = warnings.first() {
+                assert!(
+                    warning.starts_with(".luaurc: the runtime cannot read this configuration (")
+                        && warning.contains("from main.luau"),
+                    "{warning}"
+                );
+            }
+        }
+    }
+
+    /// The nearest configuration that defines an alias wins, relative to its folder, whatever the alias's case; a path
+    /// is relative to the requiring file's folder; and a Luau file the resolver reaches is followed, never run.
+    #[test]
+    fn a_require_reaches_what_the_runtime_resolves() {
+        let library = |path: &str| format!("{path}.{NATIVE_EXTENSION}");
+        let (libraries, configs, warnings) = reach(
+            &[
+                (".luaurc", r#"{"aliases": {"Libs": "./native"}}"#),
+                ("src/deep/.luaurc", r#"{"aliases": {"libs": "../vendor"}}"#),
+                (
+                    "src/deep/a.luau",
+                    "error('ran') require(\"@LIBS/my_lib\") require(\"../../near/x\")",
+                ),
+                (library("native/my_lib").as_str(), "x"),
+                (library("src/vendor/my_lib").as_str(), "x"),
+                (library("near/x").as_str(), "x"),
+            ],
+            "require(\"@libs/my_lib\") require(\"./src/deep/a\")",
+        );
         assert_eq!(
-            resolve("@libs/my_lib", "src").unwrap().as_deref(),
-            Some("src/native/my_lib")
+            libraries,
+            [
+                library("native/my_lib"),
+                library("near/x"),
+                library("src/vendor/my_lib")
+            ]
         );
-        let refused = resolve("@libs/my_lib", "bad").unwrap_err();
-        assert!(
-            refused.starts_with("bad/.luaurc: this .luaurc cannot be read"),
-            "{refused}"
+        assert_eq!(configs, [".luaurc", "src/deep/.luaurc"]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// What the runtime resolves, compile reaches: an alias of `.config.luau`, and `@self`.
+    #[test]
+    fn an_alias_of_config_luau_and_self_reach_a_library() {
+        let library = |path: &str| format!("{path}.{NATIVE_EXTENSION}");
+        let (libraries, configs, warnings) = reach(
+            &[
+                (
+                    "src/.config.luau",
+                    "return { luau = { aliases = { libs = \"../native\" } } }",
+                ),
+                ("src/main.luau", "require(\"@libs/a\") require(\"@self/b\")"),
+                (library("native/a").as_str(), "x"),
+                (library("src/main/b").as_str(), "x"),
+            ],
+            "require(\"./src/main\")",
         );
+        assert_eq!(libraries, [library("native/a"), library("src/main/b")]);
+        assert_eq!(configs, ["src/.config.luau"]);
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     #[test]
@@ -624,55 +817,11 @@ mod tests {
             ("main.luau", "return 1"),
         ]);
         let source = "--[[neoc-chunk main.luau]]\nreturn require(\"./lib/util\")\n";
-        let reached = reached(&root, source, &mut Budget::default()).unwrap();
+        let (reached, _) = reached(&root, source, &mut Budget::default()).unwrap();
         assert_eq!(
             reached.configs.keys().collect::<Vec<_>>(),
             [".luaurc", "lib/.config.luau"]
         );
-    }
-
-    #[test]
-    fn a_path_is_relative_to_the_requiring_files_folder() {
-        let (_dir, root) = app(&[]);
-        let mut configs = BTreeMap::new();
-        let mut resolve = |spec, folder| {
-            resolve_literal(&root, spec, folder, &mut configs, &mut Budget::default()).unwrap()
-        };
-        assert_eq!(resolve("./native/x", "").as_deref(), Some("native/x"));
-        assert_eq!(resolve("../x", "src/a").as_deref(), Some("src/x"));
-        assert_eq!(resolve("x", ""), None);
-        assert_eq!(resolve("@x", ""), None);
-        assert!(configs.is_empty());
-    }
-
-    #[test]
-    fn the_nearest_luaurc_that_defines_an_alias_wins_relative_to_its_folder() {
-        let top = r#"{"aliases": {"Libs": "./native", "top": "/opt/x"}}"#;
-        let (_dir, root) = app(&[
-            (".luaurc", top),
-            ("src/.luaurc", r#"{"aliases": {"other": "./o"}}"#),
-            ("src/deep/.luaurc", r#"{"aliases": {"libs": "../vendor"}}"#),
-        ]);
-        let mut configs = BTreeMap::new();
-        let resolve = |spec, folder, configs: &mut BTreeMap<String, Vec<u8>>| {
-            resolve_literal(&root, spec, folder, configs, &mut Budget::default()).unwrap()
-        };
-        assert_eq!(
-            resolve("@libs/my_lib", "src", &mut configs).as_deref(),
-            Some("native/my_lib")
-        );
-        assert_eq!(
-            configs.keys().collect::<Vec<_>>(),
-            [".luaurc", "src/.luaurc"]
-        );
-        assert_eq!(configs[".luaurc"], top.as_bytes());
-        assert_eq!(
-            resolve("@LIBS/my_lib", "src/deep", &mut configs).as_deref(),
-            Some("src/vendor/my_lib")
-        );
-        assert_eq!(resolve("@top", "", &mut configs).as_deref(), Some("/opt/x"));
-        assert_eq!(resolve("@missing/x", "src", &mut configs), None);
-        assert_eq!(resolve("@neoc/fs", "", &mut configs), None);
     }
 
     #[test]
@@ -684,7 +833,7 @@ mod tests {
         ]);
         let source = "--[[neoc-chunk main.luau]]\nlocal a = require(\"@mine\")\nlocal b = require(\"./nothing\")\n";
         let budget = &mut Budget::default();
-        let reached = reached(&root, source, budget).unwrap();
+        let (reached, _) = reached(&root, source, budget).unwrap();
         assert_eq!(
             reached.libraries,
             BTreeMap::from([(library.clone(), root.join(&library))])
@@ -764,7 +913,7 @@ mod tests {
         let source = "--[[neoc-chunk main.luau]]\nrequire(\"@up\") require(\"@abs\") require(\"@linked\") \
                       require(\"@above\") require(\"../outside/my_lib\")\n\
                       --[[neoc-chunk ../shared/x.luau]]\nrequire(\"@above\")\n";
-        let reached = reached(&root, source, &mut Budget::default()).unwrap();
+        let (reached, _) = reached(&root, source, &mut Budget::default()).unwrap();
         assert!(reached.libraries.is_empty(), "{reached:?}");
         assert_eq!(reached.configs.keys().collect::<Vec<_>>(), [".luaurc"]);
         assert_eq!(inside(&root, ""), None);

@@ -73,13 +73,13 @@ A module needs no test host of its own: the release `neoc` is the host that load
 
 ## Ship it inside an executable
 
-`neoc compile app` carries each library that `neoc.json` grants, where the app's literal `require` of a path or an alias reaches it inside the app's folder, and the `.luaurc` and `.config.luau` files on the way from each bundled file, and each file a literal `./` path names, up to the app's folder: `native/hello_native.so` with `{ "aliases": { "libs": "./native" } }` and `require("@libs/hello_native")`, say. The executable then runs from any folder, and a `.luaurc` where it runs cannot change where the alias leads. neoc reads the aliases of `.luaurc` only, not of `.config.luau`, and reads it as Luau does: a trailing comma is fine, and a `.luaurc` that cannot be read stops `neoc compile` with an error naming the file. A library the app requires by its bare name is still looked for on `package.cpath`, which is deprecated.
+`neoc compile app` carries each library that `neoc.json` grants, where the app's literal `require` of a path or an alias reaches it inside the app's folder, and the `.luaurc` and `.config.luau` files read on the way from each bundled file, and each Luau file those `require`s reach, up to the app's folder: `native/hello_native.so` with `{ "aliases": { "libs": "./native" } }` and `require("@libs/hello_native")`, say. The executable then runs from any folder, and a `.luaurc` where it runs cannot change where the alias leads. `neoc compile` finds them with neoc's own resolver, the one `neoc run` uses, so it reads `.luaurc` and `.config.luau` exactly as the executable will: a trailing comma, single quotes and a `//` comment after the first key are fine; an unquoted key, a `--` comment, an unknown key, or a `//` comment straight after the opening `{` (mlua then runs the file as Luau) are not. A `.luaurc` the runtime cannot read is carried as it is, `neoc compile` warns naming it, and the executable fails at the `require` that reads it with the same message as `neoc run` ([journal](log/2026-12-08-compile-resolves-with-the-runtimes-resolver.md)). A library the app requires by its bare name is still looked for on `package.cpath`, which is deprecated.
 
 An app archive that carries its native libraries is the `.app.ntar` ([decision 041](../../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md)), which is not built yet. A folder, `.zip` or `.tar.gz` run with `neoc run` reaches a library it carries only through `package.cpath`.
 
 The library must be built for the system the app runs on: a `.so` does not load on macOS.
 
-[Journal: libraries ship inside compiled executables](log/2026-12-08-libraries-ship-inside-compiled-executables.md)
+[Journal: libraries ship inside compiled executables](log/2026-12-08-libraries-ship-inside-compiled-executables.md) · [Journal: compile resolves with the runtime's resolver](log/2026-12-08-compile-resolves-with-the-runtimes-resolver.md)
 
 ## 5. Distribute
 

@@ -117,7 +117,7 @@ fn extract_into<'a>(
 }
 
 /// Whether `path` (normalised) is one of Luau's configuration files, `.luaurc` or `.config.luau`, in any folder.
-fn is_luau_config(path: &str) -> bool {
+pub(crate) fn is_luau_config(path: &str) -> bool {
     matches!(path.rsplit('/').next(), Some(".luaurc" | ".config.luau"))
 }
 

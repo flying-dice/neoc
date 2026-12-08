@@ -256,6 +256,80 @@ Feature: Use a native module
     And stdout is `42`
 
   @ac-14
+  Scenario: A compiled executable reads a .luaurc with a // comment after its first key and trailing commas
+    Given the native fixture module is at `app/native/hello_native.LIB`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/.luaurc` containing:
+      """
+      {
+        "aliases": { // where the libraries are
+          "libs": "./native",
+        },
+      }
+      """
+    And a file `app/main.luau` containing:
+      """
+      print(require("@libs/hello_native").add(20, 22))
+      """
+    And I have run neoc compile app
+    And I am in the folder `elsewhere`
+    When I run ./app/app
+    Then it exits with status 0
+    And stdout is `42`
+
+  @ac-14
+  Scenario: An alias key Luau cannot read fails the compiled executable as it fails neoc run
+    Given a file `app/neoc.json` containing:
+      """
+      { "allow": [] }
+      """
+    And a file `app/.luaurc` containing:
+      """
+      { "aliases": { shared: "./shared" } }
+      """
+    And a file `app/shared/x.luau` containing:
+      """
+      return "x"
+      """
+    And a file `app/main.luau` containing:
+      """
+      print(require("@shared/x"))
+      """
+    When I run neoc run --no-prompt app/main.luau
+    Then it exits with status 1
+    And stderr says `Expected field key at line 1, got 'shared' instead`
+    When I run neoc compile app
+    Then it exits with status 0
+    And stderr says `warning: .luaurc: the runtime cannot read this configuration (Expected field key at line 1, got 'shared' instead)`
+    When I run ./app/app
+    Then it exits with status 1
+    And stderr says `Expected field key at line 1, got 'shared' instead`
+
+  @ac-14
+  Scenario: neoc compile carries no library through an alias key Luau cannot read
+    Given the native fixture module is at `app/native/hello_native.LIB`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/.luaurc` containing:
+      """
+      { "aliases": { libs: "./native" } }
+      """
+    And a file `app/main.luau` containing:
+      """
+      print(require("@libs/hello_native").add(20, 22))
+      """
+    When I run neoc compile app
+    Then it exits with status 1
+    And stderr says `warning: .luaurc: the runtime cannot read this configuration (Expected field key at line 1, got 'libs' instead)`
+    And stderr says `native module `hello_native` is allowed in neoc.json but is not built`
+    And the file `app/app` does not exist
+
+  @ac-14
   Scenario: A folder of the app no script reaches does not change what neoc compile does
     Given a file `app/neoc.json` containing:
       """
