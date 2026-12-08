@@ -1,0 +1,93 @@
+{
+  "inventory": "plans/alpha-beta-rc1.md, Local acceptance inventory (8 December 2026)",
+  "owner": "flying-dice",
+  "framework7": {
+    "package": "framework7",
+    "version": "9.4.0",
+    "url": "https://registry.npmjs.org/framework7/-/framework7-9.4.0.tgz",
+    "integrity": "sha512-c8LmfzJt8PbJ8nS0ujf1OJb8j0MzGgOT0nVjJCVl+Muem+xCbh90wiarWqhpqw6bFJERjgQVarHoaOc1bSIn0Q==",
+    "note": "the integrity each app's package-lock.json pins; scripts/vendor-framework7.mjs copies these three files into app/public/vendor/ (git-ignored, so absent from the source tree)",
+    "files": [
+      "framework7-bundle.min.css",
+      "framework7-bundle.min.js",
+      "LICENSE"
+    ]
+  },
+  "desktop": {
+    "app": "apps",
+    "repo": "neocloud-apps",
+    "tag": "v1.11.1",
+    "asset": "apps-1.11.1.tar.gz",
+    "sha256": "8f7da5b8ffea044af278d3b0895730d984c01d69e639f667901752891bda9096",
+    "deploy_as": "apps.tar.gz"
+  },
+  "apps": [
+    {
+      "app": "processes",
+      "repo": "neocloud-processes",
+      "source": "dd48abc530f0ec09e7b479b530f6328dbeb72383",
+      "archive": "processes-dd48abc530f0ec09e7b479b530f6328dbeb72383.tar.gz",
+      "archive_url": "https://codeload.github.com/flying-dice/neocloud-processes/tar.gz/dd48abc530f0ec09e7b479b530f6328dbeb72383",
+      "archive_sha256_observed": "16b167f2afa1ad95b80549f037bf51b6ee74d24eacc2f16be790be721ec55939",
+      "subdir": "app",
+      "files_sha256": {
+        "main.luau": "8e8f9a811ddc46b49a24de504de32c5708a03ef106b05f082efdc46cb8ac74b8",
+        "neocloud.json": "06690a0288cb646174fa60c1a255d5fad8147c959c6ff943ccd5eba107e02503",
+        "public/app.js": "7e6e2377fac472978bf3c814ae4b15cbbfed9351eadbef40e516da778000ae65",
+        "public/index.html": "e667d7e1c9c299b2d342e2ff73db03ee9e570b271ab71bad1cd4db4da1655665"
+      },
+      "deploy_as": "processes.tar.gz",
+      "pinned_deploy_as": "processes-pinned.tar.gz",
+      "launcher": {
+        "title": "Processes",
+        "url": "/apps/processes/"
+      },
+      "design": "requirements/designs/003-neocloud-migration.md"
+    },
+    {
+      "app": "services",
+      "repo": "neocloud-services",
+      "source": "cbf9b678eefebb026028622adf8f858f1278c196",
+      "archive": "services-cbf9b678eefebb026028622adf8f858f1278c196.tar.gz",
+      "archive_url": "https://codeload.github.com/flying-dice/neocloud-services/tar.gz/cbf9b678eefebb026028622adf8f858f1278c196",
+      "archive_sha256_observed": "2ff7e4a291e42d4f026cb0fdf68bcf90297aa88baff1b0a956064b2e81f10867",
+      "subdir": "app",
+      "files_sha256": {
+        "main.luau": "f875a17088e70cb6ba7beab54954c7d61bb39c13e2067f8323a50b186359f08f",
+        "neocloud.json": "a5a4e355be6af91bc77ace699d9e40df8b2a59a40b59db0e70a91856577c13b5",
+        "public/app.js": "a5170d9725453c33fa566216fbc13db49afb68c77b5a0958860603e3e386d951",
+        "public/index.html": "5848573cfb8a6ea091593b6c7a230d166388e561459451d3905c6ac7d6490ccf"
+      },
+      "deploy_as": "services.tar.gz",
+      "pinned_deploy_as": "services-pinned.tar.gz",
+      "launcher": {
+        "title": "Services",
+        "url": "/apps/services/"
+      },
+      "design": "requirements/designs/003-neocloud-migration.md"
+    },
+    {
+      "app": "terminal",
+      "repo": "neocloud-terminal",
+      "source": "b373ffac76b03d518028ed6522bc61113388044b",
+      "archive": "terminal-b373ffac76b03d518028ed6522bc61113388044b.tar.gz",
+      "archive_url": "https://codeload.github.com/flying-dice/neocloud-terminal/tar.gz/b373ffac76b03d518028ed6522bc61113388044b",
+      "archive_sha256_observed": "21f0eb76963e67d01c7f11c40677036b245415312f6bffa87fc34eb2ebdc9a09",
+      "subdir": "app",
+      "files_sha256": {
+        "main.luau": "60ea7a913aa3402186aaa12ba97c6cf600d40ad33579fe351878ddd89c0f4604",
+        "neocloud.json": "b67b1723508d08a514d9adeea0dd8e2a4ccf3264ee7164f679066667b453d56b",
+        "public/app.css": "a2a9c9eaf35b2f18879fd131110a6604c253caa01a0405667c2af9db480847a5",
+        "public/app.js": "5376d278931f10f24b8fc410761af2a24499b0df6971d9a45f416bf2c628d0c1",
+        "public/index.html": "dcc00b3b34bb83cd0ecd21ffab9895bc8975f108ca03b94994d8a66c3505882d"
+      },
+      "deploy_as": "terminal.tar.gz",
+      "pinned_deploy_as": "terminal-pinned.tar.gz",
+      "launcher": {
+        "title": "Terminal",
+        "url": "/apps/terminal/"
+      },
+      "design": "requirements/designs/003-neocloud-migration.md"
+    }
+  ]
+}
