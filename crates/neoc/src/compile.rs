@@ -380,7 +380,8 @@ fn plan(reached: &Reached, name: &str, bare: Option<&str>) -> Vec<Planned> {
             None => Planned {
                 file: PathBuf::from(path),
                 shown: path.to_owned(),
-                carried: path.rsplit('/').next().unwrap_or(path).to_owned(),
+                // the file's name, whichever separator the template wrote (`\` on Windows)
+                carried: path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
             },
         };
         planned.insert(0, first);
