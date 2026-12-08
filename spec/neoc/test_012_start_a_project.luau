@@ -26,7 +26,7 @@ local TYPES = ".neoc/types"
 local function written(root: string): { string }
 	local out = {}
 	for _, rel in proc.tree(root) do
-		if proc.isFile(`{root}/{rel}`) and not spec.startswith(rel, TYPES) then
+		if proc.isFile(`{root}/{rel}`) and string.sub(rel, 1, #TYPES) ~= TYPES then
 			table.insert(out, rel)
 		end
 	end
