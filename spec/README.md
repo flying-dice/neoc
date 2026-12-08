@@ -15,6 +15,8 @@ scripts/lute.sh run spec/run.luau neoc --file test_007        # one story's file
 scripts/lute.sh run spec/run.luau neoc "a refusal writes"     # tests whose `file::name` contains the text
 scripts/lute.sh run spec/run.luau neocloud                    # the NeoCloud suite (API, MCP, CLI)
 scripts/lute.sh run spec/run.luau neoc --list                 # list instead of run
+scripts/lute.sh run spec/run.luau neoc --receipts out.json    # also write a machine-readable record (below)
+scripts/lute.sh run spec/run.luau neoc --id 'neoc/test_004_refuse_clearly_without_a_terminal::the process exits with status 1'
 ```
 
 The run exits 1 when a test fails and 2 when it cannot start (a test the requirements vault does not trace, or a spec file
@@ -74,8 +76,8 @@ What runs where:
   `crates/neocloud/compose.yaml`'s Postgres plus the node as a service generated into an override next to it (it `extends` the shared
   `node`, so the image, health check and tmpfs are the fleet's), random free host port, ephemeral volumes. Nodes given
   `other.database()` join that stack (one Postgres, as the two-node cluster fixtures need). The compose dev defaults (cluster key,
-  5 s budget, 64 MB heap, ...) are removed so a node starts with the product's defaults. `down -v` runs at the end of the session, on
-  Ctrl-C and on SIGTERM; stacks of a killed run are swept at the next start. The `neocloud` CLI runs from the image on the stack's
+  5 s budget, 64 MB heap, ...) are removed so a node starts with the product's defaults. `down -v` runs at the end of the session; Lute cannot trap Ctrl-C or SIGTERM, so a watcher shell started with the first stack
+  runs it (and removes the scratch folder) when the runner dies for any reason, and stacks of a killed run are swept at the next start. The `neocloud` CLI runs from the image on the stack's
   network (`node.cli(...)`, `node.binary`). Fake release hosts and the adapter sink run on the host and are reached as
   `host.docker.internal` (`extra_hosts: host-gateway`).
 - Skipped in docker, each with its reason in the report: the embedded-Postgres node (signals, `postmaster.pid`; the embedded-Postgres

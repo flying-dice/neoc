@@ -51,6 +51,7 @@ function Stack.new(root: string): any
 	self.services = {}
 	self.removed = false
 	self._service_counter = 0
+	target.registerProject(self.project)
 	target.registerCleanup(function()
 		self:down()
 	end)

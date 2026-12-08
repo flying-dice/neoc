@@ -180,11 +180,11 @@ return function(spec)
 	spec.test("an archive over 64 MiB is refused with the limit", { story = STORY, ac = 5 }, function(t)
 		local sandbox = t.sandbox()
 		local files = { { "main.luau", MAIN } }
-		local blob = string.rep("0", 14 * 1024 * 1024) -- stored, not compressed, by the zip writer
+		local blob = string.rep("0", 14 * 1024 * 1024) -- stored (the last argument), as pytest stored its random data
 		for i = 0, 4 do
 			table.insert(files, { `blob{i}.bin`, blob })
 		end
-		local path = sandbox:makeZip("huge.zip", files)
+		local path = sandbox:makeZip("huge.zip", files, nil, true)
 		spec.ok(#proc.read(path) > 64 * 1024 * 1024)
 		local res = sandbox:run({ path })
 		spec.ok(res.code == 1 and spec.contains(res.flat, "64 MiB") and not spec.contains(res.stdout, "package ran"), res)

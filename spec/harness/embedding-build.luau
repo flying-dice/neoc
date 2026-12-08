@@ -14,4 +14,9 @@ if output == nil or process.args[3] ~= nil then
 	process.exit(2)
 end
 local root = path.format(path.resolve(path.dirname(process.args[1]), "..", ".."))
-embedding.build(proc.abs(output), root)
+-- Lute can exit 0 after an uncaught error: say it and exit 1
+local ok, err = pcall(embedding.build, proc.abs(output), root)
+if not ok then
+	print("embedding build failed:\n" .. tostring(err))
+	process.exit(1)
+end

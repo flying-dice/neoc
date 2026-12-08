@@ -169,9 +169,9 @@ function Sandbox:writeAll(files: { [string]: string }, base: string?)
 end
 
 --- A zip of `files` (a table name -> bytes, or a list of { name, bytes } to keep the order) at `rel`.
-function Sandbox:makeZip(rel: string, files: any, prefix: string?): string
+function Sandbox:makeZip(rel: string, files: any, prefix: string?, stored: boolean?): string
 	local p = self:path(rel)
-	proc.write(p, archive.zip(files, prefix or ""))
+	proc.write(p, archive.zip(files, prefix or "", stored))
 	return p
 end
 

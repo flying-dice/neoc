@@ -378,11 +378,19 @@ end
 
 -- -- running ------------------------------------------------------------------------------------------------------
 
-local function matchesFilter(test: any, filters: { string }): boolean
-	if #filters == 0 then
+local function matchesFilter(test: any, filters: { string }, ids: { [string]: boolean }, label: string): boolean
+	local full = test.file .. "::" .. test.name
+	if next(ids) ~= nil then
+		-- exact ids (`<suite>/<file>::<name>`, what the receipts name) select; filters then add to them
+		if ids[label .. "/" .. full] then
+			return true
+		end
+		if #filters == 0 then
+			return false
+		end
+	elseif #filters == 0 then
 		return true
 	end
-	local full = test.file .. "::" .. test.name
 	for _, f in filters do
 		if string.find(full, f, 1, true) then
 			return true
@@ -399,7 +407,7 @@ local function trace(err: any): string
 end
 
 --- Run the registered tests. `opts`: filters (substrings of `file::name`), report (print the criterion table), list.
-function M.run(opts: { filters: { string }?, report: boolean?, list: boolean?, label: string? }): number
+function M.run(opts: { filters: { string }?, ids: { string }?, report: boolean?, list: boolean?, label: string? }): (number, { any })
 	local filters = opts.filters or {}
 	-- collection: traceability problems stop the run
 	local problems = {}
@@ -421,27 +429,37 @@ function M.run(opts: { filters: { string }?, report: boolean?, list: boolean?, l
 	end
 	if #problems > 0 then
 		print("traceability check failed:\n  " .. table.concat(problems, "\n  "))
-		return 2
+		return 2, {}
 	end
 	local selected = {}
+	local ids: { [string]: boolean } = {}
+	for _, id in opts.ids or {} do
+		ids[id] = true
+	end
 	for _, test in registry do
-		if matchesFilter(test, filters) then
+		if matchesFilter(test, filters, ids, opts.label or "spec") then
 			table.insert(selected, test)
 		end
+	end
+	if #selected == 0 then
+		print(`no test matches: {table.concat(filters, ", ")}{if next(ids) then " (and the --id list)" else ""} ({#registry} loaded)`)
+		return 2, {}
 	end
 	if opts.list then
 		for _, test in selected do
 			print(`{test.file}::{test.name}`)
 		end
 		print(`{#selected} tests`)
-		return 0
+		return 0, {}
 	end
 
 	local counts = { PASS = 0, FAIL = 0, SKIP = 0 }
 	local failures = {}
 	local outcomes: { [any]: string } = {}
 	local started = proc.clock()
+	local results = {}
 	for i, test in selected do
+		local testStarted = proc.clock()
 		local t = {}
 		local cleanups: { () -> () } = {}
 		local made: { [string]: any } = {}
@@ -501,6 +519,11 @@ function M.run(opts: { filters: { string }?, report: boolean?, list: boolean?, l
 		end
 		counts[status] += 1
 		outcomes[test] = status
+		table.insert(results, {
+			id = `{opts.label or "spec"}/{test.file}::{test.name}`,
+			outcome = if status == "PASS" then "passed" elseif status == "FAIL" then "failed" else "skipped",
+			seconds = math.floor((proc.clock() - testStarted) * 1000 + 0.5) / 1000,
+		})
 		print(`{status} {test.file}::{test.name}` .. (if status == "SKIP" then ` ({detail})` else ""))
 		if status == "FAIL" then
 			print(detail)
@@ -523,7 +546,7 @@ function M.run(opts: { filters: { string }?, report: boolean?, list: boolean?, l
 	print(
 		`{opts.label or "spec"}: {counts.PASS} passed, {counts.FAIL} failed, {counts.SKIP} skipped in {string.format("%.1f", proc.clock() - started)}s`
 	)
-	return if counts.FAIL > 0 then 1 else 0
+	return (if counts.FAIL > 0 then 1 else 0), results
 end
 
 local function short(text: string): string

@@ -6,6 +6,9 @@
 --   filter                    only tests whose `file::name` contains it (several: any of them)
 --   --spec-report             print, per story and acceptance criterion, the tests that encode it and how they ended
 --   --list                    print the selected tests and stop
+--   --receipts FILE          write, after the verdict, { exit, complete, counts, tests = [{ id, outcome, seconds }] }; ids are
+--                            `<suite>/<file>::<test name>`, outcome is passed, failed or skipped
+--   --id ID | --ids-file F    run exactly those tests (ids as in the receipts); several allowed
 --file NAME              load only the spec files whose name contains NAME (repeatable)
 --   --target local|docker     what to run against (default local; SPEC_TARGET)
 --   --image-tag TAG | --neoc-image REF | --neocloud-image REF | --native-builder-image REF     (docker target)
@@ -20,7 +23,7 @@ local spec = require("./harness/spec")
 local target = require("./harness/target")
 
 local USAGE =
-	"usage: scripts/lute.sh run spec/run.luau <neoc|neocloud> [--spec-report] [--list] [--file NAME] [--target local|docker] [--image-tag TAG] [--neoc-image REF] [--neocloud-image REF] [--native-builder-image REF] [filter...]"
+	"usage: scripts/lute.sh run spec/run.luau <neoc|neocloud> [--spec-report] [--list] [--receipts FILE] [--id ID] [--file NAME] [--target local|docker] [--image-tag TAG] [--neoc-image REF] [--neocloud-image REF] [--native-builder-image REF] [filter...]"
 
 local function main(): number
 	local args = {}
@@ -32,6 +35,8 @@ local function main(): number
 	local suites, filters = {}, {}
 	local report, list = false, false
 	local files: { string } = {}
+	local ids: { string } = {}
+	local receiptsPath: string? = nil
 	local topts: { [string]: string } = {}
 	local i = 1
 	while i <= #args do
@@ -50,6 +55,16 @@ local function main(): number
 			list = true
 		elseif a == "--file" then
 			table.insert(files, value())
+		elseif a == "--receipts" then
+			receiptsPath = value()
+		elseif a == "--id" then
+			table.insert(ids, value())
+		elseif a == "--ids-file" then
+			for line in string.gmatch(proc.read(value()) .. "\n", "([^\n]*)\n") do
+				if line ~= "" then
+					table.insert(ids, line)
+				end
+			end
 		elseif a == "--target" then
 			topts.target = value()
 		elseif a == "--image-tag" then
@@ -79,6 +94,20 @@ local function main(): number
 		return 2
 	end
 	target.configure(topts)
+	-- the exact ids name their files: load only those
+	if #files == 0 then
+		local seen = {}
+		for _, id in ids do
+			local file = string.match(id, "^[^/]+/([^:]+)::")
+			if file and not seen[file] then
+				seen[file] = true
+				table.insert(files, file)
+			end
+		end
+	end
+	if receiptsPath ~= nil and proc.exists(receiptsPath) then
+		proc.remove(receiptsPath) -- a stale record must never be read as this run's
+	end
 
 	local suite = suites[1]
 	local index = require(`./{suite}/index`)
@@ -92,6 +121,20 @@ local function main(): number
 		local name = string.match(rel, "^(test_[%w_]+)%.luau$")
 		if name and not listed[name] then
 			table.insert(missing, rel)
+		end
+	end
+	if #files > 0 then
+		local any = false
+		for _, entry in index do
+			for _, f in files do
+				if string.find(entry[1], f, 1, true) then
+					any = true
+				end
+			end
+		end
+		if not any then
+			print(`no spec file of {suite} matches --file {table.concat(files, ", ")}`)
+			return 2
 		end
 	end
 	if #missing > 0 then
@@ -110,10 +153,40 @@ local function main(): number
 		end
 	end
 	require(`./{suite}/fixtures`)
-	local code = spec.run({ filters = filters, report = report, list = list, label = suite })
+	local code, results = spec.run({ filters = filters, ids = ids, report = report, list = list, label = suite })
 	target.cleanup()
+	-- the record: written only now, after the verdict, so its absence means the run did not finish
+	if receiptsPath ~= nil and not list and code ~= 2 then
+		local counts = { passed = 0, failed = 0, skipped = 0 }
+		for _, r in results do
+			counts[r.outcome] += 1
+		end
+		proc.write(
+			receiptsPath,
+			spec.json.serialize({
+				suite = suite,
+				target = if target.isDocker() then "docker" else "local",
+				exit = code,
+				complete = true,
+				passed = counts.passed,
+				failed = counts.failed,
+				skipped = counts.skipped,
+				tests = results,
+			})
+		)
+	end
 	proc.finish()
 	return code
 end
 
-process.exit(main())
+-- Lute can exit 0 after an uncaught error on the main thread: any error is a verdict of its own (exit 70)
+local ok, result = xpcall(main, function(err)
+	return tostring(err) .. "\n" .. debug.traceback("", 2)
+end)
+if not ok then
+	print("spec run aborted:\n" .. tostring(result))
+	pcall(target.cleanup)
+	pcall(proc.finish)
+	process.exit(70)
+end
+process.exit(result)

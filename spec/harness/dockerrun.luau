@@ -131,12 +131,20 @@ IFS='
 '
 set -f
 set -- $(cat "$tmp/args")
-if [ -t 0 ] || [ -z "$FROM" ]; then exec docker "$@"; fi
-mkfifo "$tmp/err"
+if [ -t 0 ] || [ -z "$FROM" ]; then rm -rf "$tmp"; trap - EXIT; exec docker "$@"; fi
+# the output goes back through a rewrite, so docker cannot be exec'd: it runs in the background, TERM, INT and HUP are
+# passed on to it, and this script waits for it and for the rewriting seds
+mkfifo "$tmp/out" "$tmp/err"
 sed "s|$TO|$FROM|g" < "$tmp/err" >&2 &
-( docker "$@" 2> "$tmp/err"; echo $? > "$tmp/rc" ) | sed "s|$TO|$FROM|g"
+sed "s|$TO|$FROM|g" < "$tmp/out" &
+docker "$@" > "$tmp/out" 2> "$tmp/err" &
+dp=$!
+trap 'kill -TERM $dp 2>/dev/null' TERM INT HUP
+wait $dp
+rc=$?
+if kill -0 $dp 2>/dev/null; then wait $dp; rc=$?; fi
 wait
-exit "$(cat "$tmp/rc")"
+exit $rc
 ]=]
 	local text = template
 	for key, value in { IMAGE = image, MOUNT = mount, NETWORK = network or "", FROM = from, TO = to, HOME = home or "" } do

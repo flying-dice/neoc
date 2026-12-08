@@ -204,12 +204,14 @@ jobs:
         run: |
           status=0
           : > spec-report.txt
-          if [ "${{ needs.changes.outputs.spec_neoc }}" = true ]; then
-            scripts/lute.sh run spec/run.luau neoc --target docker --spec-report | tee -a spec-report.txt || status=1
-          fi
-          if [ "${{ needs.changes.outputs.spec_neocloud }}" = true ]; then
-            scripts/lute.sh run spec/run.luau neocloud --target docker --spec-report | tee -a spec-report.txt || status=1
-          fi
+          # Lute can exit 0 after an uncaught error: a suite counts only with the record the runner writes after its verdict
+          run_suite() {
+            rm -f "spec-receipts-$1.json"
+            scripts/lute.sh run spec/run.luau "$1" --target docker --spec-report --receipts "spec-receipts-$1.json" | tee -a spec-report.txt || status=1
+            grep -q '"complete": true' "spec-receipts-$1.json" && grep -q '"exit": 0' "spec-receipts-$1.json" || { echo "::error::the $1 suite left no passing record"; status=1; }
+          }
+          if [ "${{ needs.changes.outputs.spec_neoc }}" = true ]; then run_suite neoc; fi
+          if [ "${{ needs.changes.outputs.spec_neocloud }}" = true ]; then run_suite neocloud; fi
           exit $status
 
       # the console's browser suite stays Python: Luau has no browser driver (crates/neoc/requirements/revisit.md)
@@ -243,4 +245,5 @@ jobs:
           name: spec-report
           path: |
             spec-report.txt
+            spec-receipts-*.json
             spec-report-ui.txt

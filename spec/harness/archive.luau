@@ -1,6 +1,5 @@
 --!nocheck
--- zip and tar.gz archives made in Luau (Lute has no archive library): entries are stored, not compressed (zip method 0,
--- gzip "stored" blocks), which every reader accepts. Files are a table name -> bytes (sorted by name) or a list of
+-- zip and tar.gz archives made in Luau (Lute has no archive library): zip entries and gzip streams are DEFLATE-compressed (see `deflate`). Files are a table name -> bytes (sorted by name) or a list of
 -- { name, bytes } to keep an order.
 
 local M = {}
@@ -50,20 +49,116 @@ local function entries(files: any): { { string } }
 	return out
 end
 
---- A zip archive. Entry names ending in "/" are directories.
-function M.zip(files: any, prefix: string?): string
+-- DEFLATE (RFC 1951), one fixed-Huffman block: literals, and distance-1 matches for runs of one byte (found a chunk at a
+-- time, so a few MiB of zeros compress to a few KiB without a byte loop). Enough for fixtures that must be a compressed
+-- entry or expand past a size limit; not a general compressor.
+local LEN_BASE = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 }
+local LEN_EXTRA = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 }
+
+local function reverse(v: number, n: number): number
+	local r = 0
+	for _ = 1, n do
+		r = bit32.bor(bit32.lshift(r, 1), bit32.band(v, 1))
+		v = bit32.rshift(v, 1)
+	end
+	return r
+end
+
+local fixedCode, fixedLen = {}, {}
+for sym = 0, 287 do
+	local code, len
+	if sym <= 143 then
+		code, len = 0x30 + sym, 8
+	elseif sym <= 255 then
+		code, len = 0x190 + (sym - 144), 9
+	elseif sym <= 279 then
+		code, len = sym - 256, 7
+	else
+		code, len = 0xC0 + (sym - 280), 8
+	end
+	fixedCode[sym], fixedLen[sym] = reverse(code, len), len
+end
+
+function M.deflate(data: string): string
+	local out, nout = {}, 0
+	local acc, nacc = 0, 0
+	local function put(v: number, n: number)
+		acc = bit32.bor(acc, bit32.lshift(v, nacc))
+		nacc += n
+		while nacc >= 8 do
+			nout += 1
+			out[nout] = string.char(bit32.band(acc, 0xFF))
+			acc = bit32.rshift(acc, 8)
+			nacc -= 8
+		end
+	end
+	local function sym(s: number)
+		put(fixedCode[s], fixedLen[s])
+	end
+	local function match(len: number)
+		local idx = 1
+		while idx < #LEN_BASE and LEN_BASE[idx + 1] <= len do
+			idx += 1
+		end
+		sym(256 + idx)
+		if LEN_EXTRA[idx] > 0 then
+			put(len - LEN_BASE[idx], LEN_EXTRA[idx])
+		end
+		put(0, 5) -- distance 1
+	end
+	put(1, 1)
+	put(1, 2)
+	local n, i = #data, 1
+	while i <= n do
+		local b = string.byte(data, i)
+		sym(b)
+		i += 1
+		if string.byte(data, i) == b then
+			local rep = string.rep(string.char(b), 258)
+			while n - i + 1 >= 3 do
+				local len = math.min(258, n - i + 1)
+				if string.sub(data, i, i + len - 1) == string.sub(rep, 1, len) then
+					match(len)
+					i += len
+				else
+					local k = 0
+					while k < len and string.byte(data, i + k) == b do
+						k += 1
+					end
+					if k >= 3 then
+						match(k)
+						i += k
+					end
+					break
+				end
+			end
+		end
+	end
+	sym(256)
+	if nacc > 0 then
+		put(0, 8 - nacc)
+	end
+	return table.concat(out)
+end
+
+--- A zip archive (`stored`: no compression). Entry names ending in "/" are directories.
+function M.zip(files: any, prefix: string?, stored: boolean?): string
 	local body, central = {}, {}
 	local offset, count = 0, 0
 	for _, e in entries(files) do
 		local name = (prefix or "") .. e[1]
 		local data = e[2]
 		local crc = M.crc32(data)
-		local header = "PK\3\4" .. le16(20) .. le16(0) .. le16(0) .. le16(0) .. le16(0x21) .. le32(crc) .. le32(#data) .. le32(#data) .. le16(#name) .. le16(0) .. name
+		local packed, method = data, 0
+		if #data > 0 and not stored then
+			packed, method = M.deflate(data), 8
+		end
+		local header = "PK\3\4" .. le16(20) .. le16(0) .. le16(method) .. le16(0) .. le16(0x21) .. le32(crc) .. le32(#packed) .. le32(#data) .. le16(#name) .. le16(0) .. name
 		table.insert(body, header)
-		table.insert(body, data)
+		table.insert(body, packed)
 		local dir = string.sub(name, -1) == "/"
-		table.insert(central, "PK\1\2" .. le16(20) .. le16(20) .. le16(0) .. le16(0) .. le16(0) .. le16(0x21) .. le32(crc) .. le32(#data) .. le32(#data) .. le16(#name) .. le16(0) .. le16(0) .. le16(0) .. le16(0) .. le32(if dir then 0x10 else 0) .. le32(offset) .. name)
-		offset += #header + #data
+		table.insert(central, "PK\1\2" .. le16(20) .. le16(20) .. le16(0) .. le16(method) .. le16(0) .. le16(0x21) .. le32(crc) .. le32(#packed) .. le32(#data) .. le16(#name) .. le16(0) .. le16(0) .. le16(0) .. le16(0) .. le32(if dir then 0x10 else 0) .. le32(offset) .. name)
+		offset += #header + #packed
 		count += 1
 	end
 	local cd = table.concat(central)
@@ -102,22 +197,9 @@ function M.tar(files: any, prefix: string?, opts: { mtime: number?, mode: number
 	return table.concat(out)
 end
 
---- gzip around stored blocks.
+--- gzip around a DEFLATE stream.
 function M.gzip(data: string): string
-	local out = { "\31\139\8\0\0\0\0\0\0\255" }
-	local pos, n = 1, #data
-	if n == 0 then
-		table.insert(out, "\1\0\0\255\255")
-	end
-	while pos <= n do
-		local len = math.min(65535, n - pos + 1)
-		local final = if pos + len > n then 1 else 0
-		table.insert(out, string.char(final) .. le16(len) .. le16(bit32.band(bit32.bnot(len), 0xFFFF)))
-		table.insert(out, string.sub(data, pos, pos + len - 1))
-		pos += len
-	end
-	table.insert(out, le32(M.crc32(data)) .. le32(n % 4294967296))
-	return table.concat(out)
+	return "\31\139\8\0\0\0\0\0\0\255" .. M.deflate(data) .. le32(M.crc32(data)) .. le32(#data % 4294967296)
 end
 
 function M.targz(files: any, prefix: string?, opts: { mtime: number?, mode: number? }?): string

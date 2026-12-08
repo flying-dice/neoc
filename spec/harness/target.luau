@@ -30,6 +30,7 @@ local state = {
 }
 local images: { [string]: string } = {}
 local cleanups: { () -> () } = {}
+local reaper: any = nil
 
 --- Options the runner parsed: { target, tag, neoc, neocloud, native }.
 function M.configure(o: { [string]: string? })
@@ -135,6 +136,24 @@ function M.cleanup()
 	cleanups = {}
 	for i = #todo, 1, -1 do
 		pcall(todo[i])
+	end
+	if reaper ~= nil then
+		pcall(proc.signal, reaper, "KILL")
+		reaper = nil
+	end
+end
+
+--- Lute cannot trap SIGINT or SIGTERM, so a run that is interrupted or crashes cannot tear its Compose projects down
+--- itself. The first project registered starts a small watcher shell that waits for this process to die and then removes
+--- every registered project (`down -v`) and the scratch folder; a run that ends normally kills it after its own cleanup.
+function M.registerProject(name: string)
+	local registry = proc.scratch() .. "/projects"
+	proc.sh(`echo {proc.quote(name)} >> {proc.quote(registry)}`)
+	if reaper == nil then
+		local script = `while kill -0 {proc.pid()} 2>/dev/null; do sleep 1; done; `
+			.. `for p in $(cat {proc.quote(registry)} 2>/dev/null); do docker compose -p "$p" down -v --remove-orphans -t 2 >/dev/null 2>&1; done; `
+			.. `rm -rf {proc.quote(proc.scratch())}`
+		reaper = proc.spawn({ "/bin/sh", "-c", script })
 	end
 end
 

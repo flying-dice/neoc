@@ -37,8 +37,11 @@ function M.scratch(): string
 		local base = process.env["TMPDIR"] or "/tmp"
 		base = string.gsub(base, "/+$", "")
 		local nonce = string.format("%d-%d", os.time(), math.floor(os.clock() * 1e6) % 1000000)
-		scratchRoot = `{base}/w-spec-{nonce}`
-		fs.createDirectory(scratchRoot, { makeParents = true })
+		local made = `{base}/w-spec-{nonce}`
+		fs.createDirectory(made, { makeParents = true })
+		-- the real path (macOS /var is /private/var): every path derived from it agrees with what a container mounts
+		local r = process.run({ "/bin/sh", "-c", `cd {M.quote(made)} && pwd -P` })
+		scratchRoot = if r.exitcode == 0 and r.stdout ~= "" then (string.gsub(r.stdout, "%s+$", "")) else made
 	end
 	return scratchRoot :: string
 end
@@ -255,8 +258,9 @@ function M.run(argv: { string }, opts: Opts?): Done
 		if o.cwd then `cd {M.quote(o.cwd)} || exit 126;` else "",
 		`{envPrefix(o.env)}{quoteAll(argv)} <{M.quote(stdinPath)} >{M.quote(base .. ".out")} 2>{M.quote(base .. ".err")} &`,
 		"c=$!;",
-		`( sleep {timeout}; kill -9 $c 2>/dev/null; echo timeout > {M.quote(base .. ".to")} ) >/dev/null 2>&1 </dev/null & w=$!;`,
-		"wait $c; rc=$?; kill $w 2>/dev/null; exit $rc",
+		-- the watchdog's own `sleep` is killed with it (the TERM trap), so none is left behind to outlive the command
+		`( sleep {timeout} & sp=$!; trap 'kill $sp 2>/dev/null; exit 0' TERM; wait $sp; kill -9 $c 2>/dev/null; echo timeout > {M.quote(base .. ".to")} ) >/dev/null 2>&1 </dev/null & w=$!;`,
+		"wait $c; rc=$?; kill $w 2>/dev/null; wait $w 2>/dev/null; exit $rc",
 	}, " ")
 	local r = process.run({ "/bin/sh", "-c", script })
 	local code = r.exitcode
