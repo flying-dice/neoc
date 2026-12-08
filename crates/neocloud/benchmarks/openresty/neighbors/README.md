@@ -181,7 +181,7 @@ worker threads busy.
 
 Pass the [one-VM](reference-io-pool-1-arm64-m5.json),
 [two-VM](reference-io-pool-2-arm64-m5.json) or
-[four-VM](reference-io-pool-4-arm64-m5.json) archive to `report.py`
+[four-VM](reference-io-pool-4-arm64-m5.json) archive to `report.luau`
 for the complete per-app comparison, including the clean trials.
 
 ## Shared OpenResty workers under CPU load
@@ -220,7 +220,7 @@ elsewhere.
 
 The [tuned reference](reference-arm64-m5.json) and the
 [one-VM reference](reference-one-vm-arm64-m5.json) include all per-app counts
-and percentiles. Pass either file to `python3 report.py` from this directory
+and percentiles. Pass either file to `scripts/lute.sh run report.luau` from this directory
 to rebuild the report. Set `NEIGHBOR_OPENRESTY_TOPOLOGY=shared` and
 `NEIGHBOR_DURATION=8` to repeat the reference.
 

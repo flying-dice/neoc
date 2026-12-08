@@ -62,19 +62,7 @@ case "$BENCH_OPENRESTY_JSON_MODE" in
     full|select) ;;
     *) echo "Unknown OpenResty upstream JSON mode $BENCH_OPENRESTY_JSON_MODE" >&2; exit 2 ;;
 esac
-python3 - "$BENCH_FIXTURES/upstream.json" <<'PY'
-import json
-import sys
-
-records = [
-    {"id": i, "active": i % 4 != 0, "name": f"customer-{i:05d}",
-     "scores": [i % 100, i % 17, i % 13],
-     "attributes": {"region": "eu-west", "note": "synthetic customer analytics record"}}
-    for i in range(4096)
-]
-with open(sys.argv[1], "w") as output:
-    json.dump({"id": "bench-42", "records": records, "state": "ready"}, output, separators=(",", ":"))
-PY
+"$root/scripts/lute.sh" run "$here/upstream_json.luau" "$BENCH_FIXTURES/upstream.json"
 http_concurrency=${BENCH_HTTP_CONCURRENCY:-1}
 if ! [[ "$http_concurrency" =~ ^([1-9]|[12][0-9]|3[0-2])$ ]]; then
     echo "BENCH_HTTP_CONCURRENCY must be between 1 and 32" >&2
@@ -198,4 +186,4 @@ for ((round = 1; round <= rounds; round++)); do
 done
 report_args=(--expected-rounds "$rounds")
 for mode in "${modes[@]}"; do report_args+=(--expected-mode "$mode"); done
-python3 "$here/report.py" "$BENCH_RESULTS" "${report_args[@]}" "$@" 2>&1 | tee "$BENCH_RESULTS/report.txt"
+"$root/scripts/lute.sh" run "$here/report.luau" "$BENCH_RESULTS" "${report_args[@]}" "$@" 2>&1 | tee "$BENCH_RESULTS/report.txt"

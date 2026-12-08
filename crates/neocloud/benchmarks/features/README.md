@@ -7,8 +7,10 @@ The feature inventory follows the standalone [neoc requirements](../../../neoc/r
 ```sh
 python3 -m venv spec/.venv
 spec/.venv/bin/pip install -r spec/requirements.txt
-spec/.venv/bin/python crates/neocloud/benchmarks/features/bench.py validate --out .tmp/feature-inventory
+PATH="$PWD/spec/.venv/bin:$PATH" scripts/lute.sh run crates/neocloud/benchmarks/features/bench.luau validate --out .tmp/feature-inventory
 ```
+
+The runner is Luau on the pinned Lute (`scripts/lute.sh`). It starts the acceptance suite's pytest with `python3`, so put the spec environment's `bin` first on the `PATH` as above (the `with-*.sh` wrappers below pass the environment on).
 
 Open `coverage.csv` from the `performance-inventory-<attempt>` artifact for one row per acceptance criterion. Each row names its collected tests, matching OpenResty workload IDs and known coverage limits. Execution results are in the measurement artifacts. The output also includes the requirement text, acceptance status in the vault, the collected parametrized tests, comparison scope and documented coverage gaps. Validation exits nonzero on a stale story classification, uncovered criterion without a gap entry, gap entry with a new test, missing platform module, invalid named spec or missing comparison fixture.
 
@@ -17,12 +19,13 @@ Open `coverage.csv` from the `performance-inventory-<attempt>` artifact for one 
 Use the acceptance suite's existing local or Docker target. Prepare local binaries or images before benchmarking and record the runner label, CPU allocation and dependency versions when calibrating. UI runs use Chromium. Valkey and Kafka cases require their corresponding `NEOCLOUD_SPEC_*` services, as described in the spec setup. [Acceptance suite setup](../../../../spec/README.md)
 
 ```sh
-feature_runner=crates/neocloud/benchmarks/features/bench.py
-spec/.venv/bin/python "$feature_runner" run --suite neoc --out .tmp/neoc-control \
+export PATH="$PWD/spec/.venv/bin:$PATH"
+feature_runner=crates/neocloud/benchmarks/features/bench.luau
+scripts/lute.sh run "$feature_runner" run --suite neoc --out .tmp/neoc-control \
   --rounds 3 --runner my-linux-worker -- --target docker
-spec/.venv/bin/python "$feature_runner" run --suite neocloud-api --out .tmp/cloud-api --rounds 1 \
+scripts/lute.sh run "$feature_runner" run --suite neocloud-api --out .tmp/cloud-api --rounds 1 \
   -- --target docker
-spec/.venv/bin/python "$feature_runner" run --suite neocloud-ui --out .tmp/cloud-ui --rounds 1 \
+scripts/lute.sh run "$feature_runner" run --suite neocloud-ui --out .tmp/cloud-ui --rounds 1 \
   -- --target docker
 ```
 
@@ -32,7 +35,7 @@ For a NeoCloud API calibration with the supported cache and queue adapters, run 
 
 ```sh
 bash crates/neocloud/benchmarks/features/with-api-adapters.sh \
-  spec/.venv/bin/python "$feature_runner" run --suite neocloud-api \
+  scripts/lute.sh run "$feature_runner" run --suite neocloud-api \
   --out .tmp/cloud-api-with-adapters --rounds 3 --runner my-linux-worker -- --target docker
 ```
 
@@ -40,7 +43,7 @@ The `neocloud-embedded` suite runs on a non-root Linux account and measures the 
 
 ```sh
 bash crates/neocloud/benchmarks/features/with-embedded-binary.sh neocloud:matrix \
-  spec/.venv/bin/python "$feature_runner" run --suite neocloud-embedded \
+  scripts/lute.sh run "$feature_runner" run --suite neocloud-embedded \
   --out .tmp/cloud-embedded --rounds 3 --runner my-linux-worker -- --target local
 ```
 
@@ -51,7 +54,7 @@ Each output directory contains `inventory.json`, the full collection selection a
 ## Grade a feature baseline
 
 ```sh
-spec/.venv/bin/python "$feature_runner" run --suite neoc --out .tmp/neoc-candidate \
+scripts/lute.sh run "$feature_runner" run --suite neoc --out .tmp/neoc-candidate \
   --rounds 3 --runner my-linux-worker --baseline .tmp/neoc-control/baseline.json \
   --tolerance 0.15 --noise-floor-ms 5 -- --target docker
 ```
@@ -62,14 +65,14 @@ Calibration and grading require the same runner, suite, target, Python version, 
 
 Decided by the product owner on 6 December 2026: [Grade performance against the pinned OpenResty reference](../../requirements/decisions/039-grade-performance-against-the-openresty-reference.md). Story 021's KV criterion (1.61x on get today) is a known failing criterion.
 
-Stories stay generic; where a story's acceptance criterion asks for performance it is relative to the pinned OpenResty reference: within 1.5x of the reference, and above 1.1x it warns. The paired lanes grade it. For each paired workload the ratio is the neoc (or NeoCloud) time divided by the reference time from the same paired run: the median of the per-trial ratios for the CLI and module lanes, the median over rounds for each platform metric. Every paired workload gets its ratio computed and labelled (`pass`, `warn` above 1.1, `over 1.5x`, or `not comparable`), with a `::warning` annotation in GitHub Actions for anything over 1.1. The gate applies where a criterion asks for it: only a workload that a `paired-reference-lane` entry in `features.json` ties to a comparison (today `platform-kv`, and `cli-require` and `cli-args` once their criteria land) can fail the lane, above 1.5x or with no reference time to grade. That set is derived from the inventory, not listed again. The rest, including every module workload, is reported until the internal-module rollout adds criteria for it. The platform cron metric has no like-for-like reference (the scheduler wake is aligned differently by design) and is always `not comparable`. The bounds are the constants `MAX_RATIO` and `WARN_RATIO` in [ratio_gate.py](../../../neoc/benchmarks/openresty/ratio_gate.py), the module kit's `max_ratio` and `warn_ratio` semantics (the bound itself passes); a comparison may only tighten them, and a looser value is refused. `grade_libraries.py` (CLI and module lanes), `platform/grade_hosted.py` and `bench.py compare` apply them through `ratio_lanes.py` and record the labels under `ratio` in `gate.json` (hosted) or `ratio.json` (compare). This is separate from the self-baseline comparisons above, which only report change against an accepted calibration of each runtime. Per-test pytest wall times are not performance criteria.
+Stories stay generic; where a story's acceptance criterion asks for performance it is relative to the pinned OpenResty reference: within 1.5x of the reference, and above 1.1x it warns. The paired lanes grade it. For each paired workload the ratio is the neoc (or NeoCloud) time divided by the reference time from the same paired run: the median of the per-trial ratios for the CLI and module lanes, the median over rounds for each platform metric. Every paired workload gets its ratio computed and labelled (`pass`, `warn` above 1.1, `over 1.5x`, or `not comparable`), with a `::warning` annotation in GitHub Actions for anything over 1.1. The gate applies where a criterion asks for it: only a workload that a `paired-reference-lane` entry in `features.json` ties to a comparison (today `platform-kv`, and `cli-require` and `cli-args` once their criteria land) can fail the lane, above 1.5x or with no reference time to grade. That set is derived from the inventory, not listed again. The rest, including every module workload, is reported until the internal-module rollout adds criteria for it. The platform cron metric has no like-for-like reference (the scheduler wake is aligned differently by design) and is always `not comparable`. The bounds are the constants `MAX_RATIO` and `WARN_RATIO` in [ratio_gate.luau](../../../neoc/benchmarks/openresty/ratio_gate.luau), the module kit's `max_ratio` and `warn_ratio` semantics (the bound itself passes); a comparison may only tighten them, and a looser value is refused. `grade_libraries.luau` (CLI and module lanes), `platform/grade_hosted.luau` and `bench.luau compare` apply them through `ratio_lanes.luau` and record the labels under `ratio` in `gate.json` (hosted) or `ratio.json` (compare). This is separate from the self-baseline comparisons above, which only report change against an accepted calibration of each runtime. Per-test pytest wall times are not performance criteria.
 
 ## Compare matched operations
 
 Run standalone Lua CLI cases with `compare --case cli-inline`, `cli-args` or `cli-require`. Supply local executables with `--neoc-bin` and `--resty-bin`. Each pair sets up identical inputs, validates stdout and exit status in a preflight, then alternates runtime order for `--rounds` paired trials. The metric includes the elapsed time to start both the launcher and engine, execute a small program and return its result. The output retains versions, raw trial receipts and medians.
 
 ```sh
-spec/.venv/bin/python "$feature_runner" compare --case cli-require --out .tmp/cli-require \
+scripts/lute.sh run "$feature_runner" compare --case cli-require --out .tmp/cli-require \
   --neoc-bin target/release/neoc --resty-bin /usr/local/openresty/bin/resty --rounds 10
 ```
 
@@ -77,16 +80,16 @@ Use `compare --case http`, `json`, `projection`, `postgres`, `redis` or `dynamo`
 
 ```sh
 BENCH_SKIP_BUILD=1 BENCH_NEO_IMAGE=neocloud:openresty-bench \
-  spec/.venv/bin/python "$feature_runner" compare --case postgres --out .tmp/postgres
+  scripts/lute.sh run "$feature_runner" compare --case postgres --out .tmp/postgres
 NEIGHBOR_NOISE_OPERATION=io BENCH_SKIP_BUILD=1 BENCH_NEO_IMAGE=neocloud:neighbors-bench \
-  spec/.venv/bin/python "$feature_runner" compare --case neighbors --out .tmp/neighbors-io
+  scripts/lute.sh run "$feature_runner" compare --case neighbors --out .tmp/neighbors-io
 ```
 
 The projection workload defaults to a selective pair. For a full-document pair set `BENCH_NEO_JSON_MODE=full BENCH_OPENRESTY_JSON_MODE=full` and use a separate output directory. OpenResty defaults to the published `lua-rapidjson` DOM and JSON Pointer API and uses bundled CJSON in full mode. The story and platform-module specs cover broader contracts such as role isolation, durable state, revocable grants and adapter switching.
 
 ## Run the containerized CLI and platform gates
 
-The Linux CLI wrapper runs both launchers inside the module job's OpenResty image. It stages the neoc image's binary before the timed interval and retains a shared reference across the three cold-start cases.
+The Linux CLI wrapper runs both launchers inside the module job's OpenResty image. It stages the neoc image's binary before the timed interval and retains a shared reference across the three cold-start cases. The runner (`cli_cases.luau`) is Luau: the wrapper mounts the host's pinned Lute (`scripts/lute.sh --path`, so the host and the image share an architecture) and runs it as the container's entry point. The platform lane's measuring client, `platform/measure.py`, stays Python: it runs in the compose `measure` service's image, which has Python and no Lute, and the platform grading (`platform/measure.luau`, `platform/grade_hosted.luau`) is the Luau twin of its `valid_report` and `grade`.
 
 ```sh
 bash crates/neocloud/benchmarks/features/cli-in-container.sh openresty:matrix \

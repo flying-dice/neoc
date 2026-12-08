@@ -32,7 +32,7 @@ fi
 sleep 8
 printf 'service=%s\nstart=%s\n%s=%s\n' "$NEOC_DIAGNOSTIC_SERVICE" "$start" "$exit_field" "$status" > "$BENCH_RESULTS/capture.txt"
 report_status=0
-python3 "$here/report.py" "$BENCH_RESULTS" "$NEOC_DIAGNOSTIC_SERVICE" "$start" || report_status=$?
+"$(git -C "$here" rev-parse --show-toplevel)/scripts/lute.sh" run "$here/report.luau" "$BENCH_RESULTS" "$NEOC_DIAGNOSTIC_SERVICE" "$start" || report_status=$?
 if [ "$status" -eq 0 ]; then status=$report_status; fi
 printf 'Diagnostic capture: %s\n' "$BENCH_RESULTS"
 exit "$status"

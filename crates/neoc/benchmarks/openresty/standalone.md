@@ -1,6 +1,6 @@
 # Standalone neoc and OpenResty comparators
 
-The four CLI pairs run cold processes using the same compatible Lua sources and check stdout, exit status, and the file and line on errors. The cost ratio is neoc time divided by OpenResty time. The reference records the runner, revision, runtime versions and repetitions. The documented alternatives below establish the scope of the upstream APIs. They supply a comparable timing only where a checked paired workload already exists. [CLI workloads](../../../neocloud/benchmarks/features/cli_cases.py) · [Accepted CLI reference](../../../neocloud/benchmarks/features/references/cli.json)
+The four CLI pairs run cold processes using the same compatible Lua sources and check stdout, exit status, and the file and line on errors. The cost ratio is neoc time divided by OpenResty time. The reference records the runner, revision, runtime versions and repetitions. The documented alternatives below establish the scope of the upstream APIs. They supply a comparable timing only where a checked paired workload already exists. [CLI workloads](../../../neocloud/benchmarks/features/cli_cases.luau) · [Accepted CLI reference](../../../neocloud/benchmarks/features/references/cli.json)
 
 | neoc stories | OpenResty capability and scope | Performance evidence |
 | --- | --- | --- |

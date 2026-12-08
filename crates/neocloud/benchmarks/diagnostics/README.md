@@ -40,7 +40,7 @@ The latter runs exercise healthy traffic across ten apps and then introduce a no
 | `*.before.cgroup` and `*.after.cgroup` | Each pair brackets one trial for one runtime. Inspect changes in CPU usage, throttled periods and time, memory events, pressure and I/O. Counter deltas include runtime activity between snapshots. |
 | `capture.txt` | The service name, start time and workload exit status identify the recording, including failed benchmark runs. |
 
-To regenerate the Markdown report and Perfetto timeline from a downloaded artifact, run `python3 "$diag/report.py" /path/to/capture`. This reads the saved archive locally. To query the slowest requests directly, run the following from the capture directory. Setup puts the Perfetto launcher under `~/.local/bin` when the command is missing. [Perfetto trace formats and SQL tables](https://perfetto.dev/docs/getting-started/other-formats)
+To regenerate the Markdown report and Perfetto timeline from a downloaded artifact, run `scripts/lute.sh run "$diag/report.luau" /path/to/capture`. This reads the saved archive locally. To query the slowest requests directly, run the following from the capture directory. Setup puts the Perfetto launcher under `~/.local/bin` when the command is missing. [Perfetto trace formats and SQL tables](https://perfetto.dev/docs/getting-started/other-formats)
 
 ```sh
 trace_processor query timeline.json \
@@ -108,7 +108,7 @@ PYTHONPATH=spec spec/.venv/bin/python -B "$diag/verify.py" target/profiling/neoc
 The CLI uses the same collector, export allowlist and report. Use `NEOC_TRACE_ENDPOINT` on a script process and optionally `NEOC_TRACE_BRIDGE=1`. Select its service (default `neoc`) in Jaeger. The report recognizes `cli.run` roots, shows mode, exit code and runtime phases, and includes these runs in the Perfetto timeline. The verifier compares stdout, stderr and exit status against ordinary CLI execution and checks that a private marker stays out of the raw trace.
 
 ```sh
-python3 -B "$diag/verify_cli.py" target/profiling/neoc /tmp/neoc-cli-verification
+scripts/lute.sh run "$diag/verify_cli.luau" target/profiling/neoc /tmp/neoc-cli-verification
 ```
 
 To capture your own command, pass its executable and arguments directly. The capture uses a unique service name, saves the archive and timeline, and returns the command’s exit status if it fails. Use `BENCH_RESULTS` to choose an empty destination directory. A collector already running with the previous sampling policy needs one restart with `docker compose -f "$diag/compose.yaml" restart collector`. [Standalone CLI examples](../../../neoc/README.md#profile-a-standalone-run)

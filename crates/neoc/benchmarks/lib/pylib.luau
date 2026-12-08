@@ -233,7 +233,7 @@ function pylib.contains(list: { any }, value: any): boolean
 end
 
 function pylib.deepcopy(v)
-	if type(v) ~= "table" or isFloatBox(v) then
+	if type(v) ~= "table" or isFloatBox(v) or v == pylib.null then
 		return v
 	end
 	local out = {}
@@ -388,7 +388,7 @@ function pylib.isNull(v): boolean
 	return v == nil or v == pylib.null
 end
 
-function pylib.loads(text: string, keepNull: boolean?)
+function pylib.loads(text: string, keepNull: boolean?, numberLiteral: ((string) -> any)?)
 	local pos = 1
 	local function fail(message: string)
 		error(`invalid JSON at {pos}: {message}`, 0)
@@ -525,6 +525,9 @@ function pylib.loads(text: string, keepNull: boolean?)
 			fail("unexpected character")
 		end
 		pos += #literal
+		if numberLiteral then
+			return numberLiteral(literal)
+		end
 		return tonumber(literal) :: number
 	end
 	local value = parseValue()
@@ -763,11 +766,12 @@ function pylib.nowNs(): number
 end
 pylib.epoch = time.now()
 
-export type RunResult = { code: number, stdout: string, stderr: string }
+export type RunResult = { code: number, stdout: string, stderr: string, wall_ns: number? }
 
 --- subprocess.run(argv, capture_output=True): never raises on a non-zero exit. `env` is merged over the parent's
 --- environment unless `replaceEnv`; `cwd` is honoured. A missing program raises.
-function pylib.run(argv: { string }, options: { cwd: string?, env: { [string]: string }?, replaceEnv: boolean? }?): RunResult
+--- `direct` skips the capture wrapper below (for wall-clock timing of a child whose output is small); the signal rule still holds.
+function pylib.run(argv: { string }, options: { cwd: string?, env: { [string]: string }?, replaceEnv: boolean?, direct: boolean? }?): RunResult
 	local opts = options or {}
 	local env = nil
 	if opts.env then
@@ -780,8 +784,36 @@ function pylib.run(argv: { string }, options: { cwd: string?, env: { [string]: s
 			end
 		end
 	end
-	local result = process.run(argv, { cwd = opts.cwd, env = env })
-	return { code = result.exitcode, stdout = result.stdout, stderr = result.stderr }
+	if opts.direct then
+		local started = pylib.nowNs()
+		local result = process.run(argv, { cwd = opts.cwd, env = env or table.clone(process.env) })
+		local wall = pylib.nowNs() - started
+		local code = result.exitcode
+		if code == 0 and (result :: any).signal and (result :: any).signal ~= 0 then
+			code = 128 + (result :: any).signal
+		end
+		return { code = code, stdout = result.stdout, stderr = result.stderr, wall_ns = wall }
+	end
+	-- Lute's `process.run` can return before a large stdout is read to EOF, and reports a child killed by a signal as
+	-- exit 0. So the child runs under `sh`, which writes both streams to files (read after it has exited) and returns
+	-- 128 + the signal for a killed child.
+	local scratch = pylib.mkdtemp("w50-run-")
+	local wrapped = { "sh", "-c", 'out=$1; err=$2; shift 2; "$@" >"$out" 2>"$err"', "sh", scratch .. "/out", scratch .. "/err" }
+	for _, a in argv do
+		table.insert(wrapped, a)
+	end
+	local ok, result = pcall(process.run, wrapped, { cwd = opts.cwd, env = env or table.clone(process.env) })
+	local stdout = if pylib.exists(scratch .. "/out") then pylib.read(scratch .. "/out") else ""
+	local stderr = if pylib.exists(scratch .. "/err") then pylib.read(scratch .. "/err") else ""
+	pylib.rmtree(scratch)
+	if not ok then
+		error(result, 0)
+	end
+	local code = result.exitcode
+	if code == 0 and (result :: any).signal and (result :: any).signal ~= 0 then
+		code = 128 + (result :: any).signal
+	end
+	return { code = code, stdout = stdout, stderr = stderr }
 end
 
 --- subprocess.check_output(text=True).strip(): stdout, stripped; raises with stderr on a non-zero exit.
@@ -876,6 +908,7 @@ export type Spec = {
 	name: string, -- "--out" or "reference" (positional)
 	kind: string?, -- "string" (default), "int", "float", "flag", "append"
 	required: boolean?,
+	choices: { string }?,
 	default: any?,
 	help: string?,
 }
@@ -916,6 +949,9 @@ function pylib.parseArgs(argv: { string }, specs: { Spec }): { [string]: any }
 				error({ usage = `argument {spec.name}: invalid float value: '{text}'` })
 			end
 			return n
+		end
+		if spec.choices and not table.find(spec.choices, text) then
+			error({ usage = `argument {spec.name}: invalid choice: '{text}' (choose from {table.concat(spec.choices, ", ")})` })
 		end
 		return text
 	end
@@ -982,6 +1018,13 @@ function pylib.exit(main: ({ string }) -> number?)
 		if type(result) == "table" and result.usage then
 			pylib.eprint("usage error: " .. result.usage)
 			process.exit(2)
+		elseif type(result) == "table" and result.systemExit ~= nil then
+			-- raise SystemExit(x): a string goes to stderr and exits 1, a number is the exit code
+			if type(result.systemExit) == "string" then
+				pylib.eprint(result.systemExit)
+				process.exit(1)
+			end
+			process.exit(result.systemExit)
 		end
 		pylib.eprint("Traceback (most recent call last):\n" .. tostring(result))
 		process.exit(1)

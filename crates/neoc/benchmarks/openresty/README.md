@@ -6,12 +6,12 @@ Feature parity applies to the stated operation and input. Performance parity com
 
 ## Run the matrix
 
-Use Python 3, Docker Compose and a Docker host with four available CPUs. The full run starts a disposable HTTP and WebSocket fixture.
+Use Docker Compose and a Docker host with four available CPUs. The full run starts a disposable HTTP and WebSocket fixture.
 
 ```sh
 bench=crates/neoc/benchmarks/openresty
 output=$(mktemp -d)
-python3 "$bench/paired.py" inventory
+scripts/lute.sh run "$bench/paired.luau" inventory
 docker build --tag neoc:module-bench .
 docker build --file "$bench/Dockerfile.openresty" --tag openresty:module-bench "$bench"
 "$bench/with-services.sh" openresty:module-bench \
@@ -24,10 +24,10 @@ Pass one or more `--case` IDs from the manifest to select workloads. The runtime
 
 Each trial validates eight warmup calls, measures a batch and checks the final result. Fixture setup, process startup and cleanup are outside the timer. Operations such as child process launch and executable packaging include that work in their timed calls. The runner chooses the same iteration count for both sides, applies any workload limit and alternates which runtime runs first across seven pairs.
 
-Results preserve elapsed nanoseconds, counts, order, fixture hashes, runtime identities and fixture settings. Printed medians show nanoseconds per operation. A paired cost ratio above 1 means neoc took longer for that operation. Compare against a reference from the same runner and workload set. Separately from that regression gate (and as [decided](../../requirements/decisions/024-grade-performance-against-the-openresty-reference.md)), `paired.py check` and the hosted grading label every paired workload's cost ratio against the product's performance bounds: a warning above 1.1 and “over 1.5x” above 1.5 ([ratio_gate.py](ratio_gate.py); the “within 15%” label above is only a reporting band). Only a workload that a story's performance criterion names can fail on those bounds (see the [feature benchmark](../../../neocloud/benchmarks/features/README.md)); module workloads are reported until the internal-module rollout adds criteria. The regression gate allows up to 15% growth in neoc cost and the paired ratio and up to 15% OpenResty drift in either direction.
+Results preserve elapsed nanoseconds, counts, order, fixture hashes, runtime identities and fixture settings. Printed medians show nanoseconds per operation. A paired cost ratio above 1 means neoc took longer for that operation. Compare against a reference from the same runner and workload set. Separately from that regression gate (and as [decided](../../requirements/decisions/024-grade-performance-against-the-openresty-reference.md)), `paired.luau check` and the hosted grading label every paired workload's cost ratio against the product's performance bounds: a warning above 1.1 and “over 1.5x” above 1.5 ([ratio_gate.luau](ratio_gate.luau); the “within 15%” label above is only a reporting band). Only a workload that a story's performance criterion names can fail on those bounds (see the [feature benchmark](../../../neocloud/benchmarks/features/README.md)); module workloads are reported until the internal-module rollout adds criteria. The regression gate allows up to 15% growth in neoc cost and the paired ratio and up to 15% OpenResty drift in either direction.
 
 ```sh
-python3 "$bench/paired.py" check "$output/modules.json" /path/to/reference/modules.json
+scripts/lute.sh run "$bench/paired.luau" check "$output/modules.json" /path/to/reference/modules.json
 ```
 
 The compilation case compares complete standalone builds, including the external compiler used by luastatic. Worker dispatch has standalone neoc timings: OpenResty's thread pool reuses a worker VM. The HTTP client and WebSocket cases include the cost of the local fixture. For runtime startup and hosted service metrics, use the corresponding feature and service benchmarks. [Feature benchmarks](../../../neocloud/benchmarks/features/README.md) · [Hosted service benchmark](../../../neocloud/benchmarks/openresty/README.md)
