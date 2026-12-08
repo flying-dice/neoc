@@ -1,65 +1,75 @@
-# NeoC
+# neoc
 
-A Luau runtime, a self-hosted application platform, and an optional personal computing environment. Build with Luau,
-run applications on your own infrastructure, and make that infrastructure useful from day one.
+neoc is a Luau runtime and developer toolchain written in Rust. 
+neocloud is a web application platform for building and running services using luau. 
+neocloud apps are a collection of services deployed to neocloud along with a homepage app.
 
-## Product ambition
+Rust is the foundation of neoc & neocloud due to the ecosystem and cross platform base, it gives a rich set of
+crates that we can expose over a thin mapping layer letting us build web services easily.
 
-The NeoC ecosystem is three independently useful products. NeoC is not merely a runtime for NeoCloud, and NeoCloud
-does not require NeoCloud Apps.
+neoc is a Rust web platform with a Luau scripting engine. Using a references-first design, @neoc/* APIs let you script 
+your app in Luau while Rust manages the underlying data, keeping Lua VM memory pressure as low as possible.
 
-### NeoC — the runtime and developer toolchain
+Features:
+- neoc cli
+  - @lute apis
+  - @neoc apis
+  - Granular security controls
+  - Otel Included
+  - Profiling
+  - Debugging
+- neocloud platform
+  - console
+  - ipc communication between apps
+  - Granular security controls
+  - @neocloud apis
+    - sql
+    - kv
+    - more to come...
+- neocloud apps
+  - dashboard
+  - notes, calculator, etc...
+  - apps marketplace
 
-NeoC aims to be to [Lute](https://github.com/luau-lang/lute) what Bun is to Node: a compatible, batteries-included
-runtime with its own developer toolchain and an extensible ecosystem.
+The neoc ecosystem aims to be a complete re-write of the modern web application stack focused on supply chain management, 
+extensibility by native modules first, scriptable runtime on top. Luau brings all this together because it embedds easily 
+provides excellent sandboxing and is simple by design.
+
+### neoc — the runtime and developer toolchain
+
+neoc aims to be a drop in compatible runtime for [Lute](https://github.com/luau-lang/lute). Its a batteries included
+set of APIs extending the @lute/* apis with additional @neoc/* apis for building web applications.
+
+neoc additionally supports native modules so you bring vendor specific apis straight over from Rust exposed into the 
+neoc lua runtime.
 
 - **Lute compatibility.** Run existing Lute scripts and packages using familiar Luau APIs and module semantics.
-  Compatibility is the foundation, not the finished product; NeoC retains its own CLI and toolchain.
-- **Batteries included.** The first-party `@neoc/*` APIs cover the common needs of everyday projects, including
-  databases such as SQLite and MySQL, configuration formats such as TOML, and other general-purpose capabilities.
-  The ambition is to cover the needs of roughly 80% of projects without requiring a large dependency tree.
-- **Native extensions.** Make it straightforward to build, distribute and vendor native modules for use in NeoC
-  and NeoCloud, with explicit permissions. Specialist integrations such as AWS can live in independent packages;
-  they do not need to become part of the first-party catalogue.
+  neoc intends to always be compatible with lute, but neoc retains its own CLI and toolchain.
+- **Batteries included.** The first-party `@neoc/*` APIs cover the common needs of everyday projects.
+  These apis cover everyday needs when building web services and limit the supply chain risk, most intend to sit 
+  over mature Rust crates hooking into the Rust ecosystem with a thin layer.
+- **Native extensions.** Make it straightforward to build, distribute and vendor native modules for use in neoc
+  and neocloud, with explicit permissions. Specialist integrations such as AWS ship in independent packages.
 
-**RC1:** Lute compatibility, the native extension mechanism and the entire existing first-party module catalogue,
-qualified to production-grade standards. Existing capabilities are a minimum, not a menu of candidates for removal.
-Breaking API changes remain acceptable before 1.0.
+### neocloud — the self-hosted application platform
 
-### NeoCloud — the self-hosted application platform
+neocloud brings the convenience of platforms such as Cloudflare or Vercel to infrastructure you own. It embeds the
+neoc VM in a persistent server environment, so developers can deploy Luau applications and use common platform
+abstractions like KV, Records or SQL rather than provision infrastructure for every application.
 
-NeoCloud brings the convenience of platforms such as Cloudflare Workers to infrastructure you own. It embeds the
-NeoC VM in a persistent server environment, so developers can deploy Luau applications and use common platform
-abstractions rather than assemble infrastructure for every application.
+The initial audience is home and homelab operators. Start with a single machine and use the bundled Postgresql, 
+or bring your own database and multiple web servers.
 
-The initial audience is home and homelab operators. Start with a single machine, or use a NAS hosting a shared
-database and a pair of inexpensive compute nodes, such as Raspberry Pis, behind a load balancer. The aim is to
-keep applications available when a compute node fails, without requiring a separate application scheduler.
+Applications are published to the connected storage layer (PostgreSQL by default) and scale up and down with traffic.
 
-Application execution is demand-driven: the node receiving a request retrieves the application from shared storage
-and activates it when needed. A warm application can remain resident while resources permit; memory pressure can
-trigger eviction, and subsequent requests can activate it again. Applications should not depend on affinity to a
-particular node or on local in-memory state surviving eviction.
+neocloud comes with a dashboard so you can see all your deployed applications and services and manage their permissions.
 
-**RC1:** a production-grade hosting environment for home and homelab deployments, including single-machine operation,
-multi-machine resilience, HTTP services, scheduled events, queues, KV, SQL and the rest of the existing platform
-abstractions. The existing capability set is the minimum release scope; do not regress it. The exact catalogue is
-to be inventoried against the implementation. Enterprise fleet management is not the focus of this release.
+### neocloud apps — personal computing on your own infrastructure
 
-### NeoCloud Apps — personal computing on your own infrastructure
-
-[NeoCloud Apps](https://github.com/flying-dice/neocloud-apps) is an optional, Synology DSM-like desktop experience
-built on NeoCloud. It brings independently deployed web applications together through an integrated interface using
-iframes, while leaving NeoCloud available as a headless application platform in its own right.
-
-**RC1:** a useful collection of applications from day one, with breadth comparable in ambition to a NAS application
-ecosystem such as Synology's, rather than feature-for-feature parity. The exact launch portfolio is to be agreed;
-existing applications are the starting point.
-
-These are product goals and release commitments, not a claim that every capability is already shipped. The
-[NeoC requirements](crates/neoc/requirements/index.md) and
-[NeoCloud requirements](crates/neocloud/requirements/index.md) describe the detailed product behaviour and current
-qualification work.
+[neocloud apps](https://github.com/flying-dice/neocloud-apps) is an optional desktop experience
+built on neocloud. It brings independently deployed web applications together through an integrated interface, 
+while leaving neocloud available as a headless application platform in its own right. Build additional applications
+or just run the neocloud apps desktop. 
 
 ## Install
 
@@ -107,7 +117,7 @@ with [`neoc-module-spec`](crates/neoc-module-spec), and is tested, benched and p
 |---|---|
 | [crates/neoc](crates/neoc) | the `neoc` CLI, and its requirements |
 | crates/neoc-vm* | the Luau runtime and its standard and library modules |
-| [crates/neocloud](crates/neocloud) | NeoCloud, the `neocloud` platform for Luau apps, and its requirements |
+| [crates/neocloud](crates/neocloud) | neocloud, the `neocloud` platform for Luau apps, and its requirements |
 | [crates/neoc-module](crates/neoc-module), [crates/neoc-module-spec](crates/neoc-module-spec) | what a native module builds and specifies itself with |
 | [tooling/module-kit](tooling/module-kit) | the module kit image: spec, bench, profile and coverage for a native module |
 | [spec/](spec) | executable requirements against the Docker images |
