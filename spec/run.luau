@@ -1,0 +1,119 @@
+--!nocheck
+-- The executable requirements: Luau specs run by the pinned Lute (story 030, "Repository tooling is Luau"). See spec/README.md.
+--
+--   scripts/lute.sh run spec/run.luau <neoc|neocloud> [options] [filter...]
+--
+--   filter                    only tests whose `file::name` contains it (several: any of them)
+--   --spec-report             print, per story and acceptance criterion, the tests that encode it and how they ended
+--   --list                    print the selected tests and stop
+--file NAME              load only the spec files whose name contains NAME (repeatable)
+--   --target local|docker     what to run against (default local; SPEC_TARGET)
+--   --image-tag TAG | --neoc-image REF | --neocloud-image REF | --native-builder-image REF     (docker target)
+--
+-- The suites drive the built binaries as a black box: NEOC_BIN / NEOCLOUD_BIN, else `cargo build -p neoc` (neocloud).
+-- Exit status: 0 when every selected test passes or is skipped, 1 when one fails, 2 when the run cannot start (a bad
+-- option, a test the requirements vault does not trace, a spec file not listed in its suite's index).
+
+local process = require("@lute/process")
+local proc = require("./harness/proc")
+local spec = require("./harness/spec")
+local target = require("./harness/target")
+
+local USAGE =
+	"usage: scripts/lute.sh run spec/run.luau <neoc|neocloud> [--spec-report] [--list] [--file NAME] [--target local|docker] [--image-tag TAG] [--neoc-image REF] [--neocloud-image REF] [--native-builder-image REF] [filter...]"
+
+local function main(): number
+	local args = {}
+	for i, a in process.args do
+		if i > 1 then
+			table.insert(args, a)
+		end
+	end
+	local suites, filters = {}, {}
+	local report, list = false, false
+	local files: { string } = {}
+	local topts: { [string]: string } = {}
+	local i = 1
+	while i <= #args do
+		local a = args[i]
+		local function value(): string
+			i += 1
+			if args[i] == nil then
+				print(`{a} needs a value\n{USAGE}`)
+				process.exit(2)
+			end
+			return args[i]
+		end
+		if a == "--spec-report" then
+			report = true
+		elseif a == "--list" then
+			list = true
+		elseif a == "--file" then
+			table.insert(files, value())
+		elseif a == "--target" then
+			topts.target = value()
+		elseif a == "--image-tag" then
+			topts.tag = value()
+		elseif a == "--neoc-image" then
+			topts.neoc = value()
+		elseif a == "--neocloud-image" then
+			topts.neocloud = value()
+		elseif a == "--native-builder-image" then
+			topts.native = value()
+		elseif string.sub(a, 1, 2) == "--" then
+			print(`unknown option {a}\n{USAGE}`)
+			return 2
+		elseif (a == "neoc" or a == "neocloud") and #filters == 0 then
+			table.insert(suites, a)
+		else
+			table.insert(filters, a)
+		end
+		i += 1
+	end
+	if #suites ~= 1 then
+		print("name the suite to run: neoc or neocloud\n" .. USAGE)
+		return 2
+	end
+	if topts.target ~= nil and topts.target ~= "local" and topts.target ~= "docker" then
+		print("--target is local or docker\n" .. USAGE)
+		return 2
+	end
+	target.configure(topts)
+
+	local suite = suites[1]
+	local index = require(`./{suite}/index`)
+	-- every spec file of the suite is listed in its index (a file left out would silently not run)
+	local listed = {}
+	for _, entry in index do
+		listed[entry[1]] = true
+	end
+	local missing = {}
+	for _, rel in proc.find(`{proc.spec}/{suite}`, ".luau") do
+		local name = string.match(rel, "^(test_[%w_]+)%.luau$")
+		if name and not listed[name] then
+			table.insert(missing, rel)
+		end
+	end
+	if #missing > 0 then
+		print(`spec files not listed in spec/{suite}/index.luau: {table.concat(missing, ", ")}`)
+		return 2
+	end
+	for _, entry in index do
+		local wanted = #files == 0
+		for _, f in files do
+			if string.find(entry[1], f, 1, true) then
+				wanted = true
+			end
+		end
+		if wanted then
+			entry[2]()(spec.scope(entry[1]))
+		end
+	end
+	require(`./{suite}/fixtures`)
+	local code = spec.run({ filters = filters, report = report, list = list, label = suite })
+	target.cleanup()
+	proc.finish()
+	return code
+end
+
+process.exit(main())
