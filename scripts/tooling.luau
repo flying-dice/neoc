@@ -53,6 +53,24 @@ function tooling.run(argv: { string }, options: Options?): Result
 	return result
 end
 
+--- The argv that runs `script` with this same runtime (`process.execPath()`), then `...`. neoc refuses a module its caller
+--- has not allowed, so under neoc the child is granted what the repository's tooling uses; Lute has no such gate.
+function tooling.selfRun(script: string, ...: string): { string }
+	local runtime = process.execPath()
+	local name = string.lower(string.match(runtime, "([^/\]*)$") or runtime)
+	local argv = { runtime, "run" }
+	if string.find(name, "neoc", 1, true) then
+		table.insert(argv, "--no-prompt")
+		table.insert(argv, "--allow")
+		table.insert(argv, "@lute/fs,@lute/process,@lute/system,@lute/task")
+	end
+	table.insert(argv, script)
+	for _, a in { ... } do
+		table.insert(argv, a)
+	end
+	return argv
+end
+
 --- Runs a shell command line (sh -c).
 function tooling.sh(command: string, options: Options?): Result
 	return tooling.run({ "sh", "-c", command }, options)
@@ -102,26 +120,43 @@ end
 
 --- Writes a file, making its folder first.
 function tooling.writeFile(path: string, text: string)
-	local dir = string.match(path, "^(.*)/[^/]*$")
+	local dir = string.match(path, "^(.*)[/\][^/\]*$")
 	if dir and dir ~= "" and not fs.exists(dir) then
-		tooling.run({ "mkdir", "-p", dir })
+		fs.createDirectory(dir, { makeParents = true })
 	end
 	fs.writeStringToFile(path, text)
 end
 
---- A new temporary folder.
+local tempCounter = 0
+
+--- A new temporary folder, made with the file system API (no `mktemp`, which on Windows is a POSIX tool that prints
+--- POSIX paths native programs cannot open).
 function tooling.mktemp(prefix: string): string
-	local base = process.env.TMPDIR or "/tmp"
-	base = string.gsub(base, "/+$", "")
-	local made = tooling.run({ "mktemp", "-d", `{base}/{prefix}.XXXXXX` })
-	if not made.ok then
-		error(`cannot create a temporary folder in {base}`)
+	local base = process.env.TMPDIR or process.env.TEMP or process.env.TMP or "/tmp"
+	base = string.gsub(base, "[/\]+$", "")
+	for _ = 1, 100 do
+		tempCounter += 1
+		local suffix = string.format("%x%x%d", math.floor(os.clock() * 1e6) % 0xFFFFFF, math.random(0, 0xFFFFFF), tempCounter)
+		local path = `{base}/{prefix}.{suffix}`
+		if not fs.exists(path) then
+			local ok = pcall(fs.createDirectory, path, { makeParents = true })
+			if ok then
+				return path
+			end
+		end
 	end
-	return (string.gsub(made.stdout, "%s+$", ""))
+	error(`cannot create a temporary folder in {base}`)
 end
 
 --- rm -rf, after making the tree writable.
 function tooling.rmrf(path: string)
+	if not fs.exists(path) then
+		return
+	end
+	if pcall(fs.removeDirectory, path, { recursive = true }) then
+		return
+	end
+	-- read-only entries (a Cargo registry, a git object store): make the tree writable and retry with the shell
 	tooling.run({ "chmod", "-R", "u+w", path })
 	tooling.run({ "rm", "-rf", path })
 end
@@ -203,9 +238,17 @@ end
 
 --- The real path of an existing folder or file (`realpath`), or the path itself when it does not resolve.
 function tooling.realpath(path: string): string
+	-- Cargo reports Windows paths with backslashes
+	path = string.gsub(path, "\\", "/")
 	local made = tooling.run({ "realpath", path })
 	if made.ok then
-		return tooling.trim(made.stdout)
+		local resolved = tooling.trim(made.stdout)
+		-- Git Bash's realpath answers /c/Users/x; a native program (neoc, Lute, cargo) needs C:/Users/x
+		local drive, rest = string.match(resolved, "^/(%a)/(.*)$")
+		if drive and process.env.OS == "Windows_NT" then
+			return `{string.upper(drive)}:/{rest}`
+		end
+		return resolved
 	end
 	return path
 end

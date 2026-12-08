@@ -58,7 +58,7 @@ end
 
 local function select(context, base: string)
 	local out = tooling.run(
-		{ process.execPath(), "run", selector(), "--base", base, "--head", "HEAD" },
+		tooling.selfRun(selector(), "--base", base, "--head", "HEAD"),
 		{ cwd = context.repo }
 	)
 	assert(out.exitcode == 0, out.stderr)

@@ -131,10 +131,10 @@ return function(step)
 	end)
 
 	step("I check its imports", function(context)
-		context.run = tooling.run({ process.execPath(), "run", script(), "imports", context.binary })
+		context.run = tooling.run(tooling.selfRun(script(), "imports", context.binary))
 	end)
 
 	step("I run the smoke test on it", function(context)
-		context.run = tooling.run({ process.execPath(), "run", script(), "smoke", context.binary })
+		context.run = tooling.run(tooling.selfRun(script(), "smoke", context.binary))
 	end)
 end

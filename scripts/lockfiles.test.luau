@@ -191,7 +191,7 @@ test.suite("Cli", function(suite)
 
 	local function check()
 		git(root, "add", "-A")
-		return tooling.run({ process.execPath(), "run", SCRIPT, "check", "--root", root })
+		return tooling.run(tooling.selfRun(SCRIPT, "check", "--root", root))
 	end
 
 	suite:beforeEach(function()

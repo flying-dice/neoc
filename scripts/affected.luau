@@ -217,7 +217,8 @@ export type Workspace = {
 
 --- The workspace's packages and who depends on whom, from `cargo metadata --no-deps`.
 function affected.workspace(metadata: Metadata, rootArg: string?): Workspace
-	local root = string.gsub(rootArg or metadata.workspace_root, "/+$", "") .. "/"
+	-- Cargo reports Windows paths with backslashes
+	local root = string.gsub(string.gsub(rootArg or metadata.workspace_root, "\\", "/"), "/+$", "") .. "/"
 	local members: { [string]: any } = {}
 	local order: { string } = {}
 	for _, p in metadata.packages do
@@ -227,7 +228,7 @@ function affected.workspace(metadata: Metadata, rootArg: string?): Workspace
 	local names = tooling.keys(members)
 	local dirs: { [string]: string } = {}
 	for _, name in order do
-		local manifest: string = members[name].manifest_path
+		local manifest: string = string.gsub(members[name].manifest_path, "\\", "/")
 		assert(tooling.startsWith(manifest, root), `{manifest} is outside {root}`)
 		local rest = string.sub(manifest, #root + 1)
 		-- rsplit("Cargo.toml", 1)[0]: everything before the last "Cargo.toml"

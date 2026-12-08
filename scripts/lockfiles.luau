@@ -26,7 +26,7 @@ export type Member = { name: string, version: string }
 export type Project = { lockfile: string, dependencies: { [string]: string } }
 
 local function dirname(path: string): string
-	return string.match(path, "^(.*)/[^/]*$") or ""
+	return string.match(path, "^(.*)[/\\][^/\\]*$") or ""
 end
 
 local function joinPath(...: string): string
