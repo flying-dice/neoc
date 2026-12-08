@@ -198,14 +198,10 @@ fn resolve_literal(
             configs.insert(config.clone(), bytes);
         }
         if let Some(bytes) = configs.get(&config) {
-            // a `.luaurc` compile cannot read would carry no library its aliases lead to, and the executable would
-            // then not find it: refuse, naming the file, rather than fall back to `package.cpath` without a word
-            let json = serde_json::from_slice::<serde_json::Value>(bytes).map_err(|e| {
-                format!(
-                    "{config}: neoc compile reads aliases as strict JSON and cannot read this file ({e}); \
-                     remove any trailing comma or comment"
-                )
-            })?;
+            // read leniently, as Luau reads it (trailing commas allowed; JSON5 also takes comments, which Luau
+            // refuses at run time anyway); one even that cannot read is broken where it runs too, so stop and name it
+            let json = json5::from_str::<serde_json::Value>(&String::from_utf8_lossy(bytes))
+                .map_err(|e| format!("{config}: this .luaurc cannot be read: {e}"))?;
             let value = Some(json).and_then(|json| {
                 json.get("aliases")?
                     .as_object()?
@@ -238,6 +234,7 @@ fn reached(root: &Path, source: &str, budget: &mut Budget) -> Result<Reached, St
     let mut reached = Reached::default();
     for chunk in bundle::chunks(source) {
         let folder = folder_of(&normalize(chunk.file)).to_owned();
+        chain(root, &folder, &mut reached.configs, budget)?;
         for spec in literal_requires(chunk.text) {
             let Some(path) = resolve_literal(root, &spec, &folder, &mut reached.configs, budget)?
             else {
@@ -246,6 +243,9 @@ fn reached(root: &Path, source: &str, budget: &mut Budget) -> Result<Reached, St
                 }
                 continue;
             };
+            if spec.starts_with('.') {
+                chain(root, folder_of(&path), &mut reached.configs, budget)?;
+            }
             let library = format!("{path}.{NATIVE_EXTENSION}");
             if let Some(file) = inside(root, &library) {
                 reached.libraries.insert(library, file);
@@ -255,41 +255,35 @@ fn reached(root: &Path, source: &str, budget: &mut Budget) -> Result<Reached, St
     Ok(reached)
 }
 
-/// Every Luau configuration file (`.luaurc`, `.config.luau`) in the app's folder `root` (canonical) that `reached` did
-/// not read already, added to its `configs` under the limits. The executable reads configuration only from what it
-/// carries, so a Luau file it reads from disk where it runs (a `./` path the bundle does not hold) keeps the aliases it
-/// has here. Hidden folders are skipped, as a package skips them, and links are not followed.
-fn app_configs(root: &Path, reached: &mut Reached, budget: &mut Budget) -> Result<(), String> {
-    let walk = walkdir::WalkDir::new(root)
-        .follow_links(false)
-        .sort_by_file_name()
-        .into_iter()
-        .filter_entry(|entry| {
-            entry.depth() == 0
-                || !(entry.file_type().is_dir()
-                    && entry.file_name().to_string_lossy().starts_with('.'))
-        });
-    for entry in walk {
-        let entry = entry.map_err(|e| format!("{}: {e}", root.display()))?;
-        if !entry.file_type().is_file()
-            || !matches!(entry.file_name().to_str(), Some(".luaurc" | ".config.luau"))
-        {
-            continue;
+/// Each Luau configuration file (`.luaurc`, `.config.luau`) from `folder` up to the app's folder `root` (canonical),
+/// added to `configs` under the limits when it is a file inside the app and not read already. Called for the folder of
+/// each bundled file and of each file a literal `./` path names, so a Luau file the executable reads from disk where
+/// it runs (a path the bundle does not hold) keeps the aliases it has here; nothing else in the app's folder is read.
+fn chain(
+    root: &Path,
+    folder: &str,
+    configs: &mut BTreeMap<String, Vec<u8>>,
+    budget: &mut Budget,
+) -> Result<(), String> {
+    let mut at = normalize(folder);
+    loop {
+        if at == ".." || at.starts_with("../") || at.starts_with('/') {
+            return Ok(());
         }
-        let Ok(relative) = entry.path().strip_prefix(root) else {
-            continue;
-        };
-        let path = relative
-            .components()
-            .map(|part| part.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/");
-        if let std::collections::btree_map::Entry::Vacant(slot) = reached.configs.entry(path) {
-            let bytes = budget.read(entry.path(), slot.key())?;
-            slot.insert(bytes);
+        for name in [".luaurc", ".config.luau"] {
+            let config = normalize(&child(&at, name));
+            if let std::collections::btree_map::Entry::Vacant(slot) = configs.entry(config)
+                && let Some(file) = inside(root, slot.key())
+            {
+                let bytes = budget.read(&file, slot.key())?;
+                slot.insert(bytes);
+            }
         }
+        if at.is_empty() {
+            return Ok(());
+        }
+        at = folder_of(&at).to_owned();
     }
-    Ok(())
 }
 
 /// The configuration files `reached` holds, carried at their paths, as read, so the executable's aliases lead where
@@ -466,8 +460,7 @@ pub fn run(args: &Compile) -> Result<PathBuf, Failure> {
     let root = std::fs::canonicalize(".").map_err(|e| format!("{}: {e}", args.dir.display()))?;
     let mut budget = Budget::default();
     budget.bundle(source.len())?;
-    let mut reached = reached(&root, &source, &mut budget)?;
-    app_configs(&root, &mut reached, &mut budget)?;
+    let reached = reached(&root, &source, &mut budget)?;
     let natives = natives(&reached, &cpath, &allow, &origin, &mut budget)?;
     let files = configs(&reached);
     let stub = std::env::current_exe().map_err(|e| format!("cannot find neoc itself: {e}"))?;
@@ -593,41 +586,49 @@ mod tests {
     }
 
     #[test]
-    fn a_luaurc_compile_cannot_read_is_refused_by_name() {
-        let (_dir, root) = app(&[("src/.luaurc", r#"{"aliases": {"libs": "./native",},}"#)]);
-        let refused = resolve_literal(
-            &root,
-            "@libs/my_lib",
-            "src",
-            &mut BTreeMap::new(),
-            &mut Budget::default(),
-        )
-        .unwrap_err();
+    fn a_luaurc_is_read_as_luau_reads_it_and_one_that_cannot_be_read_is_named() {
+        let (_dir, root) = app(&[
+            (
+                "src/.luaurc",
+                "{ // native libraries\n \"aliases\": {\"libs\": \"./native\",},}",
+            ),
+            ("bad/.luaurc", "{ \"aliases\": "),
+        ]);
+        let resolve = |spec, folder| {
+            resolve_literal(
+                &root,
+                spec,
+                folder,
+                &mut BTreeMap::new(),
+                &mut Budget::default(),
+            )
+        };
+        assert_eq!(
+            resolve("@libs/my_lib", "src").unwrap().as_deref(),
+            Some("src/native/my_lib")
+        );
+        let refused = resolve("@libs/my_lib", "bad").unwrap_err();
         assert!(
-            refused.starts_with("src/.luaurc: neoc compile reads aliases as strict JSON"),
+            refused.starts_with("bad/.luaurc: this .luaurc cannot be read"),
             "{refused}"
         );
     }
 
     #[test]
-    fn every_configuration_in_the_app_is_carried_but_hidden_folders() {
+    fn the_configuration_on_each_bundled_and_named_files_way_is_carried_and_nothing_else() {
         let (_dir, root) = app(&[
-            (".luaurc", "{}"),
-            ("lib/.luaurc", r#"{"aliases":{"x":"./x"}}"#),
-            ("lib/deep/.config.luau", "return {}"),
-            (".git/.luaurc", "{}"),
-            ("lib/main.luau", "return 1"),
+            (".luaurc", r#"{"aliases":{"shared":"./shared"}}"#),
+            ("lib/.config.luau", "return {}"),
+            ("lib/util.luau", "return 1"),
+            ("unrelated/.luaurc", "{}"),
+            ("main.luau", "return 1"),
         ]);
-        let mut reached = Reached::default();
-        reached
-            .configs
-            .insert(".luaurc".to_owned(), b"as read".to_vec());
-        app_configs(&root, &mut reached, &mut Budget::default()).unwrap();
+        let source = "--[[neoc-chunk main.luau]]\nreturn require(\"./lib/util\")\n";
+        let reached = reached(&root, source, &mut Budget::default()).unwrap();
         assert_eq!(
             reached.configs.keys().collect::<Vec<_>>(),
-            [".luaurc", "lib/.luaurc", "lib/deep/.config.luau"]
+            [".luaurc", "lib/.config.luau"]
         );
-        assert_eq!(reached.configs[".luaurc"], b"as read");
     }
 
     #[test]
