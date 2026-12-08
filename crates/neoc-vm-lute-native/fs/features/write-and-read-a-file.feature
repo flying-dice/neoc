@@ -174,7 +174,7 @@ Feature: Write and read a file through a handle
       fs.write(handle, "x\0y")
       fs.close(handle)
       print(fs.exists("a"), #fs.read(fs.open("a")))
-      print(pcall(fs.open :: any, "none\0x"))
+      print(pcall(fs.open :: (string) -> unknown, "none\0x"))
       """
     When I run neoc run --allow @lute/fs main.luau
     Then it exits with status 0

@@ -102,7 +102,7 @@ Feature: Listen on a port and close the server
       local port = first.port
       print(net.client.request(`127.0.0.1:{port}/`).body)
       print(first.close())
-      local ok, err = pcall(net.client.request :: any, `127.0.0.1:{port}/`)
+      local ok, err = pcall(net.client.request :: (string) -> unknown, `127.0.0.1:{port}/`)
       print(ok, (string.gsub(tostring(err), "after %d+ ms", "after <n> ms"):gsub("port %d+", "port <port>")))
       local again = net.server.serve({
       	port = port,
@@ -205,7 +205,7 @@ Feature: Listen on a port and close the server
       	end,
       })
       -- the connection is closed with the server, so the answer may or may not have been written: the request is not checked
-      pcall(net.client.request :: any, `127.0.0.1:{server.port}/`)
+      pcall(net.client.request :: (string) -> unknown, `127.0.0.1:{server.port}/`)
       print(closed)
       print("the run goes on")
       """

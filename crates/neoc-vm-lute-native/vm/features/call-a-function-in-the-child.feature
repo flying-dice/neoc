@@ -29,7 +29,7 @@ Feature: Call a function of a child VM
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
+      local child = vm.create("./child") :: { add: (number, number) -> (number, number, number), none: (...number) -> ...number }
       print(child.add(2, 3))
       print(select("#", child.none(7, 8)), select("#", child.none()))
       """
@@ -57,7 +57,7 @@ Feature: Call a function of a child VM
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
+      local child = vm.create("./child") :: { bump: <T>(t: T) -> (T, string, number) }
       local t = setmetatable({ n = 1 }, { __index = { kind = "mine" } })
       local same, said, inside = child.bump(t)
       print(rawequal(same, t), same.kind, t.n, said, inside)
@@ -86,8 +86,8 @@ Feature: Call a function of a child VM
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local first = vm.create("./child") :: { [string]: (...any) -> ...any }
-      local second = vm.create("./child") :: { [string]: (...any) -> ...any }
+      local first = vm.create("./child") :: { bump: () -> number }
+      local second = vm.create("./child") :: { bump: () -> number }
       print(first.bump(), first.bump(), second.bump())
       print(first.bump())
       """
@@ -105,7 +105,7 @@ Feature: Call a function of a child VM
   Scenario: A function is the one the module returned when create returned
     Given a file `child.luau` containing:
       """
-      local exports = {}
+      local exports = {} :: { get: () -> string, other: (() -> string)?, swap: () -> () }
       function exports.get()
       	return "old"
       end
@@ -116,14 +116,14 @@ Feature: Call a function of a child VM
       	exports.get = function()
       		return "new"
       	end
-      	(exports :: any).other = nil
+      	exports.other = nil
       end
       return exports
       """
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
+      local child = vm.create("./child") :: { get: () -> string, other: () -> string, swap: () -> () }
       child.swap()
       print(child.get(), child.other())
       """

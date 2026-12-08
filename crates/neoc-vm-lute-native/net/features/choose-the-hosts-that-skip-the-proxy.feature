@@ -55,9 +55,9 @@ Feature: Choose the hosts that skip the proxy
       process.env.http_proxy = `http://127.0.0.1:{proxyPort}`
       local function direct(url, host, port, list)
       	process.env.no_proxy = list
-      	local ok, result = pcall(net.client.request :: any, url)
+      	local ok, result = pcall(net.client.request :: (string) -> net.Response, url)
       	if ok then
-      		return result.body == "direct"
+      		return (result :: net.Response).body == "direct"
       	end
       	return string.find(tostring(result), `Could not resolve host: {host}`, 1, true) ~= nil
       		or string.find(tostring(result), `Failed to connect to {host} port {port} `, 1, true) ~= nil

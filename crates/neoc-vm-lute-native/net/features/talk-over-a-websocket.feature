@@ -582,7 +582,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       	websocket = {},
       })
       local function failure(url)
-      	local ok, message = pcall(net.client.websocket :: any, url)
+      	local ok, message = pcall(net.client.websocket :: (string) -> unknown, url)
       	message = string.gsub(tostring(message), "port %d+", "port <port>")
       	-- the system words a refusal its own way (`Connection refused (os error 61)`, Winsock's `actively refused it`): it
       	-- must be a refusal, and is then written the same everywhere

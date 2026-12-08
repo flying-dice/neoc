@@ -104,7 +104,7 @@ Feature: Follow a redirect as curl does
       		return { status = 302, headers = { Location = "/again" } }
       	end,
       })
-      print(pcall(net.client.request :: any, `127.0.0.1:{server.port}/again`))
+      print(pcall(net.client.request :: (string) -> unknown, `127.0.0.1:{server.port}/again`))
       print(count)
       server.close()
       """
@@ -187,7 +187,7 @@ Feature: Follow a redirect as curl does
       	end,
       })
       for _, path in { "/ftp", "/broken", "/bytes" } do
-      	local ok, message = pcall(net.client.request :: any, `127.0.0.1:{server.port}{path}`)
+      	local ok, message = pcall(net.client.request :: (string) -> unknown, `127.0.0.1:{server.port}{path}`)
       	print(ok, (string.gsub(tostring(message), "port %d+", "port <port>")))
       end
       server.close()

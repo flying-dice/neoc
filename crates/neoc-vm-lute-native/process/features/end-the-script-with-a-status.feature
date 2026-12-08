@@ -22,7 +22,7 @@ Feature: End the script with an exit status
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
-      ;(process.exit :: any)() -- no status, which the definitions do not offer and Lute takes as 0
+      ;(process.exit :: () -> ())() -- no status, which the definitions do not offer and Lute takes as 0
       print("never printed")
       """
     When I run neoc run --allow @lute/process main.luau

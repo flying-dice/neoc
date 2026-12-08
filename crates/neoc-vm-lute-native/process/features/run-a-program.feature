@@ -85,7 +85,7 @@ Feature: Run a program and read what it wrote
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
-      print(pcall(process.run :: any, { "neoc-no-such-program" }))
+      print(pcall(process.run :: ({ string }) -> unknown, { "neoc-no-such-program" }))
       """
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0
@@ -166,7 +166,7 @@ Feature: Run a program and read what it wrote
       end
       print("running before:", running())
       local started = os.time()
-      print(pcall(process.run :: any, { "sleep", "3" }))
+      print(pcall(process.run :: ({ string }) -> unknown, { "sleep", "3" }))
       print("ran to its end:", os.time() - started >= 2)
       print("running after:", running())
       """
@@ -212,7 +212,7 @@ Feature: Run a program and read what it wrote
       	end
       	return count
       end
-      print(pcall(process.run :: any, { "sleep", "300" }))
+      print(pcall(process.run :: ({ string }) -> unknown, { "sleep", "300" }))
       local left = running()
       for _ = 1, 100 do
       	if left == 0 then

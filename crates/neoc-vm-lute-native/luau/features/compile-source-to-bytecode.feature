@@ -7,6 +7,8 @@ Feature: Compile source to bytecode
   what the pinned Lute v1.0.0 prints for the same script (`scripts/lute.sh run`, macOS). Compiling never fails on
   source that does not parse: the failure comes when the result is loaded (`run-compiled-code.feature`).
 
+  # untyped: it reads a field the result does not have, to see it is nil
+  @untyped
   Scenario: compile gives a compile result that holds the bytecode string
     Given a file `main.luau` containing:
       """
@@ -95,7 +97,7 @@ Feature: Compile source to bytecode
       local luau = require("@lute/luau")
       local compiled = luau.compile("x = = 1")
       print(typeof(compiled), #compiled.bytecode > 0)
-      print(pcall(luau.load :: any, compiled, "=bad"))
+      print(pcall(luau.load :: (luau.Bytecode, string) -> unknown, compiled, "=bad"))
       """
     When I run neoc run --allow @lute/luau main.luau
     Then it exits with status 0

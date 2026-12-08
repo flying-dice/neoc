@@ -62,6 +62,8 @@ Feature: Find the client and the server, and leave the tables as they are
       false	attempt to modify a readonly table
       """
 
+  # untyped: it writes to the frozen module tables, to see that refused
+  @untyped
   Scenario: The client and the server can be required on their own
     Given a file `main.luau` containing:
       """

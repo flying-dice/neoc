@@ -146,7 +146,7 @@ Feature: Add, subtract, scale and compare durations
       show("2s > 1s", two > one)
       show("1s >= 2s", one >= two)
       show("1s < 1s and 1ns", one < duration.create(1, 1))
-      show("equal across types", (one :: any) == 1)
+      show("equal across types", (one :: unknown) == 1)
       """
     When I run neoc run --allow @lute/time main.luau
     Then it exits with status 0

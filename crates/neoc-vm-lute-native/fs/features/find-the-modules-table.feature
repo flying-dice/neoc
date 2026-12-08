@@ -7,6 +7,8 @@ Feature: Find the module's functions and leave them as they are
   handle is a light userdata, and the pinned Lute has no `readIntoBuffer`). Each expected output is what Lute v1.0.0
   prints for the same script, checked with the pinned macOS Lute (`scripts/lute.sh run main.luau`).
 
+  # untyped: it writes to the frozen module table, to see that refused
+  @untyped
   Scenario: The table holds the fifteen functions, and cannot be changed
     Given a file `main.luau` containing:
       """

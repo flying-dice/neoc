@@ -81,9 +81,9 @@ Feature: Read and change the environment
       local process = require("@lute/process")
       local client = require("@lute/net/client")
       process.env.all_proxy = "not a proxy"
-      local _, through = pcall(client.request :: any, "http://127.0.0.1:9/")
+      local _, through = pcall(client.request :: (string) -> unknown, "http://127.0.0.1:9/")
       process.env.all_proxy = nil
-      local _, direct = pcall(client.request :: any, "http://127.0.0.1:9/")
+      local _, direct = pcall(client.request :: (string) -> unknown, "http://127.0.0.1:9/")
       print(string.find(tostring(through), "proxy") ~= nil, string.find(tostring(direct), "proxy") == nil)
       """
     When I run neoc run --allow @lute/process,@lute/net/client main.luau

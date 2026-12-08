@@ -18,7 +18,7 @@ Feature: Collect garbage and read the heap's size
       print(typeof(collectgarbage))
       print(select("#", collectgarbage()))
       print(select("#", collectgarbage("collect")))
-      print(select("#", (collectgarbage :: any)("collect", 1, 2)))
+      print(select("#", (collectgarbage :: (string, number, number) -> ())("collect", 1, 2)))
       """
     When I run neoc run main.luau
     Then it exits with status 0

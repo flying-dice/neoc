@@ -6,6 +6,8 @@ Feature: Make and compare source spans
   Reference: Lute v1.0.0 `luau.span` (`definitions/luau.luau`, `lute/luau/src/luau.cpp`). Each expected output is what
   the pinned Lute v1.0.0 prints for the same script (`scripts/lute.sh run`, macOS).
 
+  # untyped: it writes a read-only field, to see that refused
+  @untyped
   Scenario: span.create gives a read-only span with the four numbers
     Given a file `main.luau` containing:
       """

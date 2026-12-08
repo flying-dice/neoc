@@ -19,7 +19,7 @@ Feature: Digest a message
         return table.concat(t)
       end
       for _, name in { "md5", "sha1", "sha256", "sha512", "blake2b256" } do
-        print(name, hex(crypto.digest((crypto.hash :: any)[name], "abc")))
+        print(name, hex(crypto.digest((crypto.hash :: { [string]: crypto.Hash<string> })[name], "abc")))
       end
       print(hex(crypto.digest(crypto.hash.md5, "")))
       """
@@ -68,7 +68,7 @@ Feature: Digest a message
       local crypto = require("@lute/crypto")
       print(typeof(crypto.hash.md5), typeof(crypto.digest(crypto.hash.sha1, "x")))
       for _, name in { "md5", "sha1", "sha256", "sha512", "blake2b256" } do
-        print(name, buffer.len(crypto.digest((crypto.hash :: any)[name], "x")))
+        print(name, buffer.len(crypto.digest((crypto.hash :: { [string]: crypto.Hash<string> })[name], "x")))
       end
       """
     When I run neoc run --allow @lute/crypto main.luau

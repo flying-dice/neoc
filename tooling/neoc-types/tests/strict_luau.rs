@@ -310,31 +310,108 @@ fn feature_files() -> Vec<PathBuf> {
     found
 }
 
-/// The script a step hands the runtime, as the path it is checked at and its text (before an outline's row fills
-/// them in): a file it writes (`a file `<path>` containing:`), a file in a zip archive it writes (`a zip archive
-/// `<archive>` holding the file `<path>` containing:`, checked at `<archive>/<path>`, so that what the file requires
-/// beside it is beside it), or an inline snippet it runs (`I run neoc ... -e '<source>' ...`, checked as
-/// `eval-<n>.luau` in the folder it runs from, `n` the step's place in the scenario).
-fn written(step: &gherkin::Step, n: usize) -> Option<(String, String)> {
+/// The scripts a step hands the runtime, each as the path it is checked at and its text (before an outline's row fills
+/// them in), read from the step as `crates/neoc/tests/features.rs` reads it:
+///
+/// - a file it writes (`a file `<path>` containing:`, `these files each return their own path: ...`, `the example
+///   script `<name>` from the Lute compatibility examples`);
+/// - a file in a zip archive it writes (`a zip archive `<archive>` holding the file `<path>` containing:`), checked at
+///   `<archive>/<path>`, so that what the file requires beside it is beside it;
+/// - an inline snippet neoc runs (`-e <source>` or `--eval <source>` among the words of `I run neoc ...`, `I start
+///   neoc ...`, `I have run neoc ...` or `` neoc runs `...` with ... ``, split as the runner splits them), checked as
+///   `eval-<n>-<k>.luau` in the folder it runs from, `n` the step's place in the scenario.
+///
+/// A step that carries text this does not know (a doc string under a step that is neither a script nor what a run
+/// prints or reads) fails the check, as does a `-e` with no source after it: no form of script goes unchecked unseen.
+fn written(step: &gherkin::Step, n: usize, fill: &dyn Fn(&str) -> String) -> Vec<(String, String)> {
     // written as the suite writes it: the parser keeps the line breaks that open and close the doc string
     let doc = || step.docstring.as_deref().map(|text| format!("{}\n", text.trim_matches('\n')));
     let value = step.value.as_str();
     if let Some(path) = value.strip_prefix("a file `").and_then(|rest| rest.strip_suffix("` containing:")) {
-        return Some((path.to_owned(), doc()?));
+        return doc().map(|text| (path.to_owned(), text)).into_iter().collect();
     }
     if let Some((archive, path)) = value
         .strip_prefix("a zip archive `")
         .and_then(|rest| rest.strip_suffix("` containing:"))
         .and_then(|rest| rest.split_once("` holding the file `"))
     {
-        return Some((format!("{archive}/{path}"), doc()?));
+        return doc().map(|text| (format!("{archive}/{path}"), text)).into_iter().collect();
     }
-    if value.starts_with("I run neoc ") {
-        let (_, after) = value.split_once(" -e '")?;
-        let (source, _) = after.split_once('\'')?;
-        return Some((format!("eval-{n}.luau"), format!("{source}\n")));
+    if let Some(paths) = value.strip_prefix("these files each return their own path: ") {
+        return paths.split(", ").map(|path| (path.to_owned(), format!("return \"{path}\"\n"))).collect();
     }
-    None
+    if let Some(name) = value
+        .strip_prefix("the example script `")
+        .and_then(|rest| rest.strip_suffix("` from the Lute compatibility examples"))
+    {
+        // an outline names the script in its rows: read the one this run names
+        let name = fill(name);
+        if name.contains('<') {
+            // not filled in: only whether the step hands over a script was asked
+            return vec![(name, String::new())];
+        }
+        let source = repository().join("crates/neoc/features/lute").join(&name);
+        let text =
+            std::fs::read_to_string(&source).unwrap_or_else(|why| panic!("{}: {why}", source.display()));
+        return vec![(name, text)];
+    }
+    let command = ["I run ", "I start ", "I have run "]
+        .iter()
+        .find_map(|prefix| value.strip_prefix(prefix))
+        .map(|rest| if value.starts_with("I have run ") { format!("neoc {rest}") } else { rest.to_owned() })
+        .or_else(|| {
+            value
+                .strip_prefix("neoc runs `")
+                .and_then(|rest| rest.split_once('`'))
+                .map(|(args, _)| format!("neoc {args}"))
+        });
+    if let Some(command) = command {
+        let words = words(&command);
+        let is_neoc = words.first().is_some_and(|program| program.rsplit('/').next() == Some("neoc"));
+        let mut found = Vec::new();
+        let mut rest = words.iter().skip(1);
+        while let Some(word) = rest.next() {
+            if is_neoc && (word == "-e" || word == "--eval") {
+                let source =
+                    rest.next().unwrap_or_else(|| panic!("`{value}`: {word} with no source after it"));
+                found.push((format!("eval-{n}-{}.luau", found.len()), format!("{source}\n")));
+            }
+        }
+        return found;
+    }
+    let reads_or_prints =
+        ["stdout ", "stderr ", "standard input holds:", "Lute's reporter shows", "luau-lsp finds"];
+    assert!(
+        step.docstring.is_none() || reads_or_prints.iter().any(|prefix| value.starts_with(prefix)),
+        "the step `{value}` carries text the strict check does not know: say in `written` whether it is a script"
+    );
+    Vec::new()
+}
+
+/// The words of `line` as the feature runner splits them (`words` in `crates/neoc/tests/features.rs`): as a shell
+/// would, `'single'` and `"double"` quotes keeping spaces together.
+fn words(line: &str) -> Vec<String> {
+    let (mut out, mut word, mut quote, mut started) = (Vec::new(), String::new(), None, false);
+    for c in line.chars() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                started = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if started || !word.is_empty() {
+                    out.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            (Some(_) | None, c) => word.push(c),
+        }
+    }
+    if started || !word.is_empty() {
+        out.push(word);
+    }
+    out
 }
 
 /// One run of a scenario (one row of its examples): where it is, and the Luau files and `.luaurc`s it writes or runs
@@ -359,7 +436,7 @@ fn cases(feature: &Path) -> (Vec<Case>, usize) {
         for scenario in scenarios {
             let steps: Vec<&gherkin::Step> =
                 background.into_iter().flat_map(|b| &b.steps).chain(&scenario.steps).collect();
-            if !steps.iter().enumerate().any(|(n, step)| written(step, n).is_some()) {
+            if steps.iter().enumerate().all(|(n, step)| written(step, n, &str::to_owned).is_empty()) {
                 continue;
             }
             if untyped(&parsed.tags) || untyped(group_tags) || untyped(&scenario.tags) {
@@ -382,7 +459,7 @@ fn cases(feature: &Path) -> (Vec<Case>, usize) {
                 let fill =
                     |text: &str| row.iter().fold(text.to_owned(), |text, (from, to)| text.replace(from, to));
                 let mut files: Vec<(String, String)> = Vec::new();
-                for (path, text) in steps.iter().enumerate().filter_map(|(n, step)| written(step, n)) {
+                for (path, text) in steps.iter().enumerate().flat_map(|(n, step)| written(step, n, &fill)) {
                     let path = fill(&path);
                     let name = path.rsplit('/').next().unwrap_or(&path);
                     // `.config.luau` is a Luau configuration file, not a script
@@ -531,6 +608,10 @@ fn every_feature_script_type_checks_in_strict_mode() {
                 if mode == "--!nocheck" || mode == "--!nonstrict" {
                     loose.push(format!("{}: {path} starts with {mode}", case.origin));
                 }
+                for (line, code) in unchecked(text) {
+                    loose
+                        .push(format!("{}: {path}:{line} turns the check off with any: {code}", case.origin));
+                }
                 files.push(PathBuf::from(format!("{n:04}")).join(path));
             }
         }
@@ -555,6 +636,71 @@ fn every_feature_script_type_checks_in_strict_mode() {
         found.len(),
         found.join("\n")
     );
+}
+
+/// The lines of `script` that use `any`, each with its number (from 1) and code, so that no call in a checked script goes
+/// unchecked: an `any` value takes any call and any argument. One use is let through: a literal cast to `any` (`12 ::
+/// any`, `"text" :: any`, `{ body = 12 } :: any`), the one wrong value a scenario hands a call on purpose to see the
+/// runtime refuse it, which leaves the call itself checked against the rest of its arguments. Comments and the text in
+/// strings do not count.
+fn unchecked(script: &str) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    for (n, line) in script.lines().enumerate() {
+        // the code, its strings emptied and its comment dropped
+        let mut code = String::new();
+        let mut quote: Option<char> = None;
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            match quote {
+                Some(q) if c == '\\' => {
+                    let _ = (q, chars.next());
+                }
+                Some(q) if c == q => {
+                    quote = None;
+                    code.push(c);
+                }
+                Some(_) => {}
+                None if c == '"' || c == '\'' || c == '`' => {
+                    quote = Some(c);
+                    code.push(c);
+                }
+                None if c == '-' && chars.peek() == Some(&'-') => break,
+                None => code.push(c),
+            }
+        }
+        let mut rest = code.as_str();
+        let mut loose = false;
+        while let Some(at) = find_word(rest, "any") {
+            let before = rest[..at].trim_end();
+            let literal = before.strip_suffix("::").map(str::trim_end).is_some_and(|value| {
+                value.ends_with(['"', '\'', '`', '}'])
+                    || value.ends_with(|c: char| c.is_ascii_digit())
+                    || value.ends_with("true")
+                    || value.ends_with("false")
+            });
+            loose |= !literal;
+            rest = &rest[at + 3..];
+        }
+        if loose {
+            found.push((n + 1, line.trim().to_owned()));
+        }
+    }
+    found
+}
+
+/// Where `word` first stands on its own in `text` (not inside a longer name).
+fn find_word(text: &str, word: &str) -> Option<usize> {
+    let name = |c: char| c.is_alphanumeric() || c == '_';
+    let mut from = 0;
+    while let Some(i) = text[from..].find(word).map(|i| i + from) {
+        let before = text[..i].chars().next_back().is_some_and(name);
+        let after = text[i + word.len()..].chars().next().is_some_and(name);
+        if !before && !after {
+            return Some(i);
+        }
+        from = i + word.len();
+    }
+    None
 }
 
 /// A Luau script, by its extension as the runtime reads it (`.luau`, in lower case).
@@ -582,6 +728,7 @@ fn every_example_script_type_checks_in_strict_mode() {
         .collect();
     projects.sort();
     let mut files = Vec::new();
+    let mut loose = Vec::new();
     let mut checked_projects = 0;
     for project in &projects {
         let name = project.file_name().expect("a project folder").to_string_lossy().into_owned();
@@ -594,6 +741,13 @@ fn every_example_script_type_checks_in_strict_mode() {
         std::fs::write(into.join(".luaurc"), luaurc(None)).expect("the .luaurc is written");
         for script in &scripts {
             let file = script.file_name().expect("a script");
+            let text = std::fs::read_to_string(script).expect("the script is read");
+            for (line, code) in unchecked(&text) {
+                loose.push(format!(
+                    "{name}/{}:{line} turns the check off with any: {code}",
+                    file.to_string_lossy()
+                ));
+            }
             std::fs::copy(script, into.join(file)).expect("the script is copied");
             files.push(PathBuf::from(&name).join(file));
         }
@@ -618,6 +772,7 @@ fn every_example_script_type_checks_in_strict_mode() {
         .filter(|error| {
             !(error.contains("TypeError: Unknown require") && typed_where_required(root.path(), error))
         })
+        .chain(loose)
         .collect();
     let said = format!("strict check of examples: {checked_projects} projects checked\n");
     std::io::Write::write_all(&mut std::io::stderr(), said.as_bytes()).expect("stderr is written");
@@ -648,4 +803,17 @@ fn typed_where_required(root: &Path, error: &str) -> bool {
     };
     let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
     text.lines().nth(line.saturating_sub(1)).is_some_and(|line| line.contains("\") :: "))
+}
+
+#[test]
+fn only_a_literal_cast_to_any_is_let_through() {
+    let script = "f(12 :: any)\n\
+                  f(\"text\" :: any, { body = 12 } :: any, true :: any)\n\
+                  print(\"any\") -- any here is prose\n\
+                  local g = f :: any\n\
+                  local h = f :: (...any) -> ...any\n\
+                  local function k(x: any) end\n\
+                  local many, anything = 1, 2\n";
+    let found: Vec<usize> = unchecked(script).into_iter().map(|(line, _)| line).collect();
+    assert_eq!(found, vec![4, 5, 6]);
 }

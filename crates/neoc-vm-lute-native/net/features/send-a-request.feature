@@ -170,7 +170,7 @@ Feature: Send a request and read the response
       local port = server.port
       server.close()
       local function failure(url)
-      	local ok, message = pcall(net.client.request :: any, url)
+      	local ok, message = pcall(net.client.request :: (string) -> unknown, url)
       	message = string.gsub(tostring(message), "after %d+ ms", "after <n> ms")
       	message = string.gsub(tostring(message), "port %d+", "port <port>")
       	print(ok, message)

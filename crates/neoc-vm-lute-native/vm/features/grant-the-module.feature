@@ -40,7 +40,7 @@ Feature: Grant @lute/vm only to the scripts I trust
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
+      local child = vm.create("./child") :: { granted: () -> (boolean, string) }
       print(child.granted())
       """
     When I run neoc run --no-prompt --allow @lute/vm main.luau
@@ -57,7 +57,7 @@ Feature: Grant @lute/vm only to the scripts I trust
     And a file `main.luau` containing:
       """
       local vm = require("@lute/vm")
-      local child = vm.create("./child") :: { [string]: (...any) -> ...any }
+      local child = vm.create("./child") :: { granted: () -> (boolean, string) }
       print(child.granted())
       """
     When I run neoc run --allow @lute/vm --allow @lute/task main.luau
