@@ -264,14 +264,18 @@ jobs:
           cd "$project"
           "$lute" pkg install
           printf -- '--!strict\nlocal fs = require("@neoc/fs")\nlocal _m: fs.Metadata? = nil\nlocal _e: boolean = require("@lute/fs").exists("x")\n' > typed.luau
-          printf -- '--!strict\nlocal _n: number = require("@lute/fs").exists("x")\n' > wrong.luau
+          printf -- '--!strict\nlocal base64 = require("@neoc/base64")\nlocal _ = base64.encode(42)\n' > wrong.luau
           check() {
             "$lsp/luau-lsp" analyze --platform=standard --flag:LuauSolverV2=true \
               --definitions:@neoc="Packages/neoc-types@types-$GITHUB_REF_NAME/globals.d.luau" "$1"
           }
           check typed.luau
-          if check wrong.luau; then
-            echo "::error::luau-lsp accepted a script the installed types should refuse"
+          # exactly the diagnostic @neoc/base64's signature gives: an unresolved module or a tool failure says otherwise
+          said="$(check wrong.luau 2>&1 || true)"
+          echo "$said"
+          expected="wrong.luau(3,25): TypeError: Expected this to be 'buffer | string', but got 'number'"
+          if [ "$(echo "$said" | grep -c 'Error')" -ne 1 ] || ! echo "$said" | grep -qF "$expected"; then
+            echo "::error::luau-lsp did not refuse the wrong call to @neoc/base64 with its type error, and only that"
             exit 1
           fi
       - name: Checksums
