@@ -9,7 +9,7 @@
 # library built for another ABI, naming the fix; doctor --strict finds nothing wrong with the example itself, only the
 # rules of a repository it cannot meet inside NeoC's tree; it refuses a plain mlua module, naming the DRY rules, and a
 # reserved module name or an @ grant that is no built-in module, naming the fix, and accepts `@lute/process`; the kit's
-# unit tests pass (they also check the kit against this image's neoc); a run told KIT_LUTE_NOT_MEASURED reports the Lute
+# unit tests pass, run by the image's Lute (they also check the kit against this image's neoc); a run told KIT_LUTE_NOT_MEASURED reports the Lute
 # reference as NOT MEASURED; and, given a Lute binary (KIT_SMOKE_LUTE), the example benches against Lute's own library,
 # asserting that both sides timed it and agree on the result, never a ratio (a ratio is timing).
 set -euo pipefail
@@ -105,10 +105,9 @@ if ! grep -q '\[one-pin\] Cargo.toml \[dependencies\] depends on mlua itself' "$
 fi
 echo "doctor --strict refuses a plain mlua module:"; grep -E '^\s+- \[(one-pin|entry)\]' "$stale/plain.txt"
 
-# The kit's own unit tests (the lute reference kind, doctor's name rules, the harness), run by the image's Python; they
+# The kit's own unit tests (the lute reference kind, doctor's name rules, the harness), run by the image's Lute; they
 # ask the image's neoc which names are built-in modules and read the resolver's sources from the checkout.
-docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/work" --entrypoint python3 "$image" \
-  -m unittest discover -s /work/tooling/module-kit -p 'test_*.py'
+docker run --rm -v "$PWD:/work" --entrypoint /opt/kit/lute "$image" run /work/tooling/module-kit/test_neoc_kit.luau
 
 # doctor refuses a module named for a reserved namespace and a grant that starts with @ and is no built-in module, with
 # or without --strict, saying why and what to use.
@@ -169,18 +168,8 @@ grep -E '^(> \*\*NOT MEASURED|\| encode_ints \| lute-std-json)' "$stale/not-meas
 if [ -n "${KIT_SMOKE_LUTE:-}" ]; then
   docker run --rm -v "$PWD:/work" -v "$KIT_SMOKE_LUTE:/usr/local/bin/lute:ro" -e LUTE=/usr/local/bin/lute "$image" \
     --config tooling/module-kit/example/bench/kit-lute.toml bench > "$stale/lute-bench.txt"
-  python3 - tooling/module-kit/example/bench/out/bench.json <<'PY' || { cat "$stale/lute-bench.txt" >&2; exit 1; }
-import json, sys
-report = json.load(open(sys.argv[1]))
-assert report["environment"]["lute"] == "1.0.0", report["environment"]["lute"]
-assert not report["not_measured"], report["not_measured"]
-operation = report["operations"]["encode_ints"]
-entry = operation["lute-std-json"]
-assert entry["measured"] and entry["provided"] and "error" not in entry, entry
-assert operation["neoc"]["times"] and all(t > 0 for t in operation["neoc"]["times"]), operation["neoc"]
-assert entry["times"] and all(t > 0 for t in entry["times"]), entry["times"]
-assert entry["same_result"], entry.get("their_check")
-PY
+  docker run --rm -v "$PWD:/work" --entrypoint /opt/kit/lute "$image" run /work/tooling/module-kit/smoke-bench.luau \
+    /work/tooling/module-kit/example/bench/out/bench.json || { cat "$stale/lute-bench.txt" >&2; exit 1; }
   echo "bench against Lute: both sides timed encode_ints and agree on the result:"
   grep '| encode_ints | lute-std-json |' "$stale/lute-bench.txt"
 else
