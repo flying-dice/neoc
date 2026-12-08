@@ -63,7 +63,7 @@ export type CatalogApp = {
   live: string | null; latest: string | null; update_available: boolean; releases: CatalogRelease[];
 };
 
-/** `native` modules are shared libraries the node's operator installed: grantable like any other, never carried by an app. */
+/** `native` modules are shared libraries an app carries in its `.app.ntar`. None is offered until NEOC-768: native grants are refused. */
 export type ModuleKind = "platform" | "neoc" | "native";
 export type OfferedModule = { module: string; kind: ModuleKind; summary: string };
 /** An app's module grants: what is switched on, what the live revision declares, and the declared ones still off. */

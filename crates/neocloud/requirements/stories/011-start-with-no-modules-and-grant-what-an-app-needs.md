@@ -21,7 +21,7 @@ As an operator, I want an app to have no module until I grant it, so that a mist
 
 **Status today:** criteria 1, 2, 3, 4, 5, 6, 7, 8, 9 met (criterion 6, decided by the user on 2026-12-02: `test_011_zero_trust.py` reads handles with only `neocloud:*` granted, and `@neoc/json` is refused until granted; criterion 7, decided by the user on 2026-12-02: every change is logged as `<who> added to the grants: …` or `<who> revoked …` with `console`, `cli`, `dev`, `mcp` or `install`, and kept in the grant history).
 
-Evidence from the code: (2) corrects the earlier "declared and granted; either alone is not enough": a granted module is usable even when `apis` does not list it (see Open Questions). (5) an app that cannot load without the module stops serving rather than keeping the old VMs. (8) 39 modules are on offer, plus the operator's native modules.
+Evidence from the code: (2) corrects the earlier "declared and granted; either alone is not enough": a granted module is usable even when `apis` does not list it (see Open Questions). (5) an app that cannot load without the module stops serving rather than keeping the old VMs. (8) 39 modules are on offer; no native module is offered until an app carries its own in its `.app.ntar` (NEOC-768, [decision 040](../decisions/040-native-modules-travel-only-in-an-apps-ntar.md)).
 
 ## Notes
 

@@ -66,7 +66,7 @@ pub struct Platform {
     pub adapters: Value,
     /// Checks an uploaded Luau adapter before it is installed.
     pub adapter_validator: Arc<dyn AdapterValidator>,
-    /// The native modules the operator installed on this node.
+    /// The native modules this node offers: none until an app carries its own in its `.app.ntar` (NEOC-768).
     pub native: Arc<NativeModules>,
 }
 

@@ -15,6 +15,6 @@
 <Story name="Healthy" args={{ node: nodeViews[1]! }} />
 <Story name="Missing, nothing loaded" args={{ node: nodeViews[2]! }} />
 
-<!-- the operator's native modules: what this node has, and what other nodes have that it lacks -->
+<!-- native modules a node offers (none until NEOC-768 lands .app.ntar natives): what this node has, and what other nodes have that it lacks -->
 <Story name="Native modules installed" args={{ node: nodeViews[0]! }} />
 <Story name="Missing a native module the cluster has" args={{ node: nodeViews[1]!, clusterNative: ["hello_native", "sqlite_ext"] }} />

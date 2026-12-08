@@ -1,6 +1,6 @@
 # Examples: your own modules in neoc and NeoCloud
 
-Four small projects, one for each kind `neoc init` writes, and a NeoCloud app that uses two of them. All are real and
+Four small projects, one for each kind `neoc init` writes, and a NeoCloud app that uses the Luau one. All are real and
 checked (see [Checking the examples](#checking-the-examples)).
 
 | Kind (`neoc init --kind`) | Example | What it is |
@@ -9,7 +9,7 @@ checked (see [Checking the examples](#checking-the-examples)).
 | `luau-lib` | [`text_utils`](text_utils) | A pure Luau library: `slugify`, `truncate` (by grapheme), `word_count` (uses `@neoc/unicode`) |
 | `rust-lib` | [`fast_hash`](fast_hash) | A native (Rust) library over the `xxhash-rust` crate: `xxh3`, `bucket` |
 | `app-rust` | [`hash-tool`](hash-tool) | An app with a native module of its own, over `sha2`; `neoc compile` makes one executable of it |
-| a NeoCloud app | [`neocloud-demo`](neocloud-demo) | A JSON endpoint that uses `text_utils` (Luau) and `fast_hash` (native) |
+| a NeoCloud app | [`neocloud-demo`](neocloud-demo) | A JSON endpoint that uses `text_utils` (Luau); NeoCloud apps load no native module until they carry one in their `.app.ntar` |
 
 ## Which to pick
 

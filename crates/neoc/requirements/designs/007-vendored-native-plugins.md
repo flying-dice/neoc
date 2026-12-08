@@ -57,10 +57,12 @@ starts from.
   Cargo workspace and publishes an archive with the library, its target and ABI metadata, and a checksum.
 - A library is a `.so` on Linux and a `.dylib` on macOS. Windows `.dll` artifacts wait until the loader and Luau module
   ABI support Windows and the release CI verifies the combination.
-- The loader uses bare names: a module keeps its crate's name without a prefix. The TOML module is `toml`
-  (`require("toml")`, `--allow toml`, `luaopen_toml`, `toml.so` / `toml.dylib`), decided by the user on 2026-12-05.
-- On NeoCloud, the operator installs each library on every node that may run the app. Native code runs with the node
-  process's permissions; only an operator installs it, and each app needs its own grant.
+- A module keeps its crate's name without a prefix: the TOML module's library is `toml.so` / `toml.dylib`, its entry
+  point `luaopen_toml` and its grant `--allow toml`. A script reaches it through an alias to that library (for example
+  `require("@toml")`), never by a bare name: the bare-name `package.cpath` lookup is retired
+  ([decision 033](../decisions/033-native-modules-are-required-through-luau-aliases.md)).
+- On NeoCloud, nothing installs a library on a node: the operator's `LUA_CPATH` is ignored and native grants are refused
+  until an app carries its own libraries in its `.app.ntar` (NEOC-768; NeoCloud decision 040).
 
 ## Module repository workflow
 
