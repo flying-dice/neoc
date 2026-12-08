@@ -23,6 +23,9 @@ user, 2026-12-06):
 - NeoCloud offers no `vnd:` module and grants none. It loads no native module at all until an app carries its own in
   its `.app.ntar` (NEOC-768): a node no longer installs one from its `LUA_CPATH` (NEOC-728,
   [NeoCloud decision 040](../../../neocloud/requirements/decisions/040-native-modules-travel-only-in-an-apps-ntar.md)).
+- YAML is the exception (decided by the user, 2026-12-08): `serde_yaml` is a battery, the built-in `@neoc/yaml` of
+  [story 039](../stories/039-read-and-write-yaml.md), and not a native module; neither neoc nor NeoCloud needs the
+  `neoc-vnd-serde_yaml` repository.
 - Each `neoc-vnd-<name>` repository becomes a native module on the module kit when its owner converts it, and is
   released on its own. Until then it is not part of any neoc or NeoCloud release.
 - Rust crates that neoc or NeoCloud use internally (for example a database driver in NeoCloud's store) are ordinary

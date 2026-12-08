@@ -60,6 +60,7 @@ Reference for what a script can `require` without anything installed, and what i
 | `@neoc/url` | URLs (inferred). |
 | `@neoc/vcr` | Recorded calls. |
 | `@neoc/websocket` | WebSocket (inferred). |
+| `@neoc/yaml` | YAML (the four functions of the former `vnd:serde_yaml`; [story 039](../stories/039-read-and-write-yaml.md)). |
 
 ### Globals a script does not have
 

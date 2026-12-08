@@ -1,0 +1,31 @@
+[package]
+name = "neoc-vm-lib-yaml"
+description = "@neoc/yaml"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lib_yaml"
+path = "src/lib.rs"
+
+[dependencies]
+mlua-ir = { workspace = true }
+# The engine is Luau.
+mlua = { workspace = true, features = ["async", "send", "macros"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+# The maintained YAML parser (RUSTSEC-2024-0449 retired serde_yaml and unsafe-libyaml); it carries the parse budgets.
+serde-saphyr = { version = "3", default-features = false, features = ["serialize", "deserialize"] }
+
+[dev-dependencies]
+neoc-vm-core = { workspace = true }
+# What the built `neoc` has: `raw_value` is on for `serde_json` in the build, and the tests run with it so that a mapping
+# with the key it reserves is checked as it is read and written (see `Plain`).
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[lints]
+workspace = true

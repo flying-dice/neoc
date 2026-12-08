@@ -57,6 +57,7 @@ pub const OFFERED: &[Offered] = &[
     module("@neoc/unicode", "Unicode text: graphemes, normalisation, width"),
     module("@neoc/url", "Parse and build URLs"),
     module("@neoc/websocket", "Outgoing WebSocket connections to any host"),
+    module("@neoc/yaml", "Read and write YAML (no file or network access)"),
     module(
         "@lute/crypto",
         "Hash digests: SHA-256, SHA-512, SHA-1, MD5 and BLAKE2b (`digest` and `hash` only)",

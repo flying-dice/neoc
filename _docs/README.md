@@ -15,3 +15,4 @@ Use the **neoc** column when you run a Luau script yourself. Use **NeoCloud** wh
 | Which name or address should I pass to `require`? | [Module names and lookup](require-uri/neoc.md) | [Resource URIs](require-uri/neocloud.md) |
 | How do files, folders and `fs.watch` behave? | [Files and folders](fs/neoc.md) | [Not offered to apps yet](fs/neocloud.md) |
 | How do my editor and my agent see every API's types? | [Types in your editor](types/neoc.md) | [Types for an app](types/neocloud.md) |
+| How do I read and write YAML? | [YAML in neoc](yaml/neoc.md) | [YAML in a NeoCloud app](yaml/neocloud.md) |
