@@ -171,13 +171,15 @@ return function(spec)
 			local lines = spec.lines(res.stdout)
 			local count = #FILES[kind]
 			spec.eq(lines[1], `wrote {count} files in my-lib:`)
+			-- the list is the indented lines; the lines after it say how to install the type definitions and, from a
+			-- development build's image, that the commit must be pushed (story 013): neither is a file
 			local listed = {}
 			for i = 2, #lines do
-				-- the listing is indented; a line after it says how to install the type definitions
-				if spec.startswith(lines[i], "  ") then
+				if string.sub(lines[i], 1, 2) == "  " then
 					table.insert(listed, spec.trim(lines[i]))
 				end
 			end
+			spec.eq(#listed, count, res)
 			spec.eq(sorted(listed), sorted(FILES[kind]))
 		end)
 	end
