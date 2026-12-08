@@ -19,8 +19,8 @@ Feature: Watch a folder for changes
       local fs = require("@lute/fs")
       local task = require("@lute/task")
       fs.mkdir("w")
-      local seen
-      local handle
+      local seen: fs.WatchEvent?
+      local handle: fs.WatchHandle
       handle = fs.watch("w", function(name, event)
           if seen == nil and name == "ready.txt" then
               seen = event
@@ -56,8 +56,8 @@ Feature: Watch a folder for changes
       local handle = fs.open("w/notes.txt", "w")
       fs.write(handle, "one")
       fs.close(handle)
-      local seen
-      local watch
+      local seen: fs.WatchEvent?
+      local watch: fs.WatchHandle
       watch = fs.watch("w", function(name, event)
           if seen == nil and name == "notes.txt" and event.change then
               seen = event
@@ -88,8 +88,8 @@ Feature: Watch a folder for changes
       local handle = fs.open("notes.txt", "w")
       fs.write(handle, "one")
       fs.close(handle)
-      local seen
-      local watch
+      local seen: string?
+      local watch: fs.WatchHandle
       watch = fs.watch("notes.txt", function(name, event)
           if seen == nil and event.change then
               seen = name
@@ -126,9 +126,9 @@ Feature: Watch a folder for changes
       local made = fs.open("w/f.txt", "w")
       fs.write(made, "data")
       fs.close(made)
-      local seen = {}
+      local seen: { string } = {}
       local done = false
-      local watch
+      local watch: fs.WatchHandle
       watch = fs.watch("w", function(name, event)
           if done then
               return

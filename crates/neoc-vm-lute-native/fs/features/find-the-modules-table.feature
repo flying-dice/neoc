@@ -12,13 +12,13 @@ Feature: Find the module's functions and leave them as they are
       """
       local fs = require("@lute/fs")
       local names = {}
-      for name in fs do
+      for name in fs :: { [string]: unknown } do
           table.insert(names, name)
       end
       table.sort(names)
       print(#names, table.concat(names, ","))
-      print(pcall(function() fs.extra = 1 end))
-      print(pcall(function() fs.open = nil end))
+      print(pcall(function() (fs :: any).extra = 1 end))
+      print(pcall(function() (fs :: any).open = nil end))
       """
     When I run neoc run --allow @lute/fs main.luau
     Then it exits with status 0

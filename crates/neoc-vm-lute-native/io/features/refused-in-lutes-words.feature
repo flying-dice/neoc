@@ -9,6 +9,8 @@ Feature: A wrong call is refused in Lute's words
   with `scripts/lute.sh run` (the pinned macOS release). Each entry point has one example of each class of error it
   raises; the other types are unit tests.
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: write names the argument and the type it got
     Given a file `main.luau` containing:
       """
@@ -27,6 +29,8 @@ Feature: A wrong call is refused in Lute's words
       ./main.luau:6: invalid argument #1 to 'write' (string expected, got nil)
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: Nothing is written when an argument is refused
     Given a file `main.luau` containing:
       """

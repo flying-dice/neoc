@@ -272,3 +272,224 @@ fn the_luaurc_beside_the_scripts_points_at_the_type_definitions() {
         }
     }
 }
+
+/// The repository's root.
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The tag that leaves a scenario's scripts out of the strict check: they are not meant to type-check (a syntax fault,
+/// a wrong call the runtime must refuse, a script that is not Luau the checker reads). Each is said with its reason in
+/// a comment above the tag.
+const UNTYPED: &str = "untyped";
+
+/// The `.feature` files the `neoc` suite runs: every `features/` folder under `crates/`.
+fn feature_files() -> Vec<PathBuf> {
+    fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            if path.is_dir() {
+                if name != "target" && name != "lute" && !name.to_string_lossy().starts_with('.') {
+                    walk(&path, found);
+                }
+            } else if path.extension().is_some_and(|ext| ext == "feature")
+                && path.parent().and_then(Path::file_name).is_some_and(|parent| parent == "features")
+            {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(&repository().join("crates"), &mut found);
+    found.sort();
+    found
+}
+
+/// One run of a scenario (one row of its examples): where it is, and the Luau files and `.luaurc`s it writes with
+/// `a file `<path>` containing:`, the background's first.
+struct Case {
+    origin: String,
+    files: Vec<(String, String)>,
+}
+
+/// Every run of every scenario of `feature` that writes a script, and how many were left out as `@untyped`.
+fn cases(feature: &Path) -> (Vec<Case>, usize) {
+    let parsed = gherkin::Feature::parse_path(feature, gherkin::GherkinEnv::default())
+        .unwrap_or_else(|error| panic!("{} does not parse: {error}", feature.display()));
+    let shown = feature.strip_prefix(repository()).unwrap_or(feature).display().to_string();
+    let untyped = |tags: &[String]| tags.iter().any(|tag| tag.trim_start_matches('@') == UNTYPED);
+    let mut groups = vec![(parsed.background.as_ref(), &parsed.tags, &parsed.scenarios)];
+    for rule in &parsed.rules {
+        groups.push((rule.background.as_ref().or(parsed.background.as_ref()), &rule.tags, &rule.scenarios));
+    }
+    let (mut found, mut left_out) = (Vec::new(), 0);
+    for (background, group_tags, scenarios) in groups {
+        for scenario in scenarios {
+            let steps: Vec<&gherkin::Step> =
+                background.into_iter().flat_map(|b| &b.steps).chain(&scenario.steps).collect();
+            let writes = |step: &gherkin::Step| {
+                step.value.starts_with("a file `")
+                    && step.value.ends_with("` containing:")
+                    && step.docstring.is_some()
+            };
+            if !steps.iter().any(|step| writes(step)) {
+                continue;
+            }
+            if untyped(&parsed.tags) || untyped(group_tags) || untyped(&scenario.tags) {
+                left_out += 1;
+                continue;
+            }
+            // a scenario outline runs once per row of its examples, with `<column>` replaced
+            let mut rows: Vec<Vec<(String, String)>> = Vec::new();
+            for examples in scenario.examples.iter().filter(|examples| !untyped(&examples.tags)) {
+                let Some(table) = &examples.table else { continue };
+                let Some((header, body)) = table.rows.split_first() else { continue };
+                for row in body {
+                    rows.push(header.iter().map(|h| format!("<{h}>")).zip(row.iter().cloned()).collect());
+                }
+            }
+            if rows.is_empty() {
+                rows.push(Vec::new());
+            }
+            for (n, row) in rows.iter().enumerate() {
+                let fill =
+                    |text: &str| row.iter().fold(text.to_owned(), |text, (from, to)| text.replace(from, to));
+                let mut files: Vec<(String, String)> = Vec::new();
+                for step in steps.iter().filter(|step| writes(step)) {
+                    let path = fill(&step.value["a file `".len()..step.value.len() - "` containing:".len()]);
+                    let name = path.rsplit('/').next().unwrap_or(&path);
+                    // `.config.luau` is a Luau configuration file, not a script
+                    let script = is_luau(&path) && name != ".config.luau";
+                    if script || name == ".luaurc" {
+                        files.retain(|(p, _)| *p != path);
+                        // written as the suite writes it: the parser keeps the line breaks that open and close the doc string
+                        let text = step.docstring.as_deref().unwrap_or_default().trim_matches('\n');
+                        files.push((path, fill(&format!("{text}\n"))));
+                    }
+                }
+                if files.iter().any(|(path, _)| is_luau(path)) {
+                    let at = if rows.len() > 1 { format!(" (example {})", n + 1) } else { String::new() };
+                    found.push(Case {
+                        origin: format!("{shown}:{} {}{at}", scenario.position.line, scenario.name),
+                        files,
+                    });
+                }
+            }
+        }
+    }
+    (found, left_out)
+}
+
+/// A `.luaurc` the check writes for a case: strict, with `@neoc` and `@lute` at the committed definitions, on top of
+/// the one the scenario writes itself (its aliases kept).
+fn luaurc(own: Option<&str>) -> String {
+    let types = Path::new(env!("CARGO_MANIFEST_DIR")).join("types");
+    let mut config: serde_json::Value =
+        own.and_then(|text| serde_json::from_str(text).ok()).unwrap_or_else(|| serde_json::json!({}));
+    if !config.is_object() {
+        config = serde_json::json!({});
+    }
+    config["languageMode"] = serde_json::json!("strict");
+    if !config["aliases"].is_object() {
+        config["aliases"] = serde_json::json!({});
+    }
+    config["aliases"]["neoc"] = serde_json::json!(types.join("neoc").display().to_string());
+    config["aliases"]["lute"] = serde_json::json!(types.join("lute").display().to_string());
+    config.to_string()
+}
+
+/// luau-lsp's analysis, as [`analyze`] runs it, given at most `limit` to finish: a script that sends the checker into
+/// a loop fails the check instead of hanging it.
+fn analyze_within(tool: &Path, folder: &Path, files: &[PathBuf], limit: std::time::Duration) -> String {
+    let definitions = Path::new(env!("CARGO_MANIFEST_DIR")).join("types").join(neoc_types::GLOBALS);
+    // the findings and luau-lsp's own notes apart, so that the two streams never cut into each other's lines
+    let out = tempfile::NamedTempFile::new().expect("a temporary file");
+    let notes = tempfile::NamedTempFile::new().expect("a temporary file");
+    let mut child = Command::new(tool)
+        .current_dir(folder)
+        .args(["analyze", "--formatter=plain", "--platform=standard", "--flag:LuauSolverV2=true"])
+        .arg(format!("--definitions:@neoc={}", definitions.display()))
+        .args(files)
+        .stdout(out.reopen().expect("the output file"))
+        .stderr(notes.reopen().expect("the notes file"))
+        .spawn()
+        .unwrap_or_else(|error| panic!("{} did not start: {error}", tool.display()));
+    let deadline = std::time::Instant::now() + limit;
+    while child.try_wait().expect("luau-lsp is waited for").is_none() {
+        if std::time::Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("luau-lsp did not finish within {limit:?}: a script sends it into a loop");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let notes = std::fs::read_to_string(notes.path()).unwrap_or_default();
+    let notes: Vec<&str> = notes.lines().filter(|line| !line.starts_with("[INFO]")).collect();
+    format!("{}{}", std::fs::read_to_string(out.path()).unwrap_or_default(), notes.join("\n"))
+}
+
+/// Criterion 4 of story 032: every script a feature runs type-checks in strict mode against the definitions, so no
+/// runtime call in them is unknown (a missing function, a wrong argument) or hands back `any` (no result is: see the
+/// generator's `no_runtime_call_returns_any`). A scenario's scripts are checked together, as they run, each run of a
+/// scenario outline with its row filled in. `@untyped` scenarios are left out and counted.
+#[test]
+fn every_feature_script_type_checks_in_strict_mode() {
+    let Some(tool) = luau_lsp_or_skip("the feature scripts were not type-checked") else {
+        return;
+    };
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let (mut all, mut left_out) = (Vec::new(), 0);
+    for feature in feature_files() {
+        let (found, skipped) = cases(&feature);
+        all.extend(found);
+        left_out += skipped;
+    }
+    assert!(all.len() > 100, "only {} scenarios with scripts were found", all.len());
+    let mut files = Vec::new();
+    let mut loose = Vec::new();
+    for (n, case) in all.iter().enumerate() {
+        let dir = root.path().join(format!("{n:04}"));
+        let own = case.files.iter().find(|(path, _)| path == ".luaurc").map(|(_, text)| text.as_str());
+        std::fs::create_dir_all(&dir).expect("a case folder");
+        std::fs::write(dir.join(".luaurc"), luaurc(own)).expect("the .luaurc is written");
+        for (path, text) in case.files.iter().filter(|(path, _)| path != ".luaurc") {
+            let file = dir.join(path);
+            std::fs::create_dir_all(file.parent().expect("a folder")).expect("the folder is made");
+            std::fs::write(&file, text).expect("a script is written");
+            if is_luau(path) {
+                let mode = text.lines().next().unwrap_or_default().trim();
+                if mode == "--!nocheck" || mode == "--!nonstrict" {
+                    loose.push(format!("{}: {path} starts with {mode}", case.origin));
+                }
+                files.push(PathBuf::from(format!("{n:04}")).join(path));
+            }
+        }
+    }
+    let output = analyze_within(&tool, root.path(), &files, std::time::Duration::from_secs(300));
+    let found: Vec<String> = errors(&output)
+        .into_iter()
+        .map(|error| {
+            let case = error.get(..4).and_then(|n| n.parse::<usize>().ok()).and_then(|n| all.get(n));
+            case.map_or(error.clone(), |case| format!("{}\n  {}", case.origin, &error[5..]))
+        })
+        .chain(loose)
+        .collect();
+    let said = format!(
+        "strict check of feature scripts: {} scenario runs checked, {left_out} scenarios left out as @{UNTYPED}\n",
+        all.len()
+    );
+    std::io::Write::write_all(&mut std::io::stderr(), said.as_bytes()).expect("stderr is written");
+    assert!(
+        found.is_empty(),
+        "{} error(s) in the feature scripts in strict mode against the generated type definitions:\n{}",
+        found.len(),
+        found.join("\n")
+    );
+}
+
+/// A Luau script, by its extension as the runtime reads it (`.luau`, in lower case).
+fn is_luau(path: &str) -> bool {
+    Path::new(path).extension().is_some_and(|ext| ext == "luau")
+}

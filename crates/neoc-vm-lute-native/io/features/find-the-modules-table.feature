@@ -7,6 +7,8 @@ Feature: Find the module's functions and leave them as they are
   expected output is what Lute v1.0.0 prints for the same script, checked with the pinned macOS Lute
   (`scripts/lute.sh run main.luau`).
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: The table holds write and read, and cannot be changed
     Given a file `main.luau` containing:
       """

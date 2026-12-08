@@ -48,7 +48,7 @@ Feature: Call a function of a child VM
     Given a file `child.luau` containing:
       """
       return {
-      	bump = function(t)
+      	bump = function(t: { n: number })
       		t.n += 1
       		return "bumped", t.n
       	end,
@@ -116,7 +116,7 @@ Feature: Call a function of a child VM
       	exports.get = function()
       		return "new"
       	end
-      	exports.other = nil
+      	(exports :: any).other = nil
       end
       return exports
       """

@@ -16,7 +16,7 @@ Feature: Add, subtract, scale and compare durations
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -40,7 +40,7 @@ Feature: Add, subtract, scale and compare durations
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -49,7 +49,7 @@ Feature: Add, subtract, scale and compare durations
       show("/ 2", span / 2)
       show("* 0.5", span * 0.5)
       show("* 0", span * 0)
-      show("text as the factor", span * "0x2")
+      show("text as the factor", span * ("0x2" :: any))
       """
     When I run neoc run --allow @lute/time main.luau
     Then it exits with status 0
@@ -67,7 +67,7 @@ Feature: Add, subtract, scale and compare durations
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -92,7 +92,7 @@ Feature: Add, subtract, scale and compare durations
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -119,7 +119,7 @@ Feature: Add, subtract, scale and compare durations
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -134,7 +134,7 @@ Feature: Add, subtract, scale and compare durations
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -146,7 +146,7 @@ Feature: Add, subtract, scale and compare durations
       show("2s > 1s", two > one)
       show("1s >= 2s", one >= two)
       show("1s < 1s and 1ns", one < duration.create(1, 1))
-      show("equal across types", one == 1)
+      show("equal across types", (one :: any) == 1)
       """
     When I run neoc run --allow @lute/time main.luau
     Then it exits with status 0
@@ -162,6 +162,8 @@ Feature: Add, subtract, scale and compare durations
       equal across types false
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: An operator is refused in Lute's words when an operand is the wrong type
     The metamethods are named `Duration__add`, `Duration__mul` and so on; a comparison of a duration with another type is Luau's own message.
 

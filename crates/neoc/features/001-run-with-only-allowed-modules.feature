@@ -43,7 +43,9 @@ Feature: Run a script with only the modules it was allowed
     And stdout is `hi`
     And the file `made.txt` contains `hi`
 
+  # untyped: it deliberately reaches for what neoc and Lute do not offer: what is tested is that it is absent
   @ac-3
+  @untyped
   Scenario: The globals Lute does not offer are absent and the ones it offers are there, with neoc's collectgarbage
     Given a file `main.luau` containing:
       """
@@ -70,7 +72,9 @@ Feature: Run a script with only the modules it was allowed
       missing:
       """
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
   @ac-3
+  @untyped
   Scenario: The built-ins are read-only as in Lute and a script's own globals are its own
     Given a file `main.luau` containing:
       """
@@ -101,7 +105,9 @@ Feature: Run a script with only the modules it was allowed
       ./?.luau
       """
 
+  # untyped: it deliberately sets and reads globals the checker cannot know: what is tested is where they land
   @ac-3
+  @untyped
   Scenario: A module required by path has globals of its own, as in Lute
     Given a file `mod.luau` containing:
       """
@@ -179,7 +185,7 @@ Feature: Run a script with only the modules it was allowed
   Scenario: A script that shadows coroutine still uses the modules that wait
     Given a file `child.luau` containing:
       """
-      return { double = function(n) return n * 2 end }
+      return { double = function(n: number) return n * 2 end }
       """
     And a file `main.luau` containing:
       """

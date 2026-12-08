@@ -23,7 +23,7 @@ Feature: Send values between a script and a child VM
       	echo = function(...)
       		return ...
       	end,
-      	kind = function(t)
+      	kind = function(t: { unknown })
       		return type(t), getmetatable(t) == nil, #t
       	end,
       	function_back = function()
@@ -82,7 +82,9 @@ Feature: Send values between a script and a child VM
     And stderr is empty
 
   # .issues/lute/a-child-vm-call-can-end-the-run-early.md
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
   @lute-bug
+  @untyped
   Scenario: A value that cannot be copied is refused, and the call is not made
     Given a file `main.luau` containing:
       """
@@ -129,7 +131,7 @@ Feature: Send values between a script and a child VM
       	end
       	return top
       end
-      local function depth_of(t)
+      local function depth_of(t: { next: any? })
       	local depth = 0
       	while t.next do
       		depth += 1

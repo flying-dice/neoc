@@ -50,7 +50,7 @@ Feature: Seal and open a secret message
       print(buffer.tostring(crypto.secretbox.open(first)), buffer.tostring(crypto.secretbox.open(second)))
       local rebuilt = { ciphertext = first.ciphertext, nonce = first.nonce, key = key }
       print(buffer.tostring(crypto.secretbox.open(rebuilt)))
-      print(buffer.tostring(crypto.secretbox.open(crypto.secretbox.seal(12))))
+      print(buffer.tostring(crypto.secretbox.open(crypto.secretbox.seal(12 :: any))))
       """
     When I run neoc run --allow @lute/crypto main.luau
     Then it exits with status 0
@@ -64,6 +64,8 @@ Feature: Seal and open a secret message
       12
       """
 
+  # untyped: it writes a read-only field, to see that refused
+  @untyped
   Scenario: A sealed box is frozen
     Given a file `main.luau` containing:
       """
@@ -92,7 +94,7 @@ Feature: Seal and open a secret message
       local function unhex(text)
         local b = buffer.create(#text // 2)
         for i = 0, #text // 2 - 1 do
-          buffer.writeu8(b, i, tonumber(string.sub(text, 2 * i + 1, 2 * i + 2), 16))
+          buffer.writeu8(b, i, assert(tonumber(string.sub(text, 2 * i + 1, 2 * i + 2), 16)))
         end
         return b
       end

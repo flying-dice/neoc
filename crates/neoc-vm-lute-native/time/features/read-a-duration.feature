@@ -15,7 +15,7 @@ Feature: Read a duration in the unit I need
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -48,7 +48,7 @@ Feature: Read a duration in the unit I need
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -70,12 +70,14 @@ Feature: Read a duration in the unit I need
       under a microsecond 0
       """
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: A duration is a value: it prints, has a type, and cannot be written
     Given a file `main.luau` containing:
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -103,6 +105,8 @@ Feature: Read a duration in the unit I need
       replace a method false ./main.luau:16: attempt to index duration with 'toSeconds'
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A reading is refused in Lute's words when it is not called on a duration
     Each message names the method as Lute does (`Duration__toSeconds`), after the calling line.
 

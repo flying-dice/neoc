@@ -154,8 +154,8 @@ Feature: Write and read a file through a handle
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      local handle = fs.open(12, "w")
-      fs.write(handle, 12)
+      local handle = fs.open(12 :: any, "w")
+      fs.write(handle, 12 :: any)
       fs.close(handle)
       print(fs.read(fs.open("12")))
       """
@@ -174,7 +174,7 @@ Feature: Write and read a file through a handle
       fs.write(handle, "x\0y")
       fs.close(handle)
       print(fs.exists("a"), #fs.read(fs.open("a")))
-      print(pcall(fs.open, "none\0x"))
+      print(pcall(fs.open :: any, "none\0x"))
       """
     When I run neoc run --allow @lute/fs main.luau
     Then it exits with status 0
@@ -192,9 +192,9 @@ Feature: Write and read a file through a handle
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      fs.close(fs.open("m.txt", "ww"))
-      fs.close(fs.open("m.txt", "rw"))
-      print(pcall(fs.open, "m.txt", "w+x"))
+      fs.close(fs.open("m.txt", "ww" :: any))
+      fs.close(fs.open("m.txt", "rw" :: any))
+      print(pcall(fs.open, "m.txt", "w+x" :: any))
       print(fs.exists("m.txt"))
       """
     When I run neoc run --allow @lute/fs main.luau
@@ -212,7 +212,7 @@ Feature: Write and read a file through a handle
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      print(pcall(fs.open, "m.txt", "+w"))
+      print(pcall(fs.open, "m.txt", "+w" :: any))
       print(fs.exists("m.txt"))
       """
     When I run neoc run --allow @lute/fs main.luau
@@ -230,7 +230,7 @@ Feature: Write and read a file through a handle
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      print((pcall(fs.open, "m.txt", "+w")))
+      print((pcall(fs.open, "m.txt", "+w" :: any)))
       print(fs.exists("m.txt"))
       """
     When I run neoc run --allow @lute/fs main.luau
@@ -246,7 +246,7 @@ Feature: Write and read a file through a handle
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      print((pcall(fs.open, "m.txt", "+w")))
+      print((pcall(fs.open, "m.txt", "+w" :: any)))
       print(fs.exists("m.txt"))
       """
     When I run neoc run --allow @lute/fs main.luau

@@ -18,7 +18,7 @@ export type Task = {
 	--- ```
 	---
 	--- Yields the calling coroutine while it waits.
-	await: (self: Task) -> (any, TaskError?),
+	await: (self: Task) -> (unknown, TaskError?),
 }
 
 --- The kinds of `TaskError`.

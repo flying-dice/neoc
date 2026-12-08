@@ -18,7 +18,7 @@ Feature: Read the machine's total and free memory
       """
       local system = require("@lute/system")
       local process = require("@lute/process")
-      local bytes = tonumber(process.system("sysctl -n hw.memsize").stdout)
+      local bytes = assert(tonumber(process.system("sysctl -n hw.memsize").stdout))
       print(system.totalMemory() == bytes / 1048576, system.freeMemory() > 0, system.freeMemory() < system.totalMemory())
       """
     When I run neoc run --allow @lute/system,@lute/process main.luau
@@ -54,7 +54,7 @@ Feature: Read the machine's total and free memory
       """
       local system = require("@lute/system")
       local process = require("@lute/process")
-      local kib = tonumber(process.system("awk '/^MemTotal:/ { print $2 }' /proc/meminfo").stdout)
+      local kib = assert(tonumber(process.system("awk '/^MemTotal:/ { print $2 }' /proc/meminfo").stdout))
       print(system.totalMemory() == kib / 1024, system.freeMemory() > 0, system.freeMemory() < system.totalMemory())
       """
     When I run neoc run --allow @lute/system,@lute/process main.luau

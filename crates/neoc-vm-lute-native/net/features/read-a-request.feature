@@ -27,7 +27,7 @@ Feature: Read the request a handler is given
     Given a file `main.luau` containing:
       """
       local net = require("@lute/net")
-      local seen
+      local seen: net.ReceivedRequest
       local server = net.server.serve({
       	hostname = "127.0.0.1",
       	port = 0,
@@ -39,7 +39,7 @@ Feature: Read the request a handler is given
       local base = `127.0.0.1:{server.port}`
       net.client.request(base .. "/a/b?x=1&y=two%20words&novalue")
       local keys = {}
-      for key in seen do
+      for key in (seen :: { [string]: unknown }) do
       	table.insert(keys, key)
       end
       table.sort(keys)
@@ -69,7 +69,7 @@ Feature: Read the request a handler is given
     Given a file `main.luau` containing:
       """
       local net = require("@lute/net")
-      local seen
+      local seen: net.ReceivedRequest
       local server = net.server.serve({
       	port = 0,
       	handler = function(req)
@@ -125,7 +125,7 @@ Feature: Read the request a handler is given
       		return `{req.path} {#keys}\n{table.concat(out, "\n")}`
       	end,
       })
-      local function get(target)
+      local function get(target: string)
       	print("GET " .. target)
       	print(net.client.request(`127.0.0.1:{server.port}{target}`).body)
       end

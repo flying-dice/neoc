@@ -18,6 +18,8 @@ mlua-ir = { workspace = true }
 mlua-ir-gen = { workspace = true }
 
 [dev-dependencies]
+# reads the feature files whose scripts the strict check covers (the version cucumber already brings)
+gherkin = "0.16"
 serde_json = "1"
 tempfile = "3"
 

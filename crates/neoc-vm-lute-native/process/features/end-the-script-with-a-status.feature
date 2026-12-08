@@ -22,13 +22,15 @@ Feature: End the script with an exit status
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
-      process.exit()
+      ;(process.exit :: any)() -- no status, which the definitions do not offer and Lute takes as 0
       print("never printed")
       """
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0
     And stdout is ``
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: exit refuses a status that is not a number, in Lute's words
     Given a file `main.luau` containing:
       """

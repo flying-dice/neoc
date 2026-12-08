@@ -29,7 +29,7 @@ export type Channel = {
 	--- error.
 	---
 	--- Yields the calling coroutine while it waits.
-	receive: (self: Channel) -> (any, ChannelError?),
+	receive: (self: Channel) -> (unknown, ChannelError?),
 }
 
 --- The kinds of `ChannelError`.
@@ -73,11 +73,11 @@ export type Worker = {
 	--- error.
 	---
 	--- Yields the calling coroutine while it waits.
-	receive: (self: Worker) -> (any, ChannelError?),
+	receive: (self: Worker) -> (unknown, ChannelError?),
 	--- Wait for the worker to end; what its script returned.
 	---
 	--- Yields the calling coroutine while it waits.
-	await: (self: Worker) -> (any, AwaitError?),
+	await: (self: Worker) -> (unknown, AwaitError?),
 	--- Abort the worker at once. An `await` after it gives a `terminated` error.
 	terminate: (self: Worker) -> (),
 }

@@ -29,7 +29,7 @@ Feature: Grant @lute/luau only to the scripts I trust
       """
       local luau = require("@lute/luau")
       local names = {}
-      for name in luau do table.insert(names, name) end
+      for name in luau :: { [string]: unknown } do table.insert(names, name) end
       table.sort(names)
       print(table.concat(names, ","), table.isfrozen(luau), luau.typeofModule)
       """

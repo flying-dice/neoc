@@ -12,7 +12,7 @@ Feature: Compile source to bytecode
       """
       local luau = require("@lute/luau")
       local compiled = luau.compile("return x + 1")
-      print(typeof(compiled), type(compiled.bytecode), #compiled.bytecode > 0, compiled.anything)
+      print(typeof(compiled), type(compiled.bytecode), #compiled.bytecode > 0, (compiled :: any).anything)
       print(pcall(function() compiled.bytecode = "x" end))
       """
     When I run neoc run --allow @lute/luau main.luau
@@ -95,7 +95,7 @@ Feature: Compile source to bytecode
       local luau = require("@lute/luau")
       local compiled = luau.compile("x = = 1")
       print(typeof(compiled), #compiled.bytecode > 0)
-      print(pcall(luau.load, compiled, "=bad"))
+      print(pcall(luau.load :: any, compiled, "=bad"))
       """
     When I run neoc run --allow @lute/luau main.luau
     Then it exits with status 0
@@ -105,6 +105,8 @@ Feature: Compile source to bytecode
       false	bad:1: Expected identifier when parsing expression, got '='
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: compile is refused in Lute's words
     Given a file `main.luau` containing:
       """

@@ -12,7 +12,7 @@ Feature: Find the module's one function and leave the table as it is
       """
       local vm = require("@lute/vm")
       local names = {}
-      for name, value in vm do
+      for name, value in vm :: { [string]: unknown } do
       	table.insert(names, name .. ":" .. typeof(value))
       end
       table.sort(names)
@@ -27,6 +27,8 @@ Feature: Find the module's one function and leave the table as it is
       table
       """
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: The table cannot be changed
     Given a file `main.luau` containing:
       """

@@ -12,17 +12,17 @@ Feature: Find the client and the server, and leave the tables as they are
     Given a file `main.luau` containing:
       """
       local net = require("@lute/net")
-      local function names(t)
-      	local found = {}
+      local function names(t: { [string]: unknown })
+      	local found: { string } = {}
       	for name, value in t do
       		table.insert(found, name .. ":" .. typeof(value))
       	end
       	table.sort(found)
       	return table.concat(found, ",")
       end
-      print(names(net))
-      print(names(net.client))
-      print(names(net.server))
+      print(names(net :: { [string]: unknown }))
+      print(names(net.client :: { [string]: unknown }))
+      print(names(net.server :: { [string]: unknown }))
       """
     When I run neoc run --allow @lute/net main.luau
     Then it exits with status 0
@@ -33,6 +33,8 @@ Feature: Find the client and the server, and leave the tables as they are
       serve:function
       """
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: None of the tables can be changed
     Given a file `main.luau` containing:
       """
@@ -68,10 +70,10 @@ Feature: Find the client and the server, and leave the tables as they are
       print(typeof(client.request), typeof(client.websocket), typeof(server.serve))
       print(table.isfrozen(client), table.isfrozen(server))
       print(pcall(function()
-      	client.request = nil
+      	(client :: any).request = nil
       end))
       print(pcall(function()
-      	server.extra = 1
+      	(server :: any).extra = 1
       end))
       """
     When I run neoc run --allow @lute/net/client --allow @lute/net/server main.luau

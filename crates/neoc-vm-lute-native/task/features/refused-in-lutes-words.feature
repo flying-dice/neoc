@@ -8,6 +8,8 @@ Feature: Be refused in Lute's words
   for each entry point, with one example of each class of refusal. Each expected output is what the pinned macOS Lute
   prints for the same script (`scripts/lute.sh run main.luau`). The script asks for `@lute/task`.
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: spawn and defer want a thread or a function, and resume wants a thread
     Given a file `main.luau` containing:
       """
@@ -29,6 +31,8 @@ Feature: Be refused in Lute's words
       false	Expected a thread as the first argument.
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: delay wants a time and then a thread or a function
     Given a file `main.luau` containing:
       """
@@ -50,6 +54,8 @@ Feature: Be refused in Lute's words
       false	can only pass threads or functions to task.spawn
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A refusal in the script's own call carries the calling line
     Given a file `main.luau` containing:
       """

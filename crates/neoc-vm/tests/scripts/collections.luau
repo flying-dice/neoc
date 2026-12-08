@@ -18,9 +18,9 @@ out.keys = keys
 out.size = map:size()
 
 -- what `get` gives is a copy
-local user = map:get("user")
-assert(user).name = "bob"
-out.copy = assert(map:get("user")).name
+local user = map:get("user") :: { name: string }
+user.name = "bob"
+out.copy = (map:get("user") :: { name: string }).name
 
 map:set("s", "replaced")
 out.replaced = map:get("s")

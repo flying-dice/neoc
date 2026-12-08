@@ -17,7 +17,7 @@ Feature: Make a duration
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -51,7 +51,7 @@ Feature: Make a duration
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -73,7 +73,7 @@ Feature: Make a duration
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -90,12 +90,14 @@ Feature: Make a duration
       microseconds(1000001) 1.000001000
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A count given as text is read as Luau reads a number
     Given a file `main.luau` containing:
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -121,7 +123,7 @@ Feature: Make a duration
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -146,7 +148,7 @@ Feature: Make a duration
       """
       local time = require("@lute/time")
       local duration = time.duration
-      local function show(label, value)
+      local function show(label: string, value: unknown)
       	print(label .. " " .. tostring(value))
       end
 
@@ -165,6 +167,8 @@ Feature: Make a duration
       create(1, 3e9) 4.000000000
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A call that is refused is refused in Lute's words, one for each documented error
     Lute names the function (`create`, `seconds`) and what it got (`got string`, `got instant`), and a missing argument as missing.
 

@@ -9,7 +9,7 @@ Feature: Run scripts from the command line
   Background:
     Given a file `show.luau` containing:
       """
-      print("ran show: " .. (_NEOC_ARGS == nil and "nil" or table.concat(_NEOC_ARGS, "|")))
+      print("ran show: " .. (_NEOC_ARGS == nil and "nil" or table.concat(_NEOC_ARGS :: { string }, "|")))
       """
 
   @ac-1

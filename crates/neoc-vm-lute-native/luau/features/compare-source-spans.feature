@@ -12,7 +12,7 @@ Feature: Make and compare source spans
       local luau = require("@lute/luau")
       local span = luau.span.create({ beginLine = 2, beginColumn = 5, endLine = 3, endColumn = 1 })
       print(typeof(span), span.beginLine, span.beginColumn, span.endLine, span.endColumn, table.isfrozen(span))
-      print(pcall(function() span.beginLine = 9 end))
+      print(pcall(function() (span :: any).beginLine = 9 end))
       """
     When I run neoc run --allow @lute/luau main.luau
     Then it exits with status 0
@@ -35,13 +35,15 @@ Feature: Make and compare source spans
     Given a file `main.luau` containing:
       """
       local luau = require("@lute/luau")
-      local stat = luau.parse("local x = 1").root.statements[1]
-      print(stat.localKeyword.location < stat.values[1].node.token.location)
+      local stat = luau.parse("local x = 1").root.statements[1] :: luau.AstStatLocal
+      print(stat.localKeyword.location < (stat.values[1].node :: luau.AstExprConstantNumber).token.location)
       """
     When I run neoc run --allow @lute/luau main.luau
     Then it exits with status 0
     And stdout is `true`
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: span.create is refused in Lute's words
     Given a file `main.luau` containing:
       """

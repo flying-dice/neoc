@@ -53,7 +53,12 @@ root:set("a", { 10, 20, 30 })
 out.stale = { stale:len(), #stale:keys(), stale:has("x"), (root:get("a") :: json.Array):len() } :: { any }
 
 -- plain tables
-local t = o:to_table()
+local t = o:to_table() :: {
+	name: string,
+	tags: { string },
+	address: { geo: { lat: number } },
+	active: boolean,
+}
 out.to_table = { t.name, t.tags[1], #t.tags, t.address.geo.lat, t.active }
 local list = (o:get("tags") :: json.Array):to_table()
 out.list = list
@@ -110,7 +115,7 @@ do
   assert(list:len() == 5 and list:get(5) == nil and list:kind(5) == "null" and list:kind(6) == nil)
   assert(list:kind(1) == "number" and list:kind(2) == "string" and list:kind(3) == "bool" and list:kind(4) == "object")
   assert(o:kind("list") == "array")
-  assert(o:to_table().gone == nil)
+  assert((o:to_table() :: { gone: nil }).gone == nil)
 
   -- paths
   assert(o:at { "list", 4, "x" } == 1 and o:at { "list", 9 } == nil and list:at { 4, "x" } == 1)

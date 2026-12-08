@@ -32,7 +32,7 @@ export type CounterStatics = {
 --- A map from string keys to plain data, shared by every copy of the handle.
 export type Map = {
 	--- The value under `key`, or `nil` when there is none. It is a copy: changing it does not change the map.
-	get: (self: Map, key: string) -> any?,
+	get: (self: Map, key: string) -> unknown?,
 	--- Put `value` (plain data: tables, strings, numbers, booleans) under `key`, replacing what was there. A
 	--- `nil` value removes the key.
 	set: (self: Map, key: string, value: any) -> (),

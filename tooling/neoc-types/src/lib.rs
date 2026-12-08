@@ -8,7 +8,8 @@
 //!   then the module's table is typed and returned. A type of another module comes in through `require("./<m>")`.
 //! - `lute/<m>.luau`, Lute's own definitions of its native modules, copied unchanged from the pinned release, with
 //!   Lute's licence notice beside them (`lute/LICENSE`).
-//! - `globals.d.luau`, a definitions file (`--definitions`) of the globals neoc adds to Luau's own, and of `assert` as
+//! - `globals.d.luau`, a definitions file (`--definitions`) of the globals neoc adds to Luau's own (`_NEOC_ARGS`,
+//!   `package`, `collectgarbage`), and of `assert` as
 //!   neoc's raises a message of any type (an error a call returned, a table).
 //!
 //! The files are written for luau-lsp's new solver, which Lute's own definitions need too: a getter-only field of a
@@ -34,8 +35,7 @@ pub const LUTE: &str = "lute";
 /// The definitions file of the globals.
 pub const GLOBALS: &str = "globals.d.luau";
 
-/// The globals neoc adds to Luau's own (luau-lsp's standard platform types those, `collectgarbage` included), and
-/// `assert` as neoc has it.
+/// The globals neoc adds to Luau's own (luau-lsp's standard platform types those), and `assert` as neoc has it.
 const GLOBALS_FILE: &str = "\
 -- The globals neoc adds to Luau's own. A definitions file: point luau-lsp at it with `--definitions` or the
 -- editor's `luau-lsp.types.definitionFiles`.
@@ -43,6 +43,28 @@ const GLOBALS_FILE: &str = "\
 --- The script's arguments, every argument after the script as written, counted from 1; `nil` when none were given.
 --- `@lute/process.args` holds the same, after what was run.
 declare _NEOC_ARGS: { string }?
+
+--- Runs a full garbage collection (`\"collect\"`, the default) and returns nothing, or returns the heap's size in whole
+--- KiB (`\"count\"`), as Luau's command line has it. Lute has no `collectgarbage`; an embedder may only count.
+declare collectgarbage: ((option: \"collect\"?) -> ()) & ((option: \"count\") -> number)
+
+--- Lua 5.1's module table, which neoc keeps for scripts that load their own modules by name (`require(\"greet\")`).
+declare package: {
+	--- Where `require(name)` looks for a Luau or Lua file: `;`-separated templates in which `?` is the name.
+	path: string,
+	--- Where `require(name)` looks for a native library: `;`-separated templates in which `?` is the name.
+	cpath: string,
+	--- The modules loaded so far, by the name they were required by.
+	loaded: { [string]: unknown },
+	--- Loaders of modules by name, tried before the files.
+	preload: { [string]: (name: string) -> ...any },
+	--- The searchers `require(name)` tries in turn.
+	loaders: { (name: string) -> ...any },
+	--- The function `symbol` of the native library at `path`; `nil`, why, and `\"open\"` or `\"init\"` when it cannot.
+	loadlib: (path: string, symbol: string) -> (((...any) -> ...any)?, string?, string?),
+	--- Gives `module` the globals for what it does not hold itself.
+	seeall: (module: { [any]: any }) -> (),
+}
 
 --- Returns its arguments when `value` is neither `nil` nor `false`; otherwise raises `message`, whatever it is. A
 --- message that is not a string is raised as it is, so `assert(fs.read(path))` raises the error the call returned.
@@ -196,7 +218,7 @@ fn module_table(module: &Module) -> String {
     let _ = writeln!(out, "local {local}: {{");
     for c in &module.constants {
         doc(&mut out, c.doc.as_deref(), "\t");
-        let _ = writeln!(out, "\t{}: {},", key(&c.name), ty(&c.ty));
+        let _ = writeln!(out, "\t{}: {},", key(&c.name), unknown_out(&ty(&c.ty)));
     }
     for o in &module.objects {
         let _ = writeln!(out, "\t{}: {}Statics,", key(&o.name), o.type_name);
@@ -220,7 +242,7 @@ fn object(def: &TypeDef, fields: &[Field], methods: &[Function], statics: &[Func
         doc(&mut out, f.doc.as_deref(), "\t");
         // a getter-only field cannot be assigned: `read` says so to luau-lsp's new solver
         let access = if f.readonly { "read " } else { "" };
-        let _ = writeln!(out, "\t{access}{}: {},", key(&f.name), ty(&f.ty));
+        let _ = writeln!(out, "\t{access}{}: {},", key(&f.name), unknown_out(&ty(&f.ty)));
     }
     for m in methods {
         doc(&mut out, function_doc(m).as_deref(), "\t");
@@ -261,7 +283,29 @@ fn doc(out: &mut String, text: Option<&str>, indent: &str) {
 fn function_type(params: &[Param], r: &Returns, self_ty: Option<&str>) -> String {
     let mut all: Vec<String> = self_ty.map(|s| format!("self: {s}")).into_iter().collect();
     all.extend(params.iter().map(param));
-    format!("({}) -> {}", all.join(", "), returns(r))
+    format!("({}) -> {}", all.join(", "), unknown_out(&returns(r)))
+}
+
+/// A type the runtime hands to the script (a result, a field, a constant), with the IR's
+/// `Unknown` (data whose shape is decided at run time) as `unknown`, not `any`: the script must check or cast it before
+/// it uses it, so no value a runtime call returns is `any`. What the script hands to the runtime stays `any`.
+fn unknown_out(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        out.push_str(if word == "any" { "unknown" } else { word });
+        word.clear();
+    };
+    for c in t.chars() {
+        if c.is_alphanumeric() || c == '_' {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
 }
 
 fn param(p: &Param) -> String {
@@ -415,6 +459,58 @@ mod tests {
                 committed.replace("\r\n", "\n") == *text,
                 "tooling/neoc-types/types/{path} is not what the source generates: {regenerate}"
             );
+        }
+    }
+
+    /// No runtime call returns `any`: data whose shape is decided at run time is `unknown`, which the script must
+    /// check or cast. `any` is left only where the script hands a value to the runtime (an argument, and the extra
+    /// arguments and results of a callback it passes), and in the stub that types each module's table.
+    #[test]
+    fn no_runtime_call_returns_any() {
+        fn words(text: &str) -> Vec<&str> {
+            text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect()
+        }
+        for (path, text) in tree().iter().filter(|(path, _)| path.starts_with("neoc/")) {
+            // the code, without comments, string literals (`"any"` is a glob entry type) and the table stub
+            let lines: Vec<String> = text
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("--"))
+                .map(|line| {
+                    let mut kept = String::new();
+                    for (i, part) in line.replace("} = nil :: any", "}").split('"').enumerate() {
+                        if i % 2 == 0 {
+                            kept.push_str(part);
+                        }
+                    }
+                    kept
+                })
+                .collect();
+            // what the script is handed: what follows the last `) -> ` of a signature, or a field's type
+            let handed: Vec<&str> = lines
+                .iter()
+                .filter(|line| !line.trim_start().starts_with("export type"))
+                .map(|line| line.rsplit_once(") -> ").map_or(line.as_str(), |(_, results)| results))
+                .collect();
+            let aliases_with_any: Vec<&str> = lines
+                .iter()
+                .filter_map(|line| line.trim_start().strip_prefix("export type "))
+                .filter_map(|rest| rest.split_once(" = "))
+                .filter(|(_, body)| words(body).contains(&"any"))
+                .map(|(name, _)| name.trim())
+                .collect();
+            for part in &handed {
+                let found = words(part);
+                assert!(
+                    !found.contains(&"any") || part.contains("...any"),
+                    "{path}: a runtime result or field is any: {part}"
+                );
+                for alias in &aliases_with_any {
+                    assert!(
+                        !found.contains(alias),
+                        "{path}: {alias}, which holds any, is handed to the script: {part}"
+                    );
+                }
+            }
         }
     }
 

@@ -12,7 +12,9 @@ Feature: Every runtime API is typed in my editor
   development build pins its commit; the release workflow installs a release's `types-v` tag from GitHub itself). luau-lsp checks the way an editor opened on the project does: the `.luaurc` the project holds, and the platform,
   solver and definitions files its `.vscode/settings.json` names.
 
+  # untyped: it holds a script with deliberate type errors, which luau-lsp must find: the scenario checks that itself
   @ac-1 @ac-3
+  @untyped
   Scenario Outline: A project neoc init writes is typed with nothing more to set up
     Given I have run neoc init proj --kind <kind>
     And the types package is installed in `proj` with the pinned Lute
@@ -55,7 +57,9 @@ Feature: Every runtime API is typed in my editor
     And the file `proj/loom.config.luau` mentions `source = "https://github.com/flying-dice/neoc"`
     And the file `proj/.luaurc` mentions `"./Packages/neoc-types@`
 
+  # untyped: its script holds a deliberate type error, which luau-lsp must find: the scenario checks that itself
   @ac-3
+  @untyped
   Scenario: A task body and a fallible call check as the runtime has them
     Given I have run neoc init proj --kind app
     And the types package is installed in `proj` with the pinned Lute

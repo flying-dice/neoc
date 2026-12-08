@@ -15,7 +15,7 @@ do
   local worker, spawn_err = thread.spawn("local args = ... return { doubled = args.v * 2 }", { v = 21 })
   assert(worker ~= nil and spawn_err == nil)
   local result, await_err = worker:await()
-  assert(await_err == nil and result.doubled == 42)
+  assert(await_err == nil and (result :: { doubled: number }).doubled == 42)
 
   -- the result is taken once
   local again, already = worker:await()
@@ -29,7 +29,7 @@ do
   	return "done"
   ]]))
   echo:send("ping")
-  assert(echo:receive().got == "ping" and echo:await() == "done")
+  assert((echo:receive() :: { got: string }).got == "ping" and echo:await() == "done")
 
   -- once the worker is gone: receive returns the error, send raises it
   local nothing, closed = echo:receive()

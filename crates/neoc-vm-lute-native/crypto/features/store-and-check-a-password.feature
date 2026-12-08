@@ -58,7 +58,7 @@ Feature: Store and check a password
       local crypto = require("@lute/crypto")
       local stored = buffer.fromstring("$argon2id$v=19$m=8192,t=3,p=1$NnuVI9labHhy6MSZ0b4CuQ$jCLlvW5OpqYu0KPhP2GPbI+qwF/mgeh476HwgajtOo0")
       print(crypto.password.verify(stored, "correct horse"), crypto.password.verify(stored, "correct horsf"))
-      print(crypto.password.verify(stored, 7))
+      print(crypto.password.verify(stored, 7 :: any))
       local padded = buffer.create(128)
       buffer.copy(padded, 0, stored)
       print(crypto.password.verify(padded, "correct horse"))

@@ -6,7 +6,9 @@ Feature: Understand a failure from its message
 
   Story: [017 Understand a failure from its message](../requirements/stories/017-understand-a-failure.md)
 
+  # untyped: it deliberately indexes nil: what is tested is the report
   @ac-8
+  @untyped
   Scenario: A runtime error in the script names its file and line as Lute does
     Given a file `main.luau` containing:
       """
@@ -18,7 +20,9 @@ Feature: Understand a failure from its message
     And stderr says `main.luau:2: attempt to index nil with 'field'`
     And stderr does not contain `[string`
 
+  # untyped: it deliberately indexes nil: what is tested is the report
   @ac-8
+  @untyped
   Scenario Outline: A runtime error in a file the script requires names that file and line
     Given a file `lib/broken.luau` containing:
       """
@@ -153,7 +157,9 @@ Feature: Understand a failure from its message
     And stderr says `[C] function error ./a.luau:4 stacktrace: [C] function require ./main.luau:7`
     And stderr does not contain `./b.luau`
 
+  # untyped: it deliberately requires a misspelt module: what is tested is the report
   @ac-2 @ac-10
+  @untyped
   Scenario: A misspelt built-in is a module not found at its require, with the closest name
     Given a file `main.luau` containing:
       """
@@ -168,7 +174,9 @@ Feature: Understand a failure from its message
     And stderr says `did you mean "@neoc/json"?`
     And stderr does not contain `stacktrace:`
 
+  # untyped: it deliberately requires a module that is not there: what is tested is the report
   @ac-2 @ac-10
+  @untyped
   Scenario: A module no loader found is a module not found, whatever a loader of the script's own says
     Given a file `main.luau` containing:
       """
@@ -184,7 +192,9 @@ Feature: Understand a failure from its message
     And stderr says `no file './plugin_thing.luau'`
     And stderr does not contain `stacktrace:`
 
+  # untyped: it deliberately requires a module that is not there: what is tested is the report
   @ac-2 @ac-10
+  @untyped
   Scenario: A loader's own "no field" answer is one of the places tried, in the order the loaders said them
     Given a file `main.luau` containing:
       """
@@ -201,7 +211,9 @@ Feature: Understand a failure from its message
       no file './plugin_thing.luau'
       """
 
+  # untyped: it deliberately requires modules that are not there, through preload entries that are not loaders: what is tested is the report
   @ac-2 @ac-10
+  @untyped
   Scenario: A preload entry that says why a module is not there is a place tried, and only a function is available
     Given a file `main.luau` containing:
       """
@@ -223,7 +235,9 @@ Feature: Understand a failure from its message
       offline until the registry is back
       """
 
+  # untyped: its module comes from a package loader the script installs, which no static check can resolve
   @ac-2 @ac-8
+  @untyped
   Scenario: A loader that raises is that loader's failure, reported as Lute reports an error
     Given a file `main.luau` containing:
       """

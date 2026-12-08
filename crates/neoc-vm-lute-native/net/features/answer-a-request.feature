@@ -26,6 +26,8 @@ Feature: Answer a request with what the handler returns
     Given the environment variable `no_proxy` is ``
     Given the environment variable `NO_PROXY` is ``
 
+  # untyped: the handler returns values of the wrong type, to see how they are answered
+  @untyped
   Scenario: A string, a table, a number and a handler that waits are answered as the handler returned them
     Given a file `main.luau` containing:
       """
@@ -94,6 +96,8 @@ Feature: Answer a request with what the handler returns
       /other	200	true	other	content-type=text/html
       """
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: A handler that raises, or returns what is no response, is answered 500
     Given a file `main.luau` containing:
       """
@@ -304,7 +308,9 @@ Feature: Answer a request with what the handler returns
     Then it exits with status 0
     And stdout is `500	false	Server error`
 
+  # untyped: the handler returns header names and values of the wrong type, to see them skipped
   @lute-bug
+  @untyped
   Scenario: A response header whose name is a number is sent under that number's text
     Lute aborts the whole run on it: it reads each header's name with `lua_tostring` between `lua_next` calls, which
     turns the number key into a string in place (`.issues/lute/a-numeric-header-name-breaks-lute.md`). neoc takes the key as

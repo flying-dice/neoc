@@ -48,6 +48,8 @@ Feature: Run a command line through the shell
     Then it exits with status 0
     And stdout is `/bin/sh`
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: system refuses what is not a non-empty command line, in Lute's words
     Given a file `main.luau` containing:
       """

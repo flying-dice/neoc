@@ -18,7 +18,7 @@ export type Cassette = {
 	--- Yields the calling coroutine while it waits.
 	---
 	--- Raises `PlayError` when it fails; `pcall` catches it.
-	play: (self: Cassette, key: string, call: () -> ...any) -> (any, any),
+	play: (self: Cassette, key: string, call: () -> ...any) -> (unknown, unknown),
 }
 
 --- The kinds of `CassetteError`.

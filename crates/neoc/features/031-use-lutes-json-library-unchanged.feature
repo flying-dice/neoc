@@ -1,4 +1,6 @@
+# untyped: its scripts require `@std/json`, Lute's Luau library, which the type definitions do not cover (story 032)
 @story-031
+@untyped
 Feature: Use Lute's JSON library unchanged
   As a Lute user
   I want require("@std/json") to give me Lute's own JSON library on neoc

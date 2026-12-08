@@ -26,6 +26,8 @@ Feature: A call that cannot be made is refused in Lute's words
     Given the environment variable `no_proxy` is ``
     Given the environment variable `NO_PROXY` is ``
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: Each entry point refuses what is not what it takes, and says what it got
     Given a file `main.luau` containing:
       """
@@ -42,8 +44,8 @@ Feature: A call that cannot be made is refused in Lute's words
       show("serve with a table that holds no function", pcall(net.server.serve, { handler = 1, websocket = 2 }))
       show("request with nothing", pcall(net.client.request))
       show("request with a table", pcall(net.client.request, {}))
-      show("request with a boolean", pcall(net.client.request, true))
-      show("request with nil", pcall(net.client.request, nil))
+      show("request with a boolean", pcall(net.client.request :: any, true))
+      show("request with nil", pcall(net.client.request :: any, nil))
       show("websocket with nothing", pcall(net.client.websocket))
       show("websocket with a table", pcall(net.client.websocket, {}))
       local server = net.server.serve({ port = 0, handler = handler })

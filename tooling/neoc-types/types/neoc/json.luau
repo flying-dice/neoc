@@ -39,7 +39,7 @@ export type Array = {
 	--- `true` when the array has no items.
 	is_empty: (self: Array) -> boolean,
 	--- The array as plain tables, nested containers included. A `null` item is `nil` (a hole).
-	to_table: (self: Array) -> any,
+	to_table: (self: Array) -> unknown,
 }
 
 --- Which container a handle stands for.
@@ -119,7 +119,7 @@ export type Object = {
 	--- `true` when the object has no keys.
 	is_empty: (self: Object) -> boolean,
 	--- The object as plain tables, nested containers included. A `null` is left out.
-	to_table: (self: Object) -> any,
+	to_table: (self: Object) -> unknown,
 }
 
 --- One step of a path: an object key, or an array index from 1.

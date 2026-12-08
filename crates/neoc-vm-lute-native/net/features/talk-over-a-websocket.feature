@@ -72,7 +72,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       		end,
       	},
       })
-      local sock
+      local sock: net.WebSocket
       sock = net.client.websocket(`ws://127.0.0.1:{server.port}/`, {
       	onopen = function()
       		table.insert(clientLog, "open")
@@ -178,7 +178,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       		task.deferSelf()
       	end
       end
-      local seen
+      local seen: string?
       local server = net.server.serve({
       	port = 0,
       	handler = function(req, instance)
@@ -289,7 +289,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       			if message == "empty" then
       				table.insert(log, `empty sent {ws:send("")}`)
       			elseif message == "number" then
-      				table.insert(log, `number sent {ws:send(12345)}`)
+      				table.insert(log, `number sent {ws:send(12345 :: any)}`)
       			elseif message == "text" then
       				table.insert(log, `text sent {ws:send("hello")}`)
       			elseif message == "close" then
@@ -305,7 +305,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       	},
       })
       local received, clientDone = 0, false
-      local sock
+      local sock: net.WebSocket
       sock = net.client.websocket(`ws://127.0.0.1:{server.port}/`, {
       	onmessage = function(message)
       		received += 1
@@ -422,7 +422,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       	end,
       	websocket = {
       		message = function(_, message)
-      			table.insert(log, "message " .. message)
+      			table.insert(log, "message " .. tostring(message))
       		end,
       		close = function(_, code)
       			table.insert(log, `close {code}`)
@@ -582,12 +582,12 @@ Feature: Talk over a WebSocket, from the client and from the server
       	websocket = {},
       })
       local function failure(url)
-      	local ok, message = pcall(net.client.websocket, url)
-      	message = string.gsub(message, "port %d+", "port <port>")
+      	local ok, message = pcall(net.client.websocket :: any, url)
+      	message = string.gsub(tostring(message), "port %d+", "port <port>")
       	-- the system words a refusal its own way (`Connection refused (os error 61)`, Winsock's `actively refused it`): it
       	-- must be a refusal, and is then written the same everywhere
-      	if string.find(string.lower(message), "refused", 1, true) and string.find(message, "tcp connect error: ", 1, true) then
-      		message = string.gsub(message, "tcp connect error: .*$", "tcp connect error: <refused>")
+      	if string.find(string.lower(message), "refused", 1, true) and string.find(tostring(message), "tcp connect error: ", 1, true) then
+      		message = string.gsub(tostring(message), "tcp connect error: .*$", "tcp connect error: <refused>")
       	end
       	print(ok, message)
       end
@@ -621,7 +621,7 @@ Feature: Talk over a WebSocket, from the client and from the server
       		task.deferSelf()
       	end
       end
-      local peer
+      local peer: net.ServerWebSocket
       local server = net.server.serve({
       	port = 0,
       	handler = function(req, instance)

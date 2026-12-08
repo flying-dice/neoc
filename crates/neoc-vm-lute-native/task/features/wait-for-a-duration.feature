@@ -49,6 +49,8 @@ Feature: Wait for a duration
     Then it exits with status 0
     And stdout is `number	true	number	true	1	2`
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: task.wait of a time that is not a number or a duration yields and returns a number
     Given a file `main.luau` containing:
       """

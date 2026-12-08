@@ -10,11 +10,11 @@ Feature: Read one expression as a syntax tree
     Given a file `main.luau` containing:
       """
       local luau = require("@lute/luau")
-      local sum = luau.parseExpr("a + b * 2")
-      print(sum.tag, sum.operator.text, sum.lhsOperand.tag, sum.rhsOperand.tag, sum.rhsOperand.operator.text)
-      local call = luau.parseExpr("f(1, 'two')")
-      print(call.tag, #call.arguments, call.arguments[2].node.tag, call.arguments[2].node.quoteStyle)
-      local group = luau.parseExpr("(a)")
+      local sum = luau.parseExpr("a + b * 2") :: luau.AstExprBinary
+      print(sum.tag, sum.operator.text, sum.lhsOperand.tag, sum.rhsOperand.tag, (sum.rhsOperand :: luau.AstExprBinary).operator.text)
+      local call = luau.parseExpr("f(1, 'two')") :: luau.AstExprCall
+      print(call.tag, #call.arguments, call.arguments[2].node.tag, (call.arguments[2].node :: luau.AstExprConstantString).quoteStyle)
+      local group = luau.parseExpr("(a)") :: luau.AstExprGroup
       print(group.tag, group.expression.tag)
       """
     When I run neoc run --allow @lute/luau main.luau
@@ -40,6 +40,8 @@ Feature: Read one expression as a syntax tree
     Then it exits with status 0
     And stdout is `nil boolean number string table function unary indexname index vararg global`
 
+  # untyped: it deliberately writes to what is read-only: what is tested is the runtime refusing it
+  @untyped
   Scenario: The node is read-only
     Given a file `main.luau` containing:
       """
@@ -52,6 +54,8 @@ Feature: Read one expression as a syntax tree
     And stdout contains `true	false`
     And stdout contains `attempt to modify a readonly table`
 
+  # untyped: its calls are deliberately wrong: what is tested is the runtime refusing them
+  @untyped
   Scenario: parseExpr is refused in Lute's words
     Given a file `main.luau` containing:
       """

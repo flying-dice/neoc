@@ -9,7 +9,7 @@ local time = require("./time")
 export type Cache = {
 	--- The value under `key`, or `nil` when there is none or it has expired. A hit makes the entry the most
 	--- recently used.
-	get: (self: Cache, key: Key) -> any?,
+	get: (self: Cache, key: Key) -> unknown?,
 	--- Store `value` under `key` as the most recently used; the least recently used entry goes when there is
 	--- no room. `ttl` is this entry's time to live in place of the cache's: zero is "never expires". `nil` is
 	--- not a value.
