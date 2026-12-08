@@ -636,6 +636,20 @@ return function(K)
 
 	-- -------------------------------------------------------------------------------------------- processes
 
+	local SIGNALS = { SIGHUP = 1, SIGINT = 2, SIGQUIT = 3, SIGILL = 4, SIGTRAP = 5, SIGABRT = 6, SIGBUS = 7, SIGFPE = 8, SIGKILL = 9, SIGUSR1 = 10, SIGSEGV = 11, SIGUSR2 = 12, SIGPIPE = 13, SIGALRM = 14, SIGTERM = 15 }
+
+	--- A finished child's status. Lute can report exitcode 0 with `signal` set for a child a signal killed: that is a
+	--- failure, 128 + the signal's number, as a shell reports it.
+	function K.exit_status(done): number
+		if done.signal ~= nil and done.signal ~= "" and done.signal ~= 0 then
+			local number = if type(done.signal) == "number" then done.signal else SIGNALS[string.upper(tostring(done.signal))] or SIGNALS["SIG" .. string.upper(tostring(done.signal))] or 0
+			if done.exitcode == 0 or done.exitcode == nil then
+				return 128 + number
+			end
+		end
+		return done.exitcode
+	end
+
 	--- Python's subprocess.run: `kwargs` has capture_output (else the child shares this process's streams), check,
 	--- cwd and env (the whole environment; default: this one). Returns { returncode, stdout, stderr }. A program that
 	--- cannot be started raises { kind = "OSError" }; a non-zero status with check raises { kind = "CalledProcessError" }.
@@ -645,16 +659,44 @@ return function(K)
 		for _, word in command do
 			table.insert(argv, tostring(word))
 		end
-		local options = {
-			cwd = kwargs.cwd,
-			env = kwargs.env or K.environ,
-			stdio = if kwargs.capture_output then "default" else "inherit",
-		}
-		local ok, done = pcall(process.run, argv, options)
-		if not ok then
-			error({ kind = "OSError", message = tostring(done) })
+		local env = kwargs.env or K.environ
+		local options = { cwd = kwargs.cwd, env = env, stdio = if kwargs.capture_output then "default" else "inherit" }
+		local result
+		if kwargs.capture_output then
+			-- Lute's process.run can close the pipes at the child's exit before their end is read, so a large output
+			-- comes back short: the child writes into files, which are read once it has exited. A program that cannot be
+			-- started is refused here, as an OSError, because the shell would only answer 127.
+			local program = argv[1]
+			local found = if string.find(program, "/", 1, true) then K.is_executable(program) and P.is_file(program) else false
+			if not string.find(program, "/", 1, true) then
+				for dir in string.gmatch(env.PATH or "", "[^:]+") do
+					local candidate = P.join(dir, program)
+					if P.is_file(candidate) and process.run({ "test", "-x", candidate }).exitcode == 0 then
+						found = true
+						break
+					end
+				end
+			end
+			if not found then
+				error({ kind = "OSError", message = "Failed to spawn process: no such file or directory: " .. program })
+			end
+			local scratch = K.mkdtemp("neoc-kit-run-")
+			local shell = { "sh", "-c", 'out=$1; err=$2; shift 2; exec "$@" >"$out" 2>"$err"', "sh", scratch .. "/out", scratch .. "/err" }
+			K.extend(shell, argv)
+			local ok, done = pcall(process.run, shell, { cwd = kwargs.cwd, env = env, stdio = "none" })
+			if not ok then
+				K.rmtree(scratch)
+				error({ kind = "OSError", message = tostring(done) })
+			end
+			result = { returncode = K.exit_status(done), stdout = K.read_text(scratch .. "/out") or K.read_bytes(scratch .. "/out"), stderr = K.read_text(scratch .. "/err") or K.read_bytes(scratch .. "/err") }
+			K.rmtree(scratch)
+		else
+			local ok, done = pcall(process.run, argv, options)
+			if not ok then
+				error({ kind = "OSError", message = tostring(done) })
+			end
+			result = { returncode = K.exit_status(done), stdout = "", stderr = "" }
 		end
-		local result = { returncode = done.exitcode, stdout = done.stdout or "", stderr = done.stderr or "" }
 		if kwargs.check and result.returncode ~= 0 then
 			error({
 				kind = "CalledProcessError",
