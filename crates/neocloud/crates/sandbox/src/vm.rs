@@ -10,9 +10,10 @@
 //! as tables.
 //!
 //! The sandbox (the standard tier):
-//! - **modules:** only the catalog's (`neocloud_domain::apis::OFFERED`: `neocloud:*`, `std:*`, `lib:*`), and of those
-//!   only what the app declares and has been granted (zero trust: with no grants an app can `require` nothing). No
-//!   filesystem, processes, raw sockets or host environment. No native module loads: the node no longer installs
+//! - **modules:** only the catalog's (`neocloud_domain::apis::OFFERED`: `neocloud:*`, also named `@neocloud/*`, `@neoc/*`,
+//!   and the digests of `@lute/crypto`), and of those only what the app declares and has been granted (zero trust: with
+//!   no grants an app can `require` nothing). No filesystem, processes, raw sockets or host environment, and no other
+//!   `@lute/*` module: the engine is never told to offer one (decision 041). No native module loads: the node no longer installs
 //!   them from its `LUA_CPATH`, and an app will carry its own in its `.app.ntar` (NEOC-768; see `native`).
 //! - **files:** an app `require`s its own Luau files by name (`require("lib.slug")` is `lib/slug.luau`), through
 //!   `package.path` over the app's files in memory (`./` is the app's root): no file system, and no native library (an
@@ -245,20 +246,96 @@ pub fn sandboxed_engine(
     Ok((lua, life))
 }
 
-/// `require` of an offered module the app hasn't been granted says what to do about it, instead of "unknown module".
+/// What the app's `require` makes of a name, before the engine sees it.
+enum Required {
+    /// A resource URI (`kv://notes`): the resource loader's.
+    Resource,
+    /// `@lute/crypto`, granted: the app-safe view of it (see [`digest_only`]).
+    LuteCrypto,
+    /// Anything else, under the name the engine loads it by (`@neocloud/http` is `neocloud:http`).
+    Module(String),
+}
+
+/// The one `@lute/` module that is on offer, as apps are granted it.
+const LUTE_CRYPTO_MODULE: &str = "@lute/crypto";
+
+/// Where a VM keeps its `@lute/crypto` view.
+const LUTE_CRYPTO: &str = "neocloud:lute-crypto";
+
+/// `@lute/crypto` as an app gets it: `digest` and `hash` and nothing else, in a read-only table. The rest of Lute's
+/// module is `password.hash`, Argon2id at libsodium's sensitive cost (1 GiB and four passes in native code, outside the
+/// VM's memory limit and its time budget), and `secretbox`, which `@neoc/crypto` already serves (decision 041).
+fn digest_only(lua: &Lua) -> mlua::Result<mlua::Table> {
+    let full = neoc_vm::lute::module("crypto")
+        .ok_or_else(|| mlua::Error::runtime("@lute/crypto isn't linked into this node"))
+        .and_then(|module| (module.open)(lua))?;
+    let safe = lua.create_table()?;
+    for name in ["digest", "hash"] {
+        safe.raw_set(name, full.raw_get::<mlua::Value>(name)?)?;
+    }
+    safe.set_readonly(true);
+    Ok(safe)
+}
+
+/// What the app's `require` accepts of a name, for `granted` (the offered modules the app has been granted): the module
+/// it is, or why it isn't one. The name is made canonical once (`apis::canonical`: the scope in any case, `@neocloud/http`
+/// as `neocloud:http`), and every decision below is made on that one name, so no spelling escapes the grant:
+///
+/// - a name under `@neocloud/` that is no platform module, and an `@lute/` name that is not on offer, are refused;
+/// - an offered module the app hasn't been granted says what to do about it, instead of "unknown module";
+/// - `@lute/crypto`, and only when granted, is the app-safe digests, never Lute's whole module.
+fn check_required(app: &str, granted: &BTreeSet<String>, written: &str) -> mlua::Result<Required> {
+    // as the app wrote it, but with `@neoc`'s scope as Luau reads it, for the message
+    let shown = neoc_vm::modules::canonical(written);
+    let name = apis::canonical(written);
+    if name.contains("://") {
+        return Ok(Required::Resource);
+    }
+    if apis::in_platform_scope(&name) {
+        let platform: Vec<&str> =
+            apis::OFFERED.iter().filter_map(|offered| offered.name.strip_prefix("neocloud:")).collect();
+        return Err(mlua::Error::runtime(format!(
+            "{shown} isn't a module NeoCloud provides: the platform modules are {}",
+            platform.iter().map(|module| format!("@neocloud/{module}")).collect::<Vec<_>>().join(", ")
+        )));
+    }
+    if apis::in_lute_scope(&name) && !apis::is_offered(&name) {
+        return Err(mlua::Error::runtime(format!("{shown} isn't a module NeoCloud offers to apps")));
+    }
+    if apis::is_offered(&name) && !granted.contains(name.as_ref()) {
+        return Err(mlua::Error::runtime(format!(
+            "{shown} isn't granted to {app}: declare it in neocloud.json \"apis\" and grant it (console: Environment)"
+        )));
+    }
+    // reached only by a name that is offered and granted: Lute's crypto is the one `@lute/` module that is
+    if name == LUTE_CRYPTO_MODULE {
+        return Ok(Required::LuteCrypto);
+    }
+    Ok(Required::Module(name.into_owned()))
+}
+
+/// Wrap `require` so that [`check_required`] answers first, and `@lute/crypto` is its app-safe view.
 fn explain_ungranted(lua: &Lua, app: &str, granted: &[&str]) -> mlua::Result<()> {
     let require: mlua::Function = lua.globals().get("require")?;
     let (app, granted): (String, BTreeSet<String>) =
         (app.to_owned(), granted.iter().map(|name| (*name).to_owned()).collect());
-    let check = lua.create_function(move |_, written: String| {
-        // named as it loads: `@NEOC/time` is `@neoc/time`
-        let name = neoc_vm::modules::canonical(&written);
-        if apis::is_offered(&name) && !granted.contains(name.as_ref()) {
-            return Err(mlua::Error::runtime(format!(
-                "{name} isn't granted to {app}: declare it in neocloud.json \"apis\" and grant it (console: Environment)"
-            )));
-        }
-        Ok(name.contains("://"))
+    let check = lua.create_function(move |lua, written: String| {
+        Ok(match check_required(&app, &granted, &written)? {
+            Required::Resource => (1, mlua::Value::Nil),
+            Required::LuteCrypto => {
+                // one table per VM, so every `require` of it is the same value
+                let table =
+                    if let Some(table) = lua.named_registry_value::<Option<mlua::Table>>(LUTE_CRYPTO)? {
+                        table
+                    } else {
+                        let table = digest_only(lua)?;
+                        lua.set_named_registry_value(LUTE_CRYPTO, &table)?;
+                        table
+                    };
+                (2, mlua::Value::Table(table))
+            }
+            Required::Module(name) => (0, mlua::Value::String(lua.create_string(name)?)),
+        })
     })?;
     let resource = async_function(lua, Role::Vm, |lua, name: String| async move {
         resources::require(&lua, modules::context(&lua)?, &name).await
@@ -268,8 +345,10 @@ fn explain_ungranted(lua: &Lua, app: &str, granted: &[&str]) -> mlua::Result<()>
             r"
         local check, module, resource = ...
         return function(name)
-            if check(name) then return resource(name) end
-            return module(name)
+            local kind, found = check(name)
+            if kind == 1 then return resource(name) end
+            if kind == 2 then return found end
+            return module(found)
         end
     ",
         )
@@ -350,7 +429,11 @@ impl Vm {
         let deadline = Arc::new(AtomicU64::new(0));
         let allowed: Vec<&str> =
             apis::OFFERED.iter().map(|offered| offered.name).filter(|name| granted.contains(*name)).collect();
-        let package = app_package(&bundle, &allowed);
+        // the engine is never told to offer an `@lute/*` module: the app's `require` serves the app-safe view of the
+        // one granted itself (`check_required`), so no other spelling of a name reaches Lute's whole module
+        let engine_allowed: Vec<&str> =
+            allowed.iter().copied().filter(|name| !apis::in_lute_scope(name)).collect();
+        let package = app_package(&bundle, &engine_allowed);
         let (lua, life) = sandboxed_engine(&package, platform.vm_memory_bytes, &deadline)?;
         neoc_vm::package::install_yielding_require(&lua)?;
         explain_ungranted(&lua, app, &allowed)?;
@@ -807,6 +890,135 @@ mod tests {
         let catalog: BTreeSet<&str> =
             apis::OFFERED.iter().map(|o| o.name).filter(|name| apis::kind(name) == "platform").collect();
         assert_eq!(implemented, catalog);
+    }
+
+    fn granted(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_name_is_checked_as_it_loads_and_lutes_crypto_is_only_the_digests() {
+        let all = granted(&["neocloud:http", "@neoc/json", "@lute/crypto"]);
+        let name = |written: &str| match check_required("app", &all, written) {
+            Ok(Required::Module(name)) => format!("module {name}"),
+            Ok(Required::LuteCrypto) => "crypto".to_owned(),
+            Ok(Required::Resource) => "resource".to_owned(),
+            Err(error) => error.to_string(),
+        };
+        // the alias of a platform module loads the module under its held name, in any case
+        assert_eq!(name("@neocloud/http"), "module neocloud:http");
+        assert_eq!(name("@NeoCloud/http"), "module neocloud:http");
+        assert_eq!(name("neocloud:http"), "module neocloud:http");
+        assert_eq!(name("@NEOC/json"), "module @neoc/json");
+        assert_eq!(name("kv://notes"), "resource");
+        // Lute's crypto, in any case of the alias, is the app-safe view; every other spelling is refused
+        assert_eq!((name("@lute/crypto"), name("@LUTE/crypto")), ("crypto".to_owned(), "crypto".to_owned()));
+        for refused in
+            ["@lute/crypto/", "@lute//crypto", "@lute/crypto/init", "@lute/process", "@lute/net/client"]
+        {
+            assert!(
+                name(refused).contains(&format!("{refused} isn't a module NeoCloud offers to apps")),
+                "{refused}"
+            );
+        }
+        // a name under @neocloud/ that is no platform module says which are
+        let unknown = name("@neocloud/nope");
+        assert!(unknown.contains("@neocloud/nope isn't a module NeoCloud provides"), "{unknown}");
+        assert!(unknown.contains("@neocloud/http") && unknown.contains("@neocloud/node"), "{unknown}");
+        // not granted: the refusal names the module as the app wrote it, and says how to grant it
+        let nothing = granted(&[]);
+        for written in ["@lute/crypto", "@neocloud/http", "neocloud:http", "@neoc/json"] {
+            let error =
+                check_required("notes", &nothing, written).err().map_or_else(String::new, |e| e.to_string());
+            assert!(
+                error.contains(&format!(
+                    "{written} isn't granted to notes: declare it in neocloud.json \"apis\" and grant it"
+                )),
+                "{written}: {error}"
+            );
+        }
+        // an app granted one platform module is not granted the others through the alias
+        let http = granted(&["neocloud:http"]);
+        assert!(check_required("notes", &http, "@neocloud/kv").is_err());
+        assert!(check_required("notes", &http, "@neocloud/http").is_ok());
+    }
+
+    /// Every way of writing `text` with its letters in either case, `@neocloud/` as `@NeOcLoUd/` and the rest.
+    fn every_case(text: &str) -> Vec<String> {
+        let letters: Vec<usize> =
+            text.char_indices().filter(|(_, c)| c.is_ascii_alphabetic()).map(|(i, _)| i).collect();
+        (0..1_u32 << letters.len())
+            .map(|bits| {
+                let mut written = text.to_owned().into_bytes();
+                for (n, at) in letters.iter().enumerate() {
+                    if bits >> n & 1 == 1 {
+                        written[*at] = written[*at].to_ascii_uppercase();
+                    }
+                }
+                String::from_utf8(written).unwrap_or_default()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn no_spelling_of_an_offered_module_is_served_without_its_grant() {
+        // the scope of every offered module's name in every case (the module's own name as it is, which Luau keeps), and
+        // the platform modules by both names: with nothing granted each is refused, and says it isn't granted; granted,
+        // each is served, and Lute's crypto only as the digests
+        let nothing = granted(&[]);
+        let mut visited = BTreeSet::new();
+        for offered in apis::OFFERED {
+            let (scope, module) = match offered.name.split_once('/') {
+                Some((scope, module)) => (format!("{scope}/"), module),
+                None => ("@neocloud/".to_owned(), offered.name.trim_start_matches("neocloud:")),
+            };
+            for written in every_case(&scope).into_iter().map(|scope| format!("{scope}{module}")) {
+                let refused = check_required("app", &nothing, &written)
+                    .err()
+                    .map_or_else(|| format!("{written} was served with no grant"), |error| error.to_string());
+                // named as Luau loads it: `@NEOC/time` is shown as `@neoc/time`
+                let shown = neoc_vm::modules::canonical(&written);
+                assert!(refused.contains(&format!("{shown} isn't granted to app")), "{refused}");
+                visited.insert(offered.name);
+                let only = granted(&[offered.name]);
+                match check_required("app", &only, &written) {
+                    Ok(Required::LuteCrypto) => assert_eq!(offered.name, "@lute/crypto", "{written}"),
+                    Ok(Required::Module(held)) => assert_eq!(held, offered.name, "{written}"),
+                    Ok(Required::Resource) | Err(_) => {
+                        panic!("{written} is not served to an app granted {}", offered.name)
+                    }
+                }
+                // granted something else, it is still refused
+                let another =
+                    granted(&[if offered.name == "@lute/crypto" { "@neoc/json" } else { "@lute/crypto" }]);
+                assert!(check_required("app", &another, &written).is_err(), "{written}");
+            }
+        }
+        // every module the catalog offers was checked, whatever the catalog holds
+        assert_eq!(visited, apis::OFFERED.iter().map(|offered| offered.name).collect::<BTreeSet<_>>());
+        // and a scope in any case with the module's own name in another case is no module on offer
+        for written in every_case("@lute/").into_iter().map(|scope| format!("{scope}Crypto")) {
+            assert!(check_required("app", &granted(&["@lute/crypto"]), &written).is_err(), "{written}");
+        }
+    }
+
+    #[test]
+    fn the_view_of_lutes_crypto_has_digest_and_hash_and_is_read_only() {
+        let lua = Lua::new();
+        let safe = digest_only(&lua).unwrap();
+        assert!(safe.is_readonly());
+        let kinds: Vec<String> = ["digest", "hash", "secretbox", "password"]
+            .iter()
+            .map(|field| safe.raw_get::<mlua::Value>(*field).unwrap().type_name().to_owned())
+            .collect();
+        assert_eq!(kinds, ["function", "table", "nil", "nil"]);
+        lua.globals().set("crypto", safe).unwrap();
+        let hex: String = lua
+            .load(r#"local b = crypto.digest(crypto.hash.sha256, "abc") local o = {} for i = 0, buffer.len(b) - 1 do o[#o+1] = string.format("%02x", buffer.readu8(b, i)) end return table.concat(o)"#)
+            .eval()
+            .unwrap();
+        assert_eq!(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert!(lua.load("crypto.password = {}").exec().is_err());
     }
 
     #[test]

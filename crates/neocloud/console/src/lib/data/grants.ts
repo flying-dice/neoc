@@ -4,6 +4,7 @@ import type { Grants, ModuleGroup, ModuleKind, ModuleView, OfferedModule } from 
 const kinds: { kind: ModuleKind; title: string }[] = [
   { kind: "platform", title: "Platform" },
   { kind: "neoc", title: "neoc" },
+  { kind: "lute", title: "Lute" },
   { kind: "native", title: "Native" },
 ];
 

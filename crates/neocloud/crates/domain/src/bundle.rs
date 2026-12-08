@@ -36,8 +36,13 @@ pub struct Bundle {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub exports: BTreeMap<String, Export>,
     /// The modules the app `require`s (`"neocloud:kv"`, `"@neoc/json"`). A request: its VM can use only those that are
-    /// also granted (see `apis`). (Left out of the bundle when empty, so a bundle without them keeps its revision id.)
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// also granted (see `apis`). A platform module may be written `@neocloud/kv`: it is held as `neocloud:kv`.
+    /// (Left out of the bundle when empty, so a bundle without them keeps its revision id.)
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::apis::deserialize_canonical"
+    )]
     pub apis: Vec<String>,
     /// Maximum admitted HTTP requests per VM. Existing revisions execute serially.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -432,6 +437,22 @@ mod tests {
         assert!(declared.validate().is_ok() && declared.revision().unwrap() != none.revision().unwrap());
         let never = bundle(r#"{"files":{"main.luau":""},"apis":["@neoc/compile"]}"#);
         assert!(never.validate().unwrap_err().contains("`@neoc/compile`"));
+    }
+
+    #[test]
+    fn a_platform_module_written_as_neocloud_scope_is_the_same_declaration_and_revision() {
+        let colon = bundle(r#"{"files":{"main.luau":""},"apis":["neocloud:http","@neoc/json"]}"#);
+        let scoped = bundle(r#"{"files":{"main.luau":""},"apis":["@neocloud/http","@neoc/json"]}"#);
+        assert_eq!(scoped.apis, ["neocloud:http", "@neoc/json"]);
+        assert_eq!(scoped.revision().unwrap(), colon.revision().unwrap());
+        let twice = bundle(r#"{"files":{"main.luau":""},"apis":["neocloud:http","@neocloud/http"]}"#);
+        assert!(twice.validate().unwrap_err().contains("`neocloud:http` is listed twice"));
+        let unknown = bundle(r#"{"files":{"main.luau":""},"apis":["@neocloud/nope"]}"#);
+        assert!(unknown.validate().unwrap_err().contains("`@neocloud/nope`"));
+        let lute = bundle(r#"{"files":{"main.luau":""},"apis":["@lute/crypto"]}"#);
+        assert!(lute.validate().is_ok());
+        let process = bundle(r#"{"files":{"main.luau":""},"apis":["@lute/process"]}"#);
+        assert!(process.validate().unwrap_err().contains("`@lute/process`"));
     }
 
     #[test]

@@ -231,7 +231,12 @@ A handler returns:
 | `neocloud:env` | `get(name)`: variables, then secrets |
 | `neocloud:node` | `name()`, `app()`, `revision()` |
 
-Each is available only when listed in the app's `apis` and granted.
+Each is available only when granted (the manifest's `apis` is the request for that grant). Each is also named `@neocloud/<name>`
+(`require("@neocloud/http")`, `"apis": ["@neocloud/http"]`): the two spellings are one module, so a grant, a declaration
+or a `require` by either counts for both, and a manifest listing both is refused as a duplicate. A name under
+`@neocloud/` that is not in this table is refused naming it. Views and stored grants still show the `neocloud:` form
+until [NEOC-751](https://flying-dice.atlassian.net/browse/NEOC-751) reaches storage
+([decision 041](requirements/decisions/041-name-the-platform-modules-neocloud-and-offer-only-lute-digests.md)).
 
 Apps can also be offered these neoc modules:
 
@@ -242,7 +247,26 @@ Apps can also be offered these neoc modules:
 A format or protocol neoc does not carry (TOML, YAML, XML, JSON Schema and the like) will be a native module an app
 carries in its `.app.ntar` (NEOC-768); until then NeoCloud loads no native module (see [Native modules](#native-modules)).
 
-Every module, platform or neoc, must be declared in `apis` and granted before an app can `require` it. Apps are never
+One of Lute's native modules is offered, and only in part: `@lute/crypto` gives an app `crypto.digest` and
+`crypto.hash` (`sha256`, `sha512`, `sha1`, `md5`, `blake2b256`) in a read-only table, with no `secretbox` and no
+`password`. `password.hash` is Argon2id at libsodium's sensitive cost, 1 GiB and four passes in native code, which the
+VM's memory limit and time budget cannot bound; `@neoc/crypto` serves apps that need encryption. No other `@lute/*`
+module is offered (`@lute/process`, `@lute/fs`, `@lute/net`, `@lute/vm`, `@lute/luau`, `@lute/io`, `@lute/task`,
+`@lute/time`, `@lute/system`):
+
+```luau
+local crypto = require("@lute/crypto")
+local hex = require("@neoc/hex")
+local http = require("@neocloud/http")
+http.on_request(function()
+	return http.response(200, hex.encode(crypto.digest(crypto.hash.sha256, "abc"))) -- ba7816bf…15ad
+end)
+```
+
+Every module, platform, neoc or Lute, must be granted before an app can `require` it: the grant alone decides, and `apis` is
+the request for it (a granted module works even when undeclared, a declared one that is not granted is pending and
+fails; see [Zero trust](#zero-trust-modules-an-app-may-use)). The scope of `@neoc/`, `@neocloud/` and `@lute/` is read in
+any case, as Luau reads an alias (`@LUTE/crypto` is `@lute/crypto`), and every spelling needs the same grant. Apps are never
 offered the filesystem, processes, raw sockets or the host environment.
 
 ## Zero trust: modules an app may use

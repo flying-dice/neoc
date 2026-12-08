@@ -105,6 +105,9 @@ return {
 	{ "test_038_delete_app", function()
 		return require("./test_038_delete_app")
 	end },
+	{ "test_039_author_and_serve_a_service", function()
+		return require("./test_039_author_and_serve_a_service")
+	end },
 	{ "test_catalog_forms_and_previews", function()
 		return require("./test_catalog_forms_and_previews")
 	end },

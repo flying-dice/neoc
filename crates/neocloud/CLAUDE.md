@@ -53,6 +53,11 @@ how to verify a change, the traps found so far, and what remains before rc1.
   page; a revision that fails to load leaves the live one serving. Direct deploys treat the manifest as a request (`grant` / `grant_declared`; CLI `--grant-declared`,
   `dev` auto-grants). Apps that predate it were migrated once by scanning their literal `require`s. The catalog of
   offered modules is `OFFERED` in `crates/domain/src/apis.rs`.
+  `apis::canonical` is the one name every check goes through (grants, `apis`, the scan for a template or rollback, the app's `require`): the scope of `@neoc/`, `@neocloud/` and `@lute/` is read in any case. `@neocloud/<name>` is accepted for every `neocloud:<name>` (manifests and deploy `grant` normalise it
+  while parsing, grants and revokes in `ops.rs`, the app's `require` in `vm.rs`); stored names stay `neocloud:*`
+  until NEOC-751 reaches storage. `@lute/crypto` is offered as its `digest` and `hash` only (`digest_only` in `vm.rs`:
+  `password.hash` is a 1 GiB native Argon2id outside the VM's limits); the engine is never allowed an `@lute/*` module,
+  so no other spelling reaches Lute's whole module. Decision 041, story 039.
 - **Rename and console:** the product was renamed to **neocloud**. The console is **Svelte 5 + shadcn-svelte (vega
   preset) + Vite + Tailwind 4**, with DarkSpark's logo, styling and UX copied on purpose.
 - **Per-app SQL login roles:** each app's `neocloud:sql` runs on its own Postgres login role (password derived from a random

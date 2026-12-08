@@ -236,6 +236,8 @@ pub async fn grants_set(
 ) -> Op {
     app_name(app)?;
     let by = grantor(by)?;
+    // `@neocloud/http` and `neocloud:http` are one module, held under the second name
+    let modules = &apis::canonical_all(modules);
     apis::check_offered(modules).map_err(ApiError::bad_request)?;
     if let Some(reason) = missing_native(runtime, modules) {
         return Err(ApiError::bad_request(reason));
@@ -259,6 +261,7 @@ pub async fn grants_set(
 pub async fn grants_revoke(runtime: &Runtime, app: &str, module: &str, by: Option<&str>) -> Op {
     app_name(app)?;
     let by = grantor(by)?;
+    let module = &*apis::canonical(module);
     if runtime.store().revoke_grant(app, module, by).await? {
         runtime.event(app, "-", "info", format!("{by} revoked {module}"));
     }

@@ -59,6 +59,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Install a telemetry adapter](stories/036-install-a-telemetry-adapter.md) (Should have)
 - [Check that a node is healthy](stories/037-check-that-a-node-is-healthy.md) (Must have)
 - [Delete an app](stories/038-delete-an-app.md) (Must have)
+- [Author and serve a service with the app-safe Lute surface](stories/039-author-and-serve-a-service-with-the-app-safe-lute-surface.md) (Must have)
 
 ## Designs
 
@@ -116,6 +117,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Delete an app and everything it owns](decisions/038-delete-an-app-and-everything-it-owns.md)
 - [Grade performance against the pinned OpenResty reference, where a criterion asks](decisions/039-grade-performance-against-the-openresty-reference.md)
 - [Native modules travel only in an app's `.app.ntar`](decisions/040-native-modules-travel-only-in-an-apps-ntar.md) (supersedes 014)
+- [Name the platform modules `@neocloud/*` and offer only Lute's digests](decisions/041-name-the-platform-modules-neocloud-and-offer-only-lute-digests.md)
 
 ## Non-functional requirements
 

@@ -28,8 +28,9 @@ pub fn grantor(by: Option<&str>) -> Result<&str, String> {
 pub struct DeployBody {
     #[serde(default)]
     pub label: Option<String>,
-    /// Modules to grant the app with this deploy, besides what it has (each must be one `NeoCloud` offers).
-    #[serde(default)]
+    /// Modules to grant the app with this deploy, besides what it has (each must be one `NeoCloud` offers; a platform
+    /// module may be written `@neocloud/<name>`).
+    #[serde(default, deserialize_with = "neocloud_domain::apis::deserialize_canonical")]
     pub grant: Vec<String>,
     /// Grant every module the bundle declares in `apis`.
     #[serde(default)]
