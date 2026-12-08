@@ -47,11 +47,19 @@ return function(K)
 		K.mkdir_p(folder)
 		local library = P.join(folder, `neoc-{cfg.name}.so`)
 		K.copy_file(built, library)
+		-- and as cargo names it, which is the file the alias `@<name>` leads to: neoc finds a native library only through
+		-- an alias or a path (decision 033), and grants it by its file's name without the `lib`, so this one is `<name>`
+		K.copy_file(built, K.module_alias_target(cfg) .. ".so")
 		if not cfg.checked then
 			K.check_library(cfg, library)
 			cfg.checked = true
 		end
-		return { LUA_CPATH = P.join(folder, "neoc-?.so") }
+		return {}
+	end
+
+	--- Where the alias `@<name>` leads: the built library as cargo names it, without its extension (neoc adds it).
+	function K.module_alias_target(cfg): string
+		return P.resolve(P.join(cfg.lib, "module", `lib{cfg.name}`))
 	end
 
 	--- Would this kit's neoc load it? Reads the file: neoc_module_abi, luaopen_<name> and the ABI string.
@@ -398,6 +406,9 @@ return function(K)
 		end
 		K.rmtree(folder)
 		K.copytree(cfg.dir, folder, "out")
+		-- neoc requires the module through the alias of its name, `require("@<name>")`, as a user's script does. The alias
+		-- is in the folder above the run folder, so the bench folder's own `.luaurc`, if any, is copied as it is and wins.
+		K.write_text(P.join(P.dirname(folder), ".luaurc"), json.dumps({ aliases = { [cfg.name] = K.module_alias_target(cfg) } }) .. "\n")
 		for beside in besides do
 			K.mkdir_p(beside)
 			K.copy_file(P.join(K.KIT, "harness.lua"), P.join(beside, "harness.lua"))

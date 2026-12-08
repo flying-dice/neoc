@@ -89,7 +89,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Deny every module by default (zero trust)](decisions/011-deny-every-module-by-default.md)
 - [Hold releases that ask for more modules](decisions/012-hold-releases-that-ask-for-more.md)
 - [Load modules the way Lua 5.1 does](decisions/013-load-modules-as-lua-51-does.md)
-- [Install native modules by the operator only](decisions/014-install-native-modules-by-operator-only.md)
+- [Install native modules by the operator only](decisions/014-install-native-modules-by-operator-only.md) (superseded by 040)
 - [Let direct deploys propose and people decide](decisions/015-let-direct-deploys-propose-and-people-decide.md)
 - [Accept a folder, a zip, a tarball or one bundle file](decisions/016-accept-four-package-forms.md)
 - [Run each app's SQL as its own database login](decisions/017-run-each-apps-sql-as-its-own-login.md)
@@ -115,10 +115,11 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Let MCP change grants, and log who did](decisions/037-let-mcp-change-grants-and-log-who-did.md)
 - [Delete an app and everything it owns](decisions/038-delete-an-app-and-everything-it-owns.md)
 - [Grade performance against the pinned OpenResty reference, where a criterion asks](decisions/039-grade-performance-against-the-openresty-reference.md)
+- [Native modules travel only in an app's `.app.ntar`](decisions/040-native-modules-travel-only-in-an-apps-ntar.md) (supersedes 014)
 
 ## Non-functional requirements
 
-- **Zero trust by default.** An app with no grants runs pure Luau and can `require` nothing; every module, including HTTP and JSON, is declared and granted per module (values the platform hands the app need no grant). No native library runs unless the operator installed it and the app was granted it. Status: met, except that a granted module is usable even when the app does not declare it.
+- **Zero trust by default.** An app with no grants runs pure Luau and can `require` nothing; every module, including HTTP and JSON, is declared and granted per module (values the platform hands the app need no grant). No native library runs: a node loads none until an app carries its own in its `.app.ntar` (NEOC-768, [decision 040](decisions/040-native-modules-travel-only-in-an-apps-ntar.md)). Status: met, except that a granted module is usable even when the app does not declare it.
 - **Multi-node consistency.** A deploy, rollback, grant revocation or share change takes effect on every node within 1 second of it being made (typically milliseconds; up to the 5 s refresh if an announcement is missed), with no session affinity. A cron occurrence and a queue message are each handled by one node at a time.
 - **Single binary.** The node, console, templates, CLI and MCP server are one `neocloud` executable.
 - **No external services for one node.** A single node starts and persists state with nothing installed besides the binary (the first run downloads the database server unless the offline build is used).
@@ -144,7 +145,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - WASM adapters (dropped).
 - Raw-source deploys from git.
 - Platform-wide source connections.
-- Shipping native code inside an app.
+- Shipping native code inside an app's folder, zip, tarball or bundle (it will travel in an `.app.ntar`, NEOC-768).
 - Disabling parts of the neoc API beyond the allowlist: needed eventually, not now.
 - A migration for apps deployed before grants ([Owe no migration](decisions/035-owe-no-migration-before-the-first-release.md)).
 
@@ -162,8 +163,8 @@ Each item quotes the statements that conflict or leave a gap. The user answered 
 6. **Pure Luau vs platform-owned adapters.** "An app can use no module by default" against an adapter's fixed module list plus granted hosts, decided by whoever installs it with the API token. Should adapters have per-module grants like apps? See [Install a telemetry adapter](stories/036-install-a-telemetry-adapter.md).
 7. **Per module only vs host grants and read-only shares.** "grants are per module only" against adapters' host grants and `access: read` shares. Where does a person see them?
 8. **"Source belongs to the project" vs a node setting.** "no platform-wide connections, no node flags" against `--source-poll-secs` (60 s) and the fixed host kinds listed by `GET /api/sources`. Is a node-wide poll interval acceptable? See [Keep the source with the project](decisions/007-keep-the-source-with-the-project.md).
-9. **Native modules on every node.** "Every node needs them" against a grant that is refused only by the node that receives it, while another node lacking the module fails to load the app (logged). Should a grant wait until every live node has it? See [Install native modules on a node](stories/014-install-native-modules-on-a-node.md).
-10. **Native modules vs zero trust.** A native module runs "with the process's full power" yet is granted per app like a pure module. Should it carry a stronger warning or approval?
+9. **Native modules on every node.** "Every node needs them" against a grant that is refused only by the node that receives it, while another node lacking the module fails to load the app (logged). Should a grant wait until every live node has it? See [Install native modules on a node](stories/014-install-native-modules-on-a-node.md). Moot since 2026-12-08: no node installs native modules ([decision 040](decisions/040-native-modules-travel-only-in-an-apps-ntar.md)); the question returns, per `.app.ntar`, with NEOC-768.
+10. **Native modules vs zero trust.** A native module runs "with the process's full power" yet is granted per app like a pure module. Should it carry a stronger warning or approval? Open for NEOC-768: until then no app loads one ([decision 040](decisions/040-native-modules-travel-only-in-an-apps-ntar.md)).
 11. **Identity shelved vs multi-tenant auth.** "Identity ... is shelved" against rc1's open item "multi-tenant auth". Today there is one bearer token with no scopes. Is multi-tenant control-plane auth in the first release?
 12. **Open API when no token is set.** "none needed when it isn't set" against "Zero trust by default". The node warns only when it listens beyond loopback and starts anyway. Should it refuse? See [Check that a node is healthy](stories/037-check-that-a-node-is-healthy.md).
 13. **Telemetry: Luau only vs other runtimes.** "telemetry takes Luau adapters only ... WASM adapters were dropped" against the spike's WASM component and gRPC sidecars, and the README's native adapters "next". See [Telemetry takes Luau adapters only](decisions/006-telemetry-takes-luau-adapters-only.md).

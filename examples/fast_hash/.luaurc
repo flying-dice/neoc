@@ -1,0 +1,1 @@
+{ "aliases": { "fast_hash": "./target/release/libfast_hash" } }

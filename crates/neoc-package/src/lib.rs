@@ -22,7 +22,7 @@ use neoc_vm_core::resolve::{ModuleSource, normalize};
 use serde_json::{Map, Value};
 use std::{collections::BTreeMap, path::Path};
 
-pub use scan::{literal_cpath_templates, literal_requires};
+pub use scan::literal_requires;
 
 /// The most a package archive may weigh, compressed.
 pub const MAX_ARCHIVE: usize = 64 * 1024 * 1024;

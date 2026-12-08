@@ -181,7 +181,7 @@ function Sandbox:makeTargz(rel: string, files: any, prefix: string?): string
 	return p
 end
 
---- Copy a built native library to `<folder>/<name>.<ext>`, where the default `package.cpath` finds it.
+--- Copy a built native library to `<folder>/<name>.<ext>`, where `require("./<name>")` from that folder reaches it.
 function Sandbox:putNative(lib: string, name: string?, folder: string?): string
 	local native = require("./native")
 	local dest = proc.abs(self:path(`{folder or "."}/{name or "hello_native"}.{native.ext()}`))

@@ -33,7 +33,7 @@ return function(spec)
 		embedding.check(t, "native_code_needs_a_loader")
 	end)
 
-	-- An embedder that carries its own configuration can supply the values `LUA_PATH` and `LUA_CPATH` would give.
+	-- An embedder that carries its own configuration can supply the value `LUA_PATH` would give, and the templates of its own native libraries.
 	spec.test("embedder can supply lua path values", { story = STORY, ac = 6 }, function(t)
 		embedding.check(t, "embedder_supplies_search_paths")
 	end)

@@ -1083,10 +1083,10 @@ suite("LuteBinary", function(case)
 		local self = setUp(ctx)
 		K.environ.LUTE = self.lute
 		ctx:patch(K, "build_module", function()
-			return { LUA_CPATH = "x" }
+			return { NEOC_X = "x" }
 		end)
-		eq(K.build(self.cfg), { neoc = { LUA_CPATH = "x" }, ["lute-json"] = {} })
-		eq(K.build(self.cfg, { neoc = true }), { neoc = { LUA_CPATH = "x" } })
+		eq(K.build(self.cfg), { neoc = { NEOC_X = "x" }, ["lute-json"] = {} })
+		eq(K.build(self.cfg, { neoc = true }), { neoc = { NEOC_X = "x" } })
 	end)
 
 	case("a reference that is not measured is not built and needs no lute", function(ctx)
@@ -1139,6 +1139,11 @@ suite("Staging", function(case)
 		end
 		ok(P.is_file(folder .. "/cases/bench.lute.luau"))
 		ok(not P.exists(folder .. "/out"))
+		-- neoc requires the module through the alias of its name, which leads to the built library as cargo names it
+		local cfg = module.config()
+		local luaurc = K.json.loads(K.read_text(P.dirname(folder) .. "/.luaurc"))
+		eq(luaurc.aliases[cfg.name], K.module_alias_target(cfg))
+		eq(P.basename(K.module_alias_target(cfg)), `lib{cfg.name}`)
 	end)
 
 	local function staged(ctx, bench: string, reference: string, env)
@@ -2055,13 +2060,13 @@ suite("Commands", function(case)
 		return exec.calls[1]
 	end
 
-	case("neoc runs with the module on the path", function(ctx)
+	case("neoc runs after the module is built and no lua cpath is set", function(ctx)
 		local self = setUp(ctx)
-		ctx:patch(K, "build_module", function()
-			return { LUA_CPATH = "/m/neoc-?.so" }
-		end)
+		local built = ctx:patch(K, "build_module", spy({}))
+		K.environ.LUA_CPATH = nil
 		eq(passthrough(ctx, self, "neoc"), { K.NEOC, { K.NEOC, "x" } })
-		eq(K.environ.LUA_CPATH, "/m/neoc-?.so")
+		eq(#built.calls, 1)
+		eq(K.environ.LUA_CPATH, nil) -- neoc finds a native library only through an alias or a path (decision 033)
 	end)
 
 	case("lute runs the pinned binary even when it is the unoptimised one because it only runs a script", function(ctx)

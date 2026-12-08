@@ -51,18 +51,19 @@ return function(spec)
 		end
 	end)
 
-	spec.test("native modules are a fifth group", { story = { "neocloud", "012" }, ac = 2 }, function(t)
-		-- ...Native: an operator's module is offered with kind `native` and the operator's summary.
+	spec.test("the native group offers nothing, even on a node whose LUA_CPATH names a library", { story = { "neocloud", "012" }, ac = 2 }, function(t)
+		-- ...Native: no native module is offered until an app carries its own in its `.app.ntar` (NEOC-768); a node's
+		-- `LUA_CPATH` no longer installs one (decision 040).
 		local native_node = t.native_node()
 		local app = native_node:unique("env")
 		native_node:deploy(app)
-		local mod = nil
+		local natives = {}
 		for _, o in native_node:grants(app).offered do
-			if o.module == "hello_native" then
-				mod = mod or o
+			if o.kind == "native" then
+				table.insert(natives, o.module)
 			end
 		end
-		spec.ok(mod ~= nil and mod.kind == "native" and mod.summary == "Greets people, natively", mod)
+		spec.eq(natives, {})
 	end)
 
 	spec.test("the history of module changes names who made each", { story = { "neocloud", "012" }, ac = 6 }, function(t)

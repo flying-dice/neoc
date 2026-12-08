@@ -54,7 +54,7 @@ There is deliberately no field for module folders, native paths or a package pat
 | A module NeoCloud does not offer, or one listed twice | The deploy is refused, naming the module. |
 | An unknown key inside `resources`, an export or a resource's share block | The deploy is refused, naming the key. An unknown key at the top level is ignored without a message. |
 | A cron that is not five fields, a queue, resource or export name with other characters, two SQL names that differ only by `-` against `_`, or a bundle over 8 MiB | The deploy is refused with what to change. |
-| A native library in the package | The deploy is refused: native modules are installed by the node operator. |
+| A native library in the package | The deploy is refused: an app's package carries none, and NeoCloud loads no native module until an app carries its own in its `.app.ntar` (NEOC-768, [decision 040](../decisions/040-native-modules-travel-only-in-an-apps-ntar.md)). |
 | Invalid URI or glob in `resource_allowlist`, or a named binding in a new deployment | The deploy is refused with what to change. |
 | A resource the owner has withdrawn, a resource the owner does not share, or an undeployed owner | The import or operation raises an error at use time. Deployment does not depend on other apps being present. |
 | A declared module not yet granted | The deploy succeeds; the module is pending and `require` fails until granted. |

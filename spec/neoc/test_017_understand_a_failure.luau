@@ -36,7 +36,7 @@ return function(spec)
 		local order = {}
 		for _, tail in {
 			"nothing_by_that_name.luau'", "nothing_by_that_name.lua'", "nothing_by_that_name/init.luau'",
-			"nothing_by_that_name/init.lua'", "nothing_by_that_name.so'", "nothing_by_that_name.dylib'",
+			"nothing_by_that_name/init.lua'", "if 'nothing_by_that_name' is a native library",
 		} do
 			local i = string.find(err, tail, 1, true)
 			spec.ok(i ~= nil, err)
@@ -45,6 +45,8 @@ return function(spec)
 		for i = 2, #order do
 			spec.ok(order[i - 1] <= order[i], err)
 		end
+		-- no library is looked for by a bare name (decision 033): the last line says how to reach one
+		spec.ok(not spec.contains(err, "nothing_by_that_name.so'"), err)
 		spec.has(err, "neoc::E0001")
 	end)
 
@@ -64,7 +66,7 @@ return function(spec)
 		local libs = t.native_libs()
 		local abi = t.neoc_abi()
 		sandbox:putNative(libs:stale())
-		local res = sandbox:script('print(select(2, pcall(require, "hello_native")))', { "--allow", "hello_native" })
+		local res = sandbox:script('print(select(2, pcall(require, "./hello_native")))', { "--allow", "hello_native" })
 		local out = flat(res.stdout)
 		spec.ok(spec.contains(out, "neoc-module/1 luau/1 mlua/0.0.0") and spec.contains(out, abi) and spec.contains(out, "Rebuild it against the neoc-module crate"), res)
 	end)
@@ -72,7 +74,7 @@ return function(spec)
 	spec.test("a library not built yet names the file and says to run cargo build release at compile", { story = STORY, ac = 4, tags = { "native" } }, function(t)
 		-- A native library that is not built yet names the file it looked for and says to run `cargo build --release`.
 		local sandbox = t.sandbox()
-		sandbox:write("app/main.luau", 'require("hello_native")')
+		sandbox:write("app/main.luau", 'require("./hello_native")')
 		sandbox:write("app/neoc.json", '{ "allow": ["hello_native"] }')
 		local res = sandbox:neoc({ "compile", "app" })
 		spec.ok(res.code == 1 and spec.contains(res.flat_stderr, "hello_native.so") and spec.contains(res.flat_stderr, "cargo build --release"), res)

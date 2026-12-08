@@ -6,7 +6,6 @@ local proc = require("../harness/proc")
 local STORY = { "neoc", "009" }
 
 local DEFAULT_PATH = "./?.luau;./?.lua;./?/init.luau;./?/init.lua"
-local DEFAULT_CPATH = "./?.so;./?.dylib"
 local SHOW = "print(package.path)\nprint(package.cpath)"
 
 --- Lua 5.1 leaves the ';' that was beside ';;' (`a;;` gives `a;<default>;`): compare without stray separators.
@@ -30,18 +29,21 @@ return function(spec)
 		spec.eq((show(spec, sandbox, { LUA_PATH = "" })), "")
 	end)
 
-	spec.test("package cpath starts as lua cpath with double semicolon for the default", { story = STORY, ac = 2 }, function(t)
+	spec.test("there is no package cpath and lua cpath changes nothing", { story = STORY, ac = 2, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
-		local _, c1 = show(spec, sandbox, { LUA_CPATH = "./native/?.so" })
-		spec.eq(c1, "./native/?.so")
-		local _, c2 = show(spec, sandbox, { LUA_CPATH = "./native/?.so;;" })
-		spec.eq(norm(c2), "./native/?.so;" .. DEFAULT_CPATH)
+		local _, c1 = show(spec, sandbox, { LUA_CPATH = "./native/?.so;;" })
+		spec.eq(c1, "nil")
+		-- a library where LUA_CPATH names it is not found by its bare name
+		sandbox:putNative(t.native_libs():good(), nil, "native")
+		local res = sandbox:script('require("hello_native")', { "--allow", "hello_native" }, { env = { LUA_CPATH = "./native/?.so;./native/?.dylib" } })
+		spec.eq(res.code, 1, res)
+		spec.ok(spec.contains(res.flat_stderr, "it is not found by its bare name"), res)
 	end)
 
 	spec.test("with neither variable set the defaults apply", { story = STORY, ac = 3 }, function(t)
 		local path, cpath = show(spec, t.sandbox())
 		spec.eq(path, DEFAULT_PATH)
-		spec.eq(cpath, DEFAULT_CPATH) -- the vault's default on Linux and macOS
+		spec.eq(cpath, "nil")
 	end)
 
 	spec.test("assigning package path changes where the next require looks", { story = STORY, ac = 4 }, function(t)
@@ -53,7 +55,8 @@ return function(spec)
 		)
 		local lines = spec.lines(res.stdout)
 		spec.ok(lines[1] == "false" and lines[2] == "from elsewhere", res)
-		spec.ok(spec.contains(res.stdout, "no file './nowhere/z.so'") and not spec.contains(res.stdout, "no file './z.so'"), res)
+		-- package.cpath is no search path: assigning it adds no place to look
+		spec.ok(spec.contains(res.stdout, "no file './elsewhere/z.luau'") and not spec.contains(res.stdout, ".so'"), res)
 	end)
 
 	spec.test("lua path can point at a sibling folder and still find the scripts neighbours", { story = STORY, ac = 5 }, function(t)
@@ -96,7 +99,7 @@ print(require("preset"))
 		spec.eq(res.code, 0, res)
 		local lines = spec.lines(res.stdout)
 		spec.eq(lines[1], "table\ttable\ttable\tfunction\tfunction")
-		spec.eq(lines[2], "4")
+		spec.eq(lines[2], "2") -- preload and Lua: no C or all-in-one loader
 		spec.eq(lines[3], "made_up\ttrue")
 		spec.eq(lines[4], "function\tstring")
 		spec.eq(lines[5], "custom!")
@@ -128,15 +131,17 @@ print(require("preset"))
 		}
 		local path, cpath = show(spec, sandbox, env)
 		spec.eq(path, DEFAULT_PATH)
-		spec.eq(cpath, DEFAULT_CPATH)
+		spec.eq(cpath, "nil")
 	end)
 
 	for _, kind in { "zip", "dir" } do
-		spec.test(`in a package the extraction folder comes first on package cpath [{kind}]`, { story = STORY, ac = 8, tags = { "native" } }, function(t)
+		spec.test(`a package carries no library, whatever the search path says [{kind}]`, { story = STORY, ac = 8, tags = { "native" } }, function(t)
+			-- ...a package carries none: one that holds a library is refused, whatever `LUA_CPATH` says.
 			local sandbox = t.sandbox()
 			local libs = t.native_libs()
 			local ext = string.match(libs:filename(), "%.([^.]+)$")
-			local files = { ["main.luau"] = SHOW, [`hello_native.{ext}`] = proc.read(libs:good()) }
+			local main = 'print(pcall(require, "hello_native"))\nprint(require("./native/hello_native").add(2, 3))'
+			local files = { ["main.luau"] = main, [`native/hello_native.{ext}`] = proc.read(libs:good()) }
 			local target
 			if kind == "zip" then
 				target = sandbox:makeZip("pkg.zip", files)
@@ -146,14 +151,9 @@ print(require("preset"))
 				end
 				target = "pkg"
 			end
-			local res = sandbox:run({ target }, { env = { LUA_CPATH = "./mine/?.so" } })
-			spec.eq(res.code, 0, res)
-			local cpath = spec.lines(res.stdout)[2]
-			local first, rest = string.match(cpath, "^([^;]*);?(.*)$")
-			local native = sandbox.cache_dir .. "/native"
-			spec.ok(spec.contains(first, native), cpath)
-			spec.ok(string.sub(rest, 1, #"./mine/?.so") == "./mine/?.so" or spec.contains(rest, "./mine/?.so"), cpath)
-			spec.ok(string.find(cpath, sandbox.cache_dir, 1, true) < string.find(cpath, "./mine/?.so", 1, true), cpath)
+			local res = sandbox:run({ "--allow", "hello_native", target }, { env = { LUA_CPATH = "./native/?.so;./native/?.dylib" } })
+			spec.ok(res.code == 1 and spec.contains(res.flat_stderr, "carries no native libraries"), res)
+			spec.eq(res.stdout, "", res)
 		end)
 	end
 end

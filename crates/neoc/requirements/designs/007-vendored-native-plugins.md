@@ -7,7 +7,7 @@ status: DONE
 
 neoc's built-in modules are `@neoc/*` ([catalogue](006-built-in-module-catalogue.md); `std:` and `lib:` until story 030's M5).
 Every other Rust crate a script uses is a **native module**: a library in its own repository, built and released
-there, distributed separately from neoc and NeoCloud, and loaded by bare name from `package.cpath`
+there, distributed separately from neoc and NeoCloud, and required through a `.luaurc` alias (`require("@<name>")`)
 ([native module contract](004-native-module-contract.md)).
 
 ## The vendor modules left neoc
@@ -20,8 +20,9 @@ user, 2026-12-06):
 
 - neoc's workspace has no vendor crate, no submodule for one and no `vnd:` registration. `vnd:` is not a namespace:
   `require("vnd:toml")` is an unknown module like any other name neoc does not carry.
-- NeoCloud offers no `vnd:` module and grants none. A node that needs one installs the native module on its
-  `LUA_CPATH` and grants it per app ([operator native module contract](../../../neocloud/requirements/stories/014-install-native-modules-on-a-node.md)).
+- NeoCloud offers no `vnd:` module and grants none. It loads no native module at all until an app carries its own in
+  its `.app.ntar` (NEOC-768): a node no longer installs one from its `LUA_CPATH` (NEOC-728,
+  [NeoCloud decision 040](../../../neocloud/requirements/decisions/040-native-modules-travel-only-in-an-apps-ntar.md)).
 - Each `neoc-vnd-<name>` repository becomes a native module on the module kit when its owner converts it, and is
   released on its own. Until then it is not part of any neoc or NeoCloud release.
 - Rust crates that neoc or NeoCloud use internally (for example a database driver in NeoCloud's store) are ordinary
@@ -66,7 +67,7 @@ starts from.
 A module repository carries its module and its tests, not a test host. It builds with plain cargo and tests with a released `neoc`. [Story](../stories/028-test-a-native-module-with-a-released-neoc.md) · [How-to](../../../neoc-module/README.md#test-it-with-a-released-neoc)
 
 1. Scaffold with `neoc init --kind rust-lib` from the release you will test with. It pins `neoc-module` at that release's tag and `mlua` at its version.
-2. Build with `cargo build --release --locked`. Install the library as `<name>.so` or `<name>.dylib` in a directory on `LUA_CPATH`.
+2. Build with `cargo build --release --locked`. Install the library as `<name>.so` or `<name>.dylib` where the repository's `.luaurc` alias `<name>` leads (or alias `./target/release/lib<name>`, as the scaffold does).
 3. Check the library with `neoc module check <library>`. The command reads the file without opening it and prints the ABI string, which packaging can write into the archive's metadata.
 4. Test with `for t in tests/*.luau; do neoc run --no-prompt --allow <name> "$t" || exit 1; done` (one script per run, neoc's flags before it, [decision 037](../decisions/037-arguments-after-the-script-are-the-scripts.md)). The scripts pass `@neoc/io` readers and writers (`io.from_string`, `io.buffer`) to stream arguments and time code with `@neoc/time.monotonic_ns()`. Also check that a run without the grant is refused.
 5. Develop with the module kit image of the same version, `ghcr.io/flying-dice/neoc-module-kit:X.Y.Z` (`edge` for develop): `spec`, `bench` against OpenResty references, `units`, `profile`, and the two coverage gates `spec --coverage` and `coverage-units`. [Kit](../../../../tooling/module-kit/README.md)

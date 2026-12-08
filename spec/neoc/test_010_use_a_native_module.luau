@@ -15,43 +15,44 @@ local function installCargoOutput(sandbox: any, libs: any)
 end
 
 return function(spec)
-	spec.test("require opens cargos own output through package cpath", { story = STORY, ac = 1, tags = { "native" } }, function(t)
+	spec.test("require opens cargos own output through a luaurc alias", { story = STORY, ac = 1, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
 		local libs = t.native_libs()
 		installCargoOutput(sandbox, libs)
-		local res = sandbox:script(
-			'package.cpath = "./target/release/lib?.dylib;./target/release/lib?.so;" .. package.cpath\n'
-				.. 'local m = require("hello_native")\nprint(m.greet("neoc"), m.add(2, 3))',
-			{ "--allow", "hello_native" }
-		)
+		sandbox:write(".luaurc", '{ "aliases": { "hello_native": "./target/release/libhello_native" } }')
+		local res = sandbox:script('local m = require("@hello_native")\nprint(m.greet("neoc"), m.add(2, 3))', { "--allow", "hello_native" })
 		spec.ok(res.code == 0 and spec.trim(res.stdout) == "hello, neoc\t5", res)
 	end)
 
-	spec.test("require a dot b calls luaopen a b and a hyphen drops the prefix", { story = STORY, ac = 2, tags = { "native" } }, function(t)
+	spec.test("the entry is the file name and a hyphen drops the prefix", { story = STORY, ac = 2, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
 		t.native_libs()
 		local multi = t.multi_library()
-		for _, rel in { "a/b", "a/v1-b/c" } do
-			proc.copy(multi, `{sandbox.work}/{rel}.{EXT}`)
+		for _, stem in { "a_b", "v1-b_c" } do
+			proc.copy(multi, `{sandbox.work}/lib/{stem}.{EXT}`)
 		end
-		local res = sandbox:script('print(require("a.b"))\nprint(require("a.v1-b.c"))', { "--allow", "a.b,a.v1-b.c" })
+		local res = sandbox:script('print(require("./lib/a_b"))\nprint(require("./lib/v1-b_c"))', { "--allow", "a_b,v1-b_c" })
 		spec.eq(res.code, 0, res)
 		spec.eq(spec.words(res.stdout), { "a_b", "b_c" }, res)
+		local denied = sandbox:script('print(require("./lib/v1-b_c"))', { "--allow", "b_c" }) -- asked for the file's name
+		spec.ok(denied.code == 1 and spec.contains(denied.output, 'permission denied for module "v1-b_c"'), denied)
 	end)
 
-	spec.test("the all in one loader opens the roots library and asks for the whole name", { story = STORY, ac = 3, tags = { "native" } }, function(t)
+	spec.test("a bare name finds no library whatever lua cpath or package cpath say and says how to add the alias", { story = STORY, ac = 3, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
-		t.native_libs()
-		local multi = t.multi_library()
-		sandbox:putNative(multi, "a") -- ./a.<ext> holds luaopen_a_b; there is no a/b.<ext>
-		sandbox:write("main.luau", 'print(require("a.b"))')
-		local denied = sandbox:run({ "--allow", "a", "main.luau" }) -- the root's name is not the name asked for
-		spec.ok(denied.code == 1 and spec.contains(denied.output, 'permission denied for module "a.b"'), denied)
-		local r = sandbox:tty({ "run", "main.luau" }, { typed = { "o" } })
-		spec.has(flat(r.prompt), "native module a.b", r)
-		spec.ok(r.status == 0 and spec.contains(r.text, "a_b"), r)
-		local ok = sandbox:run({ "--allow", "a.b", "main.luau" })
-		spec.ok(ok.code == 0 and spec.trim(ok.stdout) == "a_b", ok)
+		local libs = t.native_libs()
+		sandbox:putNative(libs:good())
+		local env = { LUA_CPATH = "./?.so;./?.dylib" }
+		local res = sandbox:script('print(package.cpath, #package.loaders)\nrequire("hello_native")', { "--allow", "hello_native" }, { env = env })
+		spec.eq(res.code, 1, res)
+		spec.eq(spec.lines(res.stdout)[1], "nil\t2", res)
+		spec.has(res.flat_stderr, "module 'hello_native' not found", res)
+		spec.has(res.flat_stderr, "if 'hello_native' is a native library, it is not found by its bare name", res)
+		spec.has(res.flat_stderr, 'add { "aliases": { "hello_native":', res)
+		spec.has(res.flat_stderr, 'to the .luaurc of your project and require("@hello_native"), or require it by its relative path', res)
+		local assigned = sandbox:script('package.cpath = "./?.so;./?.dylib"\nprint(pcall(require, "hello_native"))', { "--allow", "hello_native" })
+		spec.eq(assigned.code, 0, assigned)
+		spec.startsWith(assigned.stdout, "false", assigned)
 	end)
 
 	spec.test("loadlib opens an entry directly and star only links", { story = STORY, ac = 4, tags = { "native" } }, function(t)
@@ -74,7 +75,7 @@ return function(spec)
 			local sandbox = t.sandbox()
 			local libs = t.native_libs()
 			sandbox:putNative(libs:good())
-			sandbox:write("main.luau", 'print(require("hello_native").add(1, 1))')
+			sandbox:write("main.luau", 'print(require("./hello_native").add(1, 1))')
 			local res
 			if how == "flag" then
 				res = sandbox:run({ "--allow", "hello_native", "main.luau" })
@@ -90,16 +91,16 @@ return function(spec)
 		local sandbox = t.sandbox()
 		local libs = t.native_libs()
 		sandbox:putNative(libs:good())
-		sandbox:write("main.luau", 'print(require("hello_native").add(1, 1))')
+		sandbox:write("main.luau", 'print(require("./hello_native").add(1, 1))')
 		local r = sandbox:tty({ "run", "main.luau" }, { typed = { "a" } })
 		spec.has(flat(r.prompt), `neoc wants to load native module hello_native (hello_native.{EXT})`, r)
 		spec.eq(r.status, 0, r)
 		spec.eq(spec.json.deserialize(sandbox:read("neoc.json")), { allow = { "hello_native" } })
 		spec.eq(sandbox:run({ "main.luau" }).code, 0)
-		-- a path as package.cpath names it keeps its folders: only the leading ./ goes
+		-- a path as the script reached it keeps its folders: only the leading ./ goes
 		installCargoOutput(sandbox, libs)
 		sandbox:write("neoc.json", '{ "allow": [] }')
-		sandbox:write("deep.luau", 'package.cpath = "./target/release/lib?.' .. EXT .. '"\nrequire("hello_native")')
+		sandbox:write("deep.luau", 'require("./target/release/libhello_native")')
 		local deep = sandbox:tty({ "run", "deep.luau" }, { typed = { "n" } })
 		spec.has(flat(deep.prompt), `(target/release/libhello_native.{EXT})`, deep)
 	end)
@@ -111,7 +112,7 @@ return function(spec)
 		proc.copy(ctor, `{sandbox.work}/ctor_lib.{EXT}`)
 		local mark = sandbox.root .. "/mark"
 		local env = { NEOC_SPEC_MARK = mark }
-		local req = sandbox:script('print(pcall(require, "ctor_lib"))', nil, { env = env })
+		local req = sandbox:script('print(pcall(require, "./ctor_lib"))', nil, { env = env })
 		spec.ok(spec.contains(req.output, "permission denied") and not proc.exists(mark), req) -- asked first, opened never
 		local lib = sandbox:script('print(pcall(package.loadlib, "./ctor_lib.' .. EXT .. '", "*"))', nil, { env = env })
 		spec.ok(spec.contains(lib.output, "permission denied") and not proc.exists(mark), lib)
@@ -133,7 +134,7 @@ return function(spec)
 		t.native_libs()
 		sandbox:putNative(t.panic_library())
 		local res = sandbox:script(
-			'local m = require("hello_native")\nprint(m.add(1, 2))\n'
+			'local m = require("./hello_native")\nprint(m.add(1, 2))\n'
 				.. 'local ok, err = pcall(m.boom)\nprint(ok, (string.find(tostring(err), "kaboom", 1, true)) ~= nil)\n'
 				.. 'print("still running")',
 			{ "--allow", "hello_native" }

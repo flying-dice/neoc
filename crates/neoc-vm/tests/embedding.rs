@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use neoc_vm::mlua::{self, Function, Lua};
 use neoc_vm::modules::{CallSite, RequirePolicy};
-use neoc_vm::resolve::{DEFAULT_PATH, FsSource, MemorySource, NativeLoader};
+use neoc_vm::resolve::{DEFAULT_PATH, FsSource, MemorySource, ModuleSource, NATIVE_EXTENSION, NativeLoader};
 use neoc_vm::{Life, PackageConfig, package};
 
 fn engine(config: &PackageConfig) -> Lua {
@@ -19,12 +19,43 @@ fn module_source() -> Arc<MemorySource> {
     Arc::new(MemorySource::new([("virtual/nested/module.luau".into(), b"return 'from memory'".to_vec())]))
 }
 
-fn config() -> PackageConfig {
-    PackageConfig {
-        lua_path: Some("./virtual/?.luau".into()),
-        lua_cpath: Some("native/?.so".into()),
-        ..PackageConfig::default()
+/// The embedder's files in memory, where its native libraries are found by path as on a file system: a native module
+/// is a module of require-by-string (decision 033), reached by a path or an alias, never by a bare name.
+struct WithLibraries(MemorySource);
+
+impl ModuleSource for WithLibraries {
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.0.read(path)
     }
+
+    fn exists(&self, path: &str) -> bool {
+        self.0.exists(path)
+    }
+
+    fn is_dir(&self, path: &str) -> bool {
+        self.0.is_dir(path)
+    }
+
+    fn library_file(&self, path: &str) -> Option<String> {
+        Some(path.to_owned())
+    }
+}
+
+fn libraries() -> Arc<WithLibraries> {
+    Arc::new(WithLibraries(MemorySource::new([
+        ("virtual/nested/module.luau".into(), b"return 'from memory'".to_vec()),
+        ("native/README.luau".into(), b"return 'not a library'".to_vec()),
+    ])))
+}
+
+/// `native/<name>` as this platform names a library.
+fn library(name: &str) -> String {
+    format!("native/{name}.{NATIVE_EXTENSION}")
+}
+
+fn config() -> PackageConfig {
+    PackageConfig { lua_path: Some("./virtual/?.luau".into()), ..PackageConfig::default() }
+        .reading(libraries())
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -68,12 +99,12 @@ struct Loader(Mutex<Vec<String>>);
 
 impl NativeLoader for Loader {
     fn exists(&self, path: &str) -> bool {
-        matches!(path, "native/allowed.so" | "native/denied.so")
+        path == library("allowed") || path == library("denied")
     }
 
     fn open(&self, lua: &Lua, path: &str, symbol: &str) -> mlua::Result<Option<Function>> {
         self.0.lock().expect("record native open").push(format!("{path}:{symbol}"));
-        if matches!((path, symbol), ("native/allowed.so", "luaopen_allowed")) {
+        if path == library("allowed") && symbol == "luaopen_allowed" {
             return lua.create_function(|_, module: String| Ok(format!("native {module}"))).map(Some);
         }
         Ok(None)
@@ -114,8 +145,8 @@ fn embedder_supplies_policy() {
     lua.load(concat!(
         "assert(type(require('@neoc/time')) == 'table')\n",
         "local b, b_err = pcall(require, '@neoc/base64')\n",
-        "assert(require('allowed') == 'native allowed')\n",
-        "local n, n_err = pcall(require, 'denied')\n",
+        "assert(require('./native/allowed') == 'native allowed')\n",
+        "local n, n_err = pcall(require, './native/denied')\n",
         "assert(not b and string.find(tostring(b_err), 'embedder declines base64', 1, true))\n",
         "assert(not n and string.find(tostring(n_err), 'embedder declines native library', 1, true))\n",
     ))
@@ -132,11 +163,11 @@ fn embedder_supplies_policy() {
         [
             ("@neoc/time", None, "policy.luau", 1),
             ("@neoc/base64", None, "policy.luau", 2),
-            ("allowed", Some("native/allowed.so"), "policy.luau", 3),
-            ("denied", Some("native/denied.so"), "policy.luau", 4),
+            ("allowed", Some(library("allowed").as_str()), "policy.luau", 3),
+            ("denied", Some(library("denied").as_str()), "policy.luau", 4),
         ]
     );
-    assert_eq!(*loader.0.lock().unwrap(), ["native/allowed.so:luaopen_allowed"]);
+    assert_eq!(*loader.0.lock().unwrap(), [format!("{}:luaopen_allowed", library("allowed"))]);
 }
 
 #[test]
@@ -164,33 +195,41 @@ fn no_source_reads_no_files() {
 
 #[test]
 fn native_code_needs_a_loader() {
-    let directory = tempfile::tempdir().expect("fixture directory");
-    let library = directory.path().join("allowed.so");
-    std::fs::write(&library, b"fixture at a candidate native path").expect("create candidate library");
-    let no_loader =
-        PackageConfig { lua_cpath: Some(format!("{}/?.so", directory.path().display())), ..config() };
-    let script = "return require('allowed')";
-    let error =
-        engine(&no_loader).load(script).eval::<String>().expect_err("native lookup needs an explicit loader");
-    // the candidate as the `cpath` template spells it (`/` before the name, whatever the platform's separator)
-    assert!(
-        error.to_string().contains(&format!("no file '{}/allowed.so'", directory.path().display())),
-        "{error}"
-    );
+    let script = "return require('./native/allowed')";
+    let error = engine(&config())
+        .load(script)
+        .set_name("@main.luau")
+        .eval::<String>()
+        .expect_err("native lookup needs an explicit loader");
+    assert!(error.to_string().contains("could not resolve child component \"allowed\""), "{error}");
     let value: String = engine(&config().loading_native(Arc::new(Loader::default())))
         .load(script)
+        .set_name("@main.luau")
         .eval()
         .expect("explicit native loader");
     assert_eq!(value, "native allowed");
 }
 
+/// A bare name reaches no native library, whatever the process's `LUA_CPATH` or the script's `package.cpath` (there is
+/// none) say: it is a module of require-by-string, reached by a path or an alias (decision 033, NEOC-728).
+#[test]
+fn a_bare_name_reaches_no_native_library() {
+    let lua = engine(&config().loading_native(Arc::new(Loader::default())));
+    let error = lua
+        .load("package.cpath = 'native/?.so;native/?.dylib' return require('allowed')")
+        .eval::<String>()
+        .expect_err("a bare name is not looked for as a library");
+    assert!(error.to_string().contains("it is not found by its bare name"), "{error}");
+}
+
 #[test]
 fn embedder_supplies_search_paths() {
     let config = PackageConfig { lua_path: Some("./virtual/?.luau;;".into()), ..config() };
-    let (path, cpath): (String, String) =
+    let (path, cpath): (String, Option<String>) =
         engine(&config).load("return package.path, package.cpath").eval().expect("inspect the chosen paths");
     assert_eq!(path, format!("./virtual/?.luau;{DEFAULT_PATH};"));
-    assert_eq!(cpath, "native/?.so");
+    // the embedder's library templates are its own: a script neither sees nor changes them
+    assert_eq!(cpath, None);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -200,7 +239,6 @@ async fn worker_inherits_embedding_choices() {
     let lua = engine(
         &config()
             .allowing(&["@neoc/thread", "@neoc/base64"])
-            .reading(module_source())
             .policed(policy.clone())
             .loading_native(loader.clone()),
     );
@@ -213,9 +251,9 @@ async fn worker_inherits_embedding_choices() {
             assert(not offered and string.find(tostring(missing), 'unknown module "@neoc/time"', 1, true))
             local ok, err = pcall(require, "@neoc/base64")
             assert(not ok and string.find(tostring(err), "embedder declines base64", 1, true))
-            assert(package.path == "./virtual/?.luau" and package.cpath == "native/?.so")
+            assert(package.path == "./virtual/?.luau" and package.cpath == nil)
             assert(require("nested.module") == "from memory")
-            assert(require("allowed") == "native allowed")
+            assert(require("./native/allowed") == "native allowed")
             return "worker exercised the embedding policy and sources"
         ]]))
         return assert(worker:await())
@@ -227,11 +265,7 @@ async fn worker_inherits_embedding_choices() {
     assert_eq!(reply, "worker exercised the embedding policy and sources");
     let decisions = policy.0.lock().unwrap();
     assert!(decisions.iter().any(|d| d.module == "@neoc/base64" && d.site.chunk.contains("thread:worker")));
-    assert!(
-        decisions
-            .iter()
-            .any(|d| d.library.as_deref() == Some("native/allowed.so")
-                && d.site.chunk.contains("thread:worker"))
-    );
-    assert_eq!(*loader.0.lock().unwrap(), ["native/allowed.so:luaopen_allowed"]);
+    assert!(decisions.iter().any(|d| d.library.as_deref() == Some(library("allowed").as_str())
+        && d.site.chunk.contains("thread:worker")));
+    assert_eq!(*loader.0.lock().unwrap(), [format!("{}:luaopen_allowed", library("allowed"))]);
 }

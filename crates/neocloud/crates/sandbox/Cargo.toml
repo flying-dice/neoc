@@ -13,7 +13,6 @@ bytes = "1"
 http = "1"
 neocloud-domain = { path = "../domain" }
 neocloud-ports = { path = "../ports" }
-neoc-native = { workspace = true }
 neoc-vm = { workspace = true }
 neoc-vm-lib-json = { workspace = true }
 mlua-ir = { workspace = true }

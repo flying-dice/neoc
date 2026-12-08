@@ -11,6 +11,10 @@ Decided by the user. Allow always for a native module records its bare name, as 
 
 Authors rebuild constantly and a prompt per build would be unusable. The cost, accepted: a different library with the same name, found earlier on `package.cpath`, loads without asking.
 
+## Amended by decision 033 (8 December 2026)
+
+There is no search path any more: a library is found only where an alias or a path leads ([decision 033](033-native-modules-are-required-through-luau-aliases.md)). The accepted cost becomes: a different library with the same file name, placed where the project's alias or path leads, loads without asking.
+
 ## Related
 
 - Story: [Use a native module](../stories/010-use-a-native-module.md)

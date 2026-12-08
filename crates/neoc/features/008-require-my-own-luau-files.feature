@@ -224,8 +224,7 @@ Feature: Require my own Luau files
     Then it exits with status 0
     And stdout is `local`
 
-  # the default package.cpath names the Unix library extensions
-  @ac-9 @unix
+  @ac-9
   Scenario: A missing module lists each place tried, in loader order
     Given a file `main.luau` containing:
       """
@@ -239,16 +238,14 @@ Feature: Require my own Luau files
       no file './nothing_here.lua'
       no file './nothing_here/init.luau'
       no file './nothing_here/init.lua'
-      no file './nothing_here.so'
-      no file './nothing_here.dylib'
       """
+    And stdout does not contain `nothing_here.so`
 
   @ac-9
-  Scenario: A missing module lists the places of a custom package.path and package.cpath
+  Scenario: A missing module lists the places of a custom package.path
     Given a file `main.luau` containing:
       """
       package.path = "./one/?.luau;./two/?.luau"
-      package.cpath = "./c/?.so"
       print(select(2, pcall(require, "zzz")))
       """
     When I run neoc run main.luau
@@ -256,7 +253,6 @@ Feature: Require my own Luau files
       """
       no file './one/zzz.luau'
       no file './two/zzz.luau'
-      no file './c/zzz.so'
       """
 
   # untyped: its module deliberately does not parse: what is tested is how the failure is reported

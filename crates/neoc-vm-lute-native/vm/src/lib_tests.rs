@@ -42,7 +42,6 @@ fn engine(parent: &Parent, files: &[(&str, &str)], life: &Life) -> mlua::Result<
         MemorySource::new(files.iter().map(|(name, text)| ((*name).to_owned(), text.as_bytes().to_vec())));
     let config = PackageConfig {
         lua_path: Some(";;".to_owned()),
-        lua_cpath: Some(";;".to_owned()),
         policy: parent.grants.clone().map(|grants| Arc::new(Grants(grants)) as Arc<dyn RequirePolicy>),
         ..PackageConfig::default()
     }

@@ -2,7 +2,7 @@
 // repository writes one (https://github.com/flying-dice/neoc-module-template).
 //
 // #[mlua_ir::module("fast_hash")] declares the API; neoc_module::module!(fast_hash, api) makes the luaopen_fast_hash
-// entry that require("fast_hash") calls and the neoc_module_abi that tells neoc which neoc, Luau and mlua the library
+// entry that require("@fast_hash") calls and the neoc_module_abi that tells neoc which neoc, Luau and mlua the library
 // was built for. The name in both IS the module name: it must match the [lib] name in Cargo.toml.
 //
 // FFI rules: mlua turns a Rust panic into a Lua error, but don't lean on it. No unwrap or expect in a function Lua
@@ -16,7 +16,7 @@ mod api {
     use mlua_ir::Bytes;
     use xxhash_rust::xxh3::{xxh3_64, xxh3_64_with_seed};
 
-    /// The library's version. Prove the load from Lua: `print(require("fast_hash").version)`.
+    /// The library's version. Prove the load from Lua: `print(require("@fast_hash").version)`.
     #[allow(non_upper_case_globals)]
     pub const version: &str = env!("CARGO_PKG_VERSION");
 

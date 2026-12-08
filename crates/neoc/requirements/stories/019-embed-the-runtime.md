@@ -14,10 +14,10 @@ As a core engineer, I want to host neoc's loading in my own program with my own 
 - An embedder supplies where Luau files are read from (the file system, memory, or its own); `./` in `package.path` is that source's root.
 - With no source supplied, no Luau file is read.
 - Native code loads only when the embedder supplies a native loader.
-- An embedder that carries its own configuration can supply the values `LUA_PATH` and `LUA_CPATH` would give.
+- An embedder that carries its own configuration can supply the value `LUA_PATH` would give. There is no `package.cpath` and no library search path to supply: an embedder's native libraries are reached by a path or an alias, where its source puts them on the file system.
 - A worker the script starts is built with the same choices as the script.
 
-**Status today:** met 1, 2, 3, 4, 5, 6, 7.
+**Status today:** met 1, 2, 3, 4, 5, 6, 7. Criterion 6 changed when neoc's bare-name `package.cpath` lookup was retired ([NEOC-728](https://flying-dice.atlassian.net/browse/NEOC-728)): `LUA_CPATH` is no longer read for an embedder.
 
 ## Related
 

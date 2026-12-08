@@ -65,13 +65,13 @@ impl DeployBody {
     }
 }
 
-/// The reason a grant of `modules` can't be made on this node: a native module (the operator's, installed where the
-/// node's `LUA_CPATH` names) that isn't installed here. `None` when they all can.
+/// The reason a grant of `modules` can't be made on this node: a native module, which no node loads until an app
+/// carries its own in its `.app.ntar` (NEOC-768). `None` when they all can.
 pub fn missing_native(runtime: &Runtime, modules: &[String]) -> Option<String> {
     let missing = runtime.platform().native.missing(modules);
     (!missing.is_empty()).then(|| {
         let names = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
-        format!("native module {names} isn't installed on this node: the operator installs native modules where the node's LUA_CPATH names")
+        format!("native module {names} can't be granted: {}", neocloud_sandbox::native::NOT_YET)
     })
 }
 

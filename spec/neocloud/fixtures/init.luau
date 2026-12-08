@@ -12,7 +12,7 @@
 --   t.auth_node()      a node that requires an API token (`auth_node.token`).
 --   t.limits_node()    small budgets (1 s call, 16 MiB heap, 1 VM per app, 4 s idle eviction, app domain `spec.test`).
 --   t.native_lib()     a folder with the native fixture module (hello_native, plus a broken one) built from crates/neoc-module.
---   t.native_node()    a node whose LUA_CPATH names `native_lib`.
+--   t.native_node()    a node whose LUA_CPATH names `native_lib` (no longer read, NEOC-728).
 --   t.source_node()    a node that polls releases every 10 s; use with `t.hosts()`.
 --   t.hosts()          a FakeHosts (GitHub-shaped and GitLab-shaped release hosts), one per test, closed afterwards.
 --   t.cron_run()       { app, rows } of an app with a `* * * * *` schedule loaded on both nodes and one occurrence run.

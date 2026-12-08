@@ -46,7 +46,7 @@ The client commands take `--url` (`NEOCLOUD_URL`, default `http://127.0.0.1:8080
 | `--source-poll-secs` | `NEOCLOUD_SOURCE_POLL_SECS` | 60 (10 at least; 0 off) | Release polling per app |
 | `--console-dir` | `NEOCLOUD_CONSOLE_DIR` | the embedded console | Console development |
 | | `NEOCLOUD_TELEMETRY_STDOUT=1` | off | Also print every log record as a JSON line |
-| | `LUA_CPATH` | unset: no native modules | Where the operator's native modules are |
+| | `LUA_CPATH` | not read | No longer read since NEOC-728: a node set with it logs so once and offers no native module ([decision 040](../decisions/040-native-modules-travel-only-in-an-apps-ntar.md)) |
 | | `LUA_PATH` | the module default | Starting `package.path` for apps |
 | | `NEOCLOUD_POSTGRES_DIR` | `~/.neocloud/postgres-server` | Where the embedded server's binaries live |
 

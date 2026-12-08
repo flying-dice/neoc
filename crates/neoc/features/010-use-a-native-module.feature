@@ -11,6 +11,33 @@ Feature: Use a native module
 
   Background:
     Given the native fixture module is at `native/hello_native.LIB`
+
+  @ac-3
+  Scenario: A bare name finds no library, whatever LUA_CPATH says, and says how to add the alias
+    Given the environment variable `LUA_CPATH` is `./native/?.so;./native/?.dylib`
+    And a file `main.luau` containing:
+      """
+      print(require("hello_native").add(1, 1))
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 1
+    And stderr says `module 'hello_native' not found`
+    And stderr says `if 'hello_native' is a native library, it is not found by its bare name: add { "aliases": { "hello_native":`
+    And stderr says `to the .luaurc of your project and require("@hello_native"), or require it by its relative path`
+    And stdout does not contain `2`
+
+  @ac-3
+  Scenario: A script that assigns package.cpath finds no library by a bare name
+    Given a file `main.luau` containing:
+      """
+      package.cpath = "./native/?.so;./native/?.dylib"
+      print(pcall(require, "hello_native"))
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 0
+    And stdout contains `false`
+    And stdout contains `it is not found by its bare name`
+
   @ac-8
   Scenario: An alias to a folder reaches a library in it, granted by its name
     Given a file `.luaurc` containing:
@@ -156,6 +183,51 @@ Feature: Use a native module
     When I run neoc run --no-prompt --allow hello_native main.luau
     Then it exits with status 1
     And stderr says `ambiguous`
+
+  @ac-15
+  Scenario: A package that holds a native library is refused before anything runs, naming the library
+    Given the native fixture module is at `pkg/native/hello_native.LIB`
+    And a file `pkg/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `pkg/main.luau` containing:
+      """
+      print("ran")
+      print(require("./native/hello_native").add(2, 3))
+      """
+    When I run neoc run --no-prompt --allow hello_native pkg
+    Then it exits with status 1
+    And stderr says `pkg holds the native library native/hello_native.`
+    And stderr says `a package (a folder, .zip or .tar.gz) carries no native libraries`
+    And stderr says `Run the app's script from its folder instead (neoc run main.luau)`
+    And stdout does not contain `ran`
+
+  @ac-15
+  Scenario: The same app run from its folder as a script reaches the library by its relative path
+    Given the native fixture module is at `pkg/native/hello_native.LIB`
+    And a file `pkg/main.luau` containing:
+      """
+      print(require("./native/hello_native").add(2, 3))
+      """
+    When I run neoc run --no-prompt --allow hello_native pkg/main.luau
+    Then it exits with status 0
+    And stdout is `5`
+
+  @ac-15
+  Scenario: A package reaches no library outside it
+    Given the native fixture module is at `native/hello_native.LIB`
+    And a file `pkg/neoc.json` containing:
+      """
+      {}
+      """
+    And a file `pkg/main.luau` containing:
+      """
+      require("../native/hello_native")
+      """
+    When I run neoc run --no-prompt --allow hello_native pkg
+    Then it exits with status 1
+    And stderr does not contain `permission denied`
 
   @ac-14
   Scenario: A compiled executable carries the library its alias reaches, and runs anywhere
@@ -325,7 +397,7 @@ Feature: Use a native module
     When I run neoc compile app
     Then it exits with status 1
     And stderr says `warning: .luaurc: the runtime cannot read this configuration (Expected field key at line 1, got 'libs' instead)`
-    And stderr says `native module `hello_native` is allowed in neoc.json but is not built`
+    And stderr says `native module `hello_native` is allowed in neoc.json, but no `require` of a path or an alias in the app reaches its library`
     And the file `app/app` does not exist
 
   @ac-14
@@ -391,29 +463,6 @@ Feature: Use a native module
     And stdout is `42`
 
   @ac-14
-  Scenario: One compiled executable reaches a library by its bare name and by an alias
-    Given the native fixture module is at `app/native/hello_native.LIB`
-    And the environment variable `LUA_CPATH` is `./native/?.so;./native/?.dylib`
-    And a file `app/neoc.json` containing:
-      """
-      { "allow": ["hello_native"] }
-      """
-    And a file `app/.luaurc` containing:
-      """
-      { "aliases": { "libs": "./native" } }
-      """
-    And a file `app/main.luau` containing:
-      """
-      local bare, aliased = require("hello_native"), require("@libs/hello_native")
-      print(bare.add(1, 2), aliased.add(3, 4))
-      """
-    And I have run neoc compile app
-    And I am in the folder `elsewhere`
-    When I run ./app/app
-    Then it exits with status 0
-    And stdout is `3	7`
-
-  @ac-14
   Scenario: neoc compile refuses a library its alias reaches that was built for another neoc
     Given the native fixture module built for another neoc is at `app/native/hello_native.LIB`
     And a file `app/neoc.json` containing:
@@ -450,58 +499,10 @@ Feature: Use a native module
       """
     When I run neoc compile app
     Then it exits with status 1
-    And stderr says `native module `hello_native` is allowed in neoc.json but is not built`
+    And stderr says `native module `hello_native` is allowed in neoc.json, but no `require` of a path or an alias in the app reaches its library`
 
   @ac-14
-  Scenario: One compiled executable reaches one library by its bare name and another by an alias
-    Given the native fixture module's build b is at `app/build/hello_native.LIB`
-    And the native fixture module is at `app/native/hello_native.LIB`
-    And the environment variable `LUA_CPATH` is `./build/?.so;./build/?.dylib`
-    And a file `app/neoc.json` containing:
-      """
-      { "allow": ["hello_native"] }
-      """
-    And a file `app/.luaurc` containing:
-      """
-      { "aliases": { "libs": "./native" } }
-      """
-    And a file `app/main.luau` containing:
-      """
-      local bare, aliased = require("hello_native"), require("@libs/hello_native")
-      print(bare.build, aliased.build)
-      """
-    And I have run neoc compile app
-    And I am in the folder `elsewhere`
-    When I run ./app/app
-    Then it exits with status 0
-    And stdout is `b	a`
-
-  @ac-14
-  Scenario: The bare name's library stays first in an executable when an alias also reaches it
-    Given the native fixture module is at `app/a/hello_native.LIB`
-    And the native fixture module's build b is at `app/z/hello_native.LIB`
-    And the environment variable `LUA_CPATH` is `./z/?.so;./z/?.dylib`
-    And a file `app/neoc.json` containing:
-      """
-      { "allow": ["hello_native"] }
-      """
-    And a file `app/.luaurc` containing:
-      """
-      { "aliases": { "a": "./a", "z": "./z" } }
-      """
-    And a file `app/main.luau` containing:
-      """
-      local first, z = require("@a/hello_native"), require("@z/hello_native")
-      print(require("hello_native").build, first.build, z.build)
-      """
-    And I have run neoc compile app
-    And I am in the folder `elsewhere`
-    When I run ./app/app
-    Then it exits with status 0
-    And stdout is `b	a	b`
-
-  @ac-14
-  Scenario: neoc compile of an alias-only app never looks at package.cpath
+  Scenario: neoc compile never looks where LUA_CPATH names
     Given the native fixture module built for another neoc is at `app/build/hello_native.LIB`
     And the native fixture module is at `app/native/hello_native.LIB`
     And the environment variable `LUA_CPATH` is `./build/?.so;./build/?.dylib`
@@ -522,6 +523,24 @@ Feature: Use a native module
     When I run ./app/app
     Then it exits with status 0
     And stdout is `42`
+
+  @ac-14
+  Scenario: neoc compile refuses a granted library that only a bare name requires, saying how to add the alias
+    Given the native fixture module is at `app/native/hello_native.LIB`
+    And the environment variable `LUA_CPATH` is `./native/?.so;./native/?.dylib`
+    And a file `app/neoc.json` containing:
+      """
+      { "allow": ["hello_native"] }
+      """
+    And a file `app/main.luau` containing:
+      """
+      print(require("hello_native").add(1, 2))
+      """
+    When I run neoc compile app
+    Then it exits with status 1
+    And stderr says `native module `hello_native` is allowed in neoc.json, but no `require` of a path or an alias in the app reaches its library`
+    And stderr says `add { "aliases": { "hello_native": "./path/to/libhello_native" } } to the app's .luaurc and `require("@hello_native")``
+    And the file `app/app` does not exist
 
   @ac-14
   Scenario: neoc compile refuses to carry more than a package may hold
@@ -577,7 +596,7 @@ Feature: Use a native module
       """
     When I run neoc compile app
     Then it exits with status 1
-    And stderr says `native module `hello_native` is allowed in neoc.json but is not built`
+    And stderr says `native module `hello_native` is allowed in neoc.json, but no `require` of a path or an alias in the app reaches its library`
     And the file `app/app` does not exist
     Given I am in the folder `app`
     When I run neoc run --no-prompt main.luau

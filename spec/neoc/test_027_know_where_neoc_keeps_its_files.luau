@@ -7,11 +7,18 @@ local target = require("../harness/target")
 
 local STORY = { "neoc", "027" }
 
-local function nativePackage(sandbox: any, libs: any, name: string?): string
-	return sandbox:makeZip(name or "pkg.zip", {
-		["main.luau"] = 'print(require("hello_native").add(1, 2))',
-		["hello_native." .. nat.ext()] = proc.read(libs:good()),
-	})
+-- A compiled executable that carries hello_native (a package carries no native library since NEOC-728, so an executable
+-- is what puts one in the cache).
+local function nativeExecutable(sandbox: any, libs: any): string
+	sandbox:writeAll({ ["main.luau"] = 'print(require("./hello_native").add(1, 2))', ["neoc.json"] = '{ "allow": ["hello_native"] }' }, "app")
+	sandbox:putNative(libs:good(), nil, "app")
+	local compiled = sandbox:neoc({ "compile", "app" })
+	assert(compiled.code == 0, compiled.stderr)
+	return sandbox.work .. "/app/app"
+end
+
+local function runExecutable(sandbox: any, exe: string, env: any?): any
+	return sandbox:neoc({}, { exe = exe, cwd = sandbox.work, env = env })
 end
 
 local function names(dir: string): { string }
@@ -25,31 +32,23 @@ end
 return function(spec)
 	local trim = spec.trim
 
-	-- Native libraries from packages and executables are kept at `$XDG_CACHE_HOME/neoc/native/<sha256>/`, else
+	-- Native libraries from executables are kept at `$XDG_CACHE_HOME/neoc/native/<sha256>/`, else
 	-- `~/.cache/neoc/native/<sha256>/`.
 	for _, where in { "home", "xdg" } do
 		spec.test(`native libraries are kept under the cache folder by hash [{where}]`, { story = STORY, ac = 1, tags = { "native" } }, function(t)
 			local sandbox = t.sandbox()
 			local libs = t.native_libs()
-			local archive = nativePackage(sandbox, libs)
+			local exe = nativeExecutable(sandbox, libs)
 			local env = {}
 			local base = sandbox.home .. "/.cache"
 			if where == "xdg" then
 				base = sandbox.root .. "/xdg"
 				env = { XDG_CACHE_HOME = base }
 			end
-			local res = sandbox:run({ "--allow", "hello_native", archive }, { env = env })
+			local res = runExecutable(sandbox, exe, env)
 			spec.ok(res.code == 0 and trim(res.stdout) == "3", res)
 			local digest = proc.sha256(libs:good())
 			spec.ok(proc.isFile(`{base}/neoc/native/{digest}/hello_native.{nat.ext()}`))
-			-- an executable keeps its library in the same place
-			sandbox:write("app/main.luau", 'print(require("hello_native").add(1, 1))')
-			sandbox:write("app/neoc.json", '{ "allow": ["hello_native"] }')
-			sandbox:putNative(libs:good(), nil, "app")
-			spec.eq(sandbox:neoc({ "compile", "app" }).code, 0)
-			local other = sandbox.root .. "/other-cache"
-			local run = sandbox:neoc({}, { exe = sandbox.work .. "/app/app", cwd = sandbox.root, env = { XDG_CACHE_HOME = other } })
-			spec.ok(run.code == 0 and proc.isDir(`{other}/neoc/native/{digest}`), run)
 		end)
 	end
 
@@ -76,8 +75,8 @@ return function(spec)
 	spec.test("an empty xdg variable counts as not set", { story = STORY, ac = 3, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
 		local libs = t.native_libs()
-		local archive = nativePackage(sandbox, libs)
-		local res = sandbox:run({ "--allow", "hello_native", archive }, { env = { XDG_CACHE_HOME = "" } })
+		local exe = nativeExecutable(sandbox, libs)
+		local res = runExecutable(sandbox, exe, { XDG_CACHE_HOME = "" })
 		spec.ok(res.code == 0 and proc.isDir(sandbox.home .. "/.cache/neoc/native"), res)
 		local trusted = sandbox:makeZip("t.zip", { ["main.luau"] = 'require("@neoc/fs")' })
 		sandbox:tty({ "run", trusted }, { typed = { "a" }, env = { XDG_CONFIG_HOME = "" } })
@@ -107,7 +106,7 @@ return function(spec)
 	spec.test("the cache variable is named when the cache is what is needed", { story = STORY, ac = 4, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
 		local libs = t.native_libs()
-		sandbox:writeAll({ ["main.luau"] = 'print(require("hello_native").add(1, 2))', ["neoc.json"] = '{ "allow": ["hello_native"] }' }, "app")
+		sandbox:writeAll({ ["main.luau"] = 'print(require("./hello_native").add(1, 2))', ["neoc.json"] = '{ "allow": ["hello_native"] }' }, "app")
 		sandbox:putNative(libs:good(), nil, "app")
 		spec.eq(sandbox:neoc({ "compile", "app" }).code, 0)
 		local res = sandbox:neoc({}, { exe = sandbox.work .. "/app/app", cwd = sandbox.root, env = { HOME = false } })
@@ -119,18 +118,18 @@ return function(spec)
 	spec.test("a library is written once per hash and never overwritten", { story = STORY, ac = 5, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
 		local libs = t.native_libs()
-		local archive = nativePackage(sandbox, libs)
-		spec.eq(sandbox:run({ "--allow", "hello_native", archive }).code, 0)
+		local exe = nativeExecutable(sandbox, libs)
+		spec.eq(runExecutable(sandbox, exe).code, 0)
 		local folder = sandbox.cache_dir .. "/native/" .. names(sandbox.cache_dir .. "/native")[1]
 		local name = "hello_native." .. nat.ext()
 		local file = folder .. "/" .. name
 		local before = proc.mtime(file)
 		local original = proc.read(file)
-		spec.eq(sandbox:run({ "--allow", "hello_native", archive }).code, 0)
+		spec.eq(runExecutable(sandbox, exe).code, 0)
 		spec.eq(proc.mtime(file), before) -- written once
 		spec.eq(names(folder), { name }) -- no half-written leftovers beside it
 		proc.write(file, "tampered") -- a file already there under the hash is never overwritten
-		sandbox:run({ "--allow", "hello_native", archive })
+		runExecutable(sandbox, exe)
 		spec.eq(proc.read(file), "tampered")
 		proc.write(file, original)
 	end)
@@ -145,10 +144,10 @@ return function(spec)
 					.. "renames atomically (the share's cache, not neoc); it runs on Linux hosts and in the local target"
 			)
 		end
-		local archive = nativePackage(sandbox, libs)
+		local exe = nativeExecutable(sandbox, libs)
 		local procs = {}
 		for i = 1, 6 do
-			procs[i] = proc.spawn({ sandbox.neoc_bin, "run", "--allow", "hello_native", archive }, { cwd = sandbox.work, env = sandbox:env() })
+			procs[i] = proc.spawn({ exe }, { cwd = sandbox.work, env = sandbox:env() })
 			t:cleanup(function()
 				if proc.alive(procs[i]) then
 					proc.signal(procs[i], "KILL")
@@ -170,10 +169,10 @@ return function(spec)
 	spec.test("deleting the cache is safe", { story = STORY, ac = 6, tags = { "native" } }, function(t)
 		local sandbox = t.sandbox()
 		local libs = t.native_libs()
-		local archive = nativePackage(sandbox, libs)
-		spec.eq(sandbox:run({ "--allow", "hello_native", archive }).code, 0)
+		local exe = nativeExecutable(sandbox, libs)
+		spec.eq(runExecutable(sandbox, exe).code, 0)
 		proc.remove(sandbox.cache_dir)
-		local res = sandbox:run({ "--allow", "hello_native", archive })
+		local res = runExecutable(sandbox, exe)
 		spec.ok(res.code == 0 and trim(res.stdout) == "3" and proc.isDir(sandbox.cache_dir .. "/native"), res)
 	end)
 
@@ -201,12 +200,12 @@ return function(spec)
 		sandbox:write("a.luau", 'require("@neoc/json")\nprint("a")')
 		sandbox:write("neoc.json", '{ "allow": ["@neoc/json"] }')
 		sandbox:write("main.luau", 'print("main")')
-		local archive = nativePackage(sandbox, libs)
+		local exe = nativeExecutable(sandbox, libs)
 		local beforeWork, beforeHome = proc.tree(sandbox.work), proc.tree(sandbox.home)
 		spec.eq(sandbox:run({ "a.luau" }).code, 0)
 		spec.eq(sandbox:eval("print(1)").code, 0)
 		spec.eq(sandbox:run({ "nothere.luau" }).code, 1) -- a failure writes nothing either
-		spec.eq(sandbox:run({ "--allow", "hello_native", archive }).code, 0)
+		spec.eq(runExecutable(sandbox, exe).code, 0)
 		local afterWork, afterHome = proc.tree(sandbox.work), proc.tree(sandbox.home)
 		spec.eq(afterWork, beforeWork) -- nothing in the working directory
 		local newHome = {}

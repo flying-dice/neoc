@@ -80,7 +80,7 @@ return function(spec)
 	end)
 
 	spec.test("the app carries the entry the required files and the modules neoc json allows", { story = STORY, ac = 2 }, function(t)
-		-- The app is the entry and every Luau file it requires, the modules `neoc.json` allows, and the native libraries among them, found on `package.cpath`.
+		-- The app is the entry and every Luau file it requires, the modules `neoc.json` allows, and the native libraries among them.
 		local sandbox = t.sandbox()
 		local folder = app(sandbox, nil, {
 			["main.luau"] = 'local h = require("lib.deep")\nrequire("@neoc/json")\nprint(h)\nlocal ok = pcall(require, "@neoc/fs")\nprint(ok)',
@@ -95,11 +95,11 @@ return function(spec)
 		spec.eq(spec.words(res.stdout), { "deep!", "false" }, res) -- @neoc/json carried, @neoc/fs not
 	end)
 
-	spec.test("a native library on package cpath is carried", { story = STORY, ac = 2, tags = { "native" } }, function(t)
-		-- ...and the native libraries among them, found on `package.cpath`.
+	spec.test("a native library a relative require reaches is carried", { story = STORY, ac = 2, tags = { "native" } }, function(t)
+		-- ...and the native libraries among them, each found where the app's literal `require` of a path or an alias reaches it.
 		local sandbox = t.sandbox()
 		local libs = t.native_libs()
-		local folder = app(sandbox, nil, { ["main.luau"] = 'print(require("hello_native").add(5, 6))', ["neoc.json"] = '{ "allow": ["hello_native"] }' })
+		local folder = app(sandbox, nil, { ["main.luau"] = 'print(require("./hello_native").add(5, 6))', ["neoc.json"] = '{ "allow": ["hello_native"] }' })
 		sandbox:putNative(libs:good(), nil, "app")
 		spec.eq(sandbox:neoc({ "compile", folder }).code, 0)
 		local exe = alone(sandbox, folder .. "/app") -- the library is not beside it
@@ -107,15 +107,29 @@ return function(spec)
 		spec.ok(res.code == 0 and spec.trim(res.stdout) == "11", res)
 	end)
 
+	spec.test("a granted library only a bare name requires is refused saying how to add the alias", { story = STORY, ac = 2, tags = { "native" } }, function(t)
+		-- ...a granted library that no literal `require` of a path or an alias reaches is refused: there is no bare-name lookup.
+		local sandbox = t.sandbox()
+		local libs = t.native_libs()
+		local folder = app(sandbox, nil, { ["main.luau"] = 'print(require("hello_native").add(5, 6))', ["neoc.json"] = '{ "allow": ["hello_native"] }' })
+		sandbox:putNative(libs:good(), nil, "app")
+		local res = sandbox:neoc({ "compile", folder }, { env = { LUA_CPATH = "./?.so;./?.dylib" } })
+		spec.eq(res.code, 1, res)
+		local err = res.flat_stderr
+		spec.has(err, "native module `hello_native` is allowed in neoc.json, but no `require` of a path or an alias in the app reaches its library")
+		spec.has(err, 'add { "aliases": { "hello_native": "./path/to/libhello_native" } } to the app\'s .luaurc and `require("@hello_native")`')
+		spec.ok(not proc.exists(folder .. "/app"))
+	end)
+
 	spec.test("a native library not built yet names the places and says to build it", { story = STORY, ac = 3, tags = { "native" } }, function(t)
 		-- A native library that is not built yet is an error that names the places looked and says to build it...
 		local sandbox = t.sandbox()
-		local folder = app(sandbox, nil, { ["main.luau"] = 'require("hello_native")', ["neoc.json"] = '{ "allow": ["hello_native"] }' })
+		local folder = app(sandbox, nil, { ["main.luau"] = 'require("./hello_native")', ["neoc.json"] = '{ "allow": ["hello_native"] }' })
 		local res = sandbox:neoc({ "compile", folder })
 		spec.eq(res.code, 1, res)
 		local err = res.flat_stderr
 		spec.has(err, "native module `hello_native` is allowed in neoc.json but is not built")
-		spec.has(err, "looked for ./hello_native.so, ./hello_native.dylib")
+		spec.has(err, `looked for hello_native.{native.ext()}`)
 		spec.has(err, "cargo build --release")
 	end)
 
@@ -123,7 +137,7 @@ return function(spec)
 		-- ...one built for another neoc is refused as at run time.
 		local sandbox = t.sandbox()
 		local libs = t.native_libs()
-		local folder = app(sandbox, nil, { ["main.luau"] = 'require("hello_native")', ["neoc.json"] = '{ "allow": ["hello_native"] }' })
+		local folder = app(sandbox, nil, { ["main.luau"] = 'require("./hello_native")', ["neoc.json"] = '{ "allow": ["hello_native"] }' })
 		sandbox:putNative(libs:stale(), nil, "app")
 		local res = sandbox:neoc({ "compile", folder })
 		spec.ok(res.code == 1 and spec.contains(res.flat_stderr, "was built for `neoc-module/1 luau/1 mlua/0.0.0`"), res)
@@ -156,12 +170,12 @@ return function(spec)
 		spec.ok(res.code == 0 and spec.trim(res.stdout) == "helped\tno-args", res)
 	end)
 
-	spec.test("at start the executable extracts its libraries and puts the folder first on cpath", { story = STORY, ac = 5, tags = { "native" } }, function(t)
-		-- At start the executable extracts its native libraries to `~/.cache/neoc/native/<sha256>/`, puts that folder first on `package.cpath`...
+	spec.test("at start the executable extracts its libraries and reaches each at its path in the app", { story = STORY, ac = 5, tags = { "native" } }, function(t)
+		-- At start the executable extracts its native libraries to `~/.cache/neoc/native/<sha256>/`, reaches each at its path in the app...
 		local sandbox = t.sandbox()
 		local libs = t.native_libs()
 		local folder = app(sandbox, nil, {
-			["main.luau"] = 'print(require("hello_native").add(1, 1))\nprint(package.cpath)',
+			["main.luau"] = 'print(require("./hello_native").add(1, 1))\nprint(package.cpath)',
 			["neoc.json"] = '{ "allow": ["hello_native"] }',
 		})
 		sandbox:putNative(libs:good(), nil, "app")
@@ -175,8 +189,7 @@ return function(spec)
 			table.insert(names, e.name)
 		end
 		spec.eq(names, { "hello_native." .. native.ext() })
-		local cpath = spec.lines(res.stdout)[2]
-		spec.startsWith(cpath, extracted, cpath)
+		spec.eq(spec.lines(res.stdout), { "2", "nil" }, res) -- no search path: the library is reached at its path
 	end)
 
 	spec.test("the extracted libraries abi is checked at start", {

@@ -4,9 +4,9 @@ name = "fast_hash"
 version = "0.1.0"
 edition = "2024"
 
-# The lib name is the Lua module name: require("fast_hash") looks for libfast_hash.dylib (.so on Linux) on
-# package.cpath (example.luau puts cargo's output there), and calls the luaopen_fast_hash that
-# neoc_module::module!(fast_hash, api) in src/lib.rs makes. Keep the three in sync.
+# The lib name is the Lua module name: cargo writes libfast_hash.dylib (.so on Linux), which .luaurc names as the alias
+# @fast_hash, and require("@fast_hash") calls the luaopen_fast_hash that neoc_module::module!(fast_hash, api) in src/lib.rs makes.
+# Keep the three in sync.
 [lib]
 name = "fast_hash"
 crate-type = ["cdylib"]

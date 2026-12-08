@@ -7,7 +7,7 @@ description = "kit_example: the smallest module the neoc module kit can spec and
 publish = false
 
 [lib]
-# The library, its luaopen_kit_example entry and require("kit_example") share this name.
+# The library, its luaopen_kit_example entry and require("@kit_example") share this name.
 name = "kit_example"
 crate-type = ["cdylib", "rlib"]   # rlib: the unit tests, unit benches and coverage-units link it
 

@@ -1,7 +1,7 @@
 # neoc
 
 `neoc run` runs Lua (Luau) scripts on the neoc runtime: a curated standard library behind `require("@neoc/fs")` and
-`require("@neoc/http")`, and native modules (Rust crates built and distributed separately, on `package.cpath`). Unsafe
+`require("@neoc/http")`, and native modules (Rust crates built and distributed separately, required through a `.luaurc` alias). Unsafe
 Lua globals are stripped, and, as under Deno, a script loads **only the modules it was allowed**. Pure Luau needs
 nothing.
 
@@ -39,8 +39,8 @@ never overwrites a file. The name is the folder's unless `--name` says otherwise
 | --- | --- | --- |
 | `app` | `main.luau`, `greet.luau`, `greet.test.lua`, `neoc.json` (`{ "allow": [] }`), `.luaurc` (strict), `README.md` | `neoc run main.luau` |
 | `luau-lib` | `<module>.luau` (or a `<module>/init.luau` folder), `example.luau`, `<module>.test.lua`, `neoc.json`, `.luaurc`, `README.md` | `neoc run example.luau` |
-| `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (`allow`), `example.luau` (points `package.cpath` at cargo's output), `README.md` | `cargo build --release`, then `neoc run example.luau` |
-| `app-rust` | `main.luau` (points `package.cpath` at cargo's output), `neoc.json`, `.cargo/config.toml`, `README.md`, and the `rust-lib` crate in `rust/` | `cargo build --release --manifest-path rust/Cargo.toml`, then `neoc run main.luau` or `neoc compile` |
+| `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (`allow`), `.luaurc` (the module's alias to cargo's output), `example.luau`, `README.md` | `cargo build --release`, then `neoc run example.luau` |
+| `app-rust` | `main.luau`, `.luaurc` (the module's alias to cargo's output), `neoc.json`, `.cargo/config.toml`, `README.md`, and the `rust-lib` crate in `rust/` | `cargo build --release --manifest-path rust/Cargo.toml`, then `neoc run main.luau` or `neoc compile` |
 
 **neoc is not a Rust toolchain.** `neoc init` writes the files so that cargo works, and nothing more; it never runs
 cargo, and neither does any other command. The Rust kinds follow `dcs-studio`'s `rust-dll` template:
@@ -58,9 +58,10 @@ cargo, and neither does any other command. The Rust kinds follow `dcs-studio`'s 
   ([neoc-module-template](https://github.com/flying-dice/neoc-module-template)).
 - `.cargo/config.toml` replaces a `build.rs`: on macOS it passes `-undefined dynamic_lookup`, as the Luau C API is left to
   neoc. Cargo reads it from the folder it is run in and the ones above.
-- `example.luau` / `main.luau` begin with `package.cpath = "./target/release/lib?.dylib;./target/release/lib?.so;" .. package.cpath`
-  (`./rust/target/...` in `app-rust`; Windows is not supported): cargo's own output, so there is no copy step. A `cpath`
-  template is plain text with `?` replaced by the module name, so cargo's `lib` prefix goes in the template.
+- `.luaurc` names cargo's own output as the module's alias, `{ "aliases": { "<ident>": "./target/release/lib<ident>" } }`
+  (`./rust/target/...` in `app-rust`), so there is no copy step, and `example.luau` / `main.luau` require it as
+  `require("@<ident>")`. `require` adds this platform's extension (`.dylib` on macOS, `.so` on Linux; Windows is not
+  supported), and the module is the file's name without cargo's `lib`.
 - No `Cargo.lock` is written: cargo resolves the dependencies when it first builds.
 
 A crate scaffolded inside a checkout of this repository depends on `neoc-module` by a path relative to the crate; anywhere
@@ -71,11 +72,13 @@ else, by git, at the revision that `neoc` was built from.
 `neoc compile [dir] [--entry main.luau] [-o file]` makes one executable, `./<folder name>` by default, from pieces that are
 already built. It runs no cargo. The executable is a copy of this neoc with a payload appended (the trailer `@neoc/compile`
 writes): the app as a bundle (the entry and **every** Luau file it requires, as `neoc bundle` writes it), the modules
-`neoc.json` allows, and the **native libraries** among them (the bare names in `allow`), found on `package.cpath` (the
-`LUA_CPATH` of the run, and the templates the app's own Luau assigns to `package.cpath`) where your own
-`cargo build --release` put them. A library that is not built yet is an error that says to build it; one built for another
-neoc is refused as at run time. When the executable starts it extracts the libraries to `~/.cache/neoc/native/<sha256>/`
-(the code `neoc run app.zip` uses), puts that folder first on `package.cpath` and loads them with the usual ABI check. It needs no `neoc.json`, `target/` or Luau files
+`neoc.json` allows, and the **native libraries** among them (the bare names in `allow`), each found where the app's
+literal `require` of a path or an alias reaches it (with the `.luaurc` files that lead there), where your own
+`cargo build --release` put it. A granted library a `require` leads to but that is not built yet is refused naming the file
+looked for; one that no such `require` reaches (required by its bare name, or not at all) is refused, saying to build
+it and require it through an alias; `LUA_CPATH` is never read. One built
+for another neoc is refused as at run time. When the executable starts it extracts the libraries to
+`~/.cache/neoc/native/<sha256>/`, reaches each at its path in the app and loads it with the usual ABI check. It needs no `neoc.json`, `target/` or Luau files
 beside it, and never asks to widen its modules; an executable built before native libraries existed still runs.
 
 ## Permissions
@@ -136,8 +139,8 @@ neoc looks for `neoc.json` in the current directory and then in each directory a
 "Allow always" updates the file it found, or creates `neoc.json` in the current directory when there is none. It keeps
 the file's other keys as they are and keeps `allow` sorted. A file that is not valid JSON, or whose `allow` is not an
 array of strings, stops the run with an error naming the file. A namespaced module name that does not exist (`@neoc/jsn`), in
-the file or in a flag, is an error that lists the closest names. A bare name is a native module, which is looked for only
-when it is required, so a misspelt one is not caught earlier.
+the file or in a flag, is an error that lists the closest names. A bare name is a native module, checked only when its
+library is required, so a misspelt one is not caught earlier.
 
 `neoc.json` is the project's permissions: `allow` is what neoc reads from a script's. A package's own `neoc.json` also names
 its entry with `"main"` (or `"entry"`), and any other key is kept as written when "allow always" rewrites the file.
@@ -177,17 +180,18 @@ Building under `-A`, or with an executable built before permissions existed, giv
 ## Your own modules
 
 `require` is Lua 5.1's, as the manual's §5.3 "Modules" describes it, and `package` is its `package` table: `loaded`,
-`preload`, `loaders`, `path`, `cpath`, `loadlib` and `seeall`. `require(name)` returns `package.loaded[name]` when it is
-there. Otherwise it asks each of `package.loaders` in turn (the preload loader, the Lua loader over `package.path`, the C
-loader over `package.cpath`, then the all-in-one loader) for a loader function, calls it with `name` and stores what it
-returns in `package.loaded` (`true` when it returns nothing). When none has one, the error lists what each tried:
+`preload`, `loaders`, `path`, `loadlib` and `seeall` (there is no `cpath`: native libraries are reached through
+aliases, below). `require(name)` returns `package.loaded[name]` when it is there. Otherwise it asks each of
+`package.loaders` in turn (the preload loader, then the Lua loader over `package.path`) for a loader function, calls it
+with `name` and stores what it returns in `package.loaded` (`true` when it returns nothing). When none has one, the error
+lists what each tried, and says how to require a native library through an alias:
 
 ```
 module 'x' not found:
 	no field package.preload['x']
 	no file './x.luau'
 	...
-	no file './x.so'
+	if 'x' is a native library, it is not found by its bare name: add { "aliases": { "x": "./path/to/libx" } } to the .luaurc of your project and require("@x"), or require it by its relative path (require("./path/to/libx"))
 ```
 
 - **Built-in modules** are `@neoc/<name>`, a mount of Luau's require-by-string that a project's own `neoc` alias never
@@ -201,17 +205,19 @@ module 'x' not found:
   from the root, whichever folder it is in. A file runs once, and a require cycle is an error (`loop or previous error loading module`).
   Files need no permission: they run in the same sandbox and can only use what was granted. A name is dotted identifiers,
   never a path (`require("../x")` says so).
-- **Native libraries** are found by `package.cpath`, which starts as `LUA_CPATH` (`;;` as above), else `./?.so;./?.dylib` (`./?.dll` on Windows, where native modules are not supported).
-  The C loader opens the library and calls `luaopen_<name>` (dots become `_`, and everything up to and including the first
-  `-` is dropped); the all-in-one loader opens the library of the name's root (`a` for `a.b`) for `luaopen_a_b`.
-  `package.loadlib(path, "luaopen_x")` opens one directly (`"*"` only links it). They run with the process's full power,
-  so they need permission like any module, **named bare**: `--allow my_lib`, `"allow": ["my_lib"]`, and the prompt says
-  `native module my_lib (my_lib.dylib)` (the file as `package.cpath` found it, with a leading `./` dropped); the policy is asked as the library is about to load, for `loadlib` too. Built-in
+- **Native libraries** are reached through an alias or a relative path, where a `.luau` file would resolve (decision
+  033): with `.luaurc` `{ "aliases": { "my_lib": "./target/release/libmy_lib" } }`, `require("@my_lib")` opens
+  `libmy_lib.so` (`.dylib` on macOS; not on Windows). A bare `require("my_lib")` never finds a library, and `LUA_CPATH`
+  changes nothing. The library's name is its file's up to the first dot, without cargo's `lib`; its entry is
+  `luaopen_<name>` (everything up to and including the first `-` is dropped). `package.loadlib(path, "luaopen_x")` opens
+  one directly (`"*"` only links it). They run with the process's full power, so they need permission like any module,
+  **named bare**: `--allow my_lib`, `"allow": ["my_lib"]`, never the alias, and the prompt says
+  `native module my_lib (my_lib.dylib)` (the file as the script reached it, with a leading `./` dropped); the policy is asked as the library is about to load, for `loadlib` too. Built-in
   names keep their namespace. A library must have been built for this neoc (`neoc_module::abi!()`): it exports
   `neoc_module_abi`, and a library built for other Luau or mlua versions is refused with an error that names both builds
   (`neoc-module/… luau/… mlua/…`) and says to rebuild against the matching `neoc-module` with `mlua` pinned to this neoc's. Not on Windows.
-- **Configuring** is the environment, as in Lua: `LUA_PATH` and `LUA_CPATH`, and assigning `package.path` / `package.cpath`
-  in the script (`package.cpath = "./target/release/lib?.so;" .. package.cpath`). `neoc.json` is not a search path: it holds `allow` (above), and a package's entry. An
+- **Configuring** Luau files is the environment, as in Lua: `LUA_PATH`, and assigning `package.path` in the script;
+  native libraries are configured by `.luaurc` aliases. `neoc.json` is not a search path: it holds `allow` (above), and a package's entry. An
   executable from `@neoc/compile` embeds only its script and resolves files and libraries at run time; `neoc compile` embeds them (above).
 
 ### Packages and bundles
@@ -221,9 +227,9 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
 - `neoc run <dir|app.zip|app.tar.gz|app.tgz>` runs the package's entry (`main.luau`, or `"main"` or `"entry"` in its
   `neoc.json`). `require` reads the package's files (`./` in `package.path` is its root; of a directory only the `.luau` and
   `.lua` files), and the modules its `neoc.json` allows are a request you confirm once (above), with the prompt for anything
-  else, as for a script. A native library in an archive is written to
-  `~/.cache/neoc/native/<sha256>/` (`$XDG_CACHE_HOME`) and goes through the native prompt; a file cargo named `lib<name>.<ext>` is
-  reached as `<name>`. Archives are limited to 64 MiB, and a package to 32 MiB of files
+  else, as for a script. A package carries no native library: one that holds a `.so`, `.dylib` or `.dll` is refused
+  before anything runs, naming the file (run the script from its folder with an alias, or `neoc compile`; an app's native
+  libraries will travel in its `.app.ntar`, NEOC-767). Archives are limited to 64 MiB, and a package to 32 MiB of files
   and 2,000 entries (a directory too); links and hidden files are skipped, and a path that is absolute or has `..` refuses the package.
 - `neoc bundle main.luau -o app.luau` writes one `.luau` file holding the script and every Luau file it requires (found by
   `package.path`, from literal `require("name")`s). `neoc run app.luau` runs it as any script: each of those files is an
@@ -260,8 +266,11 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
   `unreadable` implementation becomes `read_or_why`: return the bytes, or the reason from the read just attempted
   (`fs::read(path).map_err(...)`); with a metadata-only `exists`, a module's file is opened once, to load it.
 - `native` (`.loading_native(loader)`): a `neoc_vm::resolve::NativeLoader`, only if native code is allowed (`neoc-native`).
-- `cpath_first`: templates `package.cpath` starts with (where libraries the embedder unpacked are). `lua_path` and `lua_cpath`
-  stand in for the environment variables, for an embedder that carries its own.
+- `lua_path` stands in for `LUA_PATH`, for an embedder that carries its own. There is no library search path: a
+  native library is reached by a path or an alias through the source's `library_file`, and a bare `require("name")`
+  never finds one (its error says how to alias it). `cpath_first`, `lua_cpath`, `PackageConfig::cpath()` and
+  `resolve::DEFAULT_CPATH` are gone with `package.cpath` (NEOC-728); a source that carries libraries, such as neoc's own
+  for compiled executables, says where each is on the file system.
 
 ## Verify
 

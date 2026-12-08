@@ -112,7 +112,7 @@ What runs where:
 a dozen scratch nodes). Black box over a real node: `neocloud_bin` builds `target/debug/neocloud` (`NEOCLOUD_BIN` overrides,
 the console build is skipped); `node` (session, open API, embedded Postgres in a temp dir), `node_b` (a second node on `node`'s
 database), `auth_node` (API token), `limits_node` (1 s call, 16 MiB heap, 1 VM, 4 s idle, app domain `spec.test`), `native_node`
-(`LUA_CPATH` naming the fixture module), `source_node` + `hosts` (fake GitHub- and GitLab-shaped release hosts built in the test),
+(`LUA_CPATH` naming the fixture module, which the node must no longer read), `source_node` + `hosts` (fake GitHub- and GitLab-shaped release hosts built in the test),
 `fresh_node` (one node per test). Tests use unique app names, so they share nodes. `helpers.luau` holds `Node` (HTTP through
 `curl`), the package builders and `FakeHosts`. Ports are free ports, never 8080. Valkey and Kafka tests run only when
 `NEOCLOUD_SPEC_VALKEY_URL` / `NEOCLOUD_SPEC_KAFKA_BROKERS` name a service, otherwise they skip;

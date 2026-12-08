@@ -1,4 +1,4 @@
-//! What a Luau source says in plain text: the modules it `require`s by literal name, and where it points `package.cpath`.
+//! What a Luau source says in plain text: the modules it `require`s by literal name.
 
 use std::collections::BTreeSet;
 
@@ -102,30 +102,6 @@ pub(crate) fn package_path_assignments(source: &str) -> Vec<usize> {
         .collect()
 }
 
-/// The templates a Luau source puts on `package.cpath` by assigning a string literal to it
-/// (`package.cpath = "./target/release/lib?.so;" .. package.cpath`): the places a script looks for its own native
-/// libraries, for whoever has to find them without running it. A value built at run time can't be found.
-#[must_use]
-pub fn literal_cpath_templates(source: &str) -> Vec<String> {
-    const TARGET: &str = "package.cpath";
-    let mut found = Vec::new();
-    let mut rest = source;
-    while let Some(at) = rest.find(TARGET) {
-        rest = &rest[at + TARGET.len()..];
-        let Some(assigned) = rest.trim_start().strip_prefix('=').filter(|after| !after.starts_with('='))
-        else {
-            continue;
-        };
-        let Some(literal) = assigned.trim_start().strip_prefix(['"', '\'']) else { continue };
-        let quote = assigned.trim_start().chars().next().unwrap_or('"');
-        if let Some(end) = literal.find(quote) {
-            found
-                .extend(literal[..end].split(';').filter(|template| !template.is_empty()).map(str::to_owned));
-        }
-    }
-    found
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,16 +139,5 @@ local field = obj.require("@neoc/hex")
     fn an_assignment_to_package_path_is_found_with_its_line() {
         let source = "local p = package.path\npackage.path = './extra/?.luau;' .. package.path\nif package.path == 'x' then end\n-- package.path = 'c'\nmy.package.path = 'n'\n  package.path='z'";
         assert_eq!(package_path_assignments(source), [2, 6]);
-    }
-
-    #[test]
-    fn the_templates_a_script_gives_package_cpath_are_found() {
-        let source = "package.cpath = \"./target/release/lib?.dylib;./target/release/lib?.so;\" .. package.cpath\n\
-                      package.cpath = './native/?.so'\nif package.cpath == 'x' then end\npackage.cpath = dir .. '/?.so'";
-        assert_eq!(
-            literal_cpath_templates(source),
-            ["./target/release/lib?.dylib", "./target/release/lib?.so", "./native/?.so"]
-        );
-        assert!(literal_cpath_templates("return 1").is_empty());
     }
 }

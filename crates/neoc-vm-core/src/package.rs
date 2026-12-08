@@ -4,11 +4,14 @@
 //!   there, and otherwise asks each of `package.loaders`, in order, for a loader of `name`: a function (which
 //!   `require` calls with `name`; what it returns is stored in `package.loaded`, or `true` when it returns nothing and
 //!   stored nothing), or a string saying why not. When no loader has one, the error lists what each said.
-//! - `package.loaders`: the preload loader (`package.preload[name]`), the Lua loader (files, by `package.path`), the C
-//!   loader (native libraries, by `package.cpath`) and the all-in-one loader (the library of the name's root).
-//! - `package.path` and `package.cpath` start from `LUA_PATH` and `LUA_CPATH` (a `;;` in the value stands for the
-//!   default, see [`resolve`](crate::resolve)); a script may assign them, and the loaders use what they hold then.
-//! - `package.loadlib` and `package.seeall`.
+//! - `package.loaders`: the preload loader (`package.preload[name]`) and the Lua loader (files, by `package.path`).
+//!   There is no `package.cpath` and no lookup of a native library by a bare name: a native library is a module of
+//!   require-by-string, reached through a `.luaurc` alias or a relative path (decision 033). A bare name no loader
+//!   finds says how to add the alias, in case it is a library, where libraries can load at all. Neither `LUA_CPATH`
+//!   nor anything a script does brings the C or all-in-one loader back: they are gone (NEOC-728).
+//! - `package.path` starts from `LUA_PATH` (a `;;` in the value stands for the default, see
+//!   [`resolve`](crate::resolve)); a script may assign it, and the Lua loader uses what it holds then.
+//! - `package.loadlib` (a library by its path) and `package.seeall`.
 //!
 //! The runtime's own modules are the `@neoc` mount of Luau's require-by-string (`@neoc/fs`, see
 //! [`luau_require`](crate::luau_require)), not entries of `package.preload`. Where `require` finds files
@@ -35,8 +38,8 @@ use crate::modules::{
     policy,
 };
 use crate::resolve::{
-    DEFAULT_CPATH, DEFAULT_PATH, MemorySource, ModuleSource, NativeLoader, expand, initial_path,
-    luaopen_symbol, normalize, not_a_file_name, templates,
+    DEFAULT_PATH, MemorySource, ModuleSource, NativeLoader, expand, initial_path, luaopen_symbol, normalize,
+    not_a_file_name, templates,
 };
 
 /// The names of the libraries the engine opens, which `package.loaded` holds from the start.
@@ -54,14 +57,10 @@ pub struct PackageConfig {
     pub policy: Option<Arc<dyn RequirePolicy>>,
     /// Where the Lua loader reads files from; `./` in `package.path` is this source's root.
     pub source: Arc<dyn ModuleSource>,
-    /// What the C loaders open libraries with; with none, no library is ever found.
+    /// What native libraries are opened with; with none, no library is ever found.
     pub native: Option<Arc<dyn NativeLoader>>,
     /// The value of `LUA_PATH`, for an embedder that carries its own environment; `None` reads the process's.
     pub lua_path: Option<String>,
-    /// The value of `LUA_CPATH`, likewise.
-    pub lua_cpath: Option<String>,
-    /// Templates `package.cpath` starts with, before `LUA_CPATH` or its default: where libraries the embedder unpacked are.
-    pub cpath_first: Vec<String>,
 }
 
 impl Default for PackageConfig {
@@ -72,8 +71,6 @@ impl Default for PackageConfig {
             source: Arc::new(MemorySource::default()),
             native: None,
             lua_path: None,
-            lua_cpath: None,
-            cpath_first: Vec::new(),
         }
     }
 }
@@ -113,17 +110,6 @@ impl PackageConfig {
     pub fn path(&self) -> String {
         let variable = self.lua_path.clone().or_else(|| ::std::env::var("LUA_PATH").ok());
         initial_path(variable.as_deref(), DEFAULT_PATH)
-    }
-
-    /// The initial `package.cpath`: the templates of `cpath_first`, then `LUA_CPATH` or the default.
-    #[must_use]
-    pub fn cpath(&self) -> String {
-        let variable = self.lua_cpath.clone().or_else(|| ::std::env::var("LUA_CPATH").ok());
-        let mut cpath = self.cpath_first.join(";");
-        if !cpath.is_empty() {
-            cpath.push(';');
-        }
-        cpath + &initial_path(variable.as_deref(), DEFAULT_CPATH)
     }
 }
 
@@ -184,7 +170,6 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     lua.set_named_registry_value(BUILT_INS, built_ins)?;
     package.raw_set("preload", preload)?;
     package.raw_set("path", config.path())?;
-    package.raw_set("cpath", config.cpath())?;
     let loaders = lua.create_table()?;
     let natives = Arc::new(Natives { native: config.native.clone(), policy: config.policy.clone() });
     let preload_loader = preload_loader(lua, &package)?;
@@ -192,8 +177,8 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     lua.set_named_registry_value(PRELOAD_PACKAGE, &package)?;
     loaders.raw_push(preload_loader)?;
     loaders.raw_push(lua_loader(lua, &package, config.source.clone())?)?;
-    loaders.raw_push(c_loader(lua, &package, &natives)?)?;
-    loaders.raw_push(all_in_one_loader(lua, &package, &natives)?)?;
+    // a bare name reaches no library (decision 033): say how to reach one, where libraries can load at all
+    lua.set_named_registry_value(ALIAS_ADVICE, natives.native.is_some())?;
     package.raw_set("loaders", loaders)?;
     package.raw_set("loadlib", loadlib(lua, &natives)?)?;
     package.raw_set("seeall", seeall(lua, globals.clone())?)?;
@@ -224,6 +209,10 @@ const PRELOAD_LOADER: &str = "neoc.package.preload_loader";
 /// The registry key of the `package` that loader was made with, whose `preload` it reads, whichever `package` the
 /// `require` that asks it was given.
 const PRELOAD_PACKAGE: &str = "neoc.package.preload_package";
+
+/// Whether a bare name no loader found is told how to reach a native library through an alias: where libraries can
+/// load.
+const ALIAS_ADVICE: &str = "neoc.package.alias_advice";
 
 /// The loader of the built-in module `name` (`@neoc/fs`) the engine offers, which the `@neoc` mount of the resolver
 /// calls: it asks the policy, then gives the module's one table. `None` when the engine does not offer it.
@@ -370,7 +359,7 @@ fn not_a_file(lua: &Lua, name: &str) -> mlua::Result<Value> {
     Ok(Value::Nil)
 }
 
-/// What the C loaders and `loadlib` open libraries with, and who may.
+/// What require-by-string and `loadlib` open libraries with, and who may.
 pub(crate) struct Natives {
     native: Option<Arc<dyn NativeLoader>>,
     policy: Option<Arc<dyn RequirePolicy>>,
@@ -383,7 +372,7 @@ impl Natives {
     }
 
     /// The loader of the library `file` that require-by-string found by a path or an alias, at `opened` on the file
-    /// system (the path itself, or where a package's library was extracted): the permission for the library's name
+    /// system (the path itself, or where a compiled executable's library was extracted): the permission for the library's name
     /// ([`module_of_file`], shown with `file` as the script reached it) and the native loader's opening of `opened`
     /// (the ABI check) come first, then the module's own `luaopen_<name>` is called with that name. What it returns is
     /// the value of the `require`.
@@ -408,19 +397,6 @@ impl Natives {
         })
     }
 
-    /// The first library `cpath` names for `name`, or the lines saying where there was none.
-    fn find(&self, cpath: &str, name: &str) -> Result<String, String> {
-        let mut tried = String::new();
-        for template in templates(cpath) {
-            let file = expand(template, name);
-            if self.native.as_ref().is_some_and(|native| native.exists(&normalize(&file))) {
-                return Ok(normalize(&file));
-            }
-            let _ = write!(tried, "\n\tno file '{file}'");
-        }
-        Err(tried)
-    }
-
     /// Whether the library `file` may load as `module`, at the `require` or `loadlib` being run.
     fn permit(&self, lua: &Lua, module: &str, file: &str) -> mlua::Result<()> {
         if let Some(policy) = &self.policy {
@@ -431,47 +407,6 @@ impl Natives {
         }
         Ok(())
     }
-
-    /// The function `luaopen_` of `name` in `file`, as a loader returns it, or what to say when the library has none.
-    fn entry(&self, lua: &Lua, name: &str, file: &str) -> mlua::Result<Value> {
-        self.permit(lua, name, file)?;
-        let native = self
-            .native
-            .as_ref()
-            .ok_or_else(|| mlua::Error::runtime("native libraries are not available here"))?;
-        match native.open(lua, file, &luaopen_symbol(name))? {
-            Some(function) => Ok(Value::Function(function)),
-            None => message(lua, &format!("\n\tno module '{name}' in file '{file}'")),
-        }
-    }
-}
-
-fn c_loader(lua: &Lua, package: &Table, natives: &Arc<Natives>) -> mlua::Result<Function> {
-    let (package, natives) = (package.clone(), natives.clone());
-    lua.create_function(move |lua, name: String| {
-        if not_a_file_name(&name) {
-            return not_a_file(lua, &name);
-        }
-        match natives.find(&string_of(&package, "cpath")?, &name) {
-            Ok(file) => natives.entry(lua, &name, &file),
-            Err(tried) => message(lua, &tried),
-        }
-    })
-}
-
-/// The library of the name's root (`a` for `a.b.c`) opened for the function of the whole name.
-fn all_in_one_loader(lua: &Lua, package: &Table, natives: &Arc<Natives>) -> mlua::Result<Function> {
-    let (package, natives) = (package.clone(), natives.clone());
-    lua.create_function(move |lua, name: String| {
-        let Some((root, _)) = name.split_once('.') else { return Ok(Value::Nil) };
-        if not_a_file_name(&name) {
-            return Ok(Value::Nil);
-        }
-        match natives.find(&string_of(&package, "cpath")?, root) {
-            Ok(file) => natives.entry(lua, &name, &file),
-            Err(tried) => message(lua, &tried),
-        }
-    })
 }
 
 /// The module a library file is named for: its name up to the first dot, without the `lib` cargo puts in front
@@ -952,6 +887,19 @@ fn built_in_by_name(lua: &Lua, name: &str) -> Option<mlua::Result<Value>> {
     Some(Err(crate::modules::unknown_module(&name, &known)))
 }
 
+/// What to say of a bare name no loader found (`require("my_lib")`), in case it is a native library: there is no
+/// lookup of a library by a bare name (decision 033), so say how to reach it through an alias or a path. Nothing for a
+/// name that cannot be a file's (`@neoc/x`, `a:b`) or is a path.
+fn alias_advice(name: &str) -> Option<String> {
+    (!not_a_file_name(name) && !name.starts_with(['@', '.'])).then(|| {
+        format!(
+            "if '{name}' is a native library, it is not found by its bare name: add {{ \"aliases\": {{ \"{name}\": \
+             \"./path/to/lib{name}\" }} }} to the .luaurc of your project and require(\"@{name}\"), or require it by its \
+             relative path (require(\"./path/to/lib{name}\"))"
+        )
+    })
+}
+
 /// Finds the loader of `name` among `package.loaders`.
 fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function> {
     let loaders = table_of(package, "loaders")?;
@@ -965,6 +913,11 @@ fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function>
     loop {
         match loaders.get::<Value>(index)? {
             Value::Nil => {
+                let advise = lua.named_registry_value::<Option<bool>>(ALIAS_ADVICE)?.unwrap_or(false);
+                if let Some(advice) = alias_advice(name).filter(|_| advise) {
+                    let _ = write!(said, "\n\t{advice}");
+                    tried.push(advice);
+                }
                 if let Some(advice) = policy(lua).and_then(|policy| policy.not_found(name)) {
                     let _ = write!(said, "\n\t{advice}");
                     tried.push(advice);
@@ -1297,12 +1250,7 @@ mod tests {
     }
 
     fn config(source: &[(&str, &str)]) -> PackageConfig {
-        PackageConfig {
-            lua_path: Some(";;".to_owned()),
-            lua_cpath: Some(";;".to_owned()),
-            ..PackageConfig::default()
-        }
-        .reading(files(source))
+        PackageConfig { lua_path: Some(";;".to_owned()), ..PackageConfig::default() }.reading(files(source))
     }
 
     fn run(config: &PackageConfig, main: &str) -> mlua::Result<String> {
@@ -1512,34 +1460,27 @@ mod tests {
     }
 
     #[test]
-    fn package_has_what_the_manual_lists() {
+    fn package_has_what_the_manual_lists_but_no_bare_name_lookup_of_a_library() {
         let out = run(
-            &config(&[]),
+            &config(&[]).loading_native(Arc::new(Fake(Vec::new()))),
             r#"
             local names = {}
-            for _, key in ipairs({ "loaded", "preload", "loaders", "path", "cpath", "loadlib", "seeall" }) do
+            for _, key in ipairs({ "loaded", "preload", "loaders", "path", "loadlib", "seeall" }) do
                 if package[key] == nil then table.insert(names, key) end
             end
             return table.concat(names, ",") .. "|" .. #package.loaders .. "|" .. type(package.loaded.string)
+                .. "|" .. tostring(package.cpath)
             "#,
         );
-        assert_eq!(out.unwrap(), "|4|table");
+        assert_eq!(out.unwrap(), "|2|table|nil");
     }
 
     #[test]
-    fn the_initial_paths_come_from_lua_path_and_lua_cpath_with_the_default_where_there_is_a_double_semicolon()
-    {
-        let config = PackageConfig {
-            lua_path: Some("vendor/?.luau;;".to_owned()),
-            lua_cpath: Some("native/?.so".to_owned()),
-            ..PackageConfig::default()
-        };
-        let out = run(&config, "return package.path .. '|' .. package.cpath").unwrap();
-        assert_eq!(out, format!("vendor/?.luau;{DEFAULT_PATH};|native/?.so"));
-        let default =
-            PackageConfig { cpath_first: vec!["/cache/?.so".to_owned()], ..PackageConfig::default() };
-        // the process's own LUA_PATH decides the rest, so only what is ours is checked
-        assert!(run(&default, "return package.cpath").unwrap().starts_with("/cache/?.so;"));
+    fn the_initial_path_comes_from_lua_path_with_the_default_where_there_is_a_double_semicolon() {
+        let config =
+            PackageConfig { lua_path: Some("vendor/?.luau;;".to_owned()), ..PackageConfig::default() };
+        let out = run(&config, "return package.path").unwrap();
+        assert_eq!(out, format!("vendor/?.luau;{DEFAULT_PATH};"));
     }
 
     #[test]
@@ -1597,20 +1538,17 @@ mod tests {
 
     #[test]
     fn a_missing_module_lists_what_every_loader_tried() {
-        let config = config(&[]);
+        let config = config(&[]).loading_native(Arc::new(Fake(Vec::new())));
         let error = run(&config, "return require('zzz.y')").unwrap_err().to_string();
-        // The native loader tries the platform's library names (DEFAULT_CPATH): .so and .dylib on Unix, .dll elsewhere.
-        #[cfg(unix)]
-        let native = ["\n\tno file './zzz/y.so'", "\n\tno file './zzz/y.dylib'", "\n\tno file './zzz.so'"];
-        #[cfg(not(unix))]
-        let native = ["\n\tno file './zzz/y.dll'", "\n\tno file './zzz.dll'"];
-        let mut wanted = vec![
+        // no library is looked for by a bare name: the last line says how to reach one through an alias or a path
+        let wanted = [
             "module 'zzz.y' not found:",
             "\n\tno field package.preload['zzz.y']",
             "\n\tno file './zzz/y.luau'",
             "\n\tno file './zzz/y/init.lua'",
+            "\n\tif 'zzz.y' is a native library, it is not found by its bare name",
         ];
-        wanted.extend(native);
+        assert!(!error.contains(".so'") && !error.contains(".dylib'"), "{error}");
         let at = |part: &str| error.find(part).unwrap_or_else(|| panic!("{part:?} is not in {error}"));
         assert!(wanted.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{error}");
     }
@@ -1627,7 +1565,7 @@ mod tests {
                 Some("build it first".to_owned())
             }
         }
-        let config = config(&[]).policed(Arc::new(Advises));
+        let config = config(&[]).policed(Arc::new(Advises)).loading_native(Arc::new(Fake(Vec::new())));
         // a loader of the script's own, first, says a `no field` line of its own with no leading line break
         let script = "table.insert(package.loaders, 1, function(name) return \"no field 'basee64' in the registry\" end) \
                       return require('basee64')";
@@ -1637,7 +1575,7 @@ mod tests {
         };
         assert_eq!(not_found.name, "basee64");
         assert_eq!(not_found.hint, Hint { meant: None, available: Some("@neoc/<name>".to_owned()) });
-        // the script's loader, the Luau files, the platform's libraries (`.so`, `.dylib` or `.dll`), the advice
+        // the script's loader, the Luau files, how to reach a library through an alias, the policy's advice
         let tried = &not_found.tried;
         assert_eq!(
             tried[..5],
@@ -1649,10 +1587,8 @@ mod tests {
                 "no file './basee64/init.lua'"
             ]
         );
-        assert!(
-            tried[5..tried.len() - 1].iter().all(|line| line.starts_with("no file './basee64.")),
-            "{tried:?}"
-        );
+        assert_eq!(tried.len(), 7, "{tried:?}");
+        assert!(tried[5].starts_with("if 'basee64' is a native library"), "{tried:?}");
         assert_eq!(tried.last().map(String::as_str), Some("build it first"));
         // and it reads as it did: what each loader said, as it said it, the preload loader's line included
         let text = not_found.to_string();
@@ -1660,7 +1596,8 @@ mod tests {
             text.starts_with(
                 "runtime error: module 'basee64' not found:no field 'basee64' in the registry\n\tno field \
                  package.preload['basee64'] available: @neoc/<name>\n\tno file './basee64.luau'\n\tno file \
-                 './basee64.lua'\n\tno file './basee64/init.luau'\n\tno file './basee64/init.lua'\n\tno file"
+                 './basee64.lua'\n\tno file './basee64/init.luau'\n\tno file './basee64/init.lua'\n\tif 'basee64' \
+                 is a native library"
             ) && text.ends_with("\n\tbuild it first"),
             "{text}"
         );
@@ -1876,37 +1813,57 @@ mod tests {
         }
     }
 
+    /// An engine that loads `libraries` ([`Fake`]), with no files of its own.
     fn native(libraries: Vec<(&'static str, &'static [&'static str])>) -> PackageConfig {
-        PackageConfig { lua_cpath: Some("lib/?.so;./?.so".to_owned()), ..config(&[]) }
-            .loading_native(Arc::new(Fake(libraries)))
+        config(&[]).loading_native(Arc::new(Fake(libraries)))
     }
 
+    /// A bare name never reaches a library, wherever one of that name is: not by `LUA_CPATH`, not by a `package.cpath`
+    /// the script assigns (there is no C or all-in-one loader). The error says
+    /// how to reach it through an alias or a path instead. A name that cannot be a file's, or a path, gets no such
+    /// advice, and neither does an engine that loads no library at all.
     #[test]
-    fn the_c_loader_searches_cpath_and_calls_luaopen_with_the_name() {
-        let config = native(vec![("lib/fast.so", &["luaopen_fast"]), ("lib/a/b.so", &["luaopen_a_b"])]);
-        assert_eq!(run(&config, "return require('fast')").unwrap(), "lib/fast.so:luaopen_fast(fast)");
-        assert_eq!(run(&config, "return require('a.b')").unwrap(), "lib/a/b.so:luaopen_a_b(a.b)");
-    }
-
-    #[test]
-    fn the_hyphen_rule_drops_everything_up_to_the_first_hyphen() {
-        let config = native(vec![("lib/v2-my.so", &["luaopen_my"])]);
-        assert_eq!(run(&config, "return require('v2-my')").unwrap(), "lib/v2-my.so:luaopen_my(v2-my)");
-    }
-
-    #[test]
-    fn the_all_in_one_loader_opens_the_roots_library_for_the_whole_name() {
-        let config = native(vec![("lib/a.so", &["luaopen_a_b_c"])]);
-        assert_eq!(run(&config, "return require('a.b.c')").unwrap(), "lib/a.so:luaopen_a_b_c(a.b.c)");
-        let error = run(&config, "return require('a.b.d')").unwrap_err().to_string();
-        assert!(error.contains("no module 'a.b.d' in file 'lib/a.so'"), "{error}");
-    }
-
-    #[test]
-    fn a_native_library_is_never_found_where_no_loader_was_given() {
+    fn a_bare_name_never_finds_a_library_and_says_how_to_alias_it() {
+        let config = with_libraries(
+            &[("main.luau", "")],
+            vec![
+                ("fast.so", &["luaopen_fast"]),
+                ("./fast.so", &["luaopen_fast"]),
+                ("lib/fast.so", &["luaopen_fast"]),
+            ],
+        );
         let error =
-            run(&config(&[]), "package.cpath = 'lib/?.so' return require('x')").unwrap_err().to_string();
-        assert!(error.contains("no file 'lib/x.so'"), "{error}");
+            run(&config, "package.cpath = './?.so;lib/?.so' return require('fast')").unwrap_err().to_string();
+        assert!(!error.contains("luaopen"), "{error}");
+        assert!(
+            error.contains(
+                r#"if 'fast' is a native library, it is not found by its bare name: add { "aliases": { "fast": "./path/to/libfast" } } to the .luaurc of your project and require("@fast"), or require it by its relative path (require("./path/to/libfast"))"#
+            ),
+            "{error}"
+        );
+        assert_eq!(alias_advice("@neoc/fs"), None);
+        assert_eq!(alias_advice("a:b"), None);
+        assert_eq!(alias_advice("./x"), None);
+        let error = run(&self::config(&[]), "return require('fast')").unwrap_err().to_string();
+        assert!(!error.contains("native library"), "{error}");
+    }
+
+    /// Nothing a script does brings the bare-name lookup back: `package.cpath` is not there to assign, assigning it
+    /// is only a field of a table, and a dotted name finds no library of its root (the all-in-one loader is gone).
+    #[test]
+    fn a_script_cannot_bring_the_bare_name_lookup_back() {
+        let config = native(vec![("lib/fast.so", &["luaopen_fast"]), ("lib/a.so", &["luaopen_a_b"])]);
+        assert_eq!(
+            run(&config, "return tostring(package.cpath) .. '|' .. #package.loaders").unwrap(),
+            "nil|2"
+        );
+        for script in [
+            "package.cpath = 'lib/?.so' return require('fast')",
+            "package.cpath = 'lib/?.so;;' return require('a.b')",
+        ] {
+            let error = run(&config, script).unwrap_err().to_string();
+            assert!(!error.contains("luaopen") && error.contains("is not found by its bare name"), "{error}");
+        }
     }
 
     /// The library file `lib/<stem>` as this platform names it.
@@ -2091,9 +2048,12 @@ mod tests {
                 Err(format!("{module} ({file}) is refused"))
             }
         }
+        let fast = library_file("fast");
+        let config =
+            with_libraries(&[("lib/x.luau", "")], vec![(fast, &["luaopen_fast"])]).policed(Arc::new(Never));
+        let error = run(&config, "return require('./lib/fast')").unwrap_err().to_string();
+        assert!(error.contains(&format!("fast ({fast}) is refused")), "{error}");
         let config = native(vec![("lib/fast.so", &["luaopen_fast"])]).policed(Arc::new(Never));
-        let error = run(&config, "return require('fast')").unwrap_err().to_string();
-        assert!(error.contains("fast (lib/fast.so) is refused"), "{error}");
         let error =
             run(&config, "return package.loadlib('lib/fast.so', 'luaopen_fast')").unwrap_err().to_string();
         assert!(error.contains("fast (lib/fast.so) is refused"), "{error}");

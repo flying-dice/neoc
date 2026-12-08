@@ -334,14 +334,15 @@ impl RequirePolicy for Permissions {
         self.decide(module, Some(file), site)
     }
 
-    /// A bare name the person allowed that no library answers to is a native module that is probably not built yet.
+    /// A bare name the person allowed that nothing answers to is a native module, probably not built yet or not
+    /// required through its alias (the core says how to add the alias).
     fn not_found(&self, module: &str) -> Option<String> {
         (self.context == Context::Run
             && !neoc_vm::modules::is_scoped(module)
             && self.lock().granted.contains(module)).then(|| {
             format!(
-                "{module} is allowed, but no library of that name was found above. If it is a Rust module, build it first \
-                 with `cargo build --release` in its crate"
+                "{module} is allowed as a native module: if it is a Rust module, build it first with \
+                 `cargo build --release` in its crate"
             )
         })
     }

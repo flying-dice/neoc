@@ -12,10 +12,11 @@
 //! The sandbox (the standard tier):
 //! - **modules:** only the catalog's (`neocloud_domain::apis::OFFERED`: `neocloud:*`, `std:*`, `lib:*`), and of those
 //!   only what the app declares and has been granted (zero trust: with no grants an app can `require` nothing). No
-//!   filesystem, processes, raw sockets or host environment. The operator's native modules (`native`) are granted the same way.
+//!   filesystem, processes, raw sockets or host environment. No native module loads: the node no longer installs
+//!   them from its `LUA_CPATH`, and an app will carry its own in its `.app.ntar` (NEOC-768; see `native`).
 //! - **files:** an app `require`s its own Luau files by name (`require("lib.slug")` is `lib/slug.luau`), through
-//!   `package.path` over the app's files in memory (`./` is the app's root): no file system, and no native library but
-//!   the operator's, which `package.cpath` finds only when the app has been granted it.
+//!   `package.path` over the app's files in memory (`./` is the app's root): no file system, and no native library (an
+//!   app VM has no native loader).
 //! - **time:** every call has a budget. A busy loop is stopped by Luau's interrupt; a call stuck waiting is
 //!   abandoned at the deadline.
 //! - **memory:** each VM's heap is capped; an allocation past it raises in the script.
@@ -277,18 +278,11 @@ fn explain_ungranted(lua: &Lua, app: &str, granted: &[&str]) -> mlua::Result<()>
     lua.globals().set("require", wrap.call::<mlua::Function>((check, require, resource))?)
 }
 
-/// What an app's `require` offers: the built-in modules it is granted (`allowed`), its own files from the bundle, and
-/// the operator's native libraries, loadable only when `granted`.
-fn app_package(
-    app: &str,
-    bundle: &Bundle,
-    allowed: &[&str],
-    granted: &BTreeSet<String>,
-    native: &NativeModules,
-) -> PackageConfig {
+/// What an app's `require` offers: the built-in modules it is granted (`allowed`) and its own files from the bundle. No
+/// native loader: no native library loads in an app VM (see `native`).
+fn app_package(bundle: &Bundle, allowed: &[&str]) -> PackageConfig {
     let files = bundle.files.iter().map(|(path, text)| (path.clone(), text.clone().into_bytes()));
-    let config = PackageConfig::default().allowing(allowed).reading(Arc::new(MemorySource::new(files)));
-    if native.is_empty() { config } else { config.loading_native(native.loader_for(app, granted)) }
+    PackageConfig::default().allowing(allowed).reading(Arc::new(MemorySource::new(files)))
 }
 
 /// Run `call` under `budget`: the interrupt stops busy script code at the deadline, the timeout abandons a call
@@ -340,14 +334,15 @@ impl Vm {
         platform: Arc<Platform>,
     ) -> anyhow::Result<Self> {
         let bundle = resources.bundle.clone();
-        // a native module is the operator's, and each node has its own: the app can't run where it is missing
+        // no native module loads on a node until the `.app.ntar` carries it (NEOC-768): an app granted one can't run
         let missing: Vec<&String> =
             platform.native.missing(bundle.apis.iter().filter(|module| granted.contains(*module)));
         if !missing.is_empty() {
             let names = missing.iter().map(|m| m.as_str()).collect::<Vec<_>>().join(", ");
             let message = format!(
-                "{app}@{revision} can't load on node {}: native module {names} is granted but not installed here (install it where the node's LUA_CPATH names, on every node)",
-                platform.node
+                "{app}@{revision} can't load on node {}: native module {names} is granted, and {}",
+                platform.node,
+                crate::native::NOT_YET
             );
             platform.logs.write(app, revision, &platform.node, "error", message.clone());
             anyhow::bail!(message);
@@ -355,7 +350,7 @@ impl Vm {
         let deadline = Arc::new(AtomicU64::new(0));
         let allowed: Vec<&str> =
             apis::OFFERED.iter().map(|offered| offered.name).filter(|name| granted.contains(*name)).collect();
-        let package = app_package(app, &bundle, &allowed, granted, &platform.native);
+        let package = app_package(&bundle, &allowed);
         let (lua, life) = sandboxed_engine(&package, platform.vm_memory_bytes, &deadline)?;
         neoc_vm::package::install_yielding_require(&lua)?;
         explain_ungranted(&lua, app, &allowed)?;
@@ -843,10 +838,7 @@ mod tests {
     }
 
     fn run(bundle: &Bundle, main: &str) -> mlua::Result<String> {
-        let config = PackageConfig {
-            lua_path: Some(";;".to_owned()),
-            ..app_package("notes", bundle, &[], &BTreeSet::new(), &NativeModules::default())
-        };
+        let config = PackageConfig { lua_path: Some(";;".to_owned()), ..app_package(bundle, &[]) };
         let (lua, _life) = sandboxed_engine(&config, 64 << 20, &Arc::new(AtomicU64::new(0))).unwrap();
         lua.load(main).set_name("main.luau").eval::<String>()
     }
@@ -919,9 +911,9 @@ mod tests {
             let error = run(&app, &format!("return require({name:?})")).unwrap_err().to_string();
             assert!(error.contains("not found"), "{name}: {error}");
         }
-        // no operator-installed native modules: there is no native loader at all, whatever the app does to `package.cpath`
+        // no native module loads in an app VM: there is no native loader at all, whatever the app does to `package.cpath`
         let error = run(&app, "package.cpath = './?.so' return require('x')").unwrap_err().to_string();
-        assert!(error.contains("module 'x' not found") && error.contains("no file './x.so'"), "{error}");
+        assert!(error.contains("module 'x' not found") && !error.contains("x.so"), "{error}");
     }
 
     /// A Luau file that is there on the host, beside the node, is not one the app can load: not by an absolute alias the
@@ -1178,7 +1170,7 @@ mod tests {
             vm_memory_bytes: 64 << 20,
             adapters: Value::Null,
             adapter_validator: ports.clone(),
-            native: Arc::new(NativeModules::default()),
+            native: Arc::new(NativeModules),
         });
         let resources = Resources { bundle: Arc::new(bundle), host: ports };
         let loaded = Vm::load(

@@ -1,9 +1,9 @@
 //! Loading native modules: a shared library that exports `luaopen_<name>` (an mlua `#[lua_module]`) and
 //! `neoc_module_abi` (`neoc_module::abi!()`).
 //!
-//! This is the only place neoc opens a library. It implements [`NativeLoader`], which the C loaders and
-//! `package.loadlib` of `neoc-vm-core` open libraries with; an embedder that forbids native code never constructs a
-//! [`DynamicLoader`]. Where the names of the files come from (`package.cpath`), and the `luaopen_` naming, are the core's.
+//! This is the only place neoc opens a library. It implements [`NativeLoader`], which `require` (through an alias or a
+//! path) and `package.loadlib` of `neoc-vm-core` open libraries with; an embedder that forbids native code never
+//! constructs a [`DynamicLoader`]. Which file a `require` reaches, and the `luaopen_` naming, are the core's.
 //!
 //! The library calls the Luau C API through symbols the host exports (`neoc`'s build script), and shares mlua's data
 //! layout with the host: that is what the ABI string says, and why a library built for another neoc is refused.

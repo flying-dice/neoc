@@ -111,7 +111,7 @@ return function(spec)
 		local sandbox = t.sandbox()
 		local native_libs = t.native_libs()
 		sandbox:putNative(native_libs:good())
-		local worker = 'print(require("hello_native").add(2, 2))'
+		local worker = 'print(require("./hello_native").add(2, 2))'
 		sandbox:write("main.luau", spawnScript(worker))
 		local res = sandbox:run({ "--allow", "@neoc/thread,hello_native", "main.luau" })
 		spec.ok(res.code == 0 and spec.trim(res.stdout) == "4", res)

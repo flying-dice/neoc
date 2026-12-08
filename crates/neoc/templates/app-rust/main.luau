@@ -1,6 +1,5 @@
--- cargo's own output first: `cargo build --release --manifest-path rust/Cargo.toml` is the only build step
-package.cpath = "./{{crate_dir}}target/release/lib?.dylib;./{{crate_dir}}target/release/lib?.so;" .. package.cpath
-
-local m = require("{{module}}")
+-- `@{{module}}` is cargo's own output, named in .luaurc: `cargo build --release --manifest-path rust/Cargo.toml` is the
+-- only build step
+local m = require("@{{module}}")
 
 print(m.greet("{{name}}"), m.version)
