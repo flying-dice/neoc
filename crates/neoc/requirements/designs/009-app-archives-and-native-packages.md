@@ -1,0 +1,89 @@
+---
+type: design
+---
+
+# App archives and native packages
+
+How [decision 040](../decisions/040-an-app-ships-as-one-ntar-per-target.md) works. [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) implements every part here except where marked.
+
+## The project manifest
+
+One file. While NeoC pins Lute v1.0.0 it is `loom.config.luau`: Loom reads `package` and ignores the rest; NeoC reads `neoc`. When NeoC moves to a newer Lute, the `neoc` fields move to that Lute's manifest.
+
+```luau
+return {
+	package = { name = "hasher", version = "1.0.0", dependencies = { hashkit = { rev = "v1.0.0", source = "…", sourceKind = "github" } } },
+	neoc = { runtime = "0.3.0", entry = "main.luau", allow = { "fast_hash" }, targets = { "linux_x64", "macos_arm64", "windows_x64" } },
+}
+```
+
+## A native package
+
+The package's own manifest adds `native`. The module author writes `module` and `alias`; releasing fills in `abi` and one entry per target.
+
+```luau
+native = {
+	module = "simd_json",           -- the library's name: what a grant names (decision 021)
+	alias = "simd_json_native",     -- the binary's alias, when the package also has Luau of its own
+	abi = "neoc-module/1 luau/740 mlua/0.12.2",
+	binaries = {
+		linux_x64 = { url = "…/neoc-simd_json-0.1.0-x86_64-unknown-linux-gnu.tar.gz", sha256 = "…" },
+		macos_arm64 = { url = "…/neoc-simd_json-0.1.0-aarch64-apple-darwin.tar.gz", sha256 = "…" },
+	},
+}
+```
+
+A binary's `url` is the library itself or the release archive NeoC's `native-module-release` workflow already writes (the library, its types and a `manifest.json` naming them). The published package holds only what users get: its Luau, its types and this manifest. Nothing is taken from the source repository.
+
+## Developing
+
+Installing uses the pinned Lute's package workflow (Loom today). It does not write aliases or fetch binaries, so one NeoC step follows it (`link` in the proof of concept):
+
+- one root `.luaurc`: each package's name points at its folder; a native package's `alias` points at its binary, without an extension; a native package with no Luau of its own is its binary under its own name. The developer's own aliases are kept. Packages find the aliases through the nearest `.luaurc`, so one file serves the app and every package.
+- the binary for this machine, checked against its checksum, under the package's `native/` folder.
+- `neoc.lock.json` beside the installer's lockfile: every native package's binaries for every target, with checksums, so a build anywhere fetches exactly these bytes.
+
+## The `.app.ntar`
+
+`<name>-<version>-<target>.app.ntar`, optionally `.gz` (`.zst` is reserved). An uncompressed tar, entries in name order with fixed times and owners, so a rebuild is byte-identical.
+
+```
+.luaurc                                      the aliases, pointing inside the archive
+main.luau, lib/…                             the app's files
+Packages/<name>@<rev>/…                      each package's Luau and types
+Packages/<name>@<rev>/native/<module>.<ext>  each native package's binary for this target
+loom.config.luau                             the project manifest
+ntar.json                                    the label
+```
+
+`ntar.json`:
+
+| Field | Meaning |
+|---|---|
+| `format` | 1 |
+| `name`, `version` | from the project manifest |
+| `target` | `linux_x64`, `linux_arm64`, `macos_arm64` or `windows_x64` |
+| `runtime`, `abi` | the NeoC release the app targets and its native ABI |
+| `entry`, `allow` | the script to run and the grants it requests |
+| `builtins` | each built-in module required, with the packages (or `app`) that require it |
+| `files` | every other file's sha256 |
+
+## Messages
+
+| When | Message |
+|---|---|
+| no binary | `fast_hash@v0.1.1 has no binary for macos_arm64 (it has: linux_x64)` |
+| Windows | `simd_json@v0.1.0: native modules are not supported on Windows (decision 009)` |
+| checksum | `fast_hash@v0.1.0 linux_x64: checksum does not match neoc.lock.json` |
+| self-contained | `fast_hash@v0.1.1 linux_x64: not self-contained, links libssl.so.3` |
+| wrong target | `this is a macos_arm64 app; this machine is linux_x64` |
+| built-in module | `this app needs @neocloud/http (used by app), which only neocloud provides` |
+| wrong kind | `hasher-1.0.0.lib.ntar is a package to install, not an app to run` |
+
+## Running
+
+The runtime reads `ntar.json`, makes the one check, asks once for `allow` (keyed by the `.ntar`'s checksum, so a compressed copy is the same app), unpacks once to a folder keyed by that checksum (native libraries load from files; [decision 014](../decisions/014-read-packages-into-memory-under-limits.md) as amended) and runs `entry`. Released neoc 0.3.0 already runs the unpacked folder unchanged.
+
+## Not in the proof of concept
+
+The Mach-O and PE link checks (only ELF's is written); NeoCloud deploying an `.app.ntar` (its label check only); `neoc compile` from an `.app.ntar`; editor types.

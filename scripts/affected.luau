@@ -98,6 +98,8 @@ local INERT = {
 	"scripts/features/steps/lockfiles_steps.luau",
 	"scripts/features/lockfiles.feature",
 	"STATUS.md",
+	-- the packaging proof of concept (decision 040): run by hand, nothing builds or tests it
+	"tooling/packaging-poc/*",
 }
 
 local KIT = "tooling/module-kit/"

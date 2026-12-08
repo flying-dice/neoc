@@ -1,0 +1,25 @@
+---
+type: story
+importance: "Must have"
+---
+
+# Ship an app for each target
+
+As an app developer, I want to name the NeoC release and the platforms I target and build once, so that I get one sealed file per platform that runs there with nothing to install and nothing to resolve.
+
+## Acceptance criteria
+
+1. The project manifest names the NeoC release the app targets, its entry, its grants and its targets (`linux_x64`, `linux_arm64`, `macos_arm64`, `windows_x64`); `neoc build` writes `dist/<name>-<version>-<target>.app.ntar` for each target, optionally gzip-compressed.
+2. The archive holds the app's files, each package's Luau and types, each native package's binary for that target, a `.luaurc` whose aliases point inside it (the project's own aliases kept) and `ntar.json` (design 009).
+3. `ntar.json` records every built-in module the app and its packages require, with the package (or `app`) that requires each; a deprecated one is warned about, naming the package.
+4. For a target, the build writes nothing and names the package and target when: a package has no binary for it; the target is `windows_x64` and the app has a native package (decision 009); a binary's checksum differs from `neoc.lock.json`; a binary is the wrong format; it was built for another ABI than the targeted NeoC's; or it links a library outside the target's system base.
+5. A pure-Luau app builds for every target, `windows_x64` included.
+6. The same inputs give a byte-identical archive.
+7. Building fetches only the binaries the lock names and never runs cargo.
+
+**Status today:** not met in neoc. Every criterion is met by the proof of concept, [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) (steps 2 to 9 of its transcript), except the Mach-O and PE link checks in 4. Jira: [NEOC-752](https://flying-dice.atlassian.net/browse/NEOC-752), [NEOC-753](https://flying-dice.atlassian.net/browse/NEOC-753).
+
+## Related
+
+- Decision: [An app ships as one `.app.ntar` per target](../decisions/040-an-app-ships-as-one-ntar-per-target.md)
+- Design: [App archives and native packages](../designs/009-app-archives-and-native-packages.md)

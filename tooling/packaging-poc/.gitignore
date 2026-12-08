@@ -1,0 +1,9 @@
+# Everything demo.sh makes: tools it fetches or builds, the local artifact host, and each app's install and output
+.cache/
+forge/
+apps/*/Packages/
+apps/*/dist/
+apps/*/loom.lock.luau
+apps/*/neoc.lock.json
+apps/*/.luaurc
+__pycache__/

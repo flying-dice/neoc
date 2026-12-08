@@ -1,0 +1,190 @@
+
+== 0. Authors release packages: only artifacts are published (package zip + one binary per target)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py release packages/fast_hash --name fast_hash --binary linux_x64=.cache/fast_hash/release/libfast_hash.so --binary macos_arm64=.cache/stub-macos.dylib
+released flying-dice/fast_hash@v0.1.0: loom.config.luau, init.luau
+  depend on it with: source = "http://127.0.0.1:8765/artifacts/flying-dice/fast_hash", rev = "v0.1.0"
+(exit 0)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py release packages/fast_hash --name fast_hash --version 0.1.1 --binary linux_x64=.cache/fast_hash_ssl/release/libfast_hash.so
+error: not releasing:
+  - linux_x64: not self-contained, links libssl.so.3
+(exit 1)
+(publishing 0.1.1 anyway, as tooling without these checks would, for step 8)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py release packages/fast_hash --name fast_hash --version 0.1.2 --binary linux_x64=.cache/stub-macos.dylib
+error: not releasing:
+  - linux_x64: binary is macho, linux_x64 needs elf
+(exit 1)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py release packages/hashkit --name hashkit
+released flying-dice/hashkit@v1.0.0: loom.config.luau, init.luau
+  depend on it with: source = "http://127.0.0.1:8765/artifacts/flying-dice/hashkit", rev = "v1.0.0"
+(exit 0)
+
+== 1. Develop: install with Loom, link, run in the project folder with plain neoc
+$ <repo>/.tools/lute-1.0.0-linux-x86_64/lute pkg install
+Resolved 2 package(s).
+  fast_hash@v0.1.0 (github, 0 dep(s))
+  hashkit@v1.0.0 (github, 1 dep(s))
+(exit 0)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py link
+linked fast_hash@v0.1.0: fast_hash for linux_x64
+wrote .luaurc (3 package alias(es)) and neoc.lock.json (1 native package(s))
+(exit 0)
+$ cat .luaurc
+{
+  "aliases": {
+    "fast_hash": "./Packages/fast_hash@v0.1.0",
+    "fast_hash_native": "./Packages/fast_hash@v0.1.0/native/fast_hash",
+    "hashkit": "./Packages/hashkit@v1.0.0"
+  }
+}
+(exit 0)
+$ <repo>/tooling/packaging-poc/.cache/neoc run --allow fast_hash main.luau
+[hasher]	{ "fingerprint": "fp:9555e8555c62dcfd",  "shard": 3}
+(exit 0)
+
+== 2. Build: one .app.ntar per declared target (Windows refused: native module, decision 009)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build
+[linux_x64] dist/hasher-1.0.0-linux_x64.app.ntar  sha256 23430a2925030629…
+[macos_arm64] dist/hasher-1.0.0-macos_arm64.app.ntar  sha256 22379a1fd257fbc6…
+[windows_x64] not writing an app for windows_x64:
+  - fast_hash@v0.1.0: native modules are not supported on Windows (decision 009)
+(exit 1)
+$ tar tf dist/hasher-1.0.0-linux_x64.app.ntar
+.luaurc
+Packages/fast_hash@v0.1.0/init.luau
+Packages/fast_hash@v0.1.0/loom.config.luau
+Packages/fast_hash@v0.1.0/native/fast_hash.so
+Packages/hashkit@v1.0.0/init.luau
+Packages/hashkit@v1.0.0/loom.config.luau
+lib/greeting.luau
+loom.config.luau
+main.luau
+ntar.json
+(exit 0)
+
+== 3. Run the Linux app as a server would: another folder, empty environment; the first run asks once
+$ env -i PATH=/usr/bin:/bin NEOC=<repo>/tooling/packaging-poc/.cache/neoc python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run <repo>/tooling/packaging-poc/apps/hasher/dist/hasher-1.0.0-linux_x64.app.ntar
+This app asks for: fast_hash
+error: not allowed (decision 019); pass --yes or answer y
+(exit 1)
+$ env -i PATH=/usr/bin:/bin NEOC=<repo>/tooling/packaging-poc/.cache/neoc python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run <repo>/tooling/packaging-poc/apps/hasher/dist/hasher-1.0.0-linux_x64.app.ntar --yes
+This app asks for: fast_hash
+[hasher]	{ "fingerprint": "fp:9555e8555c62dcfd",  "shard": 3}
+(exit 0)
+$ env -i PATH=/usr/bin:/bin NEOC=<repo>/tooling/packaging-poc/.cache/neoc python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run <repo>/tooling/packaging-poc/apps/hasher/dist/hasher-1.0.0-linux_x64.app.ntar
+[hasher]	{ "fingerprint": "fp:9555e8555c62dcfd",  "shard": 3}
+(exit 0)
+
+== 4. Wrong machine, wrong kind, a compressed copy, the same bytes on rebuild
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run dist/hasher-1.0.0-macos_arm64.app.ntar
+error: refusing to run:
+  - this is a macos_arm64 app; this machine is linux_x64
+(exit 1)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run <repo>/tooling/packaging-poc/.cache/hasher-1.0.0.lib.ntar
+error: hasher-1.0.0.lib.ntar is a package to install, not an app to run
+(exit 1)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build --target linux_x64 --compress gz
+[linux_x64] dist/hasher-1.0.0-linux_x64.app.ntar.gz  sha256 ee3162cee46fa3ae…
+(exit 0)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run dist/hasher-1.0.0-linux_x64.app.ntar.gz
+[hasher]	{ "fingerprint": "fp:9555e8555c62dcfd",  "shard": 3}
+(exit 0)
+rebuild is byte-identical: 23430a29250306290926988b6782c5e53adc9edf30b2084dbfd137268ec70aa9
+
+== 5. A deprecated built-in module is reported with the package that uses it
+$ env NEOC_DEPRECATED=@std/json python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build --target linux_x64
+  warning: @std/json is deprecated; used by app
+[linux_x64] dist/hasher-1.0.0-linux_x64.app.ntar  sha256 23430a2925030629…
+(exit 0)
+
+== 6. A pure-Luau app builds for every target, Windows included
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build
+[linux_x64] dist/greeter-1.0.0-linux_x64.app.ntar  sha256 881934183a2c86e9…
+[macos_arm64] dist/greeter-1.0.0-macos_arm64.app.ntar  sha256 d6803d732cf44fb9…
+[windows_x64] dist/greeter-1.0.0-windows_x64.app.ntar  sha256 9ff0806d2a03b59c…
+(exit 0)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run dist/greeter-1.0.0-linux_x64.app.ntar
+hello from a pure-Luau app
+(exit 0)
+
+== 7. An app that uses @neocloud/http: no host flag; neoc refuses it, NeoCloud's label check accepts it
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build
+[linux_x64] dist/pinger-1.0.0-linux_x64.app.ntar  sha256 13ce0a458654effa…
+(exit 0)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run dist/pinger-1.0.0-linux_x64.app.ntar --yes
+error: refusing to run:
+  - this app needs @neocloud/http (used by app), which only neocloud provides
+(exit 1)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run dist/pinger-1.0.0-linux_x64.app.ntar --host neocloud
+label accepted for host neocloud (POC: NeoCloud itself is not driven here)
+(exit 0)
+
+== 8. Works on my machine: fast_hash 0.1.1 links OpenSSL and has no macOS binary; the app build refuses it
+$ <repo>/.tools/lute-1.0.0-linux-x86_64/lute pkg install
+Resolved 1 package(s).
+  fast_hash@v0.1.1 (github, 0 dep(s))
+(exit 0)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py link
+linked fast_hash@v0.1.1: fast_hash for linux_x64
+wrote .luaurc (2 package alias(es)) and neoc.lock.json (1 native package(s))
+(exit 0)
+$ <repo>/tooling/packaging-poc/.cache/neoc run --allow fast_hash main.luau
+eaf06c6480b2cd11
+(exit 0)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build
+[linux_x64] not writing an app for linux_x64:
+  - fast_hash@v0.1.1 linux_x64: not self-contained, links libssl.so.3
+[macos_arm64] not writing an app for macos_arm64:
+  - fast_hash@v0.1.1 has no binary for macos_arm64 (it has: linux_x64)
+(exit 1)
+
+== 9. A tampered pin is refused
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build --target linux_x64
+[linux_x64] not writing an app for linux_x64:
+  - fast_hash@v0.1.0 linux_x64: checksum does not match neoc.lock.json
+(exit 1)
+
+== 10. simd_json as a native package, from its real v0.1.0 GitHub release (built by NeoC's release workflow)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py release-from packages/simd_json --name neoc-vnd-simd-json --github flying-dice/neoc-vnd-simd-json
+  linux_x64: neoc-simd_json-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+  linux_arm64: neoc-simd_json-0.1.0-aarch64-unknown-linux-gnu.tar.gz
+  macos_arm64: neoc-simd_json-0.1.0-aarch64-apple-darwin.tar.gz
+released flying-dice/neoc-vnd-simd-json@v0.1.0: loom.config.luau, types/simd_json.d.luau
+  depend on it with: source = "http://127.0.0.1:8765/artifacts/flying-dice/neoc-vnd-simd-json", rev = "v0.1.0"
+(exit 0)
+
+== 11. An app that uses simd_json: install from artifacts only, develop, build every target, run
+$ <repo>/.tools/lute-1.0.0-linux-x86_64/lute pkg install
+Resolved 1 package(s).
+  simd_json@v0.1.0 (github, 0 dep(s))
+(exit 0)
+$ find Packages -type f
+Packages/simd_json@v0.1.0/types/simd_json.d.luau
+Packages/simd_json@v0.1.0/loom.config.luau
+(exit 0)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py link
+linked simd_json@v0.1.0: simd_json for linux_x64
+wrote .luaurc (1 package alias(es)) and neoc.lock.json (1 native package(s))
+(exit 0)
+$ <repo>/tooling/packaging-poc/.cache/neoc run --allow simd_json main.luau
+{"name":"ada","tags":["a","b","c"]}
+(exit 0)
+$ python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py build
+[linux_x64] dist/jsonapp-1.0.0-linux_x64.app.ntar  sha256 bc62310eb487d6c2…
+[linux_arm64] dist/jsonapp-1.0.0-linux_arm64.app.ntar  sha256 fc0bb49117719707…
+[macos_arm64] dist/jsonapp-1.0.0-macos_arm64.app.ntar  sha256 71094a8d362696f9…
+[windows_x64] not writing an app for windows_x64:
+  - simd_json@v0.1.0: native modules are not supported on Windows (decision 009)
+(exit 1)
+$ tar tf dist/jsonapp-1.0.0-macos_arm64.app.ntar
+.luaurc
+Packages/simd_json@v0.1.0/loom.config.luau
+Packages/simd_json@v0.1.0/native/simd_json.dylib
+Packages/simd_json@v0.1.0/types/simd_json.d.luau
+loom.config.luau
+main.luau
+ntar.json
+(exit 0)
+$ env -i PATH=/usr/bin:/bin NEOC=<repo>/tooling/packaging-poc/.cache/neoc python3 <repo>/tooling/packaging-poc/tools/neoc_poc.py run <repo>/tooling/packaging-poc/apps/jsonapp/dist/jsonapp-1.0.0-linux_x64.app.ntar --yes
+This app asks for: simd_json
+{"name":"ada","tags":["a","b","c"]}
+(exit 0)

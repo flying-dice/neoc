@@ -274,6 +274,8 @@ test.suite("Selector", function(suite)
 			"scripts/lockfiles.test.luau",
 			"scripts/features/lockfiles.feature",
 			"scripts/features/steps/lockfiles_steps.luau",
+			"tooling/packaging-poc/demo.sh",
+			"tooling/packaging-poc/tools/neoc_poc.py",
 		} do
 			local r = run(path)
 			assert.that(not (r.rust or r.full or r.images or r.lute), path)
