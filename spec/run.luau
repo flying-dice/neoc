@@ -60,10 +60,17 @@ local function main(): number
 		elseif a == "--id" then
 			table.insert(ids, value())
 		elseif a == "--ids-file" then
-			for line in string.gmatch(proc.read(value()) .. "\n", "([^\n]*)\n") do
+			local file = value()
+			local found = 0
+			for line in string.gmatch(proc.read(file) .. "\n", "([^\n]*)\n") do
 				if line ~= "" then
 					table.insert(ids, line)
+					found += 1
 				end
+			end
+			if found == 0 then
+				print(`--ids-file {file} holds no test ids: refusing to run everything instead`)
+				return 2
 			end
 		elseif a == "--target" then
 			topts.target = value()
@@ -105,8 +112,14 @@ local function main(): number
 			end
 		end
 	end
-	if receiptsPath ~= nil and proc.exists(receiptsPath) then
-		proc.remove(receiptsPath) -- a stale record must never be read as this run's
+	if receiptsPath ~= nil then
+		-- a stale record must never be read as this run's: remove a regular file there, and nothing else (never recursively)
+		local quoted = proc.quote(receiptsPath)
+		if proc.sh(`[ -L {quoted} ] || [ -d {quoted} ]`).code == 0 then
+			print(`--receipts {receiptsPath} is a directory or a symlink: refusing to remove it, give a path for a file`)
+			return 2
+		end
+		proc.run({ "rm", "-f", receiptsPath })
 	end
 
 	local suite = suites[1]
