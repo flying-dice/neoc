@@ -17,6 +17,30 @@ Feature: Check the Windows release binary (story 036)
     Then it fails
     And it reports "neoc.exe imports libstdc++-6.dll, which Windows doesn't ship"
 
+  Scenario: A delay-loaded DLL Windows doesn't ship is refused too
+    Given a Windows binary that imports "KERNEL32.dll" and delay-loads "libgcc_s_seh-1.dll"
+    When I check its imports
+    Then it fails
+    And it reports "neoc.exe imports libgcc_s_seh-1.dll, which Windows doesn't ship"
+
+  Scenario: An import table that doesn't end is a failed inspection, not a pass
+    Given a Windows binary whose import table of "KERNEL32.dll, msvcrt.dll" has no end
+    When I check its imports
+    Then it fails
+    And it reports "cannot read its imports (the import table has no end)"
+
+  Scenario: A DLL name outside the file is a failed inspection
+    Given a Windows binary that imports "KERNEL32.dll, msvcrt.dll" with the first name outside the file
+    When I check its imports
+    Then it fails
+    And it reports "is not in any section's bytes on disk"
+
+  Scenario: A binary whose imports can't be found is refused
+    Given a Windows binary that imports nothing
+    When I check its imports
+    Then it fails
+    And it reports "cannot read its imports (none found"
+
   Scenario: A file that isn't a Windows binary is refused
     Given a file that isn't a Windows binary
     When I check its imports

@@ -29,55 +29,84 @@ local function isSystem(dll: string): boolean
 	return SYSTEM[lower] == true or string.match(lower, "^api%-ms%-win%-[%w%-]+%.dll$") ~= nil
 end
 
---- The DLL names a PE file imports, in file order; errors with "not a Windows binary" when it can't be read as one.
+--- The DLL names a PE file imports, normal and delay-loaded, in file order. Anything it can't read in full is an error,
+--- never a shorter list: every read must lie in the file and in its section's bytes on disk, each table must end with
+--- its zero entry, and each name with a NUL. Errors start with "not a Windows binary" or "cannot read its imports".
 function windowsBinary.imports(data: string): { string }
+	local function need(ok: boolean, why: string)
+		if not ok then
+			error(why, 0)
+		end
+	end
 	local function u16(at: number): number
+		need(at >= 0 and at + 2 <= #data, "not a Windows binary (truncated header)")
 		return (string.unpack("<I2", data, at + 1))
 	end
 	local function u32(at: number): number
+		need(at >= 0 and at + 4 <= #data, "not a Windows binary (truncated header)")
 		return (string.unpack("<I4", data, at + 1))
 	end
-	if #data < 64 or string.sub(data, 1, 2) ~= "MZ" then
-		error("not a Windows binary (no MZ header)", 0)
-	end
+	need(#data >= 64 and string.sub(data, 1, 2) == "MZ", "not a Windows binary (no MZ header)")
 	local pe = u32(0x3C)
-	if pe + 24 > #data or string.sub(data, pe + 1, pe + 4) ~= "PE\0\0" then
-		error("not a Windows binary (no PE signature)", 0)
-	end
+	need(pe + 24 <= #data and string.sub(data, pe + 1, pe + 4) == "PE\0\0", "not a Windows binary (no PE signature)")
 	local sections = u16(pe + 6)
 	local optionalSize = u16(pe + 20)
 	local optional = pe + 24
 	local magic = u16(optional)
-	local directories = if magic == 0x20B then optional + 112 elseif magic == 0x10B then optional + 96 else nil
-	if directories == nil then
-		error(`not a Windows binary (optional header magic 0x{string.format("%X", magic)})`, 0)
-	end
-	local importRva = u32(directories + 8)
-	if importRva == 0 then
-		return {}
-	end
+	local count = if magic == 0x20B then optional + 108 elseif magic == 0x10B then optional + 92 else nil
+	need(count ~= nil, `not a Windows binary (optional header magic 0x{string.format("%X", magic)})`)
+	local directories = (count :: number) + 4
+	local entries = u32(count :: number)
+	need(directories + entries * 8 <= optional + optionalSize, "not a Windows binary (data directories past the optional header)")
 	local table0 = optional + optionalSize
-	local function offset(rva: number): number
+	need(table0 + sections * 40 <= #data, "not a Windows binary (section table past the end of the file)")
+
+	-- The section that holds `rva` on disk: the file offset of `rva` and the end of that section's bytes in the file.
+	local function locate(rva: number): (number, number)
 		for i = 0, sections - 1 do
 			local s = table0 + i * 40
-			local virtualSize, address, rawSize, raw = u32(s + 8), u32(s + 12), u32(s + 16), u32(s + 20)
-			if rva >= address and rva < address + math.max(virtualSize, rawSize) then
-				return rva - address + raw
+			local address, rawSize, raw = u32(s + 12), u32(s + 16), u32(s + 20)
+			if rva >= address and rva < address + rawSize then
+				local stop = raw + rawSize
+				need(stop <= #data, "cannot read its imports (a section runs past the end of the file)")
+				return rva - address + raw, stop
 			end
 		end
-		error(`not a Windows binary (RVA 0x{string.format("%X", rva)} is in no section)`, 0)
+		error(`cannot read its imports (RVA 0x{string.format("%X", rva)} is not in any section's bytes on disk)`, 0)
 	end
-	local names = {}
-	local at = offset(importRva)
-	while at + 20 <= #data do
-		local nameRva = u32(at + 12)
-		if nameRva == 0 then
-			break
+	local function name(rva: number): string
+		local start, stop = locate(rva)
+		local nul = string.find(data, "\0", start + 1, true)
+		need(nul ~= nil and nul <= stop, "cannot read its imports (a DLL name has no end)")
+		local text = string.sub(data, start + 1, (nul :: number) - 1)
+		need(text ~= "", "cannot read its imports (an empty DLL name)")
+		return text
+	end
+	-- Walks a table of `size`-byte entries at `rva` until its all-zero entry, calling `each` with every other entry.
+	local function walk(rva: number, size: number, what: string, each: (number) -> ())
+		local at, stop = locate(rva)
+		while true do
+			need(at + size <= stop, `cannot read its imports (the {what} table has no end)`)
+			if string.sub(data, at + 1, at + size) == string.rep("\0", size) then
+				return
+			end
+			each(at)
+			at += size
 		end
-		local start = offset(nameRva) + 1
-		local stop = string.find(data, "\0", start, true) or (#data + 1)
-		table.insert(names, string.sub(data, start, stop - 1))
-		at += 20
+	end
+
+	local names = {}
+	if entries > 1 and u32(directories + 8) ~= 0 then
+		walk(u32(directories + 8), 20, "import", function(at)
+			table.insert(names, name(u32(at + 12)))
+		end)
+	end
+	if entries > 13 and u32(directories + 13 * 8) ~= 0 then
+		walk(u32(directories + 13 * 8), 32, "delay-load import", function(at)
+			-- bit 0 of the attributes says the entry holds RVAs; the old form holds addresses, which this doesn't read
+			need(bit32.band(u32(at), 1) == 1, "cannot read its imports (an old-style delay-load entry)")
+			table.insert(names, name(u32(at + 4)))
+		end)
 	end
 	return names
 end
@@ -91,6 +120,10 @@ local function checkImports(path: string): number
 	local read, names = pcall(windowsBinary.imports, data)
 	if not read then
 		tooling.eprint(`{path}: {names}`)
+		return 1
+	end
+	if #names == 0 then
+		tooling.eprint(`{path}: cannot read its imports (none found; neoc.exe imports at least kernel32.dll)`)
 		return 1
 	end
 	local foreign, seen = {}, {}
