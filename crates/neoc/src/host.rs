@@ -21,20 +21,6 @@ pub use crate::signals::install_shutdown_handler;
 /// The chunk name of a compiled script that is not a bundle: the executable carries no file name for it.
 const COMPILED_CHUNK: &str = "<compiled>";
 
-/// How every diagnostic is drawn: wrapped at spaces only, so a module name (`@neoc/json`) or a path is never split at
-/// its `/` the way Unicode line breaking allows (a reader, or a test, then sees `@neoc/ json`).
-fn report_handler() -> miette::MietteHandler {
-    miette::MietteHandlerOpts::new()
-        .word_separator(textwrap::WordSeparator::AsciiSpace)
-        .build()
-}
-
-/// Makes [`report_handler`] the one every `miette::Report` uses. Called once, first thing in `main`.
-pub fn install_report_style() {
-    // a second call (unit tests) keeps the hook already set, which is this one
-    let _ = miette::set_hook(Box::new(|_| Box::new(report_handler())));
-}
-
 pub fn report_error(err: NeocError) -> ! {
     eprintln!("{:?}", miette::Report::new(err));
     neoc_vm::exit(1);
@@ -362,29 +348,6 @@ pub fn run_if_embedded() -> bool {
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
-
-    /// A diagnostic wraps at spaces only: wherever the line ends, a module name is never split after its `/`.
-    #[test]
-    fn a_module_name_is_never_split_at_a_line_end() {
-        /// One diagnostic drawn by [`super::report_handler`] (the global hook may be taken by another test already).
-        struct Drawn(miette::Report);
-        impl std::fmt::Debug for Drawn {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                miette::ReportHandler::debug(&super::report_handler(), self.0.as_ref(), f)
-            }
-        }
-        for pad in 0..100 {
-            let message = format!(
-                "{} asks to load @neoc/json, @neoc/time, and there is nobody to ask",
-                "x".repeat(pad)
-            );
-            let drawn = format!("{:?}", Drawn(miette::Report::msg(message)));
-            assert!(
-                drawn.contains("@neoc/json") && drawn.contains("@neoc/time"),
-                "{drawn}"
-            );
-        }
-    }
 
     /// The variable that lets a test build trace (`start_trace` never traces without it) and tells [`traced_child`]
     /// what to run in its own process: `<mode>|<ok or err>`.

@@ -211,7 +211,10 @@ end
 function M.mtime(p: string): string
 	-- GNU first: GNU `stat -f` is the file system's status and succeeds, so it cannot be the probe (BSD has no `-c`)
 	local r = process.run({ "/bin/sh", "-c", `stat -c %y {M.quote(p)} 2>/dev/null || stat -f %Fm {M.quote(p)}` })
-	return (string.gsub(r.stdout, "%s+$", ""))
+	local stamp = string.gsub(r.stdout, "%s+$", "")
+	-- two failed probes would compare equal and let a check pass without looking at the file
+	assert(r.exitcode == 0 and stamp ~= "", `cannot read the modification time of {p}: {r.stderr}`)
+	return stamp
 end
 
 function M.which(name: string): string?
