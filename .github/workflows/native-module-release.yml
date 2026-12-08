@@ -256,10 +256,11 @@ jobs:
           rm -rf "$install" && mkdir -p "$install" && tar -xzf "dist/$ARCHIVE" -C "$install"
           neoc module check "$install/neoc-$NAME.$EXT" --name "$NAME"
           cd "$RUNNER_TEMP"   # outside the repository: a neoc.json there would grant nothing here
-          # a script reaches a library through an alias, and the library is granted by its file's name: installed as
-          # `<name>.<ext>`, it is `<name>`
-          mkdir -p use && cp "$install/neoc-$NAME.$EXT" "use/$NAME.$EXT"
-          printf '{ "aliases": { "%s": "./use/%s" } }\n' "$NAME" "$NAME" > .luaurc
+          # a script reaches a library through an alias, and the library is granted by its file's name with cargo's
+          # `lib` taken off: staged as cargo names it, `lib<name>.<ext>`, it is `<name>`, even when `<name>` itself
+          # begins with `lib`
+          mkdir -p use && cp "$install/neoc-$NAME.$EXT" "use/lib$NAME.$EXT"
+          printf '{ "aliases": { "%s": "./use/lib%s" } }\n' "$NAME" "$NAME" > .luaurc
           neoc run --no-prompt --allow "$NAME" -e "assert(require('@$NAME'))"
           if neoc run --no-prompt -e "require('@$NAME')" 2> refusal.txt; then
             echo "::error::$NAME loaded without --allow $NAME"; exit 1
