@@ -1,0 +1,31 @@
+diff -ruN a/containers/main.luau b/containers/main.luau
+--- a/containers/main.luau
++++ b/containers/main.luau
+@@ -2,6 +2,15 @@
+ local sql = require("neocloud:sql")
+ local image_reference = require("image_reference")
+ 
++-- Show up on the NeoCloud desktop (flying-dice/neocloud-apps owns the shared `registry` namespace and this app
++-- allowlists its URI in neocloud.json). The entry updates whenever the app loads.
++pcall(function()
++	require("kv://apps/registry"):put("containers", {
++		title = "Containers", url = "/apps/containers/", icon = "cube_box", color = "#0a6ea8",
++		description = "Docker containers and image recipes.",
++	})
++end)
++
+ local setup_done = false
+ 
+ local function setup()
+diff -ruN a/containers/neocloud.json b/containers/neocloud.json
+--- a/containers/neocloud.json
++++ b/containers/neocloud.json
+@@ -7,5 +7,8 @@
+   "apis": [
+     "neocloud:http",
+     "neocloud:sql"
++  ],
++  "resource_allowlist": [
++    "kv://apps/registry"
+   ]
+ }

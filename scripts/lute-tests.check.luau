@@ -10,6 +10,7 @@
 -- scoreboard on both. `--neoc` is the neoc the scoreboard judges (its own default otherwise: target/debug/neoc).
 
 local fs = require("@std/fs")
+local json = require("@std/json")
 local path = require("@std/path")
 local process = require("@lute/process")
 local system = require("@lute/system")
@@ -142,8 +143,67 @@ local function main()
 	)
 	check("the count is given and a failure exits 1", has(both.out, "Passing: 1 / 2") and both.code == 1, both)
 
+	-- story 037: the reporter's own case counts, summed, and the JSON report's per-file counts
+	check(
+		"the cases are counted from the reporter (pass.test has one case, fail.test two, one of them failing)",
+		has(both.out, "Cases: 2 passed, 1 failed of 3"),
+		both
+	)
+	local jsonFile = resolve(system.tmpdir(), `lute-tests-check-{os.time()}-{string.match(tostring({}), "%x+$") or ""}.json`)
+	local counted = scoreboard("--root", fixtures, "--json", jsonFile, "std/")
+	local report = if fs.exists(jsonFile) then json.deserialize(fs.readFileToString(jsonFile)) else nil
+	if fs.exists(jsonFile) then
+		fs.remove(jsonFile)
+	end
+	local perFile: { [string]: any } = {}
+	for _, entry in if report then (report :: any).results else {} do
+		perFile[entry.file] = entry
+	end
+	check(
+		"--json gives each file's cases, passed and failed, and the run's sum",
+		report ~= nil
+			and (report :: any).cases == 3
+			and (report :: any).casesPassed == 2
+			and (report :: any).casesFailed == 1
+			and perFile["std/pass.test.luau"].cases == 1
+			and perFile["std/fail.test.luau"].cases == 2
+			and perFile["std/fail.test.luau"].casesFailed == 1,
+		counted
+	)
+	local dirsOnly = scoreboard("--root", fixtures, "--dirs", "batteries", "--at-least", "0")
+	check(
+		"--dirs limits the scope to the named folders under tests/",
+		not has(dirsOnly.out, "std/pass") and not has(dirsOnly.out, "lute/hang") and has(dirsOnly.out, "batteries/gap.test.luau"),
+		dirsOnly
+	)
+
+	-- `--gaps` names the list outright: the root's own gaps.json does not shadow it (scripts/lute-paired.luau relies on this)
+	local noGaps = resolve(system.tmpdir(), `lute-tests-check-{os.time()}-{string.match(tostring({}), "%x+$") or ""}.gaps.json`)
+	fs.writeStringToFile(noGaps, "{}")
+	local overridden = scoreboard("--root", fixtures, "--gaps", noGaps, "batteries/gap.test")
+	fs.remove(noGaps)
+	check(
+		"--gaps replaces the root's own list: a file that fails only its root-listed gap is FAIL under an empty list",
+		overridden.code == 1 and has(overridden.out, "FAIL  batteries/gap.test.luau") and not has(overridden.out, "GAP "),
+		overridden
+	)
+	local missingGaps = scoreboard("--root", fixtures, "--gaps", resolve(system.tmpdir(), "lute-tests-check-no-such.gaps.json"), "std/pass")
+	check("--gaps naming no file is refused before any file runs", missingGaps.code == 2 and has(missingGaps.err, "--gaps file not found"), missingGaps)
+
 	local pass = scoreboard("--root", fixtures, "std/pass")
 	check("all passing exits 0", pass.code == 0 and has(pass.out, "Passing: 1 / 1"), pass)
+
+	-- Windows: a neoc named by an extended-length path (`//?/F:/...`, which Lute's path module reads as relative) is run as
+	-- spelled, not re-resolved against the working folder (scripts/lute-paired.luau hands the scoreboard its own operands)
+	if windows and judged[2] ~= nil then
+		local extended = "//?/" .. string.gsub(judged[2], string.char(92), "/")
+		local viaExtended = scoreboard("--root", fixtures, "--neoc", extended, "std/pass")
+		check(
+			"an extended-length --neoc path is used as spelled",
+			viaExtended.code == 0 and has(viaExtended.out, "PASS  std/pass.test.luau"),
+			viaExtended
+		)
+	end
 
 	local floorMet = scoreboard("--root", fixtures, "--at-least", "1", "std/")
 	check(
@@ -395,6 +455,8 @@ local function main()
 		{
 			{ { "--timeout" }, "--timeout needs a value" },
 			{ { "--json" }, "--json needs a value" },
+			{ { "--dirs" }, "--dirs needs a value" },
+			{ { "--dirs", "std,../x" }, "--dirs needs folder names under tests/" },
 			{ { "--neoc" }, "--neoc needs a value" },
 			{ { "--timeout", "--json", "x.json" }, "--timeout needs a value" },
 			{ { "--timeout", "0" }, "positive number" },

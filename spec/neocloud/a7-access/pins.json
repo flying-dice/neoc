@@ -1,0 +1,62 @@
+{
+  "inventory": "plans/alpha-beta-rc1.md, Local acceptance inventory (8 December 2026)",
+  "owner": "flying-dice",
+  "slice": [
+    {
+      "app": "apps",
+      "repo": "neocloud-apps",
+      "tag": "v1.11.1",
+      "source": "924202c0fe138d00de0507891c83475c0c1b9b27",
+      "asset": "apps-1.11.1.tar.gz",
+      "sha256": "8f7da5b8ffea044af278d3b0895730d984c01d69e639f667901752891bda9096",
+      "deploy_as": "apps.tar.gz",
+      "patch": null,
+      "role": "the desktop: owns the kv://apps/registry namespace the launcher reads"
+    },
+    {
+      "app": "agents",
+      "repo": "neocloud-agents",
+      "tag": "v0.1.0-preview.1",
+      "source": "0aed1f59b779acbe604b298f19e9b4bed8d11c35",
+      "asset": "agents-0.1.0-preview.1.tar.gz",
+      "sha256": "1fa7be02a328443f4f472c29204b2fb09a499668a2d48536e553a58bc116b92d",
+      "deploy_as": "agents.tar.gz",
+      "patch": "patches/agents.patch",
+      "launcher": { "title": "Agents", "url": "/apps/agents/" },
+      "access": { "secret": "ADMIN_TOKEN_SHA256" }
+    },
+    {
+      "app": "dns",
+      "repo": "neocloud-dns",
+      "tag": "v0.1.0-preview.1",
+      "source": "a8c33a2497e16876eba6133d23b03fb32d05cb07",
+      "asset": "dns-0.1.0-preview.1.tar.gz",
+      "sha256": "07989973e6ab1977c0df41677a9c16ece80951676bd4ba2272fd910135ebf085",
+      "deploy_as": "dns.tar.gz",
+      "patch": "patches/dns.patch",
+      "launcher": { "title": "DNS", "url": "/apps/dns/" },
+      "access": { "secret": "ADMIN_TOKEN_SHA256", "agent_secret": "AGENT_TOKEN_SHA256" }
+    }
+  ],
+  "migration": {
+    "lib:url": "@neoc/url",
+    "lib:unicode": "@neoc/unicode",
+    "lib:hash": "@neoc/hash",
+    "lib:hex": "@neoc/hex",
+    "lib:hmac": "@neoc/hmac"
+  },
+  "controls": [
+    {
+      "app": "agents",
+      "asset": "agents-0.1.0-preview.1.tar.gz",
+      "deploy_as": "agents-unmigrated.tar.gz",
+      "expect": "refused: the unmigrated release declares lib:url, lib:unicode, lib:hash, lib:hex and lib:hmac"
+    },
+    {
+      "app": "dns",
+      "asset": "dns-0.1.0-preview.1.tar.gz",
+      "deploy_as": "dns-unmigrated.tar.gz",
+      "expect": "refused: the unmigrated release declares lib:hash, lib:hex and lib:hmac"
+    }
+  ]
+}

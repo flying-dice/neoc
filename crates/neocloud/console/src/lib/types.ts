@@ -64,7 +64,7 @@ export type CatalogApp = {
 };
 
 /** `native` modules are shared libraries an app carries in its `.app.ntar`. None is offered until NEOC-768: native grants are refused. */
-export type ModuleKind = "platform" | "neoc" | "native";
+export type ModuleKind = "platform" | "neoc" | "lute" | "native";
 export type OfferedModule = { module: string; kind: ModuleKind; summary: string };
 /** An app's module grants: what is switched on, what the live revision declares, and the declared ones still off. */
 export type Grants = { granted: string[]; declared: string[]; pending: string[]; offered: OfferedModule[] };

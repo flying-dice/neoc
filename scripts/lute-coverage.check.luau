@@ -198,15 +198,15 @@ local function main(): number
 
 	-- A gate run of one crate, with a stand-in cargo that only answers `pkgid` (every other command fails, so the gate
 	-- itself fails: what is checked is what the run leaves in the out-dir for a later `summary`).
-	local function gateOfFixture(name: string, outDir: string?)
+	local function gateOfFixture(name: string, outDir: string?, spec: string?)
 		local fake = `{tmp}/fake-cargo-{name}`
 		tooling.run({ "mkdir", "-p", fake })
 		tooling.writeFile(
 			`{fake}/cargo`,
-			'#!/bin/sh\nif [ "$1" = pkgid ]; then echo "path+file://$PWD/crates/neoc-vm-lute-native/fixture#fixture@0.1.0"; exit 0; fi\nexit 1\n'
+			'#!/bin/sh\nif [ "$1" = pkgid ]; then case "$3" in fixture | fixture@0.1.0) echo "fixture 0.1.0"; exit 0 ;; esac; exit 101; fi\nif [ "$1" = metadata ]; then echo "{\\"workspace_members\\":[\\"fixture 0.1.0\\"],\\"packages\\":[{\\"name\\":\\"fixture\\",\\"id\\":\\"fixture 0.1.0\\",\\"manifest_path\\":\\"$PWD/crates/neoc-vm-lute-native/fixture/Cargo.toml\\"}]}"; exit 0; fi\nexit 1\n'
 		)
 		tooling.run({ "chmod", "+x", `{fake}/cargo` })
-		execute(`{fake}:{tools}`, outDir or "out", "white", "fixture")
+		execute(`{fake}:{tools}`, outDir or "out", "white", spec or "fixture")
 	end
 
 	-- one out-dir holds one scope's reports: a gate of another crate there is refused, and nothing in it is changed
@@ -284,12 +284,31 @@ local function main(): number
 		fail(`FAIL  the gate's own mark was refused:\n{indented(output)}`)
 	end
 
+	-- a spec Cargo accepts (`name@version`) is resolved by `cargo pkgid` to the exact ID of a member and is a scope of its own;
+	-- a spec Cargo cannot resolve claims nothing
+	fixture("versioned-spec", "", "DA:3,1")
+	gateOfFixture("versioned-spec", "versioned", "fixture@0.1.0")
+	if tooling.contains(output, "no package") then
+		fail("FAIL  a name@version spec was not found: " .. output)
+	else
+		print("ok    a name@version spec finds the member (the gate then fails on the stand-in cargo, not on discovery)")
+	end
+	if tooling.contains(tooling.read(`{root}/versioned/.lute-coverage`) or "", "scope: fixture@0.1.0") then
+		print("ok    the versioned spec claimed an out-dir of its own, scoped to the spec")
+	else
+		fail("FAIL  the versioned spec's out-dir is not scoped to the spec")
+	end
+	gateOfFixture("versioned-spec", "versioned", "fixture")
+	expect("the bare name is another scope: it is refused in the out-dir made for the versioned spec", 2, "holds the reports of fixture@0.1.0, not fixture")
+	gateOfFixture("versioned-spec", "other-version", "fixture@9.9.9")
+	expect("a version that is no member's is refused", 2, "no package fixture@9.9.9 in this workspace")
+
 	-- a registry dependency is not a workspace member: it claims nothing
 	fixture("registry-package", "", "DA:3,1")
 	tooling.run({ "mkdir", "-p", `{tmp}/fake-cargo-registry` })
 	tooling.writeFile(
 		`{tmp}/fake-cargo-registry/cargo`,
-		'#!/bin/sh\necho "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.0"\n'
+		'#!/bin/sh\nif [ "$1" = pkgid ]; then echo "registry serde 1.0.0"; exit 0; fi\nif [ "$1" = metadata ]; then echo "{\\"workspace_members\\":[],\\"packages\\":[{\\"name\\":\\"serde\\",\\"id\\":\\"registry serde 1.0.0\\",\\"manifest_path\\":\\"/home/u/.cargo/registry/serde/Cargo.toml\\"}]}"; exit 0; fi\nexit 1\n'
 	)
 	tooling.run({ "chmod", "+x", `{tmp}/fake-cargo-registry/cargo` })
 	execute(`{tmp}/fake-cargo-registry:{tools}`, "fresh", "white", "serde")

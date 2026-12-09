@@ -1,0 +1,4 @@
+{
+  "luau.typeofModule": "decision 032: it needs Luau's type checker, which neoc does not have",
+  "system.cpus": "story 030: Lute reads the per-processor times from a Mach call on macOS that no safe Rust API offers, and the workspace forbids unsafe code"
+}

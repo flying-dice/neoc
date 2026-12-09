@@ -1,0 +1,254 @@
+--- a/app/main.luau
++++ b/app/main.luau
+@@ -1,8 +1,215 @@
+-local http = require("neocloud:http")
+-
+-http.on_request(function(request)
+-	if request.method == "GET" and (request.path == "/" or request.path == "/api/health") then
+-		return { status = "ok" }
+-	end
+-	return http.response(404, { error = "Not found" })
+-end)
++-- Pages: list, add and remove sites for an agent (requirements: designs/001-agent-sites.md).
++-- The app holds no filesystem, process or Docker power. Everything that touches a folder or a container happens in the
++-- operator's Pages provider (spec/neocloud/a7-pages/provider.py), which this app reaches over loopback HTTP with one
++-- credential the operator set. The provider decides which folders and ports exist; the app only forwards the three
++-- agent operations and never invents a path, a flag or a command.
++--
++-- Operator configuration (`neocloud secret set pages <NAME>`, or app variables):
++--   PAGES_AGENT_TOKEN_SHA256  SHA-256 (hex) of the bearer an agent must send. Unset: every /api/sites route answers 503.
++--   PAGES_PROVIDER_URL        http://127.0.0.1:<port> of the provider. Loopback only; anything else is refused here.
++--   PAGES_PROVIDER_TOKEN      the provider's bearer (a secret).
++local http = require("neocloud:http")
++local env = require("neocloud:env")
++local fetch = require("@neoc/http")
++local hash = require("@neoc/hash")
++local hex = require("@neoc/hex")
++local hmac = require("@neoc/hmac")
++local json = require("@neoc/json")
++local tracing = require("@neoc/tracing")
++
++local NO_STORE = { ["cache-control"] = "no-store" }
++local MAX_BODY = 16384
++
++local function reply(status, payload)
++	return http.response(status, payload, NO_STORE)
++end
++
++local function fail(status, message)
++	return reply(status, { error = message })
++end
++
++-- Who may call: an agent that holds the bearer whose digest the operator configured.
++local function authorize(req)
++	local digest = env.get("PAGES_AGENT_TOKEN_SHA256")
++	if type(digest) ~= "string" or #digest ~= 64 or not digest:match("^%x+$") then
++		return fail(503, "This deployment is waiting for the operator to configure access.")
++	end
++	local token = (req:header("authorization") or ""):match("^Bearer (%x+)$")
++	if not token or #token ~= 64 or not hmac.verify(hex.encode(hash.hash("sha256", token)), digest:lower()) then
++		return fail(401, "Enter the application access code.")
++	end
++	return nil
++end
++
++-- The provider: configured, and on this machine.
++local function provider()
++	local url, token = env.get("PAGES_PROVIDER_URL"), env.get("PAGES_PROVIDER_TOKEN")
++	if type(url) ~= "string" or type(token) ~= "string" or token == "" then
++		return nil, "not-configured"
++	end
++	url = url:gsub("/+$", "")
++	if not (url:match("^http://127%.0%.0%.1:%d+$") or url:match("^http://localhost:%d+$")) then
++		return nil, "not-loopback"
++	end
++	return { url = url, token = token }, nil
++end
++
++local PROVIDER_PROBLEM = {
++	["not-configured"] = "Pages is waiting for the operator to connect a publication provider.",
++	["not-loopback"] = "The publication provider address must be on this machine (http://127.0.0.1:<port>).",
++}
++
++-- One call to the provider. Returns (response, nil) or (nil, why, kind): why is a plain sentence, kind is "unreachable" or "refused".
++local function call(p, method, path, body, operation)
++	local headers = { authorization = "Bearer " .. p.token }
++	if body ~= nil then
++		headers["content-type"] = "application/json"
++	end
++	local res, err = fetch.fetch(p.url .. path, { method = method, headers = headers, body = body, timeout = 8 })
++	if not res then
++		tracing.warn("could not reach the publication provider", { error = tostring(err.message), operation = operation })
++		return nil, "The publication provider is not reachable.", "unreachable"
++	end
++	if res.status == 401 then
++		tracing.warn("the publication provider refused the app's credential", { operation = operation })
++		return nil, "The publication provider refused this app's credential.", "refused"
++	end
++	return res, nil
++end
++
++-- The provider's answer, passed on as it is: a handle onto its JSON, with its status.
++local function relay(res)
++	local doc, err = res:json()
++	if doc == nil then
++		tracing.warn("the publication provider answered with something that is not JSON", { status = res.status, error = tostring(err and err.message) })
++		return fail(502, "The publication provider gave an answer Pages cannot read.")
++	end
++	return reply(res.status, doc)
++end
++
++-- `list_sites` when there is nothing to list: the problem is in `server`, `sites` is a real (empty) array.
++local function empty_list(problem)
++	local out = json.object()
++	out:set("server", { state = "absent", problem = problem })
++	out:set("sites", json.array())
++	return reply(200, out)
++end
++
++local function list_sites(p)
++	local res, why = call(p, "GET", "/v1/sites", nil, "list_sites")
++	if not res then
++		-- listing never fails because the provider or Docker is down: the problem is in `server`
++		return empty_list(why)
++	end
++	return relay(res)
++end
++
++local function add_site(req, p)
++	if req:length() > MAX_BODY then
++		return fail(413, "The request is too large.")
++	end
++	local ok, body = pcall(req.json, req)
++	if not ok or type(body) ~= "userdata" then
++		return fail(400, "Use a JSON object.")
++	end
++	local res, why = call(p, "POST", "/v1/sites", req:text(), "add_site")
++	if not res then
++		return fail(503, why)
++	end
++	return relay(res)
++end
++
++local function remove_by_id(p, id)
++	local res, why = call(p, "DELETE", "/v1/sites/" .. id, nil, "remove_site")
++	if not res then
++		return fail(503, why)
++	end
++	return relay(res)
++end
++
++-- `remove_site { name }`: every site with exactly that name (design: edge cases). Removing by id is the safe form.
++local function remove_by_name(p, name)
++	local res, why = call(p, "GET", "/v1/sites", nil, "remove_site")
++	if not res then
++		return fail(503, why)
++	end
++	local doc = res:json()
++	if res.status ~= 200 or doc == nil then
++		return fail(502, "The publication provider gave an answer Pages cannot read.")
++	end
++	local sites = doc:get("sites")
++	local ids = {}
++	for i = 1, sites:len() do
++		local site = sites:get(i)
++		if site:get("name") == name then
++			table.insert(ids, site:get("id"))
++		end
++	end
++	if #ids == 0 then
++		return fail(404, "There is no such site.")
++	end
++	local last
++	for _, id in ids do
++		local removed, why2 = call(p, "DELETE", "/v1/sites/" .. id, nil, "remove_site")
++		if not removed then
++			return fail(503, why2)
++		end
++		last = removed
++	end
++	local after = last:json()
++	local out = json.object()
++	out:set("removed", #ids)
++	if after ~= nil then
++		out:set("server", after:get("server"))
++	end
++	return reply(200, out)
++end
++
++http.on_request(function(req)
++	local path, method = req.path, req.method
++	if method == "GET" and path == "/" then
++		return { status = "ok" }
++	end
++	if method == "GET" and path == "/api/health" then
++		-- the scaffold's answer, plus whether the operator's provider is there; no credential is needed or sent to a caller
++		local p, state = provider()
++		if p then
++			local res, _, kind = call(p, "GET", "/v1/health", nil, "health")
++			state = res and (res.status == 200 and "reachable" or "error") or kind
++		end
++		return { status = "ok", provider = state }
++	end
++	if path ~= "/api/sites" and not path:match("^/api/sites/%d+$") then
++		return fail(404, "Not found")
++	end
++	local denied = authorize(req)
++	if denied then
++		return denied
++	end
++	local p, state = provider()
++	if not p then
++		if method == "GET" and path == "/api/sites" then
++			return empty_list(PROVIDER_PROBLEM[state])
++		end
++		return fail(503, PROVIDER_PROBLEM[state])
++	end
++	if path == "/api/sites" then
++		if method == "GET" then
++			return list_sites(p)
++		elseif method == "POST" then
++			return add_site(req, p)
++		elseif method == "DELETE" then
++			local name = req:param("name")
++			if not name or name == "" then
++				return fail(422, "Give the id or the name of the site to remove.")
++			end
++			return remove_by_name(p, name)
++		end
++	else
++		local id = path:match("^/api/sites/(%d+)$")
++		if method == "DELETE" and #id <= 9 then
++			return remove_by_id(p, id)
++		end
++	end
++	return fail(405, "Method not allowed")
++end)
+--- a/app/neocloud.json
++++ b/app/neocloud.json
+@@ -1,8 +1,17 @@
+-{
+-  "app": "starter",
+-  "name": "NeoCloud starter",
+-  "version": "0.0.0-dev",
+-  "description": "A minimal NeoCloud HTTP application.",
+-  "entry": "main.luau",
+-  "apis": ["neocloud:http"]
+-}
++{
++  "app": "pages",
++  "name": "NeoCloud Pages",
++  "version": "0.1.0-alpha.1",
++  "description": "Publish operator-approved folders of static files through the node operator's Pages provider.",
++  "entry": "main.luau",
++  "apis": [
++    "neocloud:http",
++    "neocloud:env",
++    "@neoc/http",
++    "@neoc/json",
++    "@neoc/hash",
++    "@neoc/hex",
++    "@neoc/hmac",
++    "@neoc/tracing"
++  ]
++}

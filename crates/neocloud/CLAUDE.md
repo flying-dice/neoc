@@ -53,6 +53,17 @@ how to verify a change, the traps found so far, and what remains before rc1.
   page; a revision that fails to load leaves the live one serving. Direct deploys treat the manifest as a request (`grant` / `grant_declared`; CLI `--grant-declared`,
   `dev` auto-grants). Apps that predate it were migrated once by scanning their literal `require`s. The catalog of
   offered modules is `OFFERED` in `crates/domain/src/apis.rs`.
+  `apis::canonical` is the one name every check goes through (grants, `apis`, the scan for a template or rollback, the app's `require`): the scope of `@neoc/`, `@neocloud/` and `@lute/` is read in any case. `@neocloud/<name>` is accepted for every `neocloud:<name>` (manifests and deploy `grant` normalise it
+  while parsing, grants and revokes in `ops.rs`, the app's `require` in `vm.rs`); stored names stay `neocloud:*`
+  until NEOC-751 reaches storage. `@lute/crypto` is offered as its `digest` and `hash` only (`digest_only` in `vm.rs`:
+  `password.hash` is a 1 GiB native Argon2id outside the VM's limits); the engine is never allowed an `@lute/*` module,
+  so no other spelling reaches Lute's whole module. Decision 041, story 039.
+- **Sealed apps (`.app.ntar`):** `neocloud_domain::ntar::admit` is the one check (shared `neoc_package::ntar` reader and
+  `Host`, then what NeoCloud offers), run on deploy and again on every load; the revision's bundle records `ntar` (digest,
+  target, ABI, libraries) and the canonical tar sits in `revision_artifacts`. A native library is granted by its file's
+  name; `sandbox/src/ntar.rs` gives the VM the archive as its file system, the engine's `require` for paths, a policy
+  that asks the grant and a loader that opens only that archive's extracted libraries. Decision 042, story 040,
+  `crates/neocloud/tests/ntar_node.rs` (ignored; see its header for the WSL command).
 - **Rename and console:** the product was renamed to **neocloud**. The console is **Svelte 5 + shadcn-svelte (vega
   preset) + Vite + Tailwind 4**, with DarkSpark's logo, styling and UX copied on purpose.
 - **Per-app SQL login roles:** each app's `neocloud:sql` runs on its own Postgres login role (password derived from a random

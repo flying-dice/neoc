@@ -1,0 +1,64 @@
+//! The sealed `.app.ntar` behind a revision: kept whole, in its canonical form, beside the revision's bundle so any node can
+//! load exactly the bytes that were admitted (see `neocloud_domain::ntar`).
+
+use crate::{GrantChange, Store};
+use neocloud_domain::bundle::Bundle;
+use sqlx::Row;
+
+impl Store {
+    /// Store a revision that came from an `.app.ntar` together with the archive (`tar`, canonical and uncompressed), make
+    /// it active and announce it, in one transaction: a node that sees the revision can always fetch its archive. Returns
+    /// the revision id. Deploying the same archive again is the same revision and stores nothing new.
+    pub async fn deploy_artifact(
+        &self,
+        app: &str,
+        label: &str,
+        bundle: &Bundle,
+        tar: &[u8],
+        grants: &GrantChange<'_>,
+    ) -> anyhow::Result<String> {
+        let digest = bundle
+            .ntar
+            .as_ref()
+            .map(|info| info.digest.as_str())
+            .ok_or_else(|| anyhow::anyhow!("a bundle with no .app.ntar has no artifact to store"))?;
+        let mut tx = self.pool.begin().await?;
+        let revision = Self::store_in(&mut tx, app, label, bundle).await?;
+        sqlx::query(
+            "INSERT INTO revision_artifacts (app, revision, digest, size, bytes) VALUES ($1, $2, $3, $4, $5) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(app)
+        .bind(&revision)
+        .bind(digest)
+        .bind(i64::try_from(tar.len())?)
+        .bind(tar)
+        .execute(&mut *tx)
+        .await?;
+        grants.apply(&mut tx, app).await?;
+        Self::activate_in(&mut tx, app, &revision).await?;
+        tx.commit().await?;
+        Ok(revision)
+    }
+
+    /// The archive of a revision and its recorded digest, when the revision came from an `.app.ntar`.
+    pub async fn artifact(&self, app: &str, revision: &str) -> anyhow::Result<Option<(String, Vec<u8>)>> {
+        let row =
+            sqlx::query("SELECT digest, bytes FROM revision_artifacts WHERE app = $1 AND revision = $2")
+                .bind(app)
+                .bind(revision)
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(|row| Ok((row.try_get(0)?, row.try_get(1)?))).transpose()
+    }
+
+    /// The persisted archive of a revision, without its bytes: its sha256 and size, when the revision came from an `.app.ntar`.
+    pub async fn artifact_info(&self, app: &str, revision: &str) -> anyhow::Result<Option<(String, i64)>> {
+        let row = sqlx::query("SELECT digest, size FROM revision_artifacts WHERE app = $1 AND revision = $2")
+            .bind(app)
+            .bind(revision)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(|row| Ok((row.try_get(0)?, row.try_get(1)?))).transpose()
+    }
+}

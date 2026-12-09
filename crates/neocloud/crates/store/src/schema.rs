@@ -213,4 +213,16 @@ CREATE TABLE IF NOT EXISTS held_rollbacks (
 );
 ";
 
-pub(crate) const ALL: &[&str] = &[CORE, KV, QUEUE, CACHE, LOGS, KAFKA, ADAPTERS, CATALOG, GRANTS];
+/// The sealed `.app.ntar` a revision came from, whole and canonical, so every node loads the bytes that were admitted.
+pub(crate) const ARTIFACTS: &str = r"
+CREATE TABLE IF NOT EXISTS revision_artifacts (
+  app TEXT NOT NULL,
+  revision TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  size BIGINT NOT NULL,
+  bytes BYTEA NOT NULL,
+  PRIMARY KEY (app, revision)
+);
+";
+
+pub(crate) const ALL: &[&str] = &[CORE, KV, QUEUE, CACHE, LOGS, KAFKA, ADAPTERS, CATALOG, GRANTS, ARTIFACTS];

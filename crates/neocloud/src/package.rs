@@ -29,6 +29,23 @@ pub fn read_app(path: &Path) -> anyhow::Result<(String, Map<String, Value>)> {
     Ok((name, app.body))
 }
 
+/// Whether `path` is named like a sealed app: `<name>-<version>-<target>.app.ntar`, compressed or not.
+pub fn is_ntar(path: &Path) -> bool {
+    path.is_file()
+        && path.file_name().is_some_and(|name| {
+            neoc_package::ntar::Kind::of(&name.to_string_lossy()) == Some(neoc_package::ntar::Kind::App)
+        })
+}
+
+/// The sealed app at `path`, read and checked (limits, canonical form, label, hashes, native libraries): its bytes as they
+/// go to the node, and the name its label gives. The node admits it again for itself (its target, ABI and modules).
+pub fn read_ntar(path: &Path) -> anyhow::Result<(Vec<u8>, String)> {
+    let shown = |error: &dyn std::fmt::Display| anyhow::anyhow!("{}: {error}", path.display());
+    let bytes = std::fs::read(path).map_err(|e| shown(&e))?;
+    let app = neoc_package::ntar::App::from_bytes(&bytes).map_err(|e| shown(&e))?;
+    Ok((bytes, app.label().name.clone()))
+}
+
 /// The name an app gets when its manifest names none: the directory's, or the file's without its extension.
 fn default_name(path: &Path) -> anyhow::Result<String> {
     let file = path.canonicalize()?;

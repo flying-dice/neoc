@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Processes</title>
+  <link rel="stylesheet" href="./vendor/framework7-bundle.min.css">
+  <script src="./vendor/framework7-bundle.min.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div id="app">
+    <div class="view view-main view-init">
+      <div class="page" data-name="processes">
+        <div class="navbar">
+          <div class="navbar-bg"></div>
+          <div class="navbar-inner"><div class="title">Processes</div></div>
+        </div>
+        <main class="page-content">
+          <form class="list inline-labels no-hairlines-md" id="access" autocomplete="off">
+            <ul><li class="item-content item-input"><div class="item-inner">
+              <div class="item-title item-label">Access code</div>
+              <div class="item-input-wrap"><input type="password" id="code" placeholder="Application access code" autocomplete="off"></div>
+            </div></li></ul>
+            <div class="block"><button class="button button-fill" type="submit">Use This Code</button></div>
+          </form>
+          <div class="block">
+            <div class="segmented segmented-raised" role="group" aria-label="View">
+              <button type="button" class="button button-active" data-reading="processes" aria-pressed="true">Processes</button>
+              <button type="button" class="button" data-reading="machine" aria-pressed="false">This Machine</button>
+            </div>
+          </div>
+          <section class="card card-outline" aria-labelledby="availability">
+            <h1 class="card-header" id="availability">Reading the Machine…</h1>
+            <div class="card-content card-content-padding" id="availability-detail" role="status"></div>
+            <div class="card-footer">
+              <button class="button button-fill button-large" id="retry" type="button">Try Again</button>
+            </div>
+          </section>
+          <div class="list list-strong list-outline-ios inset" id="rows" hidden><ul></ul></div>
+        </main>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,193 @@
+{
+  "inventory": "plans/alpha-beta-rc1.md, Local acceptance inventory (8 December 2026)",
+  "owner": "flying-dice",
+  "slice": [
+    {
+      "app": "apps",
+      "repo": "neocloud-apps",
+      "tag": "v1.11.1",
+      "source": "924202c0fe138d00de0507891c83475c0c1b9b27",
+      "asset": "apps-1.11.1.tar.gz",
+      "sha256": "8f7da5b8ffea044af278d3b0895730d984c01d69e639f667901752891bda9096",
+      "deploy_as": "apps.tar.gz",
+      "patch": null,
+      "launcher": null
+    },
+    {
+      "app": "calculator",
+      "repo": "neocloud-calculator",
+      "tag": "v1.2.0",
+      "source": "4e7582abeb1dd5303622e0e36e54911bda09e2e0",
+      "asset": "calculator-1.2.0.tar.gz",
+      "sha256": "d59dec9cdf920d9ed8048eda38b853de6bf53d90f65d3627bcf4d9f7f1a28654",
+      "deploy_as": "calculator.tar.gz",
+      "patch": null,
+      "launcher": {
+        "title": "Calculator",
+        "url": "/apps/calculator/"
+      }
+    },
+    {
+      "app": "notes",
+      "repo": "neocloud-notes",
+      "tag": "v1.7.0-rc.1",
+      "source": "32341485c9e94796bcf688cb5a27f1cc5f537a39",
+      "asset": "notes-1.7.0-rc.1.tar.gz",
+      "sha256": "ef72e466ea02c77360bff84414a98c1fa1a96a26e280cc09f21795c143a5ab4c",
+      "deploy_as": "notes.tar.gz",
+      "patch": "patches/notes.patch",
+      "launcher": {
+        "title": "Notes",
+        "url": "/apps/notes/"
+      }
+    },
+    {
+      "app": "notebooks",
+      "repo": "neocloud-notebooks",
+      "tag": "v0.1.0-rc.2",
+      "source": "5570fbd6d222dad0469204e474438bf0901f03a2",
+      "asset": "notebooks-0.1.0-rc.2.tar.gz",
+      "sha256": "c2dcaa162bd8ccbf1c0ca92175aea891513cbee4b43bdd8581827bb98186c7bf",
+      "deploy_as": "notebooks.tar.gz",
+      "patch": "patches/notebooks.patch",
+      "launcher": {
+        "title": "Notebooks",
+        "url": "/apps/notebooks/"
+      }
+    },
+    {
+      "app": "projects",
+      "repo": "neocloud-projects",
+      "tag": "v0.1.0-rc.1",
+      "source": "7bb03285795cd8ed6bdb1579bb6f070b45e30852",
+      "asset": "projects-0.1.0-rc.1.tar.gz",
+      "sha256": "936e5552f70e2c20a331ad18800c05f3d44945d029b2fada62919b7cde603a73",
+      "deploy_as": "projects.tar.gz",
+      "patch": "patches/projects.patch",
+      "launcher": {
+        "title": "Projects",
+        "url": "/apps/projects/"
+      }
+    },
+    {
+      "app": "todos",
+      "repo": "neocloud-todos",
+      "tag": "v0.1.1",
+      "source": "5de3e05967be1b40711dcf2cbbd004df4c801c7e",
+      "asset": "todos-0.1.1.tar.gz",
+      "sha256": "2afdb1a279d65c2a5ff465b1d5e7f9833c6575d3c21b6f431354a3ff3b18e40a",
+      "deploy_as": "todos.tar.gz",
+      "patch": "patches/todos.patch",
+      "launcher": {
+        "title": "Todos",
+        "url": "/apps/todos/"
+      }
+    },
+    {
+      "app": "containers",
+      "repo": "neocloud-containers",
+      "tag": "v0.1.0-recipe-preview.1",
+      "source": "efb0bf5176c597fc69969fb9fa8d83ce3a1e54b0",
+      "asset": "containers-0.1.0-recipe-preview.1.tar.gz",
+      "sha256": "bdef61491d53782b259871b781ee6f8de8c99bf5d75a4731badb602600337b5e",
+      "deploy_as": "containers.tar.gz",
+      "patch": "patches/containers.patch",
+      "launcher": {
+        "title": "Containers",
+        "url": "/apps/containers/"
+      }
+    },
+    {
+      "app": "keychain",
+      "repo": "neocloud-keychain",
+      "tag": "v0.1.0-preview.1",
+      "source": "072ae862f5b2e256d9379d859146a62aefa5bbd0",
+      "asset": "keychain-0.1.0-preview.1.tar.gz",
+      "sha256": "13539d8f7a3099d1ee137d9bb2a7260a6b01e3e76ecf7a4c06afdc02011c25b0",
+      "deploy_as": "keychain.tar.gz",
+      "patch": null,
+      "launcher": {
+        "title": "Keychain",
+        "url": "/apps/keychain/"
+      }
+    },
+    {
+      "app": "telemetry",
+      "repo": "neocloud-telemetry",
+      "tag": "v0.1.0-logs-preview.1",
+      "source": "d7d6f315aaff6c28d7d1e8129959af1f952f2e3a",
+      "asset": "telemetry-0.1.0-logs-preview.1.tar.gz",
+      "sha256": "4518704afcfe4f8377dfb976438b91e0e4d0d8baa7a815fe50e99db5b98dad26",
+      "deploy_as": "telemetry.tar.gz",
+      "patch": null,
+      "launcher": {
+        "title": "Telemetry",
+        "url": "/apps/telemetry/"
+      }
+    }
+  ],
+  "deferred": [
+    {
+      "app": "agents",
+      "tag": "v0.1.0-preview.1",
+      "sha256": "1fa7be02a328443f4f472c29204b2fb09a499668a2d48536e553a58bc116b92d",
+      "status": "not run: needs url, unicode, hash, hex, hmac migration and configured test credentials"
+    },
+    {
+      "app": "dns",
+      "tag": "v0.1.0-preview.1",
+      "sha256": "07989973e6ab1977c0df41677a9c16ece80951676bd4ba2272fd910135ebf085",
+      "status": "not run: needs hash, hex, hmac migration and an owned test DNS fixture"
+    },
+    {
+      "app": "skills",
+      "tag": "v0.1.0-rc.1",
+      "sha256": "48561b28b1553db1a97c95e3252806542a226ff87856614ade2e56309c147335",
+      "status": "blocked: needs vendored YAML module (A3/A6) and json/unicode migration"
+    },
+    {
+      "app": "pages",
+      "source": "aacca151375e38ba5b9eb445a0a76002b0c551be",
+      "status": "source-only: no release; intended Alpha operation not yet decided"
+    },
+    {
+      "app": "processes",
+      "source": "dd48abc530f0ec09e7b479b530f6328dbeb72383",
+      "status": "source-only: process provider capability not implemented"
+    },
+    {
+      "app": "services",
+      "source": "cbf9b678eefebb026028622adf8f858f1278c196",
+      "status": "source-only: service provider capability not implemented"
+    },
+    {
+      "app": "terminal",
+      "source": "b373ffac76b03d518028ed6522bc61113388044b",
+      "status": "source-only: PTY provider capability not implemented"
+    }
+  ],
+  "controls": [
+    {
+      "app": "notes",
+      "asset": "notes-1.7.0-rc.1.tar.gz",
+      "deploy_as": "notes-unmigrated.tar.gz",
+      "expect": "refused: the unmigrated release declares lib:json and lib:unicode, which the node does not offer"
+    }
+  ],
+  "templates": [
+    {
+      "app": "a7-template-app",
+      "repo": "neocloud-app-template",
+      "source": "2990a716d0413c96123652e451d76960641808fd",
+      "archive": "app-template-2990a716d041.tar.gz",
+      "subdir": "app",
+      "files_sha256": {
+        "main.luau": "786c1196ec7cd586650b2321cc0a5f6f7039d591131864af9b443d08c4ebde29",
+        "neocloud.json": "70e625b71bd969f36f770dd8be1b3b8777d6ffd07df7c7a662249fcc8da07cb3"
+      },
+      "patch": "patches/app-template.patch",
+      "deploy_as": "a7-template-app.tar.gz",
+      "note": "Source-only pin: the plan gives no release asset. The per-file digests of app/ at the commit are the pin; GitHub's generated tarball bytes are not."
+    }
+  ]
+}

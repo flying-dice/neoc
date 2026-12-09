@@ -1,8 +1,10 @@
 //! Lute's native modules (every `@lute/*` name in [`LUTE`]) are linked into every node through `neoc-vm`, but an app VM
 //! offers only the modules it is granted, and the grantable modules are the platform's catalog (`apis::OFFERED`), which
-//! names none of them: an app can never `require` them, so it can never end the node with `@lute/process`'s `exit`,
-//! open a listener or an outbound connection with `@lute/net`, start a child VM with `@lute/vm`, or probe the node's
-//! disk with `@lute/luau`'s `resolveModule`.
+//! names one of them, `@lute/crypto`, and `Vm::load` serves that itself as its digests only (`check_required`, tested
+//! in the sandbox, and by the spec's story 039). The engine is never told to offer an `@lute/*` module: an app can never
+//! `require` the others, so it can never end the node with `@lute/process`'s `exit`, open a listener or an outbound
+//! connection with `@lute/net`, start a child VM with `@lute/vm`, or probe the node's disk with `@lute/luau`'s
+//! `resolveModule`.
 //!
 //! The engine is checked as [`sandboxed_engine`] builds it, with neoc's own `require`: that is where the grant holds.
 //! (`Vm::load` then wraps `require` for yielding modules, which cannot resolve a path from inside its async call at all

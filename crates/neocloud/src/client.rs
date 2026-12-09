@@ -86,6 +86,60 @@ impl Client {
         Ok(Deployed { app, revision, pending: names("pending"), granted: names("granted") })
     }
 
+    /// Send a sealed `.app.ntar` as it is (`bytes`, compressed or not) to be admitted by the node, and made live. `modules`
+    /// are granted with it, besides what `grant` says.
+    pub async fn deploy_ntar(
+        &self,
+        app: &str,
+        bytes: Vec<u8>,
+        label: &str,
+        grant: Grant,
+        modules: &[String],
+    ) -> anyhow::Result<Deployed> {
+        let mut query = vec![("label", label.to_owned()), ("format", "ntar".to_owned())];
+        if let Grant::Declared(by) = grant {
+            query.push(("grant_declared", "true".to_owned()));
+            query.push(("granted_by", by.to_owned()));
+        } else if !modules.is_empty() {
+            query.push(("granted_by", "cli".to_owned()));
+        }
+        if !modules.is_empty() {
+            query.push(("grant", modules.join(",")));
+        }
+        let mut request = self
+            .http
+            .post(format!("{}/api/apps/{app}/deployments", self.base))
+            .query(&query)
+            .header("content-type", "application/vnd.neoc.app+ntar")
+            .body(bytes);
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+        let response =
+            request.send().await.with_context(|| format!("no NeoCloud node answered at {}", self.base))?;
+        let status = response.status();
+        let text = response.text().await?;
+        let value: Value = serde_json::from_str(&text).unwrap_or(Value::String(text));
+        if !status.is_success() {
+            let message = value["error"].as_str().map_or_else(|| value.to_string(), str::to_owned);
+            bail!("{message} ({status})");
+        }
+        let names = |key: &str| {
+            value[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m.as_str().map(str::to_owned))
+                .collect()
+        };
+        Ok(Deployed {
+            app: app.to_owned(),
+            revision: value["revision"].as_str().unwrap_or_default().to_owned(),
+            pending: names("pending"),
+            granted: names("granted"),
+        })
+    }
+
     /// An app's log lines after the line `after`, at most `limit`.
     pub async fn log_lines(&self, app: &str, after: i64, limit: i64) -> anyhow::Result<Vec<Value>> {
         let result =

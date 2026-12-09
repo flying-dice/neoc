@@ -1,5 +1,7 @@
 //! The platform API apps `require`: `neocloud:http`, `neocloud:kv`, `neocloud:cache`, `neocloud:sql`,
-//! `neocloud:queue`, `neocloud:cron`, `neocloud:env` and `neocloud:node`, one file each.
+//! `neocloud:queue`, `neocloud:cron`, `neocloud:env` and `neocloud:node`, one file each. Each is also named
+//! `@neocloud/<name>` (`@neocloud/http`): the app's `require` and `neocloud_domain::apis::canonical` read the two as one
+//! module, and the stored form stays `neocloud:<name>` until NEOC-751 reaches storage.
 //!
 //! Each is an mlua-ir module like neoc's own, so its Luau declarations come from this Rust. They are
 //! **reference-first**: a payload never turns into Lua tables.

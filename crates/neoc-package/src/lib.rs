@@ -15,6 +15,7 @@
 //! reader's to say.
 
 pub mod bundle;
+pub mod ntar;
 mod read;
 mod scan;
 

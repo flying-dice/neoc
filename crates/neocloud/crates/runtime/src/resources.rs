@@ -12,6 +12,8 @@ use std::sync::Arc;
 pub(crate) struct ResourceRuntime {
     pub store: Store,
     pub platform: Arc<Platform>,
+    /// The node's cache folder (stored archives and extracted native libraries).
+    pub cache: std::path::PathBuf,
 }
 
 tokio::task_local! {
@@ -59,7 +61,15 @@ impl ResourceHost for ResourceRuntime {
                         .ok_or_else(|| anyhow::anyhow!("{uri} is no longer available"))?;
                     let secrets = self.store.secrets(&uri.owner).await?;
                     let grants = self.store.granted_modules(&uri.owner).await?;
-                    let resources = Resources { bundle: Arc::new(bundle), host: self.clone() };
+                    // a sealed app runs the bundle its verified archive makes, never the stored JSON
+                    let (carried, bundle) =
+                        match crate::ntar::carried(&self.store, &self.cache, &uri.owner, &revision, &bundle)
+                            .await?
+                        {
+                            Some((carried, verified)) => (Some(carried), verified),
+                            None => (None, bundle),
+                        };
+                    let resources = Resources { bundle: Arc::new(bundle), host: self.clone(), carried };
                     // A call uses its own VM, so waiting on another app never occupies that app's request or queue pool.
                     let vm = Vm::load(
                         &uri.owner,

@@ -231,7 +231,12 @@ A handler returns:
 | `neocloud:env` | `get(name)`: variables, then secrets |
 | `neocloud:node` | `name()`, `app()`, `revision()` |
 
-Each is available only when listed in the app's `apis` and granted.
+Each is available only when granted (the manifest's `apis` is the request for that grant). Each is also named `@neocloud/<name>`
+(`require("@neocloud/http")`, `"apis": ["@neocloud/http"]`): the two spellings are one module, so a grant, a declaration
+or a `require` by either counts for both, and a manifest listing both is refused as a duplicate. A name under
+`@neocloud/` that is not in this table is refused naming it. Views and stored grants still show the `neocloud:` form
+until [NEOC-751](https://flying-dice.atlassian.net/browse/NEOC-751) reaches storage
+([decision 041](requirements/decisions/041-name-the-platform-modules-neocloud-and-offer-only-lute-digests.md)).
 
 Apps can also be offered these neoc modules:
 
@@ -240,9 +245,28 @@ Apps can also be offered these neoc modules:
   `@neoc/archive` and `@neoc/glob`.
 
 A format or protocol neoc does not carry (TOML, YAML, XML, JSON Schema and the like) will be a native module an app
-carries in its `.app.ntar` (NEOC-768); until then NeoCloud loads no native module (see [Native modules](#native-modules)).
+carries in its `.app.ntar`, granted by the operator (see [Native modules](#native-modules)).
 
-Every module, platform or neoc, must be declared in `apis` and granted before an app can `require` it. Apps are never
+One of Lute's native modules is offered, and only in part: `@lute/crypto` gives an app `crypto.digest` and
+`crypto.hash` (`sha256`, `sha512`, `sha1`, `md5`, `blake2b256`) in a read-only table, with no `secretbox` and no
+`password`. `password.hash` is Argon2id at libsodium's sensitive cost, 1 GiB and four passes in native code, which the
+VM's memory limit and time budget cannot bound; `@neoc/crypto` serves apps that need encryption. No other `@lute/*`
+module is offered (`@lute/process`, `@lute/fs`, `@lute/net`, `@lute/vm`, `@lute/luau`, `@lute/io`, `@lute/task`,
+`@lute/time`, `@lute/system`):
+
+```luau
+local crypto = require("@lute/crypto")
+local hex = require("@neoc/hex")
+local http = require("@neocloud/http")
+http.on_request(function()
+	return http.response(200, hex.encode(crypto.digest(crypto.hash.sha256, "abc"))) -- ba7816bf…15ad
+end)
+```
+
+Every module, platform, neoc or Lute, must be granted before an app can `require` it: the grant alone decides, and `apis` is
+the request for it (a granted module works even when undeclared, a declared one that is not granted is pending and
+fails; see [Zero trust](#zero-trust-modules-an-app-may-use)). The scope of `@neoc/`, `@neocloud/` and `@lute/` is read in
+any case, as Luau reads an alias (`@LUTE/crypto` is `@lute/crypto`), and every spelling needs the same grant. Apps are never
 offered the filesystem, processes, raw sockets or the host environment.
 
 ## Zero trust: modules an app may use
@@ -285,19 +309,39 @@ granted; the rest fails at the `require`:
 
 ## Native modules
 
-**Not yet.** NeoCloud loads no native module until an app carries its own in its `.app.ntar`
-([NEOC-768](https://flying-dice.atlassian.net/browse/NEOC-768), [decision 040](requirements/decisions/040-native-modules-travel-only-in-an-apps-ntar.md)).
-A node no longer installs native modules from its `LUA_CPATH` (NEOC-728):
+A native module reaches an app in one way: inside the app's own sealed `.app.ntar`
+([decision 042](requirements/decisions/042-admit-a-sealed-app-before-it-runs-and-grant-its-library-by-file-name.md),
+[story 040](requirements/stories/040-deploy-a-sealed-app.md), [decision 040](requirements/decisions/040-native-modules-travel-only-in-an-apps-ntar.md)).
+A node reads no `LUA_CPATH` (set, it logs once that it is not read), offers no native module of its own and has no
+global search path:
 
-- **Operators.** Unset `LUA_CPATH` on the nodes. A node started with it set logs once that it is not read, and offers
-  no native module (the Add module dialog's *Native* group is empty, the cluster view lists none per node).
-- **Authors.** Grant no native module: a grant of one is refused, naming NEOC-768. A `.so`, `.dylib` or `.dll` in an
-  app's folder, archive or bundle is refused at deploy (*carries none*). An app VM has no `package.cpath` and no C
-  loader, so `require("name")` finds no library by its bare name.
+- **Deploying.** `neocloud deploy <name>-<version>-<target>.app.ntar [--app <name>] [--grant a,b] [--grant-declared]`,
+  or `POST /api/apps/<app>/deployments` with the archive as the body (`?format=ntar`, content type
+  `application/vnd.neoc.app+ntar`, or recognised by its `ntar.json`; `?grant=a,b`, `?grant_declared=true`, `?label=`,
+  `?granted_by=`). The node admits it before any of the app runs: the archive's own checks, then this node's target and
+  native ABI, that each built-in module it requires is one NeoCloud offers, and that every name it asks to be granted is
+  an offered module or a native library it carries. A refusal is a 400 saying `refused before any of the app ran` with
+  every cause, and stores nothing. The archive (`.gz` or not, stored as the canonical tar) is kept with the revision;
+  every node loads it, proven against the digest the revision records, and admits it again for itself. A `neocloud.json`
+  inside it gives the revision its crons, queues, variables, resources and `apis`.
+- **Granting.** A library is granted by the name of its file without extension (`native/hyper.so` is `hyper`):
+  `POST /api/apps/<app>/grants/hyper`, or `--grant hyper` at deploy. A deploy grants nothing unless asked. Only
+  a name the app's live revision carries can be granted, and only that app loads it; revoking takes it away. An app that
+  carries the library but is not granted it, and an app that carries none, cannot load it.
+- **What an app reaches.** Its files and its `.luaurc` aliases, in memory. A native library loads through an alias or a
+  relative path of its own archive (`require("@hyper")`); `package.loadlib` opens nothing but the app's own
+  granted libraries. A `.so`, `.dylib` or `.dll` in a folder, `.zip`, `.tar.gz` or bundle is still refused at deploy
+  (*carries none*).
+- **Targets.** A node admits archives sealed for its own target (`linux_x64`, `linux_arm64`, `macos_arm64`,
+  `windows_x64`); Windows takes pure-Luau apps only (decision 009). A cluster of mixed targets serves a sealed app only on
+  nodes of its target; the others log why they refused it.
 
-A native module runs with the process's full power, so it will travel only in an app's `.app.ntar`, checked against
-its grant and this neoc's ABI. Until then, run the app with neoc, where a native module is reached through a `.luaurc`
-alias or a relative path (see [native modules in neoc](../../_docs/native-modules/neoc.md)).
+A native module runs with the process's full power, so granting one is the operator's decision, per app. The library's
+own load-time code runs when it is first required (its ABI, format and linkage are checked before it is opened).
+A `neocloud.json` inside the archive gives the revision its crons, queues, variables, resources, `resource_allowlist` and
+exports (`neoc build` has to carry it). A `public/` file that is not text, a PNG say, is served as its exact bytes with
+its content type. `@std` is reserved (Lute's embedded library is not offered to apps); an app's own `@batteries` alias
+works. Not covered: MCP's `deploy_app`, the catalog's releases and the console take only the package forms above.
 
 ## Resource URIs and exports
 

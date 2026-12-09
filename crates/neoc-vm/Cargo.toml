@@ -47,6 +47,7 @@ neoc-vm-lib-test = { workspace = true }
 neoc-vm-lib-text = { workspace = true }
 neoc-vm-lib-unicode = { workspace = true }
 neoc-vm-lib-url = { workspace = true }
+neoc-vm-lib-yaml = { workspace = true }
 neoc-vm-lib-vcr = { workspace = true }
 # Lute's native modules (`@lute/*`), one crate each.
 neoc-vm-lute-crypto = { workspace = true }

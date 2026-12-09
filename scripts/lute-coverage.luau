@@ -45,6 +45,7 @@
 -- GB): delete it when done.
 
 local fs = require("@std/fs")
+local json = require("@std/json")
 local process = require("@lute/process")
 local tooling = require("./tooling")
 
@@ -63,27 +64,14 @@ local function saveReport(path: string, text: string)
 	end
 end
 
---- The lexical normal form of an absolute path (no `.` or `..` parts).
-local function normalize(path: string): string
-	local out: { string } = {}
-	for _, part in tooling.split(path, "/") do
-		if part == "" or part == "." then
-			continue
-		elseif part == ".." then
-			table.remove(out)
-		else
-			table.insert(out, part)
-		end
-	end
-	return "/" .. table.concat(out, "/")
-end
-
 local function main(): number
 	-- the repository root: the folder above this script, as `cd "$(dirname "$0")/.."` reached it
-	local script = process.args[1]
+	-- (Windows hosts: the script path and the working folder carry backslashes and a drive, so every path here is
+	-- held with forward slashes, as Cargo writes them in a package id, `path+file:///F:/repo/...`)
+	local script = tooling.slashes(process.args[1])
 	local dir = string.match(script, "^(.*)/[^/]*$") or "."
-	local scriptDir = if string.sub(dir, 1, 1) == "/" then dir else `{process.cwd()}/{dir}`
-	local root = normalize(`{scriptDir}/..`)
+	local scriptDir = if tooling.isAbsolute(dir) then dir else `{tooling.slashes(process.cwd())}/{dir}`
+	local root = tooling.normalize(`{scriptDir}/..`)
 
 	local out = process.args[2]
 	if out == nil or out == "" then
@@ -100,7 +88,8 @@ local function main(): number
 		)
 		return 2
 	end
-	local outPath = if string.sub(out, 1, 1) == "/" then out else `{root}/{out}`
+	out = tooling.slashes(out)
+	local outPath = if tooling.isAbsolute(out) then out else `{root}/{out}`
 
 	-- This system, as a marker's `except` list names it.
 	local uname = tooling.trim(tooling.run({ "uname", "-s" }).stdout)
@@ -124,18 +113,30 @@ local function main(): number
 	local mark = `{outPath}/.lute-coverage`
 	local crate = ""
 	if package ~= "" and only ~= "summary" then
-		-- the crate's folder, from cargo's id for it: path+file:///<dir>#<name>@<version>, saved for `summary`
-		-- a workspace member's id is a path below here (a registry dependency's is not, and has no source to measure)
-		local pkgid = tooling.run({ "cargo", "pkgid", "-p", package }, { cwd = root })
-		local id = tooling.trim(pkgid.stdout)
-		local prefix = `path+file://{root}/`
-		if not pkgid.ok or not tooling.startsWith(id, prefix) then
+		-- the crate's folder. Cargo resolves the spec the caller gave (`name`, `name@version`, a URL: anything `-p` takes) to one
+		-- exact package ID (`cargo pkgid`); that ID is matched, exactly, among the workspace members of `cargo metadata` and the
+		-- member's absolute manifest path must lie below the root, compared as paths (a drive, backslashes and a space in the
+		-- checkout's name are fine; cargo's percent-encoded URI is never compared with a path). A registry dependency is no
+		-- member and has no source to measure. Each spec spelling is a scope of its own: `neoc-vm-lute-system` and
+		-- `neoc-vm-lute-system@0.3.0` name one crate but keep separate out-dirs, as their `-p` runs are separate commands.
+		local resolved = tooling.run({ "cargo", "pkgid", "-p", package }, { cwd = root })
+		local id = tooling.trim(resolved.stdout)
+		if not resolved.ok or id == "" then
+			tooling.eprint(`lute-coverage.sh: no package {package} in this workspace (cargo pkgid failed: {tooling.trim(resolved.stderr)})`)
+			return 2
+		end
+		local listed = tooling.run({ "cargo", "metadata", "--no-deps", "--format-version", "1" }, { cwd = root })
+		local parsed, metadata = pcall(json.deserialize, listed.stdout)
+		if not listed.ok or not parsed or typeof(metadata) ~= "table" then
+			tooling.eprint(`lute-coverage.sh: no package {package} in this workspace (cargo metadata failed: {tooling.trim(listed.stderr)})`)
+			return 2
+		end
+		local found = tooling.workspaceCrate(metadata, root, id)
+		if found == nil then
 			tooling.eprint(`lute-coverage.sh: no package {package} in this workspace`)
 			return 2
 		end
-		local folder = string.sub(id, #"path+file://" + 1)
-		folder = string.match(folder, "^([^#]*)") :: string
-		crate = string.sub(folder, #root + 2)
+		crate = found
 	end
 	if not fs.exists(mark) and not (pcall(fs.type, mark)) then
 		if only == "summary" then
@@ -185,11 +186,11 @@ local function main(): number
 	-- where the instrumented builds go: llvm-cov-target under the target folder, as cargo-llvm-cov puts them (a relative
 	-- CARGO_TARGET_DIR is cargo's relative to here, the workspace root; made absolute, as the feature runner starts neoc
 	-- from each scenario's own folder)
-	local base = process.env.CARGO_TARGET_DIR
-	if base == nil or base == "" then
+	local base = tooling.slashes(process.env.CARGO_TARGET_DIR or "")
+	if base == "" then
 		base = "target"
 	end
-	if string.sub(base, 1, 1) ~= "/" then
+	if not tooling.isAbsolute(base) then
 		base = `{root}/{base}`
 	end
 
@@ -346,24 +347,6 @@ local function main(): number
 		return string.match(line, "^[ \t]*$") ~= nil
 	end
 
-	--- `crates/...` from an lcov source path (what follows its last `/crates/`).
-	local function crateRelative(path: string): string
-		local last = nil
-		local from = 1
-		while true do
-			local at = string.find(path, "/crates/", from, true)
-			if at == nil then
-				break
-			end
-			last = at
-			from = at + 1
-		end
-		if last then
-			return "crates/" .. string.sub(path, last + #"/crates/")
-		end
-		return path
-	end
-
 	--- The lines of the scoped files of an lcov file, as `file lines missed percent` rows (the gate, white or black, says
 	--- which marked lines are not counted), then each file's missed lines.
 	local function summarize(lcov: string, gate: string): { string }
@@ -377,7 +360,7 @@ local function main(): number
 		for _, record in tooling.lines(tooling.read(lcov) or "") do
 			if tooling.startsWith(record, "SF:") then
 				local path = string.sub(record, 4)
-				file = crateRelative(path)
+				file = tooling.crateRelative(path)
 				keep = inScope(file) and not tooling.endsWith(file, "_tests.rs")
 				cutoff = 1000000000
 				excluded = {}
@@ -454,17 +437,24 @@ local function main(): number
 
 	--- The source files of the scoped crates: `find crates -path '*/src/*.rs'`, in scope, sorted.
 	local function scopedSources(includeTests: boolean): { string }
-		local listing = tooling.run(
-			if includeTests
-				then { "find", "crates", "-path", "*/src/*.rs" }
-				else { "find", "crates", "-path", "*/src/*.rs", "!", "-name", "*_tests.rs" },
-			{ cwd = root }
-		)
+		-- the file system's own traversal, never `find`: on Windows `find` can be System32's, which is no `find`
+		local everything = tooling.walk(`{root}/crates`)
 		local files = {}
-		for _, file in tooling.lines(listing.stdout) do
-			if inScope(file) then
+		for _, rel in everything do
+			local file = `crates/{rel}`
+			if
+				string.find(file, "/src/", 1, true)
+				and tooling.endsWith(file, ".rs")
+				and (includeTests or not tooling.endsWith(file, "_tests.rs"))
+				and inScope(file)
+			then
 				table.insert(files, file)
 			end
+		end
+		-- a scope with no source file is an enumeration that failed (or a scope that moved), never a gate with nothing to check
+		if #files == 0 then
+			tooling.eprint(`lute-coverage.sh: no source file of the scope found under {root}/crates ({#everything} files listed)`)
+			die(1)
 		end
 		table.sort(files)
 		return files
@@ -600,7 +590,7 @@ local function main(): number
 			local file = ""
 			for _, record in tooling.lines(text) do
 				if tooling.startsWith(record, "SF:") then
-					file = crateRelative(string.sub(record, 4))
+					file = tooling.crateRelative(string.sub(record, 4))
 				elseif tooling.startsWith(record, "DA:") then
 					compiled[`{file}:{string.match(string.sub(record, 4), "^([^,]*)")}`] = true
 				end
@@ -738,7 +728,7 @@ local function main(): number
 			local file = ""
 			for _, record in tooling.lines(text) do
 				if tooling.startsWith(record, "SF:") then
-					file = crateRelative(string.sub(record, 4))
+					file = tooling.crateRelative(string.sub(record, 4))
 				elseif tooling.startsWith(record, "DA:") then
 					local lineNo, count = string.match(string.sub(record, 4), "^([^,]*),([^,]*)")
 					local key = `{file}:{lineNo}`
@@ -851,7 +841,7 @@ local function main(): number
 		end
 		env.CARGO_TARGET_DIR = target
 		must({ "cargo", "build", "-p", "neoc" }, env)
-		local neoc = `{target}/debug/neoc`
+		local neoc = `{target}/debug/neoc{if os == "windows" then ".exe" else ""}`
 		local gateEnv = table.clone(env)
 		gateEnv.NEOC = neoc
 		if package ~= "" then

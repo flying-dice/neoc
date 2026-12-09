@@ -24,6 +24,36 @@ pub async fn deploy(client: &Client, url: &str, dir: &Path, label: &str, grant: 
     Ok(())
 }
 
+/// Deploy a sealed `.app.ntar`: read and checked here, admitted by the node before any of the app runs.
+pub async fn deploy_ntar(
+    client: &Client,
+    url: &str,
+    file: &Path,
+    label: &str,
+    grant: Grant,
+    app: Option<&str>,
+    modules: &[String],
+) -> anyhow::Result<()> {
+    let (bytes, name) = crate::package::read_ntar(file)?;
+    let app = app.map_or(name, str::to_owned);
+    if !neocloud_domain::bundle::valid_app(&app) {
+        anyhow::bail!("`{app}` can't be an app name: pass --app (lowercase letters, digits, inner hyphens)");
+    }
+    let deployed = client.deploy_ntar(&app, bytes, label, grant, modules).await?;
+    println!("{} {} is live as {}", paint("32", "✓"), deployed.app, deployed.revision);
+    println!("  {}/apps/{}/", url.trim_end_matches('/'), deployed.app);
+    if !deployed.pending.is_empty() {
+        println!(
+            "{} {} declares modules that aren't granted: {}",
+            paint("33", "!"),
+            deployed.app,
+            deployed.pending.join(", ")
+        );
+        println!("  grant them with --grant <name> or --grant-declared, or in the console (Environment)");
+    }
+    Ok(())
+}
+
 /// The app declares modules it hasn't been granted, so it can't use them yet: ask once (when there is a person to ask)
 /// whether to grant them, otherwise say how.
 async fn offer_grants(client: &Client, app: &str, pending: &[String]) -> anyhow::Result<()> {

@@ -1,6 +1,6 @@
 -- Scoreboard for story 030: run Lute's own test files on neoc.
 --
---   scripts/lute.sh run scripts/lute-tests.luau [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [--at-least n] [--nonce token] [filter...]
+--   scripts/lute.sh run scripts/lute-tests.luau [--neoc path] [--root dir] [--dirs a,b] [--gaps file] [--json out.json] [--timeout seconds] [--at-least n] [--nonce token] [filter...]
 --
 -- Repository tooling is Luau (story 030, "Decisions made along the way"): this runs on the pinned Lute
 -- (scripts/lute.sh, scripts/lute.ps1), which stays the runner for this gate because it judges neoc, and it runs
@@ -20,9 +20,14 @@
 --     `definitions` folder declares) through `NEOC_ALLOW`, which the `neoc` processes a test starts inherit (decision 030).
 --   - The process's stdin is a pipe nothing writes to (Lute v1.0.0's `process.run` has no way to close it).
 -- The scope is the files under <root>/tests/{std,lute,batteries}; Lute's tests/cli exercises the `lute` binary itself.
+-- `--gaps file` names the expected-gaps list outright (instead of the root's `gaps.json`, else this repository's).
+-- `--dirs std,batteries` narrows it to the named folders under <root>/tests (scripts/lute-paired.luau, story 037, runs the
+-- scoreboard so over the std and batteries suites). Each file's case counts come from the reporter's own `Total:`,
+-- `Passed:` and `Failed:` lines and are printed in a closing `Cases:` line and written to `--json` (`cases`, `casesPassed`,
+-- `casesFailed`: null when the reporter never printed them, as for a file that did not load or was killed).
 -- Expected gaps: a file may fail only the cases a decision leaves unbuilt (decision 032: `std/luau`'s
 -- `LuauTypeofModuleSuite` typeofModule cases). They are listed by file and full case name in
--- scripts/lute-tests.gaps.json (for another --root, its own gaps.json, if any). A file whose failed cases are all
+-- scripts/lute-tests.gaps.json (a --root with a gaps.json of its own uses that instead). A file whose failed cases are all
 -- listed for it is GAP, not FAIL; one that fails any other case, or fails without the reporter naming every failure
 -- its `Failed: n` total counts, is FAIL; a listed case that passes is reported as a stale gap to remove from the list.
 -- Exit status: 0 when every selected file passes or is GAP, 1 when one fails, 2 when the command is used wrongly. With
@@ -50,6 +55,7 @@ local path = require("@std/path")
 local process = require("@lute/process")
 local system = require("@lute/system")
 local task = require("@lute/task")
+local tooling = require("./tooling")
 
 local windows = string.lower(system.os) == "windows_nt"
 
@@ -59,6 +65,11 @@ local function slashes(p: string): string
 end
 
 local function resolve(...: string): string
+	-- Lute's path module reads a UNC (`//server/share`) or extended (`//?/F:`) path as relative to the working folder, so
+	-- such a path keeps its own spelling: its parts are joined and normalized as text, never re-parsed by the module
+	if windows and string.sub(tooling.slashes(select(1, ...)), 1, 2) == "//" then
+		return tooling.normalize(table.concat({ ... }, "/"))
+	end
 	return path.format(path.resolve(...))
 end
 
@@ -90,7 +101,7 @@ end
 --- The scoreboard itself, run under a guard (below).
 local function main()
 	local USAGE =
-		"usage: scripts/lute.sh run scripts/lute-tests.luau [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [--at-least n] [--nonce token] [filter...]"
+		"usage: scripts/lute.sh run scripts/lute-tests.luau [--neoc path] [--root dir] [--dirs a,b] [--gaps file] [--json out.json] [--timeout seconds] [--at-least n] [--nonce token] [filter...]"
 
 	local function usage(message: string): never
 		eprint(`{message}\n{USAGE}`)
@@ -149,6 +160,8 @@ local function main()
 	local args = table.move(process.args, 2, #process.args, 1, {})
 	local neoc = resolve(repo, if windows then "target/debug/neoc.exe" else "target/debug/neoc")
 	local root = lute
+	local dirs: { string } = { "std", "lute", "batteries" }
+	local gapsOverride: string? = nil
 	local jsonPath: string? = nil
 	local timeoutS = 30
 	local atLeast: number? = nil
@@ -174,6 +187,17 @@ local function main()
 			neoc = resolve(operand())
 		elseif arg == "--root" then
 			root = resolve(operand())
+		elseif arg == "--dirs" then
+			local value = operand()
+			local names = tooling.split(value, ",")
+			for _, name in names do
+				if not string.match(name, "^[%w_-]+$") then
+					usage(`--dirs needs folder names under tests/ separated by commas, not {quote(value)}`)
+				end
+			end
+			dirs = names
+		elseif arg == "--gaps" then
+			gapsOverride = resolve(operand())
 		elseif arg == "--json" then
 			jsonPath = operand()
 		elseif arg == "--timeout" then
@@ -217,7 +241,7 @@ local function main()
 	end
 
 	local files: { string } = {}
-	for _, dir in { "std", "lute", "batteries" } do
+	for _, dir in dirs do
 		walk(`{root}/tests/{dir}`, `{dir}/`, function(f)
 			return endsWith(f, ".test.luau")
 		end, files)
@@ -244,15 +268,22 @@ local function main()
 			end
 			eprint(`no test file under {root}/tests matches {table.concat(quoted, " and ")}`)
 		else
-			eprint(`no test files under {root}/tests/\{std,lute,batteries}`)
+			eprint(`no test files under {root}/tests/\{{table.concat(dirs, ",")}}`)
 		end
 		process.exit(2)
 	end
 
 	--- The expected gaps of the tests folder: for each file (as listed, `std/luau.test.luau`), the full names of the cases
-	--- it is expected to fail and why. Lute's are in scripts/lute-tests.gaps.json; another root keeps its own in `gaps.json`.
+	--- it is expected to fail and why. Lute's are in scripts/lute-tests.gaps.json; a root may keep its own in `gaps.json`.
 	type Gap = { why: string, cases: { string } }
-	local gapsPath = if root == lute then resolve(repo, "scripts/lute-tests.gaps.json") else resolve(root, "gaps.json")
+	-- (a root's own `gaps.json` when it has one; else this repository's, so a clean checkout of the same pin as the
+	-- default one gets the same exceptions, and scripts/lute-paired.luau judges both runtimes by one list)
+	-- `--gaps <file>` names the list outright (scripts/lute-paired.luau passes the one it judges by, so a root cannot shadow it)
+	local gapsPath = gapsOverride
+		or (if fs.exists(resolve(root, "gaps.json")) then resolve(root, "gaps.json") else resolve(repo, "scripts/lute-tests.gaps.json"))
+	if gapsOverride and not fs.exists(gapsOverride) then
+		usage(`--gaps file not found: {gapsOverride}`)
+	end
 	local gaps: { [string]: Gap } = if fs.exists(gapsPath) then json.deserialize(fs.readFileToString(gapsPath)) :: any else {}
 
 	--- The driver (scripts/lute-tests.driver.luau, shared with the specification) for one file, with its path filled in,
@@ -267,6 +298,7 @@ local function main()
 		return `{text}\n-- {token}\n`
 	end
 
+	type Counts = { total: number, passed: number, failed: number }
 	type Result = {
 		file: string,
 		pass: boolean,
@@ -281,6 +313,8 @@ local function main()
 		stuck: string?,
 		--- The token the run's command line holds.
 		token: string,
+		--- The reporter's own totals (`Total:`, `Passed:`, `Failed:`); nil when it never printed them.
+		counts: Counts?,
 	}
 	local results: { Result } = {}
 
@@ -404,6 +438,22 @@ local function main()
 			end
 		end
 		return n
+	end
+
+	--- The totals `reporter.simple` prints at the end of a run (`Total:  n`, `Passed: n ✓`, `Failed: n ✗`), the last of each,
+	--- or nil unless all three are there and add up (`Passed + Failed = Total`: a case neither passed nor failed was
+	--- skipped or lost, and no count may hide it).
+	local function counts(out: string): Counts?
+		local total, passed, failed
+		for _, line in plainLines(out) do
+			total = tonumber(string.match(line, "^Total:%s+(%d+)$")) or total
+			passed = tonumber(string.match(line, "^Passed:%s+(%d+)")) or passed
+			failed = tonumber(string.match(line, "^Failed:%s+(%d+)")) or failed
+		end
+		if total == nil or passed == nil or failed == nil or passed + failed ~= total then
+			return nil
+		end
+		return { total = total, passed = passed, failed = failed }
 	end
 
 	--- The full names of the cases `reporter.simple` lists under `Failed Tests (n):`, or nil when it lists fewer than it
@@ -672,6 +722,7 @@ local function main()
 			failedCases = failed or {},
 			stuck = stuck,
 			token = token,
+			counts = if timedOut then nil else counts(text),
 		}
 	end
 
@@ -734,7 +785,20 @@ local function main()
 			table.insert(failing, r.file)
 		end
 	end
+	local caseTotal, casePassed, caseFailed, uncounted = 0, 0, 0, 0
+	for _, r in results do
+		if r.counts then
+			caseTotal += r.counts.total
+			casePassed += r.counts.passed
+			caseFailed += r.counts.failed
+		else
+			uncounted += 1
+		end
+	end
 	print(`\nPassing: {n} / {#selected}`)
+	print(
+		`Cases: {casePassed} passed, {caseFailed} failed of {caseTotal}{if uncounted > 0 then ` ({uncounted} file{if uncounted == 1 then "" else "s"} without counts)` else ""}`
+	)
 	if #withGap > 0 then
 		print(`Expected gaps: {#withGap} ({table.concat(withGap, ", ")}); every other case passes`)
 	end
@@ -749,6 +813,9 @@ local function main()
 				exit = if r.exit == nil then json.null else r.exit,
 				timedOut = r.timedOut,
 				failedCases = r.failedCases,
+				cases = if r.counts then r.counts.total else json.null,
+				casesPassed = if r.counts then r.counts.passed else json.null,
+				casesFailed = if r.counts then r.counts.failed else json.null,
 			})
 		end
 		local report = {
@@ -757,6 +824,10 @@ local function main()
 			passing = n,
 			gaps = #withGap,
 			total = #selected,
+			cases = caseTotal,
+			casesPassed = casePassed,
+			casesFailed = caseFailed,
+			filesWithoutCounts = uncounted,
 			results = entries,
 		}
 		fs.writeStringToFile(jsonPath, json.serialize(report, true) .. "\n")

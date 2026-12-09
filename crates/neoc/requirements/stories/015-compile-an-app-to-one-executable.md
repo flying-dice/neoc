@@ -17,8 +17,9 @@ As a home-lab user or product engineer, I want one file I can copy to a machine 
 - `neoc compile` runs no cargo and builds no library.
 - A missing entry stops the command with an error that names the entry (`--entry`).
 - The executable is a copy of the neoc that built it, so it runs on the operating system and processor of that neoc, and its native libraries are those of that platform.
+- A Luau file the app requires by a literal relative path (`require("./adder")`) or a local alias is in the executable as in a bundle (story 014, criterion 9), so the executable run from any directory, with the app's sources gone, gives the result the source gives, and what the runtime refuses it refuses. A Luau file reached that way counts against the bound on the Luau files compile reads (`the Luau files neoc compile reads to find the app's libraries would be over 32 MiB`) before the executable's size does. The limit on module globals in story 014 applies to the executable too: a module's global variables are shared with the script and the other bundled modules, not private to it as under `neoc run`.
 
-**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8. Criteria 2, 3 and 5 changed when the bare-name lookup through `package.cpath` was retired ([NEOC-728](https://flying-dice.atlassian.net/browse/NEOC-728), breaking). The cache folder is looked up only when there is a library to extract, so an executable that carries none needs no home folder. Criterion 8 is inferred from the code and has no test.
+**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8, 9 (criterion 9 is Alpha A4; the regression is `a_compiled_executable_of_relative_requires_runs_from_a_separate_directory` in `crates/neoc/tests/package.rs`). Criteria 2, 3 and 5 changed when the bare-name lookup through `package.cpath` was retired ([NEOC-728](https://flying-dice.atlassian.net/browse/NEOC-728), breaking). The cache folder is looked up only when there is a library to extract, so an executable that carries none needs no home folder. Criterion 8 is inferred from the code and has no test.
 
 ## Related
 

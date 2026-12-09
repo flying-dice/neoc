@@ -100,7 +100,7 @@ impl Budget {
 
 /// The most `require`s compile asks the resolver to find the app's libraries: each literal `require` of a path or an
 /// alias in a file it reads, and the one alias it asks from each file ([`NO_ALIAS`]).
-const MAX_REQUIRES: usize = 10 * MAX_ENTRIES;
+const MAX_REQUIRES: usize = bundle::MAX_REQUIRES;
 
 /// What compile reads to find the app's libraries, besides what it carries: the Luau files the resolver reaches,
 /// followed to find their own `require`s (never run, never carried). Bounded on its own, so an app cannot make compile
@@ -126,22 +126,19 @@ impl Discovery {
         Ok(())
     }
 
-    /// The source of the Luau file `file` (named `shown`), counted first, by the size the file system gives, and read
-    /// no further than that; `None` when it cannot be opened (the executable cannot read it either).
-    fn read(&mut self, file: &Path, shown: &str) -> Result<Option<Vec<u8>>, String> {
+    /// Counts one more Luau file followed, `shown`.
+    fn follow(&mut self, shown: &str) -> Result<(), String> {
         self.followed += 1;
         if self.followed > MAX_ENTRIES {
             return Err(format!(
                 "{shown}: neoc compile would follow more than {MAX_ENTRIES} Luau files to find the app's libraries"
             ));
         }
-        let Ok(opened) = std::fs::File::open(file) else {
-            return Ok(None);
-        };
-        let Ok(size) = opened.metadata().map(|metadata| metadata.len()) else {
-            return Ok(None);
-        };
-        let size = usize::try_from(size).unwrap_or(usize::MAX);
+        Ok(())
+    }
+
+    /// Counts `size` bytes of the source of the Luau file `shown`.
+    fn size(&mut self, shown: &str, size: usize) -> Result<(), String> {
         self.read = self.read.saturating_add(size);
         if self.read > MAX_FILES {
             return Err(format!(
@@ -149,6 +146,21 @@ impl Discovery {
                 MAX_FILES / 1024 / 1024
             ));
         }
+        Ok(())
+    }
+
+    /// The source of the Luau file `file` (named `shown`), counted first, by the size the file system gives, and read
+    /// no further than that; `None` when it cannot be opened (the executable cannot read it either).
+    fn read(&mut self, file: &Path, shown: &str) -> Result<Option<Vec<u8>>, String> {
+        self.follow(shown)?;
+        let Ok(opened) = std::fs::File::open(file) else {
+            return Ok(None);
+        };
+        let Ok(size) = opened.metadata().map(|metadata| metadata.len()) else {
+            return Ok(None);
+        };
+        let size = usize::try_from(size).unwrap_or(usize::MAX);
+        self.size(shown, size)?;
         let mut bytes = Vec::with_capacity(size);
         let limit = u64::try_from(size).unwrap_or(u64::MAX);
         Ok(opened
@@ -610,6 +622,33 @@ fn plan(reached: &Reached, name: &str) -> Vec<Planned> {
         .collect()
 }
 
+/// A bundle that would hold too many bytes through a file a path reached is told as the bound on the Luau files compile
+/// reads to find libraries, naming the file; any other failure of the bundle is its own.
+fn bundle_failure(error: String) -> String {
+    let told = |suffix: &str| {
+        error
+            .strip_suffix(&format!(": {suffix}"))
+            .map(str::to_owned)
+    };
+    if let Some(file) = told(bundle::OVER_BY_PATH) {
+        return format!(
+            "{file}: the Luau files neoc compile reads to find the app's libraries would be over {} MiB",
+            MAX_FILES / 1024 / 1024
+        );
+    }
+    if let Some(file) = told(bundle::OVER_FILES_FOLLOWED) {
+        return format!(
+            "{file}: neoc compile would follow more than {MAX_ENTRIES} Luau files to find the app's libraries"
+        );
+    }
+    if let Some(file) = told(bundle::OVER_REQUIRES) {
+        return format!(
+            "{file}: neoc compile would resolve more than {MAX_REQUIRES} requires to find the app's libraries"
+        );
+    }
+    error
+}
+
 /// Writes the executable and returns where.
 ///
 /// coverage: it changes the process's working directory and copies the running executable, so the integration tests
@@ -635,7 +674,17 @@ pub fn run(args: &Compile) -> Result<PathBuf, Failure> {
             entry.display()
         )));
     }
-    let source = project.bundle(entry)?;
+    let source = project.bundle(entry).map_err(bundle_failure)?;
+    // a Luau file the app reaches by a path or an alias is one compile reads to find libraries, so the bound on those
+    // is told first, naming the file, as it was when only the resolver read them; the bundle's own size comes after
+    let mut discovery = Discovery::default();
+    for chunk in bundle::chunks(&source)
+        .iter()
+        .filter(|chunk| chunk.reached_by_path())
+    {
+        discovery.follow(chunk.file)?;
+        discovery.size(chunk.file, chunk.text.len())?;
+    }
     let (allow, origin) = granted_in(project.config.as_ref());
     let root = std::fs::canonicalize(".").map_err(|e| format!("{}: {e}", args.dir.display()))?;
     let mut budget = Budget::default();
@@ -662,6 +711,28 @@ mod tests {
 
     fn grants(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    /// The bundle's bounds are told in compile's words, naming the file; any other failure is its own.
+    #[test]
+    fn a_bundles_bounds_are_told_as_compiles_own() {
+        for (error, told) in [
+            (
+                format!("lib/big.luau: {}", bundle::OVER_BY_PATH),
+                "lib/big.luau: the Luau files neoc compile reads to find the app's libraries would be over 32 MiB",
+            ),
+            (
+                format!("f1.luau: {}", bundle::OVER_FILES_FOLLOWED),
+                "f1.luau: neoc compile would follow more than 2000 Luau files to find the app's libraries",
+            ),
+            (
+                format!("main.luau: {}", bundle::OVER_REQUIRES),
+                "main.luau: neoc compile would resolve more than 20000 requires to find the app's libraries",
+            ),
+            ("there is no main.luau".to_owned(), "there is no main.luau"),
+        ] {
+            assert_eq!(bundle_failure(error), told);
+        }
     }
 
     #[test]

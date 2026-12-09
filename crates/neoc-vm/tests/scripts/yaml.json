@@ -1,0 +1,65 @@
+{
+  "buffer_input": {
+    "from": "buffer"
+  },
+  "decode": {
+    "db": {
+      "host": "localhost"
+    },
+    "name": "alice",
+    "port": 8080,
+    "tags": [
+      "a",
+      "b"
+    ]
+  },
+  "description": {
+    "description": "Key: value # not a comment\n- not a list\n'quoted' \"double\" @at !tag"
+  },
+  "encode": [
+    "name: bob\n\"on\": true\nratio: 1.5\nserver:\n  host: localhost\ntags:\n- a\n- b\n",
+    "42\n",
+    "hello\n",
+    "null\n",
+    "- 1\n- id: 2\n",
+    "\"n\": null\ntext: |-\n  two\n  lines\n"
+  ],
+  "fails_sequence_key": [
+    true,
+    "syntax"
+  ],
+  "fails_tagged": [
+    true,
+    "syntax"
+  ],
+  "fails_two_documents": [
+    true,
+    "invalid"
+  ],
+  "fails_unclosed": [
+    true,
+    "syntax"
+  ],
+  "fails_unknown_anchor": [
+    true,
+    "syntax"
+  ],
+  "flattened": {
+    "1": "one",
+    "at": "2001-12-14t21:59:43.10-05:00",
+    "base": [
+      1
+    ],
+    "copy": [
+      1
+    ],
+    "hex": 16,
+    "true": "yes"
+  },
+  "nothing": {},
+  "scalars": [
+    "hello",
+    42,
+    true
+  ]
+}

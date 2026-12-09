@@ -1,0 +1,7 @@
+# 2026-12-08 · Paired suites and the public surface
+
+**Observed.** With Lute v1.0.0 (`a4fbce2b78fe` checkout) and neoc built from this repository, Windows x64: the 22 std and batteries test files hold 993 cases. Run file by file, Lute passed 992 and neoc 989. Lute's own `lute test tests/std tests/batteries` also reports 992 of 993, so file-by-file and aggregate agree. A probe of every member of the 12 `@lute/*` modules (83 names, to three levels, `process.env` aside) found two members only on Lute: `system.cpus` and `luau.typeofModule`. On Lute, `system.cpus()` returned `#cpus == system.threadCount()` entries (24) with `model` a string and `speed` and `times.{user,nice,sys,idle,irq}` numbers.
+
+**Conditions.** The failing case on both runtimes was `FsSuite.linkAndSymlinkAndCopy`: the Windows account may not create symlinks. It is not a runtime difference. Windows' `system.tmpdir`, `os`, `arch`, `hostName`, `threadCount` and the memory and uptime values matched.
+
+**Consequence.** `scripts/lute.sh run scripts/lute-paired.luau` is one gate for both: it discovers the files, compares counts from each reporter and the public surface, and fails on anything unexplained. `system.cpus` stays a recorded variance, not an imitation, until a safe implementation exists. [Story 037](../../../crates/neoc/requirements/stories/037-run-lutes-std-and-batteries-tests-on-both-runtimes.md) · [gate](../../../scripts/lute-paired.luau) · [variances](../../../scripts/lute-surface.variances.json)

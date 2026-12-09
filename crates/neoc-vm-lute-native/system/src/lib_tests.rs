@@ -380,3 +380,42 @@ fn a_uname_the_system_refuses_gives_empty_names_as_lute_reads_its_zeroed_buffer(
     let (os, arch) = uname();
     assert!(!os.is_empty() && !arch.is_empty());
 }
+
+/// On Windows `tmpdir` is `GetTempPathW`'s folder with its trailing `\` dropped unless it is a drive's root, where the
+/// program's own `TMP`/`TEMP` are what that call reads (Lute on Windows answered the same folder when measured).
+#[cfg(not(unix))]
+#[test]
+fn tmpdir_on_windows_is_the_temp_folder_without_its_trailing_backslash() {
+    use super::tmpdir;
+    let dir = String::from_utf8(tmpdir()).unwrap();
+    let expected = std::env::temp_dir().to_string_lossy().into_owned();
+    assert_eq!(dir, expected.strip_suffix('\\').filter(|rest| !rest.ends_with(':')).unwrap_or(&expected));
+    assert!(!dir.is_empty());
+    let (_lua, system) = system();
+    assert_eq!(call::<mlua::LuaString>(&system, "tmpdir").as_bytes().as_ref(), dir.as_bytes());
+}
+
+/// On Windows the system is `Windows_NT` and the machine is the processor's architecture as libuv names it.
+#[cfg(not(unix))]
+#[test]
+fn the_names_on_windows_are_windows_nt_and_libuvs_architecture() {
+    use super::{uname, windows_machine};
+    let (os, arch) = uname();
+    assert_eq!(os, "Windows_NT");
+    assert_eq!(arch, windows_machine(std::env::consts::ARCH));
+    for (rust, libuv) in
+        [("x86_64", "x86_64"), ("aarch64", "arm64"), ("x86", "i686"), ("arm", "arm"), ("riscv64", "unknown")]
+    {
+        assert_eq!(windows_machine(rust), libuv);
+    }
+}
+
+/// `GetTempPathW` ends the folder in `\`: it is dropped, except from a drive's root.
+#[cfg(not(unix))]
+#[test]
+fn the_trailing_backslash_of_the_temp_folder_is_dropped_except_from_a_drive_root() {
+    use super::windows_tmpdir;
+    assert_eq!(windows_tmpdir("C:\\Users\\x\\Temp\\".to_owned()), "C:\\Users\\x\\Temp");
+    assert_eq!(windows_tmpdir("C:\\Users\\x\\Temp".to_owned()), "C:\\Users\\x\\Temp");
+    assert_eq!(windows_tmpdir("C:\\".to_owned()), "C:\\");
+}

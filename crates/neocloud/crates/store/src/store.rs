@@ -36,6 +36,8 @@ pub struct RevisionSummary {
     pub release: Option<serde_json::Value>,
     /// A rollback to this revision is held for approval: the modules it needs that the app isn't granted.
     pub held: Option<Vec<String>>,
+    /// The sealed `.app.ntar` the revision runs from, as persisted beside it (`digest`, `size`), when it came in one.
+    pub artifact: Option<serde_json::Value>,
 }
 
 #[derive(Serialize)]
@@ -163,6 +165,7 @@ impl Store {
             "held_rollbacks",
             "sources",
             "source_releases",
+            "revision_artifacts",
         ] {
             sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE app = $1")))
                 .bind(app)
@@ -222,7 +225,7 @@ impl Store {
         Ok(revision)
     }
 
-    async fn store_in(
+    pub(crate) async fn store_in(
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         app: &str,
         label: &str,
@@ -292,7 +295,7 @@ impl Store {
         Ok(())
     }
 
-    async fn activate_in(
+    pub(crate) async fn activate_in(
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         app: &str,
         revision: &str,
@@ -391,7 +394,9 @@ impl Store {
                (SELECT json_build_object('tag', sr.tag, 'asset', sr.asset, 'web_url', sr.web_url, 'version', sr.version) \
                 FROM source_releases sr WHERE sr.app = r.app AND sr.revision = r.id \
                 ORDER BY sr.published_at DESC NULLS LAST LIMIT 1), \
-               (SELECT h.extra FROM held_rollbacks h WHERE h.app = r.app AND h.revision = r.id) \
+               (SELECT h.extra FROM held_rollbacks h WHERE h.app = r.app AND h.revision = r.id), \
+               (SELECT json_build_object('digest', a.digest, 'size', a.size) \
+                FROM revision_artifacts a WHERE a.app = r.app AND a.revision = r.id) \
              FROM revisions r WHERE r.app = $1 ORDER BY r.created_at DESC",
         )
         .bind(app)
@@ -410,6 +415,7 @@ impl Store {
                     held: row
                         .try_get::<Option<serde_json::Value>, _>(4)?
                         .and_then(|extra| serde_json::from_value(extra).ok()),
+                    artifact: row.try_get(5)?,
                 })
             })
             .collect::<Result<_, sqlx::Error>>()?)

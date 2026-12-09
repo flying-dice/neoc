@@ -41,6 +41,61 @@ A package's files find their aliases by searching upwards from the package's fol
 
 Your own code can use any name for a package (`config` above), but a name a package requires must be aliased under exactly that name. It is one set of names for the whole app. Two packages can't use one name for different things, and an app can't hold two revisions of one package.
 
+## A worked example from a published package
+
+A package someone else published, with a dependency of its own, run unchanged on Lute and neoc ([journal](log/2026-12-08-a-published-package-installs-and-runs-on-both-runtimes.md)). Pinned inputs:
+
+| Package | Pin | Commit |
+|---|---|---|
+| [FlipbookBatteries](https://github.com/flipbook-labs/flipbook-batteries) | `v0.9.0` | `ae6ffc6ba92616714cf4c90034a4242e3fac601b` |
+| [Lute](https://github.com/luau-lang/lute), FlipbookBatteries' dependency | `v1.0.0` | `a4fbce2b78fe307878c2dfe594e753c33a574836` |
+
+`loom.config.luau` names only the first; Loom installs the second beside it and records the link in `loom.lock.luau`:
+
+```luau
+return {
+	package = {
+		name = "myapp",
+		version = "0.1.0",
+		dependencies = {
+			FlipbookBatteries = { rev = "v0.9.0", source = "https://github.com/flipbook-labs/flipbook-batteries", sourceKind = "github" },
+		},
+	},
+}
+```
+
+After `lute pkg install` the lock's `installPath` values are the folders to alias. Name the dependency's alias yourself: Loom calls it `Lute`, and `@Lute` is `@lute`, the runtime's own, on both runtimes.
+
+```json
+{ "aliases": { "flipbook": "./Packages/FlipbookBatteries@v0.9.0", "lutepkg": "./Packages/Lute@v1.0.0" } }
+```
+
+```luau
+local find = require("@flipbook/src/find")           -- the outer package
+local base64 = require("@lutepkg/batteries/base64")  -- the transitive package's own file
+print("flipbook.find", #find("./data", "%.txt$"))
+print("base64", buffer.tostring(base64.encode(buffer.fromstring("loom"))))
+```
+
+```sh
+lute run main.luau
+neoc run --allow @lute/fs,@lute/process,@lute/system main.luau
+```
+
+Both print `flipbook.find	2` (for a `data/` folder with two `.txt` files) and `base64	bG9vbQ==`.
+
+What was checked ([story 038](../../crates/neoc/requirements/stories/038-install-a-published-luau-package.md)), each on Lute 1.0.0 and on neoc:
+
+- **Two independent fresh installs** (two empty projects, each running `lute pkg install` itself, the entry unchanged): the same lockfile, the same entry bytes and the same output on both runtimes.
+- **Value from the installed file** (one more fresh project): changing `Packages/Lute@v1.0.0/batteries/base64.luau` changes the value on both runtimes, so neither runtime's own copy supplies it.
+- **Transitive package absent** (one more fresh project, `Packages/Lute@v1.0.0` removed): both fail and print nothing. The error names the import and the locked folder: `error requiring module "@lutepkg/batteries/base64": could not resolve child component "Lute@v1.0.0"`. Neither runtime says what to do; run `lute pkg install` in the project again to restore the folder.
+
+Limits:
+
+- `require("@flipbook")` loads all of FlipbookBatteries, including `watch`, which needs `@lute/task`. Require the entry you use (`@flipbook/src/find`).
+- FlipbookBatteries doesn't use its own Lute dependency; the entry above reads that package's file itself, so the installed transitive folder is what is tested. A package that requires its dependency by name works the same way, with your `.luaurc` aliasing that name ([packages that use other packages](#packages-that-use-other-packages)); that case was not run.
+- Only the Linux x86-64 pair was run. The check is `scripts/lute.sh run spec/run.luau neoc --file test_038` ([`test_038_install_a_published_package.luau`](../../spec/neoc/test_038_install_a_published_package.luau)). It needs github.com (`SPEC_SKIP_NETWORK=1` skips it) and also pins the SHA-256 of four installed files. The spec harness is POSIX: it runs every child under `/bin/sh`, so on stock native Windows it stops before any case. It passed on Linux under WSL.
+
 ## A package that uses a native module
 
 Lute's installer fetches source, not binaries. For a native module (a `.so` on Linux, a `.dylib` on macOS), follow the commands in its README: they download the release archive for your machine, check its `.sha256` and rename the library into `native/`. For example, see [simd_json's "Get the library"](https://github.com/flying-dice/neoc-vnd-simd-json#get-the-library). Then alias the library and grant it by its file name, not the alias:

@@ -355,11 +355,16 @@ fn tmpdir_from(var: impl Fn(&str) -> Option<Vec<u8>>) -> Vec<u8> {
 /// On Windows, libuv asks `GetTempPathW` and drops the trailing `\` unless the folder is a drive's root (`C:\`).
 #[cfg(not(unix))]
 fn tmpdir_from(_var: impl Fn(&str) -> Option<Vec<u8>>) -> Vec<u8> {
-    let mut dir = std::env::temp_dir().to_string_lossy().into_owned();
+    windows_tmpdir(std::env::temp_dir().to_string_lossy().into_owned()).into_bytes()
+}
+
+/// The folder as `GetTempPathW` gives it, less its trailing `\` unless it is a drive's root (`C:\`).
+#[cfg(not(unix))]
+fn windows_tmpdir(mut dir: String) -> String {
     if dir.ends_with('\\') && !dir.ends_with(":\\") {
         dir.pop();
     }
-    dir.into_bytes()
+    dir
 }
 
 /// The system's name and machine, as libuv's `uv_os_uname` gives them to Lute: `uname`'s `sysname` and `machine` on
@@ -385,14 +390,19 @@ fn names_from(read: impl FnOnce() -> nix::Result<(String, String)>) -> (String, 
 /// runs emulated.
 #[cfg(not(unix))]
 fn uname() -> (String, String) {
-    let machine = match std::env::consts::ARCH {
+    ("Windows_NT".to_owned(), windows_machine(std::env::consts::ARCH).to_owned())
+}
+
+/// libuv's name for a Windows processor architecture (Rust's name for it in, the machine out).
+#[cfg(not(unix))]
+fn windows_machine(arch: &str) -> &'static str {
+    match arch {
         "x86_64" => "x86_64",
         "aarch64" => "arm64",
         "x86" => "i686",
         "arm" => "arm",
         _ => "unknown",
-    };
-    ("Windows_NT".to_owned(), machine.to_owned())
+    }
 }
 
 #[cfg(test)]

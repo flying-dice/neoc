@@ -33,7 +33,7 @@ return function(spec)
 	end)
 
 	spec.test("the offered modules are grouped by kind with a summary", { story = { "neocloud", "012" }, ac = 2 }, function(t)
-		-- Adding a module opens a dialog with a search box and the offered modules grouped (Platform, neoc, Native: neoc's
+		-- Adding a module opens a dialog with a search box and the offered modules grouped (Platform, neoc, Lute, Native: neoc's
 		-- built-in `@neoc/*` modules are one group): the view carries each offered module's kind and summary.
 		local node = t.node()
 		local app = node:unique("env")
@@ -43,10 +43,13 @@ return function(spec)
 		for _, o in offered do
 			kinds[o.kind] = true
 		end
-		spec.eq(kinds, { platform = true, neoc = true })
+		spec.eq(kinds, { platform = true, neoc = true, lute = true })
 		for _, o in offered do
 			local summary = o.summary ~= nil and o.summary ~= ""
-			local prefixed = if o.kind == "platform" then spec.startswith(o.module, "neocloud:") else spec.startswith(o.module, "@neoc/")
+			local prefixed = if o.kind == "platform"
+				then spec.startswith(o.module, "neocloud:")
+				elseif o.kind == "lute" then spec.startswith(o.module, "@lute/")
+				else spec.startswith(o.module, "@neoc/")
 			spec.ok(summary and prefixed, o)
 		end
 	end)

@@ -2,8 +2,10 @@
 //! `neocloud_domain::apis::OFFERED` catalogs: neoc's and the `neocloud:*` platform modules ([`modules`]), which reach the ports through
 //! [`Platform`]. Pools of VMs, hot swap and the node's workers are the runtime service's (`neocloud-runtime`).
 
+pub mod cache;
 pub mod modules;
 pub mod native;
+pub mod ntar;
 mod resources;
 mod vm;
 

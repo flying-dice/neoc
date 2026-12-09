@@ -1,0 +1,12 @@
+diff -ruN a/app-template/neocloud.json b/app-template/neocloud.json
+--- a/app-template/neocloud.json
++++ b/app-template/neocloud.json
+@@ -1,6 +1,6 @@
+ {
+-  "app": "starter",
+-  "name": "NeoCloud starter",
++  "app": "a7-template-app",
++  "name": "A7 template app",
+   "version": "0.0.0-dev",
+   "description": "A minimal NeoCloud HTTP application.",
+   "entry": "main.luau",

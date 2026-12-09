@@ -28,8 +28,9 @@ pub fn grantor(by: Option<&str>) -> Result<&str, String> {
 pub struct DeployBody {
     #[serde(default)]
     pub label: Option<String>,
-    /// Modules to grant the app with this deploy, besides what it has (each must be one `NeoCloud` offers).
-    #[serde(default)]
+    /// Modules to grant the app with this deploy, besides what it has (each must be one `NeoCloud` offers; a platform
+    /// module may be written `@neocloud/<name>`).
+    #[serde(default, deserialize_with = "neocloud_domain::apis::deserialize_canonical")]
     pub grant: Vec<String>,
     /// Grant every module the bundle declares in `apis`.
     #[serde(default)]
@@ -103,6 +104,9 @@ pub struct Deployed {
     pub preview: String,
     pub granted: std::collections::BTreeSet<String>,
     pub pending: Vec<String>,
+    /// The sha256 of the sealed `.app.ntar` this revision runs from, when it came in one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact_digest: Option<String>,
 }
 
 /// A direct deploy (the control API, MCP, the command line): validate and store a bundle, make it active and announce
@@ -126,6 +130,12 @@ pub async fn deploy_with(
     grants: &GrantChange<'_>,
 ) -> Result<Deployed, DeployError> {
     check_app(app).map_err(|message| DeployError::Invalid(message.to_owned()))?;
+    // `ntar` is the node's record of an archive it admitted: only `deploy_ntar` writes it, never a caller's JSON or manifest
+    if body.bundle.ntar.is_some() {
+        return Err(DeployError::Invalid(
+            "ntar is the node's own record of a sealed app, not a setting: deploy the .app.ntar".to_owned(),
+        ));
+    }
     body.bundle.validate().map_err(DeployError::Invalid)?;
     let label = body.label.unwrap_or_else(|| "deploy".to_owned());
     let revision =
@@ -142,7 +152,7 @@ pub async fn deploy_with(
         );
     }
     let preview = format!("http://{revision}.{app}.{}/", runtime.settings().app_domain);
-    Ok(Deployed { app: app.to_owned(), revision, label, preview, granted, pending })
+    Ok(Deployed { app: app.to_owned(), revision, label, preview, granted, pending, artifact_digest: None })
 }
 
 /// What asking for a rollback came to.

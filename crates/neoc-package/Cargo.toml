@@ -9,9 +9,13 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+neoc-abi = { workspace = true }
 neoc-vm-core = { workspace = true }
 flate2 = "1"
+object = { version = "0.40", default-features = false, features = ["read_core", "elf", "macho", "pe"] }
+serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 tar = "0.4"
 thiserror = { workspace = true }
 # DEFLATE alone, through the flate2 already here: the same features `@neoc/archive` uses, so the features unify

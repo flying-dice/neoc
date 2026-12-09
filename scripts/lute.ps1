@@ -17,6 +17,70 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+# --- the completion check (scripts/lute.sh's lute_gate_applies and lute_gated_run, for PowerShell) ---
+# Lute v1.0.0 has been shown to end a run early with status 0 (.issues/lute/a-child-vm-call-can-end-the-run-early.md), so a
+# gate script (the scoreboard, its self-check, the paired gate) is run with `--nonce <token>` last and trusted only when its
+# output ends with `lute-gate: done <token>`, whatever the exit status was; with `--at-least N` it also needs a
+# `Passing: P / T` line with P >= N. The record is stripped from what is printed. A usage refusal (status 2) passes
+# through. scripts/lute.check.ps1 proves it on a stand-in Lute; LUTE_PS1_FUNCTIONS_ONLY=1 stops this file after the
+# functions (it runs nothing and fetches nothing).
+$GateScripts = @('lute-tests', 'lute-tests.check', 'lute-paired')
+
+# Whether the arguments run a gate script: some argument's last path component, less trailing slashes and a `.luau`
+# extension, names one, unless the first argument is another Lute command or `--help`, `-h` or `--version` comes first.
+function Test-LuteGate([string[]]$Words) {
+    if ($Words.Count -eq 0) { return $false }
+    $first = $Words[0]
+    if ($first -eq 'pkg') {
+        if ($Words.Count -lt 2 -or $Words[1] -ne 'run') { return $false }
+    } elseif (-not ($first -eq 'run' -or $first -match '[\\/]' -or $first -like '*.luau' -or $first.StartsWith('-') -or $GateScripts -contains $first)) {
+        return $false
+    }
+    $hit = $false
+    foreach ($word in $Words) {
+        if (-not $hit -and @('--help', '-h', '--version') -contains $word) { return $false }
+        $leaf = ($word.TrimEnd('/', '\') -split '[\\/]')[-1]
+        if ($leaf.EndsWith('.luau')) { $leaf = $leaf.Substring(0, $leaf.Length - 5) }
+        if ($GateScripts -contains $leaf) { $hit = $true }
+    }
+    return $hit
+}
+
+# Runs `$Lute @Words --nonce <token>` and returns the status the launcher exits with.
+function Invoke-GatedLute([string]$Lute, [string[]]$Words) {
+    $nonce = -join (1..8 | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })
+    $floor = $null
+    for ($i = 0; $i -lt $Words.Count - 1; $i++) { if ($Words[$i] -eq '--at-least') { $floor = $Words[$i + 1] } }
+    $encoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    try {
+        $lines = @(& $Lute @Words '--nonce' $nonce)
+        $status = $LASTEXITCODE
+    } finally {
+        [Console]::OutputEncoding = $encoding
+    }
+    if ($status -eq 2) { foreach ($line in $lines) { Write-Host $line }; return 2 }
+    $why = $null
+    $complete = $lines.Count -gt 0 -and $lines[-1] -eq "lute-gate: done $nonce"
+    if (-not $complete) {
+        $why = "the run did not end with its completion record 'lute-gate: done $nonce' (exit status $status): it was cut short"
+    } elseif ($null -ne $floor) {
+        $passing = $null
+        foreach ($line in $lines) { if ($line -match '^Passing: (\d+) / \d+$') { $passing = [int]$Matches[1] } }
+        if ($null -eq $passing) { $why = "no 'Passing: N / M' line in the run's output" }
+        elseif ($passing -lt [int]$floor) { $why = "$passing pass, fewer than the floor of $floor" }
+    }
+    $shown = if ($complete) { @($lines | Select-Object -First ($lines.Count - 1)) } else { $lines }
+    foreach ($line in $shown) { Write-Host $line }
+    if ($why) {
+        [Console]::Error.WriteLine("scripts/lute.ps1: FAILED: $why")
+        return 1
+    }
+    return $status
+}
+
+if ($env:LUTE_PS1_FUNCTIONS_ONLY) { return }
+
 $Version = '1.0.0'
 $Base = "https://github.com/luau-lang/lute/releases/download/v$Version"
 $Platform = 'windows-x86_64'
@@ -111,6 +175,9 @@ if (-not (Test-Cached)) { Install-Lute }
 if ($args.Count -ge 1 -and $args[0] -eq '--path') {
     Write-Output $bin
     exit 0
+}
+if (Test-LuteGate $args) {
+    exit (Invoke-GatedLute $bin $args)
 }
 & $bin @args
 exit $LASTEXITCODE

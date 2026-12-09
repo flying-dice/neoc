@@ -19,7 +19,7 @@ The manifest is `neocloud.json` at an app's root. It declares resources, exports
 | `http_concurrency` | Public | Number of HTTP requests each VM can admit concurrently, 1–32. Defaults to 1. |
 | `crons` | Public | Five-field UTC cron expressions that call the schedule handler. |
 | `queues` | Public | Queues the app consumes, with `max_retries` (default 3); `share` makes one available to others. Names are letters, digits, `-` and `_`, 48 at most. |
-| `apis` | Public | Modules the code requires. A request, not a grant. Also written `allow`, as in a neoc project. |
+| `apis` | Public | Modules the code requires. A request, not a grant. Also written `allow`, as in a neoc project. A platform module may be written `neocloud:http` or `@neocloud/http`: one module, listed once; `@lute/crypto` gives `digest` and `hash` only ([decision 041](../decisions/041-name-the-platform-modules-neocloud-and-offer-only-lute-digests.md)). |
 | `resources` | Public | Named `kv` and `sql` resources the app owns, each with `share` (`"*"` or a list of apps) and optional `access: "read"`. |
 | `resource_allowlist` | Public | Exact URIs and glob patterns that this app may import. |
 | `exports` | Public | Flat function names with optional `share`. The entry module returns the functions in a table keyed by these names. |
