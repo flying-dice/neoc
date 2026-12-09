@@ -55,16 +55,23 @@ on:
         description: Run the spec on macOS arm64 with the neoc release binaries (never for edge).
         type: boolean
         default: true
+      publish-metrics:
+        description: Publish the mobile README dashboard to the caller repository's metrics branch on main.
+        type: boolean
+        default: false
       kit-image:
         description: The kit image repository, for a mirror. Its tag is always `neoc`.
         type: string
         default: ghcr.io/flying-dice/neoc-module-kit
 
-# No workflow-wide permissions: the pins job inherits the caller's, so that a caller granting actions: read lets it
-# check this workflow's ref. Every other job asks for what it needs.
+# Read-only validation jobs cannot write to the caller repository. The opt-in publisher inherits the caller's
+# permissions so read-only callers remain compatible. An opted-in caller grants contents: write and actions: read.
 jobs:
   pins:
     name: one NeoC version
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -266,6 +273,27 @@ jobs:
               [ ! -f "$OUT/$report.txt" ] || { echo '```'; cat "$OUT/$report.txt"; echo '```'; echo; }
             done
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect lightweight dashboard reports
+        if: ${{ !cancelled() && inputs.publish-metrics }}
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          dir="$RUNNER_TEMP/metrics-$ARCH"
+          mkdir -p "$dir"
+          for report in bench.json coverage-features.txt coverage-units.txt; do
+            if [ -f "$OUT/$report" ]; then cp -- "$OUT/$report" "$dir/$report"; fi
+          done
+          # Include the tracked workload/configuration tree, spec arguments and actual kit image identity.
+          # Source edits outside the benchmark directory do not reset the performance history.
+          fingerprint="$( { git ls-tree -r HEAD -- "$(dirname "$KIT_CONFIG")"; printf "%s\n" "$KIT_CONFIG" "$SPEC_ARGS"; docker image inspect --format "{{.Id}}" "$IMAGE"; } | sha256sum | cut -d " " -f1 )"
+          jq -n --arg fingerprint "$fingerprint" '{fingerprint:$fingerprint}' > "$dir/meta.json"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && inputs.publish-metrics }}
+        with:
+          name: metrics-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/metrics-${{ matrix.arch }}
+          if-no-files-found: warn
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -333,3 +361,77 @@ jobs:
       - name: Spec
         working-directory: ${{ needs.pins.outputs.crate }}
         run: NEOC="$(command -v neoc)" env -u RUSTFLAGS cargo test --locked --test "$SPEC_TEST"
+
+  publish-metrics:
+    name: publish metrics
+    needs: [pins, linux, macos]
+    if: ${{ !cancelled() && inputs.publish-metrics && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    # Inherit caller permissions: contents: write, actions: read. No module code is checked out or executed.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: flying-dice/neoc-ci-metrics
+          ref: 9c77f758bfd22ad348f7c50d13724d1f376e80b0
+          persist-credentials: false
+      - name: Install the renderer's NeoC runtime
+        run: |
+          base=https://github.com/flying-dice/neoc/releases/download/v0.3.0
+          mkdir -p "$RUNNER_TEMP/neoc"
+          cd "$RUNNER_TEMP/neoc"
+          curl --retry 3 -fsSLO "$base/neoc-x86_64-unknown-linux-gnu"
+          curl --retry 3 -fsSLO "$base/SHA256SUMS"
+          grep ' neoc-x86_64-unknown-linux-gnu$' SHA256SUMS | sha256sum -c -
+          mv neoc-x86_64-unknown-linux-gnu neoc
+          chmod +x neoc
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Download this attempt's metrics
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="$RUNNER_TEMP/metrics-reports"
+          mkdir -p "$dir"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" | jq -s '[.[].jobs[]]' > "$dir/jobs.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" | jq -s -r '[.[].artifacts[] | select(.expired == false) | .name][]' > "$dir/artifacts.txt"
+          for arch in amd64 arm64; do
+            name="metrics-$arch-$GITHUB_RUN_ATTEMPT"
+            if grep -Fxq "$name" "$dir/artifacts.txt"; then
+              gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$dir/$name"
+            else
+              echo "::notice::No current-attempt metrics for $arch"
+            fi
+          done
+          date="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)"
+          echo "METRICS_DATE=$date" >> "$GITHUB_ENV"
+      - name: Render and publish dashboard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          METRICS_RUNTIME: ${{ inputs.neoc }}
+          METRICS_STATUS: ${{ needs.pins.result == 'success' && needs.linux.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'skipped') && 'success' || 'failure' }}
+        run: |
+          gh auth setup-git
+          export METRICS_REPORTS="$RUNNER_TEMP/metrics-reports"
+          # Retry a non-force push against the latest branch so overlapping runs cannot lose history.
+          for attempt in 1 2 3 4 5; do
+            dest="$(mktemp -d "$RUNNER_TEMP/metrics-publish.XXXXXX")"
+            git -C "$dest" init -q
+            git -C "$dest" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+            if git -C "$dest" ls-remote --exit-code origin refs/heads/metrics >/dev/null; then
+              git -C "$dest" fetch --depth=1 origin refs/heads/metrics
+              git -C "$dest" switch --detach FETCH_HEAD
+            else
+              rc=$?
+              [ "$rc" -eq 2 ] || exit "$rc"
+              git -C "$dest" switch --orphan metrics
+            fi
+            METRICS_OUTPUT="$dest" env -u GH_TOKEN neoc run main.luau
+            git -C "$dest" add -- history.json latest.json dashboard.light.svg dashboard.dark.svg
+            if git -C "$dest" diff --cached --quiet; then exit 0; fi
+            git -C "$dest" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "metrics: $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+            if git -C "$dest" push origin HEAD:refs/heads/metrics; then exit 0; fi
+            sleep "$((attempt * 2))"
+          done
+          echo "::warning::Metrics publication failed after five attempts"
+          exit 1

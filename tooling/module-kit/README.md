@@ -170,6 +170,35 @@ matches without regard to case) from neoc's sources, runs neoc to show that a pr
 case, loses to the built-in while other names (`stdlib`, `lutes`) win, and asks it which grants are built-in modules
 (`@neoc/fs`, `@lute/process`).
 
+## README health dashboard
+
+Opt in to the shared native-module CI publisher with `publish-metrics: true` and grant the caller `contents: write` and `actions: read`. The validation jobs explicitly remain read-only. Do not grant a write token to a pull request workflow from a fork; the publisher only runs for main-branch pushes or manual main runs. Existing read-only callers can leave this option disabled.
+
+```yaml
+permissions:
+  contents: write
+  actions: read
+jobs:
+  ci:
+    uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@develop
+    with:
+      neoc: edge
+      publish-metrics: true
+```
+
+Use the matching released workflow and NeoC version for release-pinned modules. The publisher downloads small reports from this attempt, runs the pinned [neoc-ci-metrics](https://github.com/flying-dice/neoc-ci-metrics) Luau application in NeoC and updates a dedicated `metrics` branch using non-force pushes with retries. Missing measurements remain unavailable; a failed publisher is visible but does not override validation. Cancelled runs are represented by the native CI badge. Reruns replace earlier attempts, and older runs cannot replace a newer snapshot. The last 100 runs are retained in the current history JSON. The metrics branch's Git history is not pruned.
+
+Link the light and dark SVGs using raw GitHub URLs for the consuming repository's metrics branch (replace OWNER/REPO):
+
+```html
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/OWNER/REPO/metrics/dashboard.dark.svg">
+  <img alt="Module health dashboard" src="https://raw.githubusercontent.com/OWNER/REPO/metrics/dashboard.light.svg" width="420">
+</picture>
+```
+
+The dashboard shows feature and unit coverage separately, job outcomes, and measured median module timings compared only to prior samples of the same operation, architecture, runtime and workload fingerprint. Hosted-runner timings can fluctuate. No reference library comparison is displayed; existing performance gates remain unchanged. Keep the native Actions status badge alongside the dashboard.
+
 ## DRY rules
 
 Modules are many, and anyone may write one, so a module repository keeps only what is its own: its API, its code, its
