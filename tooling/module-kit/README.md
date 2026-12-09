@@ -170,6 +170,35 @@ matches without regard to case) from neoc's sources, runs neoc to show that a pr
 case, loses to the built-in while other names (`stdlib`, `lutes`) win, and asks it which grants are built-in modules
 (`@neoc/fs`, `@lute/process`).
 
+## README health dashboard
+
+Opt in to the shared native-module CI publisher with `publish-metrics: true` and grant the caller `contents: write` and `actions: read`. The validation jobs ask for `contents: read` only, and the `pins` and publisher jobs ask for nothing and inherit the caller's permissions, so a caller that does not opt in needs nothing new (a caller without `actions: read` still skips the workflow-ref check with a warning, as before). Do not grant a write token to a pull request workflow from a fork. Metrics are collected, uploaded and published only for main-branch pushes or manual main runs; a caller that opts in but lacks a permission loses only the publisher, visibly.
+
+```yaml
+permissions:
+  contents: write
+  actions: read
+jobs:
+  ci:
+    uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@develop
+    with:
+      neoc: edge
+      publish-metrics: true
+```
+
+Use the matching released workflow and NeoC version for release-pinned modules. The publisher reads the run's jobs of every attempt, so that a rerun of some jobs (or of the publisher alone) keeps the results and reports of the jobs it did not repeat, and a rerun job that lost its report shows unavailable rather than an older execution's. Its inputs come from the most recent executed attempt of each validation job within the same run: it selects this run's and this commit's `metrics-<arch>-<attempt>` artifact of each architecture's newest kit job by id (the metrics artifacts are kept for 30 days, matching how long GitHub allows a rerun; a repository or organisation retention policy may end their availability earlier, and the architecture then shows unavailable), accepts one only if it holds nothing but the four report files within size limits and rebuilds it from validated numbers (anything else makes that architecture unavailable, never partial), runs the pinned [neoc-ci-metrics](https://github.com/flying-dice/neoc-ci-metrics) Luau application in a NeoC binary pinned by SHA-256 under a scrubbed environment with no token, and updates a dedicated `metrics` branch using non-force pushes with retries. It never checks out or runs the module's code. Missing measurements remain unavailable; a failed publisher, or a failure collecting or uploading the reports, is visible but never changes the validation result. Cancelled runs are represented by the native CI badge. Reruns replace earlier attempts, and older runs cannot replace a newer snapshot. The last 100 runs are retained in the current history JSON. The metrics branch's Git history is not pruned.
+
+Link the light and dark SVGs using raw GitHub URLs for the consuming repository's metrics branch (replace OWNER/REPO):
+
+```html
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/OWNER/REPO/metrics/dashboard.dark.svg">
+  <img alt="Module health dashboard" src="https://raw.githubusercontent.com/OWNER/REPO/metrics/dashboard.light.svg" width="420">
+</picture>
+```
+
+The dashboard shows feature and unit coverage separately, job outcomes, and measured median module timings compared only to prior samples of the same operation, architecture, runtime and workload fingerprint. Hosted-runner timings can fluctuate. No reference library comparison is displayed; existing performance gates remain unchanged. Keep the native Actions status badge alongside the dashboard.
+
 ## DRY rules
 
 Modules are many, and anyone may write one, so a module repository keeps only what is its own: its API, its code, its
