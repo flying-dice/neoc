@@ -55,13 +55,25 @@ on:
         description: Run the spec on macOS arm64 with the neoc release binaries (never for edge).
         type: boolean
         default: true
+      publish-metrics:
+        description: Publish the mobile README dashboard to the caller repository's metrics branch on main.
+        type: boolean
+        default: false
       kit-image:
         description: The kit image repository, for a mirror. Its tag is always `neoc`.
         type: string
         default: ghcr.io/flying-dice/neoc-module-kit
 
 # No workflow-wide permissions: the pins job inherits the caller's, so that a caller granting actions: read lets it
-# check this workflow's ref. Every other job asks for what it needs.
+# check this workflow's ref. A job here must never ask for more than a caller might grant, or GitHub refuses to start the
+# whole run (a caller with only contents: read would lose its validation), so `pins` and `publish-metrics` ask for
+# nothing and inherit; the validation jobs below ask for contents: read. An opted-in caller grants contents: write and
+# actions: read, for the publisher alone: without them it fails, visibly, and validation is unaffected.
+#
+# Metrics are collected, uploaded and published only when `inputs.publish-metrics` is set and the run is a push or a
+# manual run on main, one condition written out three times (the two linux steps and the publisher job) because an
+# expression cannot be shared across jobs and `pins` may have failed; scripts/native-module-metrics.test.py checks that
+# the three are identical.
 jobs:
   pins:
     name: one NeoC version
@@ -266,12 +278,50 @@ jobs:
               [ ! -f "$OUT/$report.txt" ] || { echo '```'; cat "$OUT/$report.txt"; echo '```'; echo; }
             done
           } >> "$GITHUB_STEP_SUMMARY"
+      # Dashboard metrics never decide the module's verdict: both steps may fail (continue-on-error) without turning
+      # this job red. The publisher validates what they upload and trusts nothing in it.
+      - name: Collect lightweight dashboard reports
+        if: ${{ !cancelled() && inputs.publish-metrics && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        continue-on-error: true
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          dir="$RUNNER_TEMP/metrics-$ARCH"
+          mkdir -p "$dir"
+          # The module's code wrote the output directory, and a link in it or above it would copy a file from the runner:
+          # read only from the canonical directory, and only when it lies strictly under the workspace. A missing or
+          # escaped directory leaves the metrics unavailable (this step never decides the validation).
+          workspace="$(cd -- "$GITHUB_WORKSPACE" && pwd -P)"
+          if out="$(cd -- "$OUT" 2>/dev/null && pwd -P)" && [[ "$out" == "$workspace"/* ]]; then
+            for report in bench.json coverage-features.txt coverage-units.txt; do
+              # a regular file that is not itself a link
+              if [ -f "$out/$report" ] && [ ! -L "$out/$report" ]; then head -c 1048576 -- "$out/$report" > "$dir/$report"; fi
+            done
+          else
+            echo "::notice::The kit's output directory $OUT is missing or outside the workspace: this architecture's metrics are unavailable"
+          fi
+          # Include the tracked workload/configuration tree, spec arguments and actual kit image identity.
+          # Source edits outside the benchmark directory do not reset the performance history.
+          fingerprint="$( { git ls-tree -r HEAD -- "$(dirname "$KIT_CONFIG")"; printf "%s\n" "$KIT_CONFIG" "$SPEC_ARGS"; docker image inspect --format "{{.Id}}" "$IMAGE"; } | sha256sum | cut -d " " -f1 )"
+          jq -n --arg fingerprint "$fingerprint" '{fingerprint:$fingerprint}' > "$dir/meta.json"
+      - name: Upload dashboard metrics
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && inputs.publish-metrics && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        continue-on-error: true
+        with:
+          name: metrics-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/metrics-${{ matrix.arch }}
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: bench-${{ needs.pins.outputs.name }}-linux-${{ matrix.arch }}
           path: ${{ needs.pins.outputs.out }}
           if-no-files-found: warn
+          # A rerun of this job in the same run would otherwise fail on the name its first attempt took, after the
+          # module had already passed. Only this report is replaced; the metrics artifact is named by attempt.
+          overwrite: true
 
   macos:
     name: spec (${{ matrix.target }})
@@ -333,3 +383,245 @@ jobs:
       - name: Spec
         working-directory: ${{ needs.pins.outputs.crate }}
         run: NEOC="$(command -v neoc)" env -u RUSTFLAGS cargo test --locked --test "$SPEC_TEST"
+
+  publish-metrics:
+    name: publish metrics
+    needs: [pins, linux, macos]
+    if: ${{ !cancelled() && inputs.publish-metrics && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # A failed publisher is visible but never the module's verdict.
+    continue-on-error: true
+    # No `permissions:` here, on purpose: the job inherits the caller's (contents: write to push `metrics`, actions: read
+    # for this run's artifacts), and a request beyond what a caller grants would stop the whole workflow from starting,
+    # even for callers that did not opt in. No module code is checked out or executed.
+    steps:
+      # Decides whether this is the run's current attempt and gathers its metrics. A rerun may leave out the jobs that
+      # already passed (and a publisher-only retry reruns nothing else), so the run's jobs of every attempt are read and
+      # each validation job counts as its newest executed attempt; the report of an architecture is the artifact its
+      # newest kit job uploaded, copied under the current attempt's name for the renderer. Job names and the upload
+      # step's name are this workflow's own; the reports are untrusted (the module's code wrote them), so each artifact
+      # is selected by run, commit, attempt and name, opened only if it holds the four report files within limits, and
+      # rebuilt from validated numbers.
+      - name: Verify this attempt and gather its metrics
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORTS: ${{ runner.temp }}/metrics-reports
+        run: |
+          rm -rf "$REPORTS"
+          mkdir -p "$REPORTS"
+          python3 - <<'PY'
+          import io, json, math, os, re, subprocess, sys, zipfile
+          MB = 1 << 20
+          EXECUTED = {"success", "failure", "cancelled", "timed_out", "neutral", "action_required"}
+          UPLOAD = "Upload dashboard metrics"
+          FILES = {"bench.json", "coverage-features.txt", "coverage-units.txt", "meta.json"}
+          repo, run_id, sha, attempt = (os.environ[k] for k in ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_SHA", "GITHUB_RUN_ATTEMPT"))
+          reports = os.environ["REPORTS"]
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+          def gh(*args, required=True):
+              done = subprocess.run(["gh", "api", *args], capture_output=True)
+              if done.returncode == 0:
+                  return done.stdout
+              if required:
+                  fail(f"gh api {args[-1].split('?')[0]} failed ({done.stderr.decode(errors='replace')[:200].strip()}); the publisher needs the caller to grant actions: read")
+          def pages(raw):
+              # gh --paginate prints one JSON document per page
+              decoder, text, at, found = json.JSONDecoder(), raw.decode(), 0, []
+              while at < len(text):
+                  while at < len(text) and text[at].isspace():
+                      at += 1
+                  if at < len(text):
+                      page, at = decoder.raw_decode(text, at)
+                      found.append(page)
+              return found
+          run = json.loads(gh(f"repos/{repo}/actions/runs/{run_id}"))
+          if (run.get("id") != int(run_id) or run.get("head_sha") != sha or run.get("head_branch") != "main"
+                  or run.get("event") not in ("push", "workflow_dispatch")):
+              fail("the run is not a main push or manual run of this commit; nothing is published")
+          current = run.get("run_attempt")
+          if not isinstance(current, int) or current < int(attempt):
+              fail("the run does not know this attempt; nothing is published")
+          if current > int(attempt):
+              print(f"::notice::attempt {current} of this run exists, so attempt {attempt} is stale and is not published")
+              open(os.environ["GITHUB_OUTPUT"], "a").write("current=false\n")
+              sys.exit(0)
+          date = run.get("created_at") or ""
+          if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", date):
+              fail("the run has no valid creation date; nothing is published")
+          # every attempt's jobs ("filter=all"): the attempt's own list leaves out the jobs a rerun did not repeat
+          every = [j for page in pages(gh("--paginate", f"repos/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100"))
+                   for j in page.get("jobs", []) if isinstance(j, dict)]
+          # the caller job running this publisher names its jobs ("<caller> / <job>"); another caller job (the pull
+          # request one, skipped on main) is not this run's validation
+          mine = [j for j in every if j.get("status") == "in_progress" and j.get("run_attempt") == int(attempt)
+                  and isinstance(j.get("name"), str) and re.fullmatch(r"(?:.+ / )?publish metrics", j["name"])]
+          if len(mine) != 1:
+              fail("cannot tell which caller job runs this publisher; nothing is published")
+          prefix = mine[0]["name"][:-len("publish metrics")]
+          relevant = re.compile(r"one NeoC version|kit \(linux/(?:amd64|arm64)\)|spec \([A-Za-z0-9_.-]{1,60}\)")
+          latest = {}
+          for job in every:
+              name, at = job.get("name"), job.get("run_attempt")
+              if (isinstance(name, str) and name.startswith(prefix) and relevant.fullmatch(name[len(prefix):]) and isinstance(at, int)
+                      and 1 <= at <= int(attempt) and job.get("conclusion") in EXECUTED):
+                  inner = name[len(prefix):]
+                  if inner not in latest or at > latest[inner]["run_attempt"]:
+                      latest[inner] = job
+          if not latest:
+              fail("no executed validation job in the run; nothing is published")
+          # the verdict is over the retained jobs, so a rerun of a few of them (or of the publisher alone) keeps the rest
+          passed = lambda inner: inner in latest and latest[inner]["conclusion"] == "success"
+          status = "success" if (passed("one NeoC version") and passed("kit (linux/amd64)") and passed("kit (linux/arm64)")
+                                 and all(passed(n) for n in latest if n.startswith("spec ("))) else "failure"
+          with open(f"{reports}/jobs.json", "w") as f:
+              json.dump([{"name": n, "conclusion": latest[n]["conclusion"]} for n in sorted(latest)], f)
+          def number(n):
+              return isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) and 0 < n < 1e6
+          def bench(text):
+              def refuse(constant):
+                  raise ValueError(constant)
+              operations = json.loads(text, parse_constant=refuse)["operations"]
+              if not isinstance(operations, dict) or len(operations) > 200:
+                  raise ValueError("operations")
+              kept = {}
+              for name, entry in operations.items():
+                  if not re.fullmatch(r"[ -~]{1,80}", name):
+                      raise ValueError("operation name")
+                  neoc = entry.get("neoc") if isinstance(entry, dict) else None
+                  times = neoc.get("times") if isinstance(neoc, dict) else None
+                  if times is None:
+                      continue  # not measured: the report says why, the dashboard says unavailable
+                  if not (isinstance(times, list) and 1 <= len(times) <= 2000 and all(number(t) for t in times)):
+                      raise ValueError("times")
+                  kept[name] = {"neoc": {"times": times}}
+              return json.dumps({"operations": kept})
+          def coverage(text):
+              first = text.split("\n", 1)[0].rstrip("\r")
+              match = re.fullmatch(r"[ -~]{0,160}: (\d{1,9})/(\d{1,9}) lines of src/ ran[ -~]{0,160}", first)
+              if not match or int(match[1]) > int(match[2]):
+                  raise ValueError("coverage")
+              return first + "\n"
+          def meta(text):
+              fingerprint = json.loads(text)["fingerprint"]
+              if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+                  raise ValueError("fingerprint")
+              return json.dumps({"fingerprint": fingerprint})
+          clean = {"bench.json": bench, "coverage-features.txt": coverage, "coverage-units.txt": coverage, "meta.json": meta}
+          def validated(archive):
+              zipped = zipfile.ZipFile(io.BytesIO(archive))
+              infos = zipped.infolist()
+              names = [i.filename for i in infos]
+              if len(set(names)) != len(names) or not set(names) <= FILES or sum(i.file_size for i in infos) > 4 * MB:
+                  raise ValueError("unexpected content")
+              found = {}
+              for info in infos:
+                  raw = zipped.open(info).read(MB + 1)
+                  if len(raw) > MB:
+                      raise ValueError("too large")
+                  found[info.filename] = clean[info.filename](raw.decode("ascii"))
+              return found
+          artifacts = [a for page in pages(gh("--paginate", f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100"))
+                       for a in page.get("artifacts", [])]
+          for arch in ("amd64", "arm64"):
+              job = latest.get(f"kit (linux/{arch})")
+              if job is None:
+                  print(f"::notice::No executed kit job for {arch}: {arch} metrics are unavailable")
+                  continue
+              at = job["run_attempt"]
+              name = f"metrics-{arch}-{at}"
+              origin = "rerun in this attempt" if at == int(attempt) else f"not rerun since attempt {at}"
+              uploads = [x for x in job.get("steps") or [] if isinstance(x, dict) and x.get("name") == UPLOAD]
+              if len(uploads) != 1 or uploads[0].get("conclusion") != "success":
+                  print(f"::notice::The {arch} kit job ({origin}) did not upload metrics: {arch} metrics are unavailable")
+                  continue
+              own = [a for a in artifacts if a.get("name") == name and a.get("expired") is False
+                     and isinstance(a.get("workflow_run"), dict) and a["workflow_run"].get("id") == int(run_id)
+                     and a["workflow_run"].get("head_sha") == sha]
+              if len(own) != 1 or not isinstance(own[0].get("id"), int) or not isinstance(own[0].get("size_in_bytes"), int):
+                  print(f"::notice::No usable {name} of this run ({arch} kit job {origin}): {arch} metrics are unavailable")
+                  continue
+              if own[0]["size_in_bytes"] > 4 * MB:
+                  print(f"::warning::{name} is larger than 4 MiB: {arch} metrics are unavailable")
+                  continue
+              archive = gh(f"repos/{repo}/actions/artifacts/{own[0]['id']}/zip", required=False)
+              try:
+                  if archive is None:
+                      raise ValueError("download failed")
+                  found = validated(archive)
+              except Exception as error:
+                  print(f"::warning::{name} is not valid ({type(error).__name__}: {str(error)[:80]}): {arch} metrics are unavailable")
+                  continue
+              name = f"metrics-{arch}-{attempt}"  # the renderer reads the publishing attempt's directory
+              folder = f"{reports}/{name}"
+              os.makedirs(folder)
+              for file, text in found.items():
+                  with open(f"{folder}/{file}", "w", newline="\n") as f:
+                      f.write(text)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"current=true\ndate={date}\nstatus={status}\n")
+          PY
+      - if: steps.verify.outputs.current == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: flying-dice/neoc-ci-metrics
+          # reviewed commit on main (merge of PR 1, tree identical to the green 4060b5d); bump deliberately
+          ref: 4060b5d6241cebb4d6b1ff923668851ba9d646b6
+          persist-credentials: false
+      # The renderer's runtime is pinned by bytes: this digest is the v0.3.0 linux x86-64 binary, checked against the
+      # released asset by hand and by the release API. The release is mutable, so its SHA256SUMS is never trusted.
+      - name: Install the renderer's NeoC runtime
+        if: steps.verify.outputs.current == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/neoc"
+          cd "$RUNNER_TEMP/neoc"
+          curl --retry 3 -fsSL -o neoc https://github.com/flying-dice/neoc/releases/download/v0.3.0/neoc-x86_64-unknown-linux-gnu
+          echo "04fb533a7757a06a572a639070a9e9f494f8e56f890d87ac0bedccfa3ed8b4a4  neoc" | sha256sum -c -
+          chmod +x neoc
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Render and publish dashboard
+        if: steps.verify.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEOC: ${{ inputs.neoc }}
+          METRICS_DATE: ${{ steps.verify.outputs.date }}
+          METRICS_STATUS: ${{ steps.verify.outputs.status }}
+        run: |
+          # the NeoC version is recorded in the history: only the shapes pins accepts
+          runtime="${NEOC#v}"
+          if [ "$NEOC" != edge ] && ! [[ "$runtime" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::neoc must be edge or a NeoC release, not an input to record"
+            exit 1
+          fi
+          [ "$NEOC" != edge ] || runtime=edge
+          gh auth setup-git
+          # Retry a non-force push against the latest branch so overlapping runs cannot lose history.
+          for attempt in 1 2 3 4 5; do
+            dest="$(mktemp -d "$RUNNER_TEMP/metrics-publish.XXXXXX")"
+            git -C "$dest" init -q
+            git -C "$dest" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+            if git -C "$dest" ls-remote --exit-code origin refs/heads/metrics >/dev/null; then
+              git -C "$dest" fetch --depth=1 origin refs/heads/metrics
+              git -C "$dest" switch --detach FETCH_HEAD
+            else
+              rc=$?
+              [ "$rc" -eq 2 ] || exit "$rc"
+              git -C "$dest" switch --orphan metrics
+            fi
+            # The renderer is handed the run's validated values and nothing else: no token, no runner environment.
+            env -i PATH="$PATH" HOME="$RUNNER_TEMP" LC_ALL=C.UTF-8 \
+              METRICS_REPORTS="$RUNNER_TEMP/metrics-reports" METRICS_OUTPUT="$dest" METRICS_RUNTIME="$runtime" \
+              METRICS_DATE="$METRICS_DATE" METRICS_STATUS="$METRICS_STATUS" GITHUB_SHA="$GITHUB_SHA" \
+              GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_NUMBER="$GITHUB_RUN_NUMBER" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+              neoc run main.luau
+            git -C "$dest" add -- history.json latest.json dashboard.light.svg dashboard.dark.svg
+            if git -C "$dest" diff --cached --quiet; then exit 0; fi
+            git -C "$dest" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "metrics: $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+            if git -C "$dest" push origin HEAD:refs/heads/metrics; then exit 0; fi
+            sleep "$((attempt * 2))"
+          done
+          echo "::warning::Metrics publication failed after five attempts"
+          exit 1
