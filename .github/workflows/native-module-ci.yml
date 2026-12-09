@@ -400,7 +400,8 @@ jobs:
     steps:
       # Decides whether this is the run's current attempt and gathers its metrics. A rerun may leave out the jobs that
       # already passed (and a publisher-only retry reruns nothing else), so the run's jobs of every attempt are read and
-      # each validation job counts as its newest executed attempt; the report of an architecture is the artifact its
+      # each validation job counts as its newest executed attempt (the copies GitHub lists under a rerun's attempt for
+      # jobs it did not repeat are recognised by the original's timestamps and credited to the original); the report of an architecture is the artifact its
       # newest kit job uploaded, copied under the current attempt's name for the renderer. Job names and the upload
       # step's name are this workflow's own; the reports are untrusted (the module's code wrote them), so each artifact
       # is selected by run, commit, attempt and name, opened only if it holds the four report files within limits, and
@@ -465,14 +466,25 @@ jobs:
               fail("cannot tell which caller job runs this publisher; nothing is published")
           prefix = mine[0]["name"][:-len("publish metrics")]
           relevant = re.compile(r"one NeoC version|kit \(linux/(?:amd64|arm64)\)|spec \([A-Za-z0-9_.-]{1,60}\)")
-          latest = {}
+          # A rerun of some jobs makes GitHub list copies of the jobs it did not repeat under the new attempt: new ids and
+          # run_attempt, but the original execution's timestamps. One execution is one (name, started_at, completed_at),
+          # and it belongs to the earliest attempt that lists it; later attempts' copies are dropped, however many
+          # attempts copied it. A job without both timestamps cannot be told from a copy, so it is not an execution.
+          stamp = lambda v: isinstance(v, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", v) is not None
+          executions = {}
           for job in every:
               name, at = job.get("name"), job.get("run_attempt")
               if (isinstance(name, str) and name.startswith(prefix) and relevant.fullmatch(name[len(prefix):]) and isinstance(at, int)
-                      and 1 <= at <= int(attempt) and job.get("conclusion") in EXECUTED):
-                  inner = name[len(prefix):]
-                  if inner not in latest or at > latest[inner]["run_attempt"]:
-                      latest[inner] = job
+                      and not isinstance(at, bool) and 1 <= at <= int(attempt) and job.get("conclusion") in EXECUTED
+                      and stamp(job.get("started_at")) and stamp(job.get("completed_at"))):
+                  key = (name[len(prefix):], job["started_at"], job["completed_at"])
+                  if key not in executions or at < executions[key]["run_attempt"]:
+                      executions[key] = job
+          # of a job's genuine executions the newest attempt counts
+          latest = {}
+          for (inner, _, _), job in executions.items():
+              if inner not in latest or job["run_attempt"] > latest[inner]["run_attempt"]:
+                  latest[inner] = job
           if not latest:
               fail("no executed validation job in the run; nothing is published")
           # the verdict is over the retained jobs, so a rerun of a few of them (or of the publisher alone) keeps the rest
@@ -570,7 +582,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: flying-dice/neoc-ci-metrics
-          # reviewed commit on main (merge of PR 1, tree identical to the green 4060b5d); bump deliberately
+          # reviewed commit on main (merge of PR 1, tree identical to the green 4060b5d);
+          # bump deliberately
           ref: 4060b5d6241cebb4d6b1ff923668851ba9d646b6
           persist-credentials: false
       # The renderer's runtime is pinned by bytes: this digest is the v0.3.0 linux x86-64 binary, checked against the

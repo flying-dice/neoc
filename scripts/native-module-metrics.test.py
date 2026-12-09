@@ -218,13 +218,24 @@ class World:
         path.write_text(text, newline="\n")
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
-    def add_job(self, name, attempt, conclusion="success", upload="success", status="completed", caller="ci"):
-        """A job of the run as `jobs?filter=all` lists it: every attempt's, with the steps a kit job's upload shows."""
-        steps = [{"name": "Spec and bench", "conclusion": conclusion}]
-        if name.startswith("kit ("):
-            steps.append({"name": "Upload dashboard metrics", "conclusion": upload})
-        self.job_list.append({"name": f"{caller} / {name}" if caller else name, "run_attempt": attempt, "status": status,
-                              "conclusion": conclusion, "steps": steps})
+    def add_job(self, name, attempt, conclusion="success", upload="success", status="completed", caller="ci", copy_of=None):
+        """A job of the run as `jobs?filter=all` lists it: every attempt's, with the steps a kit job's upload shows.
+
+        A genuine execution has timestamps of its own. `copy_of=<attempt>` is what GitHub lists under a rerun's attempt for
+        a job it did not repeat: a new id and run_attempt, the original execution's timestamps, conclusion and steps."""
+        full = f"{caller} / {name}" if caller else name
+        self.next_job = getattr(self, "next_job", 0) + 1
+        if copy_of is not None:
+            original = next(j for j in self.job_list if j["name"] == full and j["run_attempt"] == copy_of)
+            job = dict(original, id=self.next_job, run_attempt=attempt)
+        else:
+            steps = [{"name": "Spec and bench", "conclusion": conclusion}]
+            if name.startswith("kit ("):
+                steps.append({"name": "Upload dashboard metrics", "conclusion": upload})
+            at = lambda n: f"2026-12-09T02:{n // 60 % 60:02d}:{n % 60:02d}Z"
+            job = {"id": self.next_job, "name": full, "run_attempt": attempt, "status": status, "conclusion": conclusion, "steps": steps,
+                   "started_at": at(2 * self.next_job), "completed_at": at(2 * self.next_job + 1) if status == "completed" else None}
+        self.job_list.append(job)
         self.write("jobs.json", {"total_count": len(self.job_list), "jobs": self.job_list})
 
     def set_jobs(self, *jobs):
@@ -521,6 +532,127 @@ class Verify(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (w.reports() / "metrics-amd64-2").iterdir()), sorted(good_files()))
         self.assertEqual(sorted(p.name for p in (w.reports() / "metrics-arm64-2").iterdir()), ["coverage-units.txt"])
         self.assertEqual(len(json.loads((w.reports() / "jobs.json").read_text())), 3)
+
+    COPIED = ("one NeoC version", "kit (linux/amd64)", "kit (linux/arm64)", "spec (x86_64-apple-darwin)", "spec (aarch64-apple-darwin)")
+
+    def copied_world(self, attempt, copies_of, rerun=None):
+        """Attempt 1 ran every validation job; each later attempt up to `attempt` lists copies of the jobs it did not
+        repeat (new ids and run_attempt, the original's timestamps; `copies_of` says which listing each copy is of) and
+        really reruns only `rerun`'s jobs (settings per name). Every attempt below the last also ran a publisher."""
+        w = World(self, attempt=attempt)
+        w.set_jobs(*[(n, 1) for n in self.COPIED], ("publish metrics", 1, {"conclusion": "failure"}))
+        for at in range(2, attempt + 1):
+            for n in self.COPIED:
+                if n in (rerun or {}) and at == attempt:
+                    w.add_job(n, at, **rerun[n])
+                else:
+                    w.add_job(n, at, copy_of=copies_of(at))
+            if at < attempt:
+                w.add_job("publish metrics", at, conclusion="failure")
+        w.add_job("publish metrics", attempt, conclusion=None, status="in_progress")
+        return w
+
+    def test_copies_a_publisher_retry_lists_do_not_count_as_this_attempt_s_jobs(self):
+        # Scenario (the live SIMD JSON run): `gh run rerun --job <publisher>` made GitHub list the validation jobs again
+        # under attempt 2, with new ids and the attempt-1 timestamps; only attempt 1's artifacts exist
+        w = self.copied_world(2, lambda at: at - 1)
+        w.add_artifact("amd64", attempt=1)
+        w.add_artifact("arm64", attempt=1, files={"coverage-units.txt": UNITS})
+        done = w.verify()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("No usable", done.stdout)
+        self.assertEqual(w.outputs()["status"], "success")
+        self.assertEqual(sorted(p.name for p in w.reports().iterdir()), ["jobs.json", "metrics-amd64-2", "metrics-arm64-2"])
+        self.assertEqual(sorted(p.name for p in (w.reports() / "metrics-amd64-2").iterdir()), sorted(good_files()))
+        self.assertEqual(sorted(p.name for p in (w.reports() / "metrics-arm64-2").iterdir()), ["coverage-units.txt"])
+        self.assertEqual({j["name"] for j in json.loads((w.reports() / "jobs.json").read_text())}, set(self.COPIED))
+
+    def test_successive_copies_through_several_attempts_still_point_at_the_executing_attempt(self):
+        # Scenario: attempts 2 and 3 are publisher-only retries; attempt 3 lists copies of attempt 2's copies, and a copy
+        # taken from attempt 1's listing directly says the same
+        for copies_of in (lambda at: at - 1, lambda at: 1):
+            w = self.copied_world(3, copies_of)
+            w.add_artifact("amd64", attempt=1)
+            w.add_artifact("arm64", attempt=1)
+            done = w.verify()
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertNotIn("No usable", done.stdout)
+            self.assertEqual(sorted(p.name for p in w.reports().iterdir()), ["jobs.json", "metrics-amd64-3", "metrics-arm64-3"])
+
+    def test_a_partial_rerun_with_a_copied_sibling_takes_the_rerun_and_leaves_a_missing_artifact_unavailable(self):
+        # Scenario: attempt 2 really reruns amd64 (and a mac spec) and lists copies of the rest; arm64's report is the
+        # attempt-1 one, amd64's attempt-2 artifact never appeared, and attempt 1's amd64 report is not borrowed
+        rerun = {"kit (linux/amd64)": {}, "spec (aarch64-apple-darwin)": {}}
+        w = self.copied_world(2, lambda at: 1, rerun=rerun)
+        w.add_artifact("amd64", attempt=1)
+        w.add_artifact("arm64", attempt=1)
+        done = w.verify()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("No usable metrics-amd64-2 of this run (amd64 kit job rerun in this attempt)", done.stdout)
+        self.assertNotIn("metrics-arm64-2 of this run", done.stdout)
+        self.assertEqual(sorted(p.name for p in w.reports().iterdir()), ["jobs.json", "metrics-arm64-2"])
+        # with the rerun's artifact present, amd64 is the rerun's and arm64 still attempt 1's
+        w.add_artifact("amd64", attempt=2, files={"coverage-units.txt": UNITS})
+        self.assertEqual(w.verify().returncode, 0)
+        self.assertEqual((w.reports() / "metrics-amd64-2" / "coverage-units.txt").read_text(), UNITS)
+        self.assertEqual(sorted(p.name for p in (w.reports() / "metrics-arm64-2").iterdir()), sorted(good_files()))
+
+    def test_a_copied_failure_stays_the_verdict_and_a_genuine_rerun_of_it_replaces_it(self):
+        # Scenario: the x86_64 mac spec failed in attempt 1. Attempt 2 (publisher-only) lists a copy of that failure; attempt 3
+        # reruns the spec and it passes. Neither mac target is lost along the way.
+        w = World(self, attempt=2)
+        w.set_jobs(*[(n, 1) for n in self.COPIED], ("publish metrics", 1, {"conclusion": "failure"}))
+        next(j for j in w.job_list if j["name"].endswith("spec (x86_64-apple-darwin)"))["conclusion"] = "failure"
+        for n in self.COPIED:
+            w.add_job(n, 2, copy_of=1)
+        w.add_job("publish metrics", 2, conclusion=None, status="in_progress")
+        w.add_artifact("amd64", attempt=1)
+        w.add_artifact("arm64", attempt=1)
+        self.assertEqual(w.verify().returncode, 0)
+        self.assertEqual(w.outputs()["status"], "failure")  # the copy is the same execution: the failure is retained
+        statuses = {j["name"]: j["conclusion"] for j in json.loads((w.reports() / "jobs.json").read_text())}
+        self.assertEqual(statuses["spec (x86_64-apple-darwin)"], "failure")
+        self.assertEqual(statuses["spec (aarch64-apple-darwin)"], "success")
+        # attempt 3: the spec really reruns and passes, the others are copies of attempt 2's listing
+        w = World(self, attempt=3)
+        w.set_jobs(*[(n, 1) for n in self.COPIED], ("publish metrics", 1, {"conclusion": "failure"}))
+        next(j for j in w.job_list if j["name"].endswith("spec (x86_64-apple-darwin)"))["conclusion"] = "failure"
+        for n in self.COPIED:
+            w.add_job(n, 2, copy_of=1)
+        w.add_job("publish metrics", 2, conclusion="failure")
+        for n in self.COPIED:
+            if n == "spec (x86_64-apple-darwin)":
+                w.add_job(n, 3)
+            else:
+                w.add_job(n, 3, copy_of=2)
+        w.add_job("publish metrics", 3, conclusion=None, status="in_progress")
+        w.add_artifact("amd64", attempt=1)
+        w.add_artifact("arm64", attempt=1)
+        self.assertEqual(w.verify().returncode, 0)
+        self.assertEqual(w.outputs()["status"], "success")
+
+    def test_the_current_publisher_is_found_among_copied_jobs(self):
+        # Scenario: attempt 2's listing holds copies of attempt 1's completed publisher; only the running one is this run's
+        w = self.copied_world(2, lambda at: 1)
+        w.add_job("publish metrics", 2, copy_of=1)
+        w.add_artifact("amd64", attempt=1)
+        w.add_artifact("arm64", attempt=1)
+        self.assertEqual(w.verify().returncode, 0)
+        self.assertEqual(w.outputs()["current"], "true")
+
+    def test_a_job_without_execution_timestamps_is_not_trusted_as_an_execution(self):
+        # Scenario: a listed job with no start or end cannot be told from a copy, so nothing is gathered from it
+        w = World(self)
+        for job in w.job_list:
+            if job["name"] == "ci / kit (linux/amd64)":
+                job["started_at"] = None
+        w.write("jobs.json", {"jobs": w.job_list})
+        w.add_artifact("amd64")
+        w.add_artifact("arm64")
+        done = w.verify()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("No executed kit job for amd64", done.stdout)
+        self.assertEqual(w.outputs()["status"], "failure")
 
     def test_a_failed_subset_rerun_takes_the_rerun_report_and_reuses_the_rest(self):
         # Scenario: amd64 failed in attempt 1 and passed on rerun; arm64 was not rerun
