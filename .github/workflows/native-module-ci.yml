@@ -56,7 +56,9 @@ on:
         type: boolean
         default: true
       publish-metrics:
-        description: Publish the mobile README dashboard to the caller repository's metrics branch on main.
+        description: >-
+          Publish the run history (history.json, latest.json) to the caller repository's metrics branch on main, and
+          keep each run's snapshot as the native-module-metrics workflow artifact.
         type: boolean
         default: false
       kit-image:
@@ -363,6 +365,30 @@ jobs:
           chmod +x "$bin/neoc"
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/neoc" --version
+      # NeoC's own Rust toolchain, whatever the runner image ships (macos-15-intel's rustc is older than the NeoC SDK
+      # needs): the channel of rust-toolchain.toml at the released NeoC's source tag, strictly numeric, installed before any
+      # cargo runs and selected for every later step through RUSTUP_TOOLCHAIN.
+      - name: Select NeoC's Rust toolchain
+        run: |
+          curl --retry 3 --max-filesize 65536 -fsSL "https://raw.githubusercontent.com/flying-dice/neoc/$TAG/rust-toolchain.toml" -o "$RUNNER_TEMP/neoc-rust-toolchain.toml"
+          channel="$(python3 -I - "$RUNNER_TEMP/neoc-rust-toolchain.toml" <<'PY'
+          import re, sys
+          section, found = None, []
+          with open(sys.argv[1], encoding="utf-8") as f:
+              for line in f:
+                  text = line.split("#", 1)[0].strip()
+                  if (header := re.fullmatch(r"\[([^\]]+)\]", text)):
+                      section = header[1].strip()
+                  elif section == "toolchain" and (m := re.fullmatch(r'channel\s*=\s*"([^"]*)"', text)):
+                      found.append(m[1])
+          if len(found) != 1 or not re.fullmatch(r"\d+\.\d+\.\d+", found[0]):
+              sys.exit(f"rust-toolchain.toml of NeoC has no single numeric channel (found {found!r})")
+          print(found[0])
+          PY
+          )"
+          rustup toolchain install "$channel" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+          rustup run "$channel" rustc --version
       # RUSTFLAGS would replace .cargo/config.toml's rustflags (the macOS link setting)
       - name: Build the release library
         working-directory: ${{ needs.pins.outputs.crate }}
@@ -595,7 +621,7 @@ jobs:
           echo "04fb533a7757a06a572a639070a9e9f494f8e56f890d87ac0bedccfa3ed8b4a4  neoc" | sha256sum -c -
           chmod +x neoc
           echo "$PWD" >> "$GITHUB_PATH"
-      - name: Render and publish dashboard
+      - name: Render and publish the metrics history
         if: steps.verify.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -612,6 +638,7 @@ jobs:
           [ "$NEOC" != edge ] || runtime=edge
           gh auth setup-git
           # Retry a non-force push against the latest branch so overlapping runs cannot lose history.
+          published=false
           for attempt in 1 2 3 4 5; do
             dest="$(mktemp -d "$RUNNER_TEMP/metrics-publish.XXXXXX")"
             git -C "$dest" init -q
@@ -630,11 +657,120 @@ jobs:
               METRICS_DATE="$METRICS_DATE" METRICS_STATUS="$METRICS_STATUS" GITHUB_SHA="$GITHUB_SHA" \
               GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_NUMBER="$GITHUB_RUN_NUMBER" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
               neoc run main.luau
-            git -C "$dest" add -- history.json latest.json dashboard.light.svg dashboard.dark.svg
-            if git -C "$dest" diff --cached --quiet; then exit 0; fi
+            # Only the data is published: the renderer's dashboard SVGs are discarded (earlier publications' SVGs stay on the
+            # branch untouched, and are no longer updated).
+            rm -f -- "$dest/dashboard.light.svg" "$dest/dashboard.dark.svg"
+            git -C "$dest" add -- history.json latest.json
+            if git -C "$dest" diff --cached --quiet; then published=true; break; fi
             git -C "$dest" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "metrics: $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
-            if git -C "$dest" push origin HEAD:refs/heads/metrics; then exit 0; fi
+            if git -C "$dest" push origin HEAD:refs/heads/metrics; then published=true; break; fi
             sleep "$((attempt * 2))"
           done
-          echo "::warning::Metrics publication failed after five attempts"
-          exit 1
+          if [ "$published" != true ]; then
+            echo "::warning::Metrics publication failed after five attempts"
+            exit 1
+          fi
+          # Hand the history the branch now holds to the next step, in a fresh directory: a regular file only (the branch is
+          # data, never trusted).
+          handoff="$RUNNER_TEMP/metrics-history"
+          rm -rf "$handoff"
+          mkdir -m 700 "$handoff"
+          if [ ! -f "$dest/history.json" ] || [ -L "$dest/history.json" ]; then
+            echo "::error::there is no regular history.json to extract this run's snapshot from"
+            exit 1
+          fi
+          cp -- "$dest/history.json" "$handoff/history.json"
+      # The run's snapshot as a workflow artifact, for any consumer of this run: the record of this run and attempt from the
+      # history the branch holds, even when a newer run's record is its latest. It is validated and rebuilt, never copied.
+      # Like every metrics step it cannot change the module's verdict.
+      - name: Extract this run's snapshot
+        if: steps.verify.outputs.current == 'true'
+        continue-on-error: true
+        run: |
+          python3 -I - <<'PY'
+          import json, math, os, re, sys
+          # --- the snapshot record: one run of history.json. The same block is in native-module-ci.yml and native-module-release.yml (a test compares them) ---
+          MAX_SAFE = (1 << 53) - 1
+          STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+          RUNTIME = re.compile(r"edge|\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?")
+          CONCLUSIONS = {"success", "failure", "cancelled", "timed_out", "neutral", "action_required", "skipped"}
+          def positive(v):
+              return type(v) is int and 1 <= v <= MAX_SAFE
+          def count(v):
+              return type(v) is int and 0 <= v <= 10**9
+          def figure(v):
+              return type(v) in (int, float) and math.isfinite(v) and 0 < v < 1e9
+          def platform(p):
+              if not isinstance(p, dict):
+                  raise ValueError("platform")
+              out = {}
+              if "coverage" in p:
+                  if not isinstance(p["coverage"], dict):
+                      raise ValueError("coverage")
+                  out["coverage"] = {}
+                  for kind in ("units", "features"):
+                      if kind in p["coverage"]:
+                          c = p["coverage"][kind]
+                          if not (isinstance(c, dict) and count(c.get("total")) and count(c.get("covered")) and c["covered"] <= c["total"]):
+                              raise ValueError("coverage")
+                          out["coverage"][kind] = {"total": c["total"], "covered": c["covered"]}
+              if "timings" in p:
+                  t = p["timings"]
+                  if not (isinstance(t, dict) and len(t) <= 200 and all(re.fullmatch(r"[ -~]{1,80}", k) and figure(v) for k, v in t.items())):
+                      raise ValueError("timings")
+                  out["timings"] = dict(t)
+              if "fingerprint" in p:
+                  if not (isinstance(p["fingerprint"], str) and re.fullmatch(r"[0-9a-f]{64}", p["fingerprint"])):
+                      raise ValueError("fingerprint")
+                  out["fingerprint"] = p["fingerprint"]
+              return out
+          def snapshot(r):
+              """The record rebuilt from validated values only: exactly the nine keys, anything else dropped; ValueError if one is off."""
+              if not isinstance(r, dict):
+                  raise ValueError("record")
+              jobs, platforms = r.get("jobs"), r.get("platforms")
+              if not (positive(r.get("run_id")) and positive(r.get("run_number")) and positive(r.get("attempt"))
+                      and isinstance(r.get("commit"), str) and re.fullmatch(r"[0-9a-f]{40}", r["commit"])
+                      and r.get("status") in ("success", "failure")
+                      and isinstance(r.get("date"), str) and STAMP.fullmatch(r["date"])
+                      and isinstance(r.get("runtime"), str) and RUNTIME.fullmatch(r["runtime"])
+                      and isinstance(jobs, dict) and len(jobs) <= 40
+                      and all(isinstance(k, str) and re.fullmatch(r"[ -~]{1,80}", k) and isinstance(v, str) and v in CONCLUSIONS for k, v in jobs.items())
+                      and isinstance(platforms, dict) and set(platforms) <= {"amd64", "arm64"}):
+                  raise ValueError("record")
+              return {"run_id": r["run_id"], "run_number": r["run_number"], "attempt": r["attempt"], "commit": r["commit"],
+                      "status": r["status"], "date": r["date"], "runtime": r["runtime"], "jobs": dict(jobs),
+                      "platforms": {arch: platform(p) for arch, p in platforms.items()}}
+          # --- end of the snapshot record ---
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+          e = os.environ
+          sha, run_id, attempt = e["GITHUB_SHA"], int(e["GITHUB_RUN_ID"]), int(e["GITHUB_RUN_ATTEMPT"])
+          with open(os.path.join(e["RUNNER_TEMP"], "metrics-history", "history.json"), "rb") as f:
+              raw = f.read((8 << 20) + 1)
+          if len(raw) > 8 << 20:
+              fail("history.json is larger than 8 MiB")
+          def refuse(constant):
+              raise ValueError(constant)
+          history = json.loads(raw, parse_constant=refuse)
+          found = [r for r in history if isinstance(r, dict) and r.get("run_id") == run_id and r.get("attempt") == attempt and r.get("commit") == sha] if isinstance(history, list) else []
+          if len(found) != 1:
+              fail("the history does not hold exactly one record of this run and attempt")
+          record = snapshot(found[0])
+          out = os.path.join(e["RUNNER_TEMP"], "native-module-metrics")
+          os.makedirs(out)
+          with open(os.path.join(out, "native-module-metrics.json"), "w", newline="\n") as f:
+              f.write(json.dumps(record, indent=2) + "\n")
+          print(json.dumps(record, indent=2))
+          PY
+      - name: Upload this run's snapshot
+        if: steps.verify.outputs.current == 'true'
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: native-module-metrics
+          path: ${{ runner.temp }}/native-module-metrics/native-module-metrics.json
+          if-no-files-found: warn
+          # a rerun's publisher replaces the artifact of the attempt before it: one snapshot per run, the current attempt's
+          overwrite: true

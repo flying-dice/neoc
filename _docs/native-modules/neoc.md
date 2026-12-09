@@ -83,7 +83,7 @@ The library must be built for the system the app runs on: a `.so` does not load 
 
 ## 5. Distribute
 
-Ship the module from its own repository, never inside neoc or an app's release archive. The reusable `native-module-release.yml` workflow builds each supported system and publishes an archive with the library, its ABI and a checksum. Per module:
+Ship the module from its own repository, never inside neoc or an app's release archive. The reusable `native-module-release.yml` workflow builds each supported system and publishes an archive with the library, its ABI and a checksum, and one `neoc-health-v1.json` that lists the packages and the CI snapshot of the release commit ([the contract](../../tooling/module-kit/README.md#ci-metrics-and-the-release-health-json)). Per module:
 
 - **One neoc version everywhere.** `neoc-module` and `neoc-module-spec` at tag `vX.Y.Z`, the kit image `:X.Y.Z`, the workflows at `@vX.Y.Z`. The kit refuses a mismatch and says the fix.
 - **One library per system and architecture, per neoc release.** The runtime compares only the ABI string, so two releases can share one and a library built for either loads under both; a library with a different string is refused as an ABI mismatch, naming both strings. Publish against one release anyway: the pins and the kit enforce that policy, and the ABI string only decides loading. Windows is not supported yet.
