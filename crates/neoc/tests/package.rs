@@ -1054,14 +1054,22 @@ fn a_bundle_holds_a_library_found_through_lua_path_beside_the_app() {
     fs::create_dir_all(&app).unwrap();
     fs::create_dir_all(dir.path().join("lib")).unwrap();
     fs::write(app.join("main.luau"), "print(require('shared_lib').value)").unwrap();
-    fs::write(dir.path().join("lib/shared_lib.luau"), "return { value = 'beside' }").unwrap();
+    fs::write(
+        dir.path().join("lib/shared_lib.luau"),
+        "return { value = 'beside' }",
+    )
+    .unwrap();
     let built = Command::new(BIN)
         .current_dir(&app)
         .env("LUA_PATH", "../lib/?.luau;;")
         .args(["bundle", "main.luau", "-o", "app.luau"])
         .output()
         .unwrap();
-    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
     let text = fs::read_to_string(app.join("app.luau")).unwrap();
     assert!(text.contains("return { value = 'beside' }"), "{text}");
     let elsewhere = tempdir().unwrap();
@@ -1072,8 +1080,11 @@ fn a_bundle_holds_a_library_found_through_lua_path_beside_the_app() {
         .args(["run", "--no-prompt", bundle.to_str().unwrap()])
         .output()
         .unwrap();
-    assert_eq!(stdout(&run), "beside
-");
+    assert_eq!(
+        stdout(&run),
+        "beside
+"
+    );
 }
 
 /// A link inside the app's folder is followed, as it is for `neoc run`; one that leads out of the folder is not, and
