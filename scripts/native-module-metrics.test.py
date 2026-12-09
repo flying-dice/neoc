@@ -9,13 +9,13 @@ The publisher's own `run:` blocks are cut out of the workflow and run, unchanged
 
   * a fake `gh` that serves fixtures for one workflow run (run, jobs, artifacts, artifact zips),
   * a local bare repository standing in for the caller's GitHub repository (`metrics` branch),
-  * a `neoc` that is either the real renderer (set NEOC_BIN and METRICS_RENDERER_DIR, see below) or a small fake.
+  * a `neoc` that is either the real collector (set NEOC_BIN and METRICS_RENDERER_DIR, see below) or a small fake.
 
 Nothing leaves the machine and nothing is mutated outside a temporary directory. Standard library only.
 
     python3 -I scripts/native-module-metrics.test.py
 
-For the real renderer: NEOC_BIN is a NeoC v0.3.0 linux binary, METRICS_RENDERER_DIR a checkout of the
+For the real collector: NEOC_BIN is a NeoC v0.3.0 linux binary, METRICS_RENDERER_DIR a checkout of the
 flying-dice/neoc-ci-metrics commit the workflow pins. The stale-run check needs them; the rest runs either way.
 Needs bash and git (Git Bash on Windows). Run it where the CI runs it (Linux) for the faithful result.
 """
@@ -201,8 +201,6 @@ if record["run_id"] not in by or attempt >= by[record["run_id"]]["attempt"]:
 history = sorted(by.values(), key=lambda h: (h["run_number"], h["run_id"]))
 for name, data in (("history.json", history), ("latest.json", history[-1])):
     open(f"{out}/{name}", "w").write(json.dumps(data, indent=1) + "\n")
-for name in ("dashboard.light.svg", "dashboard.dark.svg"):
-    open(f"{out}/{name}", "w").write("<svg/>")
 '''
 
 
@@ -316,7 +314,7 @@ class World:
 
     def publish(self, neoc="0.3.0", date="2026-12-09T01:00:00Z"):
         # what the workflow wires from the verify step's outputs
-        return self.run_step("Render and publish the metrics history", cwd=self.renderer, NEOC=neoc, METRICS_DATE=self.outputs().get("date", date),
+        return self.run_step("Collect and publish the metrics history", cwd=self.renderer, NEOC=neoc, METRICS_DATE=self.outputs().get("date", date),
                              METRICS_STATUS=self.outputs().get("status", ""))
 
     def reports(self):
@@ -382,9 +380,9 @@ class Workflow(unittest.TestCase):
         self.assertNotIn("retention-days", uploads["actions/upload-artifact@v7"])
         self.assertIn("name: metrics-${{ matrix.arch }}-${{ github.run_attempt }}", uploads["Upload dashboard metrics"])
 
-    def test_the_renderer_runtime_is_pinned_by_bytes_not_by_the_release(self):
-        # Scenario: the renderer's NeoC is the exact v0.3.0 binary whose digest is written here
-        install = step("Install the renderer's NeoC runtime")["run"]
+    def test_the_collector_runtime_is_pinned_by_bytes_not_by_the_release(self):
+        # Scenario: the collector's NeoC is the exact v0.3.0 binary whose digest is written here
+        install = step("Install the collector's NeoC runtime")["run"]
         self.assertIn("04fb533a7757a06a572a639070a9e9f494f8e56f890d87ac0bedccfa3ed8b4a4  neoc", install)
         self.assertIn("sha256sum -c -", install)
         self.assertIn("releases/download/v0.3.0/neoc-x86_64-unknown-linux-gnu", install)
@@ -402,7 +400,7 @@ class Workflow(unittest.TestCase):
         self.assertFalse([l for l in text.splitlines() if re.match(r"permissions:|  permissions:", l) and "contents: write" in l])
 
     def test_the_publisher_never_checks_out_or_runs_caller_code(self):
-        # Scenario: the writer runs only the pinned renderer
+        # Scenario: the writer runs only the pinned collector
         steps = steps_of(job_lines(workflow_text(), "publish-metrics"))
         checkouts = [s for s in steps if s["uses"] and s["uses"].startswith("actions/checkout")]
         self.assertEqual(len(checkouts), 1)
@@ -410,14 +408,14 @@ class Workflow(unittest.TestCase):
         self.assertIn("repository: flying-dice/neoc-ci-metrics", body)
         self.assertRegex(body, r"ref: [0-9a-f]{40}\n")
         self.assertIn("persist-credentials: false", body)
-        render = step("Render and publish the metrics history")["run"]
+        render = step("Collect and publish the metrics history")["run"]
         self.assertRegex(render, r"env -i PATH=\"\$PATH\"[^\n]*\\\n(?:[^\n]*\\\n)*[^\n]*neoc run main\.luau")
         invocation = render[render.index("env -i"):render.index("neoc run main.luau")]
         self.assertNotIn("TOKEN", invocation)
 
     def test_publication_is_never_forced(self):
         # Scenario: publication is a non-force push
-        render = step("Render and publish the metrics history")["run"]
+        render = step("Collect and publish the metrics history")["run"]
         self.assertIn("git -C \"$dest\" push origin HEAD:refs/heads/metrics", render)
         self.assertNotRegex(render, r"push[^\n]*(--force|-f\b|\+|--mirror|--delete)")
 
@@ -908,13 +906,13 @@ class Publish(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         for name in ("history.json", "latest.json"):
             self.assertTrue(w.branch_file(name), name)
-        # no dashboard is published any more: the renderer's SVGs are discarded, never committed
+        # no dashboard is published any more: the collector writes only JSON, so no SVG is produced or committed
         self.assertEqual(w.branch_files(), ["history.json", "latest.json"])
         latest = json.loads(w.branch_file("latest.json"))
         self.assertEqual((latest["run_id"], latest["attempt"], latest["status"], latest["runtime"], latest["commit"]), (1001, 1, "success", "0.3.0", SHA))
         self.assertEqual(w.commits(), ["metrics: 1001/1"])
 
-    def test_the_renderer_gets_no_token_and_only_the_run_s_values(self):
+    def test_the_collector_gets_no_token_and_only_the_run_s_values(self):
         w = self.gathered()
         self.assertEqual(w.publish().returncode, 0)
         names = w.neoc_env()
@@ -962,7 +960,7 @@ class Publish(unittest.TestCase):
         (w2.bin / "race.json").write_text(json.dumps({"remote": posix(w.remote), "run_id": 777}))
         done = w2.publish()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual((w2.bin / "calls").read_text(), "2")  # rendered again on the latest branch
+        self.assertEqual((w2.bin / "calls").read_text(), "2")  # collected again on the latest branch
         self.assertEqual({h["run_id"] for h in w.history()}, {1001, 777, 1002})  # nobody's history was lost
         self.assertEqual(w.commits(), ["metrics: 1002/1", "racer", "metrics: 1001/1"])  # a plain fast-forward chain
 
@@ -1005,7 +1003,7 @@ class Publish(unittest.TestCase):
             self.assertEqual(latest["platforms"]["amd64"], {"coverage": {"features": {"total": 79, "covered": 79}, "units": {"total": 79, "covered": 70}},
                                                             "timings": {"decode": 0.00002}, "fingerprint": FINGERPRINT})
 
-    @unittest.skipUnless(REAL, "set NEOC_BIN and METRICS_RENDERER_DIR to run the real renderer")
+    @unittest.skipUnless(REAL, "set NEOC_BIN and METRICS_RENDERER_DIR to run the real collector")
     def test_an_older_run_cannot_replace_a_newer_snapshot(self):
         # Scenario: run 1 finishes publishing after run 2 did
         newer = self.gathered(run_id=2002, run_number=12)
@@ -1021,7 +1019,7 @@ class Publish(unittest.TestCase):
         self.assertEqual(json.loads(newer.branch_file("latest.json"))["run_id"], 2002)
         self.assertIsNone(newer.branch_file("dashboard.light.svg"))
 
-    @unittest.skipUnless(REAL, "set NEOC_BIN and METRICS_RENDERER_DIR to run the real renderer")
+    @unittest.skipUnless(REAL, "set NEOC_BIN and METRICS_RENDERER_DIR to run the real collector")
     def test_a_rerun_replaces_only_its_own_earlier_attempt(self):
         first = self.gathered(run_id=3003, run_number=13)
         self.assertEqual(first.publish().returncode, 0)
@@ -1141,7 +1139,7 @@ class Snapshot(unittest.TestCase):
         self.assertIn("overwrite: true", body)
         # a release is never made here, and the branch gets data only
         self.assertNotIn("gh release", text)
-        render = step("Render and publish the metrics history")["run"]
+        render = step("Collect and publish the metrics history")["run"]
         self.assertIn("git -C \"$dest\" add -- history.json latest.json\n", render)
 
     def test_the_record_shape_is_the_same_in_the_ci_and_the_release_workflow(self):
