@@ -378,7 +378,9 @@ macos-15-intel): build the release library, name it `neoc-<name>.so|dylib`, chec
 binary, and package `neoc-<name>-<version>-<target>.tar.gz` with the library, `types/<name>.d.luau` and a
 `manifest.json` (`name`, `version`, `target`, `abi`, `neoc`, `library`, `types`), plus its `.sha256`. Each archive
 is unpacked and its library loaded, refused without its grant, and put through the spec. On a tag, which must be
-`v<version>` of the crate's Cargo.toml, the archives and checksums are attached to the repository's release.
+`v<version>` of the crate's Cargo.toml, the archives and checksums are attached to the repository's release, with one
+`neoc-health-v1.json` that lists the packages and carries the CI snapshot of that commit (`ci`, null when the module's CI
+has not published one: [the contract](../../tooling/module-kit/README.md#ci-metrics-and-the-release-health-json)).
 
 | input | default | |
 |---|---|---|

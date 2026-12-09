@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Acceptance checks for the native-module-ci.yml metrics publisher (story 029, criteria 9 to 14).
 
+The publisher keeps the run history on the `metrics` branch (history.json, latest.json: no dashboard SVG) and uploads each
+run's own record as the `native-module-metrics` workflow artifact; the release workflow's health JSON is checked by
+scripts/native-module-release-health.test.py.
+
 The publisher's own `run:` blocks are cut out of the workflow and run, unchanged, under bash against:
 
   * a fake `gh` that serves fixtures for one workflow run (run, jobs, artifacts, artifact zips),
@@ -76,7 +80,8 @@ def steps_of(lines):
         run = next((i for i, l in enumerate(body) if l == "        run: |"), None)
         step["run"] = None
         if run is not None:
-            script = [l[10:] if l.strip() else "" for l in body[run + 1:]]
+            end = next((i for i in range(run + 1, len(body)) if body[i].strip() and not body[i].startswith(" " * 10)), len(body))  # a comment before the next step ends the script
+            script = [l[10:] if l.strip() else "" for l in body[run + 1:end]]
             step["run"] = "\n".join(script) + "\n"
     return steps
 
@@ -156,13 +161,27 @@ if n == 1 and os.path.exists(race):
 '''
 
 FAKE = r'''
-import json, os, sys
+import json, os, re, sys
 env = os.environ
 out = env["METRICS_OUTPUT"]
 root = env["METRICS_REPORTS"]
 attempt = int(env["GITHUB_RUN_ATTEMPT"])
 old = json.load(open(out + "/history.json")) if os.path.exists(out + "/history.json") else []
-platforms = {a: sorted(os.listdir(f"{root}/metrics-{a}-{attempt}")) for a in ("amd64", "arm64") if os.path.isdir(f"{root}/metrics-{a}-{attempt}")}
+def platform(folder):
+    found = {}
+    def lines(name):
+        path = f"{folder}/{name}"
+        match = re.search(r": (\d+)/(\d+) lines", open(path).read()) if os.path.exists(path) else None
+        return {"total": int(match[2]), "covered": int(match[1])} if match else None
+    coverage = {k: v for k, v in (("features", lines("coverage-features.txt")), ("units", lines("coverage-units.txt"))) if v}
+    if coverage:
+        found["coverage"] = coverage
+    if os.path.exists(f"{folder}/bench.json"):
+        found["timings"] = {n: e["neoc"]["times"][0] for n, e in json.load(open(f"{folder}/bench.json"))["operations"].items()}
+    if os.path.exists(f"{folder}/meta.json"):
+        found["fingerprint"] = json.load(open(f"{folder}/meta.json"))["fingerprint"]
+    return found
+platforms = {a: platform(f"{root}/metrics-{a}-{attempt}") for a in ("amd64", "arm64") if os.path.isdir(f"{root}/metrics-{a}-{attempt}")}
 jobs = json.load(open(root + "/jobs.json")) if os.path.exists(root + "/jobs.json") else []
 record = dict(run_id=int(env["GITHUB_RUN_ID"]), run_number=int(env["GITHUB_RUN_NUMBER"]), attempt=attempt, runtime=env["METRICS_RUNTIME"],
               status=env["METRICS_STATUS"], date=env["METRICS_DATE"], commit=env["GITHUB_SHA"], jobs={j["name"]: j["conclusion"] for j in jobs}, platforms=platforms)
@@ -286,7 +305,7 @@ class World:
 
     def publish(self, neoc="0.3.0", date="2026-12-09T01:00:00Z"):
         # what the workflow wires from the verify step's outputs
-        return self.run_step("Render and publish dashboard", cwd=self.renderer, NEOC=neoc, METRICS_DATE=self.outputs().get("date", date),
+        return self.run_step("Render and publish the metrics history", cwd=self.renderer, NEOC=neoc, METRICS_DATE=self.outputs().get("date", date),
                              METRICS_STATUS=self.outputs().get("status", ""))
 
     def reports(self):
@@ -298,6 +317,16 @@ class World:
 
     def history(self):
         return json.loads(self.branch_file("history.json"))
+
+    def branch_files(self):
+        shown = subprocess.run(["git", "-C", str(self.remote), "ls-tree", "-r", "--name-only", "metrics"], capture_output=True, text=True)
+        return sorted(shown.stdout.split())
+
+    def snapshot(self, **extra):
+        """The publisher's snapshot step, run after `publish()` as the workflow wires it; the artifact it leaves, if any."""
+        done = self.run_step("Extract this run's snapshot", **extra)
+        path = self.temp / "native-module-metrics" / "native-module-metrics.json"
+        return done, (json.loads(path.read_text()) if path.exists() else None)
 
     def commits(self):
         return subprocess.run(["git", "-C", str(self.remote), "log", "--format=%s", "metrics"], capture_output=True, text=True).stdout.splitlines()
@@ -370,14 +399,14 @@ class Workflow(unittest.TestCase):
         self.assertIn("repository: flying-dice/neoc-ci-metrics", body)
         self.assertRegex(body, r"ref: [0-9a-f]{40}\n")
         self.assertIn("persist-credentials: false", body)
-        render = step("Render and publish dashboard")["run"]
+        render = step("Render and publish the metrics history")["run"]
         self.assertRegex(render, r"env -i PATH=\"\$PATH\"[^\n]*\\\n(?:[^\n]*\\\n)*[^\n]*neoc run main\.luau")
         invocation = render[render.index("env -i"):render.index("neoc run main.luau")]
         self.assertNotIn("TOKEN", invocation)
 
     def test_publication_is_never_forced(self):
         # Scenario: publication is a non-force push
-        render = step("Render and publish dashboard")["run"]
+        render = step("Render and publish the metrics history")["run"]
         self.assertIn("git -C \"$dest\" push origin HEAD:refs/heads/metrics", render)
         self.assertNotRegex(render, r"push[^\n]*(--force|-f\b|\+|--mirror|--delete)")
 
@@ -824,8 +853,10 @@ class Publish(unittest.TestCase):
         w = self.gathered()
         done = w.publish()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        for name in ("history.json", "latest.json", "dashboard.light.svg", "dashboard.dark.svg"):
+        for name in ("history.json", "latest.json"):
             self.assertTrue(w.branch_file(name), name)
+        # no dashboard is published any more: the renderer's SVGs are discarded, never committed
+        self.assertEqual(w.branch_files(), ["history.json", "latest.json"])
         latest = json.loads(w.branch_file("latest.json"))
         self.assertEqual((latest["run_id"], latest["attempt"], latest["status"], latest["runtime"], latest["commit"]), (1001, 1, "success", "0.3.0", SHA))
         self.assertEqual(w.commits(), ["metrics: 1001/1"])
@@ -918,7 +949,8 @@ class Publish(unittest.TestCase):
             self.assertIn("decode", latest["platforms"]["amd64"]["timings"])
             self.assertEqual(latest["platforms"]["arm64"]["coverage"]["features"]["covered"], 79)
         else:
-            self.assertEqual(latest["platforms"], {"amd64": sorted(good_files()), "arm64": sorted(good_files())})
+            self.assertEqual(latest["platforms"]["amd64"], {"coverage": {"features": {"total": 79, "covered": 79}, "units": {"total": 79, "covered": 70}},
+                                                            "timings": {"decode": 0.00002}, "fingerprint": FINGERPRINT})
 
     @unittest.skipUnless(REAL, "set NEOC_BIN and METRICS_RENDERER_DIR to run the real renderer")
     def test_an_older_run_cannot_replace_a_newer_snapshot(self):
@@ -934,7 +966,7 @@ class Publish(unittest.TestCase):
         history = newer.history()
         self.assertEqual([h["run_id"] for h in history], [1001, 2002])
         self.assertEqual(json.loads(newer.branch_file("latest.json"))["run_id"], 2002)
-        self.assertIn("<svg", newer.branch_file("dashboard.light.svg"))
+        self.assertIsNone(newer.branch_file("dashboard.light.svg"))
 
     @unittest.skipUnless(REAL, "set NEOC_BIN and METRICS_RENDERER_DIR to run the real renderer")
     def test_a_rerun_replaces_only_its_own_earlier_attempt(self):
@@ -948,6 +980,124 @@ class Publish(unittest.TestCase):
         history = first.history()
         self.assertEqual([(h["run_id"], h["attempt"]) for h in history], [(3003, 2)])
         self.assertEqual(history[0]["platforms"]["arm64"]["timings"], {})  # attempt 2 had no arm64 metrics: not borrowed from attempt 1
+
+
+class Snapshot(unittest.TestCase):
+    """The run's snapshot artifact and the data-only branch: no SVG, the current attempt's own record, never the verdict."""
+
+    def published(self, **world):
+        w = World(self, **world)
+        w.add_artifact("amd64")
+        w.add_artifact("arm64", files={"coverage-units.txt": UNITS})
+        self.assertEqual(w.verify().returncode, 0)
+        done = w.publish()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return w
+
+    def test_the_snapshot_is_this_run_s_record_of_the_published_history(self):
+        w = self.published()
+        done, snapshot = w.snapshot()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        record = w.history()[0]
+        self.assertEqual(list(snapshot), ["run_id", "run_number", "attempt", "commit", "status", "date", "runtime", "jobs", "platforms"])
+        self.assertEqual(snapshot, {k: record[k] for k in snapshot})
+        self.assertEqual((snapshot["run_id"], snapshot["attempt"], snapshot["commit"], snapshot["status"], snapshot["runtime"]), (1001, 1, SHA, "success", "0.3.0"))
+        self.assertEqual(sorted(snapshot["platforms"]), ["amd64", "arm64"])
+
+    def test_the_snapshot_is_this_run_s_even_when_a_newer_run_is_the_latest(self):
+        # Scenario: run 1 finishes publishing after run 2 did; the branch's latest.json is run 2's
+        newer = self.published(run_id=2002, run_number=12)
+        older = World(self, run_id=1001, run_number=11)
+        older.remote, older.gitconfig = newer.remote, newer.gitconfig
+        older.add_artifact("amd64")
+        self.assertEqual(older.verify().returncode, 0)
+        self.assertEqual(older.publish().returncode, 0)
+        self.assertEqual(json.loads(older.branch_file("latest.json"))["run_id"], 2002)
+        done, snapshot = older.snapshot()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual((snapshot["run_id"], snapshot["run_number"]), (1001, 11))
+
+    def test_a_rerun_snapshots_its_own_attempt(self):
+        first = self.published(run_id=3003, run_number=13)
+        rerun = World(self, run_id=3003, run_number=13, attempt=2)
+        rerun.remote, rerun.gitconfig = first.remote, first.gitconfig
+        rerun.add_artifact("amd64")
+        self.assertEqual(rerun.verify().returncode, 0)
+        self.assertEqual(rerun.publish().returncode, 0)
+        _, snapshot = rerun.snapshot()
+        self.assertEqual((snapshot["run_id"], snapshot["attempt"]), (3003, 2))
+        self.assertIn("decode", snapshot["platforms"]["amd64"]["timings"])
+        self.assertEqual(snapshot["platforms"].get("arm64", {}).get("timings", {}), {})  # attempt 2 had no arm64 metrics: not borrowed
+
+    def test_dashboards_already_on_the_branch_are_left_alone_and_not_updated(self):
+        # Scenario: a branch published by the dashboard version keeps its SVGs untouched; this version adds none
+        w = self.published()
+        work = w.tmp / "legacy"
+        subprocess.run(["git", "clone", "-q", "-b", "metrics", str(w.remote), str(work)], check=True)
+        (work / "dashboard.light.svg").write_text("<svg>old</svg>")
+        subprocess.run(["git", "-C", str(work), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(work), "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-qm", "legacy"], check=True)
+        subprocess.run(["git", "-C", str(work), "push", "-q", "origin", "HEAD:refs/heads/metrics"], check=True)
+        later = World(self, run_id=1002)
+        later.remote, later.gitconfig = w.remote, w.gitconfig
+        later.add_artifact("amd64")
+        self.assertEqual(later.verify().returncode, 0)
+        self.assertEqual(later.publish().returncode, 0)
+        self.assertEqual(later.branch_file("dashboard.light.svg"), "<svg>old</svg>")
+        self.assertEqual(later.branch_files(), ["dashboard.light.svg", "history.json", "latest.json"])
+        self.assertEqual({h["run_id"] for h in later.history()}, {1001, 1002})
+
+    def test_a_missing_or_invalid_history_leaves_no_snapshot_and_a_visible_failure(self):
+        w = self.published()
+        handoff = w.temp / "metrics-history" / "history.json"
+        self.assertTrue(handoff.is_file())
+        for label, content in {"not json": "nope", "NaN": '[{"run_id": NaN}]', "not a list": "{}", "no record of this run": "[]",
+                               "two records": json.dumps(w.history() * 2),
+                               "bad shape": json.dumps([dict(w.history()[0], status="great")]),
+                               "bad commit": json.dumps([dict(w.history()[0], commit="A" * 40)])}.items():
+            with self.subTest(label):
+                shutil.rmtree(w.temp / "native-module-metrics", ignore_errors=True)
+                handoff.write_text(content)
+                done, snapshot = w.snapshot()
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIsNone(snapshot)
+        handoff.unlink()
+        done, snapshot = w.snapshot()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIsNone(snapshot)
+
+    def test_unknown_keys_are_dropped_from_the_snapshot(self):
+        w = self.published()
+        handoff = w.temp / "metrics-history" / "history.json"
+        record = dict(w.history()[0], extra="x", platforms={"amd64": {"coverage": {"units": {"total": 9, "covered": 7, "x": 1}}, "timings": {"a": 1.5}, "other": 1}})
+        handoff.write_text(json.dumps([record]))
+        _, snapshot = w.snapshot()
+        self.assertEqual(snapshot["platforms"], {"amd64": {"coverage": {"units": {"total": 9, "covered": 7}}, "timings": {"a": 1.5}}})
+        self.assertNotIn("extra", snapshot)
+
+    def test_the_steps_are_wired_to_the_current_attempt_and_cannot_change_the_verdict(self):
+        text = workflow_text()
+        steps = {s["name"]: s for s in steps_of(job_lines(text, "publish-metrics"))}
+        extract, upload = steps["Extract this run's snapshot"], steps["Upload this run's snapshot"]
+        for s in (extract, upload):
+            self.assertEqual(s["continue-on-error"], "true")
+            self.assertEqual(s["if"], "steps.verify.outputs.current == 'true'")
+        body = "\n".join(upload["lines"])
+        self.assertIn("name: native-module-metrics", body)
+        self.assertIn("path: ${{ runner.temp }}/native-module-metrics/native-module-metrics.json", body)
+        self.assertIn("overwrite: true", body)
+        # a release is never made here, and the branch gets data only
+        self.assertNotIn("gh release", text)
+        render = step("Render and publish the metrics history")["run"]
+        self.assertIn("git -C \"$dest\" add -- history.json latest.json\n", render)
+
+    def test_the_record_shape_is_the_same_in_the_ci_and_the_release_workflow(self):
+        def block(path):
+            text = path.read_text(encoding="utf-8")
+            begin, end = text.index("# --- the snapshot record"), text.index("# --- end of the snapshot record ---")
+            return [l.strip() for l in text[begin:end].splitlines() if l.strip()]
+        release = ROOT / ".github" / "workflows" / "native-module-release.yml"
+        self.assertEqual(block(WORKFLOW), block(release))
 
 
 if __name__ == "__main__":

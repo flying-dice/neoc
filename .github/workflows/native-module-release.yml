@@ -9,8 +9,11 @@ name: Native module release
 # manifest.json: name, version, target, abi (what `neoc module check` read from the library), neoc (the NeoC release),
 # library and types (paths in the archive). Each library is checked with the neoc release binary for its target, then
 # the archive is unpacked and the module is loaded from it, refused without its grant and (spec: true) put through the
-# module's spec. Call it at the NeoC release given as `neoc`, which the module's neoc-module is pinned to, and grant
-# contents: write (it attaches to the release only on a tag, but the grant is checked on every run):
+# module's spec. On a tag the release also carries one `neoc-health-v1.json` next to the binaries: the repository, tag,
+# commit and this run, the archive and checksum of every target, and the exact-commit CI snapshot of the metrics branch
+# (`ci`, null when the module's CI has not published one for that commit). Call it at the NeoC release given as `neoc`,
+# which the module's neoc-module is pinned to, and grant contents: write (it attaches to the release only on a tag, but
+# the grant is checked on every run):
 #
 #   jobs:
 #     release:
@@ -72,6 +75,8 @@ jobs:
       features: ${{ steps.resolve.outputs.features }}
       spec-test: ${{ steps.resolve.outputs.spec-test }}
       types: ${{ steps.resolve.outputs.types }}
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      targets: ${{ steps.resolve.outputs.targets }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -119,6 +124,14 @@ jobs:
                          crate=crate, features=",".join(module.get("features", [])), types=types,
                          image=f"{os.environ['KIT_IMAGE']}:{match[1]}")
           outputs["spec-test"] = data.get("spec", {}).get("test", "spec")
+          # The one declaration of what is built: the package matrix reads it, and the publish job holds the release to
+          # exactly these targets (a missing or extra archive stops it). Add or drop a target here and nowhere else.
+          targets = [dict(target="x86_64-unknown-linux-gnu", runner="ubuntu-22.04", ext="so"),
+                     dict(target="aarch64-unknown-linux-gnu", runner="ubuntu-22.04-arm", ext="so"),
+                     dict(target="aarch64-apple-darwin", runner="macos-15", ext="dylib"),
+                     dict(target="x86_64-apple-darwin", runner="macos-15-intel", ext="dylib")]
+          outputs["matrix"] = json.dumps(dict(include=targets), separators=(",", ":"))
+          outputs["targets"] = ",".join(t["target"] for t in targets)
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.writelines(f"{key}={value}\n" for key, value in outputs.items())
           print("\n".join(f"{key}: {value}" for key, value in outputs.items()))
@@ -160,20 +173,8 @@ jobs:
     needs: [pins]
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-22.04
-            ext: so
-          - target: aarch64-unknown-linux-gnu
-            runner: ubuntu-22.04-arm
-            ext: so
-          - target: aarch64-apple-darwin
-            runner: macos-15
-            ext: dylib
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
-            ext: dylib
+      # declared once, by the pins job (the publish job checks the release against the same list)
+      matrix: ${{ fromJSON(needs.pins.outputs.matrix) }}
     permissions:
       contents: read
     runs-on: ${{ matrix.runner }}
@@ -209,6 +210,30 @@ jobs:
           chmod +x "$bin/neoc"
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/neoc" --version
+      # NeoC's own Rust toolchain, whatever the runner image ships (macos-15-intel's rustc is older than the NeoC SDK
+      # needs): the channel of rust-toolchain.toml at the released NeoC's source tag, strictly numeric, installed before any
+      # cargo runs and selected for every later step through RUSTUP_TOOLCHAIN.
+      - name: Select NeoC's Rust toolchain
+        run: |
+          curl --retry 3 --max-filesize 65536 -fsSL "https://raw.githubusercontent.com/flying-dice/neoc/$TAG/rust-toolchain.toml" -o "$RUNNER_TEMP/neoc-rust-toolchain.toml"
+          channel="$(python3 -I - "$RUNNER_TEMP/neoc-rust-toolchain.toml" <<'PY'
+          import re, sys
+          section, found = None, []
+          with open(sys.argv[1], encoding="utf-8") as f:
+              for line in f:
+                  text = line.split("#", 1)[0].strip()
+                  if (header := re.fullmatch(r"\[([^\]]+)\]", text)):
+                      section = header[1].strip()
+                  elif section == "toolchain" and (m := re.fullmatch(r'channel\s*=\s*"([^"]*)"', text)):
+                      found.append(m[1])
+          if len(found) != 1 or not re.fullmatch(r"\d+\.\d+\.\d+", found[0]):
+              sys.exit(f"rust-toolchain.toml of NeoC has no single numeric channel (found {found!r})")
+          print(found[0])
+          PY
+          )"
+          rustup toolchain install "$channel" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+          rustup run "$channel" rustc --version
       # RUSTFLAGS would replace .cargo/config.toml's rustflags (the macOS link setting)
       - name: Build the release library
         working-directory: ${{ needs.pins.outputs.crate }}
@@ -290,15 +315,295 @@ jobs:
           pattern: neoc-${{ needs.pins.outputs.name }}-*
           path: dist
           merge-multiple: true
-      - name: Attach the archives and checksums
+      # The release's health contract: one neoc-health-v1.json beside the binaries. It is written only after the declared
+      # targets' archives and checksums are all here and agree, so a release never carries a contract for packages it does
+      # not hold; the CI snapshot inside is read from the metrics branch and is null when there is none for this commit. No
+      # code of the caller is checked out or run, and every value reaches python as an environment variable.
+      - name: Check the packages and write neoc-health-v1.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.pins.outputs.name }}
+          VERSION: ${{ needs.pins.outputs.version }}
+          NEOC: ${{ needs.pins.outputs.neoc }}
+          TARGETS: ${{ needs.pins.outputs.targets }}
+          SPEC: ${{ inputs.spec }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, math, os, re, subprocess, sys, tarfile
+          MB = 1 << 20
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+          # --- the snapshot record: one run of history.json. The same block is in native-module-ci.yml and native-module-release.yml (a test compares them) ---
+          MAX_SAFE = (1 << 53) - 1
+          STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+          RUNTIME = re.compile(r"edge|\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?")
+          CONCLUSIONS = {"success", "failure", "cancelled", "timed_out", "neutral", "action_required", "skipped"}
+          def positive(v):
+              return type(v) is int and 1 <= v <= MAX_SAFE
+          def count(v):
+              return type(v) is int and 0 <= v <= 10**9
+          def figure(v):
+              return type(v) in (int, float) and math.isfinite(v) and 0 < v < 1e9
+          def platform(p):
+              if not isinstance(p, dict):
+                  raise ValueError("platform")
+              out = {}
+              if "coverage" in p:
+                  if not isinstance(p["coverage"], dict):
+                      raise ValueError("coverage")
+                  out["coverage"] = {}
+                  for kind in ("units", "features"):
+                      if kind in p["coverage"]:
+                          c = p["coverage"][kind]
+                          if not (isinstance(c, dict) and count(c.get("total")) and count(c.get("covered")) and c["covered"] <= c["total"]):
+                              raise ValueError("coverage")
+                          out["coverage"][kind] = {"total": c["total"], "covered": c["covered"]}
+              if "timings" in p:
+                  t = p["timings"]
+                  if not (isinstance(t, dict) and len(t) <= 200 and all(re.fullmatch(r"[ -~]{1,80}", k) and figure(v) for k, v in t.items())):
+                      raise ValueError("timings")
+                  out["timings"] = dict(t)
+              if "fingerprint" in p:
+                  if not (isinstance(p["fingerprint"], str) and re.fullmatch(r"[0-9a-f]{64}", p["fingerprint"])):
+                      raise ValueError("fingerprint")
+                  out["fingerprint"] = p["fingerprint"]
+              return out
+          def snapshot(r):
+              """The record rebuilt from validated values only: exactly the nine keys, anything else dropped; ValueError if one is off."""
+              if not isinstance(r, dict):
+                  raise ValueError("record")
+              jobs, platforms = r.get("jobs"), r.get("platforms")
+              if not (positive(r.get("run_id")) and positive(r.get("run_number")) and positive(r.get("attempt"))
+                      and isinstance(r.get("commit"), str) and re.fullmatch(r"[0-9a-f]{40}", r["commit"])
+                      and r.get("status") in ("success", "failure")
+                      and isinstance(r.get("date"), str) and STAMP.fullmatch(r["date"])
+                      and isinstance(r.get("runtime"), str) and RUNTIME.fullmatch(r["runtime"])
+                      and isinstance(jobs, dict) and len(jobs) <= 40
+                      and all(isinstance(k, str) and re.fullmatch(r"[ -~]{1,80}", k) and isinstance(v, str) and v in CONCLUSIONS for k, v in jobs.items())
+                      and isinstance(platforms, dict) and set(platforms) <= {"amd64", "arm64"}):
+                  raise ValueError("record")
+              return {"run_id": r["run_id"], "run_number": r["run_number"], "attempt": r["attempt"], "commit": r["commit"],
+                      "status": r["status"], "date": r["date"], "runtime": r["runtime"], "jobs": dict(jobs),
+                      "platforms": {arch: platform(p) for arch, p in platforms.items()}}
+          # --- end of the snapshot record ---
+
+          e = os.environ
+          repo, sha, tag, name, version, neoc = (e[k] for k in ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_REF_NAME", "NAME", "VERSION", "NEOC"))
+          if not (re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo) and re.fullmatch(r"[0-9a-f]{40}", sha)
+                  and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) and re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", version)
+                  and re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", neoc)):
+              fail("the repository, commit, module name or versions are not in the shape this publisher accepts")
+          if tag != f"v{version}":
+              fail(f"the tag is {tag} but the module's version is {version}")
+          def env_number(key):
+              value = e.get(key, "")
+              if not re.fullmatch(r"[1-9][0-9]{0,15}", value) or int(value) > MAX_SAFE:
+                  fail(f"{key} is not a positive safe integer")
+              return int(value)
+          run_id, attempt = env_number("GITHUB_RUN_ID"), env_number("GITHUB_RUN_ATTEMPT")
+          targets = e["TARGETS"].split(",")
+          if (len(targets) != len(set(targets)) or not targets
+                  or not all(re.fullmatch(r"[a-z0-9_]+(?:-[a-z0-9_]+){2,3}", t) for t in targets)):
+              fail(f"the declared targets are not a list of distinct target triples: {e['TARGETS']!r}")
+
+          # 1. the release holds exactly the declared targets' archives and checksums: nothing missing, nothing extra
+          dist = "dist"
+          archive_of = lambda t: f"neoc-{name}-{version}-{t}.tar.gz"
+          want = {n for t in targets for n in (archive_of(t), archive_of(t) + ".sha256")}
+          have = set(os.listdir(dist))
+          if have != want:
+              fail(f"the packages are not the declared targets' archives and checksums: missing {sorted(want - have)}, unexpected {sorted(have - want)}")
+          for n in sorted(have):
+              path = os.path.join(dist, n)
+              if os.path.islink(path) or not os.path.isfile(path):
+                  fail(f"{n} is not a regular file")
+
+          # 2. each pair agrees: one checksum line naming the archive, its digest, and the manifest inside names the same module
+          packages, abis = [], set()
+          for target in targets:
+              archive = archive_of(target)
+              hasher = hashlib.sha256()
+              with open(os.path.join(dist, archive), "rb") as f:
+                  for chunk in iter(lambda: f.read(MB), b""):
+                      hasher.update(chunk)
+              digest = hasher.hexdigest()
+              with open(os.path.join(dist, archive + ".sha256"), "rb") as f:
+                  raw = f.read(4097)
+              match = re.fullmatch(rb"([0-9a-f]{64})[ ][ *]([^\s/\\]+)\n", raw)
+              if not match or match[2].decode("ascii", "replace") != archive:
+                  fail(f"{archive}.sha256 is not one line naming {archive}")
+              if match[1].decode() != digest:
+                  fail(f"{archive}.sha256 does not hold the digest of {archive}")
+              library = f"neoc-{name}.{'dylib' if target.endswith('-apple-darwin') else 'so'}"
+              try:
+                  with tarfile.open(os.path.join(dist, archive), "r:gz") as tar:
+                      members = tar.getmembers()
+                      if sorted(m.name for m in members) != sorted((library, f"types/{name}.d.luau", "manifest.json")) or not all(m.isreg() for m in members):
+                          raise ValueError("the archive does not hold exactly the library, the declarations and the manifest")
+                      manifest_member = next(m for m in members if m.name == "manifest.json")
+                      if manifest_member.size > 65536:
+                          raise ValueError("the manifest is too large")
+                      manifest = json.loads(tar.extractfile(manifest_member).read())
+                  if not (isinstance(manifest, dict) and manifest.get("name") == name and manifest.get("version") == version
+                          and manifest.get("target") == target and manifest.get("neoc") == neoc and manifest.get("library") == library
+                          and manifest.get("types") == f"types/{name}.d.luau"
+                          and isinstance(manifest.get("abi"), str) and re.fullmatch(r"[ -~]{1,200}", manifest["abi"])):
+                      raise ValueError("the manifest does not describe this module, version and target")
+              except Exception as error:
+                  fail(f"{archive} is not the package it is named for ({type(error).__name__}: {str(error)[:120]})")
+              abis.add(manifest["abi"])
+              packages.append({"target": target, "archive": archive, "checksum": archive + ".sha256"})
+          if len(packages) != len(targets):
+              fail("the checked packages are not the declared targets")
+          # every library was checked by the same NeoC's `neoc module check`: the ABI they were built for must agree
+          if len(abis) != 1:
+              fail(f"the archives disagree on the module ABI: {sorted(abis)}")
+          abi = abis.pop()
+          if e.get("SPEC") not in ("true", "false"):
+              fail("SPEC is not true or false")
+
+          # 3. the exact-commit CI snapshot from the metrics branch's history, read through the contents API with this repository's
+          # token: no checkout, no caller code. Anything missing, unreadable or not produced yet leaves ci null; it never fails the release.
+
+          def refuse(constant):
+              raise ValueError(constant)
+          def ci_snapshot():
+              done = subprocess.run(["gh", "api", "-H", "Accept: application/vnd.github.raw+json", f"repos/{repo}/contents/history.json?ref=metrics"],
+                                    capture_output=True, timeout=120)
+              if done.returncode != 0:
+                  print(f"::notice::no CI history was read from the metrics branch ({done.stderr.decode(errors='replace')[:120].strip()}): ci is null")
+                  return None
+              if len(done.stdout) > 8 * MB:
+                  print("::notice::the metrics history is larger than 8 MiB: ci is null")
+                  return None
+              history = json.loads(done.stdout, parse_constant=refuse)
+              if not isinstance(history, list):
+                  raise ValueError("history is not a list")
+              # the records of this exact commit, the newest by the real run number, then the attempt
+              matches = [r for r in history if isinstance(r, dict) and r.get("commit") == sha
+                         and positive(r.get("run_number")) and positive(r.get("attempt")) and positive(r.get("run_id"))]
+              if not matches:
+                  print(f"::notice::the metrics branch has no CI run of {sha[:12]} yet: ci is null")
+                  return None
+              return snapshot(max(matches, key=lambda r: (r["run_number"], r["attempt"], r["run_id"])))
+          try:
+              ci = ci_snapshot()
+          except Exception as error:
+              print(f"::warning::the CI snapshot of {sha[:12]} could not be used ({type(error).__name__}: {str(error)[:120]}): ci is null")
+              ci = None
+
+          health = {"schema": 1, "repository": repo, "version": tag, "commit": sha, "release_run_id": run_id, "release_run_attempt": attempt,
+                    "neoc": neoc, "abi": abi, "spec": e["SPEC"] == "true", "packages": packages, "ci": ci}
+          out = os.path.join(e["RUNNER_TEMP"], "health")
+          os.makedirs(out, exist_ok=True)
+          with open(os.path.join(out, "neoc-health-v1.json"), "w", newline="\n") as f:
+              f.write(json.dumps(health, indent=2) + "\n")
+          print(json.dumps(health, indent=2))
+          PY
+      # A tag's release is written once. A new release gets the complete verified set. An existing one keeps every binary and
+      # checksum it already has: nothing is replaced, so a rerun (or a tag collision) never changes what users installed. When
+      # every asset is uploaded and neoc-health-v1.json is the trusted contract of these packages (stable fields equal), it is
+      # left as it is, without comparing rebuilt bytes; when some are missing and every one present is byte-identical to this
+      # run's verified file, only the missing ones are uploaded; otherwise this fails, naming the asset. An existing health
+      # asset that is not the trusted contract fails the run, and a missing one is attached.
+      - name: Attach the archives, checksums and neoc-health-v1.json
         env:
           GH_TOKEN: ${{ github.token }}
           NEOC: ${{ needs.pins.outputs.neoc }}
+          HEALTH: ${{ runner.temp }}/health/neoc-health-v1.json
         run: |
-          ls -l dist
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY" \
-              --notes "Built for and checked with neoc $NEOC. Each archive's manifest.json names the module ABI."
-          fi
+          python3 -I - <<'PY'
+          import hashlib, json, os, re, subprocess, sys, tempfile
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+          e = os.environ
+          repo, tag, neoc, health = e["GITHUB_REPOSITORY"], e["GITHUB_REF_NAME"], e["NEOC"], e["HEALTH"]
+          if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo) or not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
+              fail("the repository or tag is not in the shape this publisher accepts")
+          def gh(*args, check=True):
+              done = subprocess.run(["gh", *args], capture_output=True, timeout=600)
+              if check and done.returncode != 0:
+                  fail(f"gh {args[0]} {args[1]} failed: {done.stderr.decode(errors='replace')[:300].strip()}")
+              return done
+          def sha256(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+          local = {n: os.path.join("dist", n) for n in sorted(os.listdir("dist"))}
+          if not os.path.isfile(health) or os.path.islink(health):
+              fail("neoc-health-v1.json was not written")
+          print("local files:", ", ".join([*local, "neoc-health-v1.json"]))
+          view = gh("api", f"repos/{repo}/releases/tags/{tag}", check=False)
+          if view.returncode != 0:
+              if b"HTTP 404" not in view.stderr:
+                  fail(f"cannot read the release of {tag}: {view.stderr.decode(errors='replace')[:300].strip()}")
+              gh("release", "create", tag, *local.values(), health, "--verify-tag", "--generate-notes", "--repo", repo,
+                 "--notes", f"Built for and checked with neoc {neoc}. Each archive's manifest.json names the module ABI; neoc-health-v1.json lists the packages and the CI snapshot of this commit.")
+              print(f"created the release of {tag}")
+              sys.exit(0)
+          release = json.loads(view.stdout)
+          if release.get("tag_name") != tag:
+              fail(f"the release found for {tag} is tagged {release.get('tag_name')!r}")
+          present = {a["name"]: a for a in release.get("assets", []) if isinstance(a, dict) and isinstance(a.get("name"), str)}
+          # An existing neoc-health-v1.json is trusted only when it is the published contract of these packages: uploaded, JSON,
+          # bounded, parsing, and equal to this run's on the stable fields (the release run's id and attempt differ on a retry).
+          def refuse(constant):
+              raise ValueError(constant)
+          def existing_health():
+              asset = present.get("neoc-health-v1.json")
+              if asset is None:
+                  return False
+              if (asset.get("state") != "uploaded" or asset.get("content_type") != "application/json"
+                      or type(asset.get("size")) is not int or not 0 < asset["size"] <= 1 << 20):
+                  fail(f"neoc-health-v1.json on the release of {tag} is not an uploaded application/json asset of at most 1 MiB; it is not trusted or replaced")
+              with tempfile.TemporaryDirectory() as tmp:
+                  gh("release", "download", tag, "--pattern", "neoc-health-v1.json", "--dir", tmp, "--repo", repo)
+                  path = os.path.join(tmp, "neoc-health-v1.json")
+                  if os.listdir(tmp) != ["neoc-health-v1.json"] or os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path) > 1 << 20:
+                      fail("the downloaded neoc-health-v1.json is not one regular file of at most 1 MiB")
+                  with open(path, "rb") as f:
+                      raw = f.read()
+              try:
+                  remote = json.loads(raw, parse_constant=refuse)
+              except ValueError as error:
+                  fail(f"neoc-health-v1.json on the release of {tag} is not JSON ({str(error)[:80]})")
+              with open(health, "rb") as f:
+                  intended = json.load(f)
+              differs = [k for k in ("schema", "repository", "version", "commit", "neoc", "abi", "packages")
+                         if not isinstance(remote, dict) or k not in remote or remote[k] != intended[k]]
+              if differs:
+                  fail(f"neoc-health-v1.json on the release of {tag} does not match this run's packages (differs in {differs}); it is not trusted or replaced")
+              return True
+          has_health = existing_health()
+          # Every package asset of the set is on the release and uploaded, and the contract is the trusted one: this rerun is
+          # a no-op. The archives are not rebuilt byte for byte (tar.gz bytes can differ between builds), so nothing is hashed.
+          if has_health and all(n in present and present[n].get("state") == "uploaded" for n in local):
+              print(f"the release of {tag} already holds a complete, trusted asset set: nothing to upload")
+              sys.exit(0)
+          for name, path in local.items():
+              asset = present.get(name)
+              if asset is None:
+                  continue
+              want = sha256(path)
+              digest = asset.get("digest")
+              if asset.get("state") != "uploaded":
+                  fail(f"{name} is on the release of {tag} but is not fully uploaded ({asset.get('state')}); it is not replaced")
+              if isinstance(digest, str) and digest.startswith("sha256:"):
+                  have = digest[len("sha256:"):]
+              else:  # an asset the API gives no digest for: download it and hash it
+                  with tempfile.TemporaryDirectory() as tmp:
+                      gh("release", "download", tag, "--pattern", name, "--dir", tmp, "--repo", repo)
+                      have = sha256(os.path.join(tmp, name))
+              if have != want:
+                  fail(f"{name} is already on the release of {tag} with a different digest ({have[:12]}, this run built {want[:12]}); published binaries are never replaced")
+          missing = [path for name, path in local.items() if name not in present]
+          if not has_health:
+              missing.append(health)
+          gh("release", "upload", tag, *missing, "--repo", repo)  # no --clobber: nothing present is replaced
+          print(f"uploaded the {len(missing)} missing asset(s) to the release of {tag}")
+          PY

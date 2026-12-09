@@ -170,9 +170,11 @@ matches without regard to case) from neoc's sources, runs neoc to show that a pr
 case, loses to the built-in while other names (`stdlib`, `lutes`) win, and asks it which grants are built-in modules
 (`@neoc/fs`, `@lute/process`).
 
-## README health dashboard
+## CI metrics and the release health JSON
 
-Opt in to the shared native-module CI publisher with `publish-metrics: true` and grant the caller `contents: write` and `actions: read`. The validation jobs ask for `contents: read` only, and the `pins` and publisher jobs ask for nothing and inherit the caller's permissions, so a caller that does not opt in needs nothing new (a caller without `actions: read` still skips the workflow-ref check with a warning, as before). Do not grant a write token to a pull request workflow from a fork. Metrics are collected, uploaded and published only for main-branch pushes or manual main runs; a caller that opts in but lacks a permission loses only the publisher, visibly.
+Two things carry a module's health, both plain JSON; the workflows publish no dashboard image and make no separate metrics release.
+
+**Run history (CI).** Opt in to the shared native-module CI publisher with `publish-metrics: true` and grant the caller `contents: write` and `actions: read`. The validation jobs ask for `contents: read` only, and the `pins` and publisher jobs ask for nothing and inherit the caller's permissions, so a caller that does not opt in needs nothing new (a caller without `actions: read` still skips the workflow-ref check with a warning, as before). Do not grant a write token to a pull request workflow from a fork. Metrics are collected, uploaded and published only for main-branch pushes or manual main runs; a caller that opts in but lacks a permission loses only the publisher, visibly.
 
 ```yaml
 permissions:
@@ -186,18 +188,31 @@ jobs:
       publish-metrics: true
 ```
 
-Use the matching released workflow and NeoC version for release-pinned modules. The publisher reads the run's jobs of every attempt, so that a rerun of some jobs (or of the publisher alone) keeps the results and reports of the jobs it did not repeat, and a rerun job that lost its report shows unavailable rather than an older execution's. GitHub also lists copies of the jobs a rerun did not repeat under the new attempt, with the original execution's timestamps; the publisher credits each execution to the earliest attempt that lists it, so a copy never names an artifact that was not uploaded. Its inputs come from the most recent executed attempt of each validation job within the same run: it selects this run's and this commit's `metrics-<arch>-<attempt>` artifact of each architecture's newest kit job by id (the metrics artifacts are kept for 30 days, matching how long GitHub allows a rerun; a repository or organisation retention policy may end their availability earlier, and the architecture then shows unavailable), accepts one only if it holds nothing but the four report files within size limits and rebuilds it from validated numbers (anything else makes that architecture unavailable, never partial), runs the pinned [neoc-ci-metrics](https://github.com/flying-dice/neoc-ci-metrics) Luau application in a NeoC binary pinned by SHA-256 under a scrubbed environment with no token, and updates a dedicated `metrics` branch using non-force pushes with retries. It never checks out or runs the module's code. Missing measurements remain unavailable; a failed publisher, or a failure collecting or uploading the reports, is visible but never changes the validation result. Cancelled runs are represented by the native CI badge. Reruns replace earlier attempts, and older runs cannot replace a newer snapshot. The last 100 runs are retained in the current history JSON. The metrics branch's Git history is not pruned.
+Use the matching released workflow and NeoC version for release-pinned modules. Each main run adds its record to `history.json` on the caller's `metrics` branch (the last 100 runs; `latest.json` is the newest) and uploads its own record as the **`native-module-metrics`** workflow artifact (`native-module-metrics.json`, kept per run, replaced by a rerun's current attempt). The record is `{run_id, run_number, attempt, commit, status, date, runtime, jobs, platforms}`: the verdict over the validation jobs, their results, and per architecture the feature and unit line coverage, the median timings by operation and the workload fingerprint. The artifact is that run's own record, taken from the history the branch holds even when a newer run's is the branch's latest; a failure producing it never changes the validation result.
 
-Link the light and dark SVGs using raw GitHub URLs for the consuming repository's metrics branch (replace OWNER/REPO):
+The publisher reads the run's jobs of every attempt, so that a rerun of some jobs (or of the publisher alone) keeps the results and reports of the jobs it did not repeat, and a rerun job that lost its report shows unavailable rather than an older execution's. GitHub also lists copies of the jobs a rerun did not repeat under the new attempt, with the original execution's timestamps; the publisher credits each execution to the earliest attempt that lists it, so a copy never names an artifact that was not uploaded. Its inputs come from the most recent executed attempt of each validation job within the same run: it selects this run's and this commit's `metrics-<arch>-<attempt>` artifact of each architecture's newest kit job by id (the metrics artifacts are kept for 30 days, matching how long GitHub allows a rerun; a repository or organisation retention policy may end their availability earlier, and the architecture then shows unavailable), accepts one only if it holds nothing but the four report files within size limits and rebuilds it from validated numbers (anything else makes that architecture unavailable, never partial), runs the pinned [neoc-ci-metrics](https://github.com/flying-dice/neoc-ci-metrics) Luau application in a NeoC binary pinned by SHA-256 under a scrubbed environment with no token, and updates the `metrics` branch using non-force pushes with retries. The renderer's own SVGs are discarded, never committed; a branch published by an earlier version keeps its old SVGs, which are no longer updated and need not be removed. It never checks out or runs the module's code. Missing measurements remain unavailable; a failed publisher, or a failure collecting or uploading the reports, is visible but never changes the validation result. Reruns replace earlier attempts, and older runs cannot replace a newer snapshot. The metrics branch's Git history is not pruned.
 
-```html
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/OWNER/REPO/metrics/dashboard.dark.svg">
-  <img alt="Module health dashboard" src="https://raw.githubusercontent.com/OWNER/REPO/metrics/dashboard.light.svg" width="420">
-</picture>
+**Release health JSON.** `native-module-release.yml`, on a tag, attaches to the tag's release the module's archives and checksums (`neoc-<name>-<version>-<target>.tar.gz` and `.sha256`, one pair per target of the workflow's `pins` matrix) and one **`neoc-health-v1.json`**. Its `publish` job writes the JSON only after every package job has passed and the downloaded assets are exactly those pairs, each checksum naming its archive with the archive's digest and each manifest naming this module, version, target and NeoC; otherwise the release is refused and nothing is attached. The JSON is the whole contract:
+
+```json
+{
+  "schema": 1,
+  "repository": "owner/repo",
+  "version": "v0.3.3",
+  "commit": "<40 hex>",
+  "release_run_id": 12345678901,
+  "release_run_attempt": 1,
+  "neoc": "0.3.3",
+  "abi": "neoc-module/1 luau/740 mlua/0.12.2",
+  "spec": true,
+  "packages": [
+    { "target": "x86_64-unknown-linux-gnu", "archive": "neoc-<name>-0.3.3-x86_64-unknown-linux-gnu.tar.gz", "checksum": "neoc-<name>-0.3.3-x86_64-unknown-linux-gnu.tar.gz.sha256" }
+  ],
+  "ci": null
+}
 ```
 
-The dashboard shows feature and unit coverage separately, job outcomes, and measured median module timings compared only to prior samples of the same operation, architecture, runtime and workload fingerprint. Hosted-runner timings can fluctuate. No reference library comparison is displayed; existing performance gates remain unchanged. Keep the native Actions status badge alongside the dashboard.
+`ci` is the run history's record (above) for the release's exact commit, or `null`. The publish job reads `history.json` of the `metrics` branch through the contents API with the repository's own token (the `contents` right it already holds for the release; no checkout, no caller code), keeps the records whose 40-character `commit` equals the release commit, takes the newest by run number then attempt and rebuilds it from validated values. With no `publish-metrics` history, no record of that commit yet (the release can run before main's CI has published), an unreadable history or an invalid record, `ci` is `null`: the packages and the release are produced as before, and the JSON is still attached. `neoc` is the NeoC release whose binaries checked every library, `abi` the module ABI they report (every archive must agree or the release is refused) and `spec` whether the module's spec ran against each unpacked library. A release is written once: an existing release's published archives and checksums are never replaced. A rerun leaves a complete release as it is when every asset is uploaded and its `neoc-health-v1.json` is the trusted contract (uploaded, `application/json`, small, parsing, and equal on `schema`, `repository`, `version`, `commit`, `neoc`, `abi` and `packages`; the release run id and attempt may differ), without comparing rebuilt archive bytes. When assets are missing it uploads only those, and only when the ones present are byte-identical to the verified build; an invalid existing health asset or a differing binary fails the run. Package jobs build with the Rust toolchain pinned by the released NeoC (its `rust-toolchain.toml`, installed with `rustup` before any `cargo`), not the runner image's. Check a release's health by downloading `neoc-health-v1.json` and the archives it lists, and verifying each checksum.
 
 ## DRY rules
 
