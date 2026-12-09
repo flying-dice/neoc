@@ -374,7 +374,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: flying-dice/neoc-ci-metrics
-          ref: 9c77f758bfd22ad348f7c50d13724d1f376e80b0
+          ref: 6b68ca9759bfb0c27587d50810c3d84acecf0dba
           persist-credentials: false
       - name: Install the renderer's NeoC runtime
         run: |
