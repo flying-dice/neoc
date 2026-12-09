@@ -9,7 +9,7 @@ As a product engineer or home-lab user, I want a curated library of modules read
 
 ## Acceptance criteria
 
-- Built-in modules are required as `@neoc/<name>` (for example `@neoc/fs`, `@neoc/http`, `@neoc/json`, `@neoc/unicode`, `@neoc/test`), beside Lute's `@std/*` ([decision 029](../decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md)); the [catalogue](../designs/006-built-in-module-catalogue.md) lists all 44.
+- Built-in modules are required as `@neoc/<name>` (for example `@neoc/fs`, `@neoc/http`, `@neoc/json`, `@neoc/unicode`, `@neoc/test`), beside Lute's `@std/*` ([decision 029](../decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md)); the [catalogue](../designs/006-built-in-module-catalogue.md) lists all 45.
 - `@neoc` is a reserved mount of Luau's require-by-string, as `@std`, `@batteries` and `@lute` are: a project's own `neoc` alias (`.luaurc`, `.config.luau`) never shadows it, and a module required twice is the same table.
 - A built-in module follows the same permission rules as any other module: it is granted by its `@neoc/` name (`--allow @neoc/fs`, `NEOC_ALLOW`, `neoc.json`), asked about as it is about to load, and refused when it is not granted.
 - The former names (`std:fs`, `lib:json`) are gone, with no alias: requiring one, or granting one (`--allow`, `NEOC_ALLOW`, `neoc.json` for `neoc run` and `neoc compile` alike), is an error that says the new name (`std:fs is now @neoc/fs`).

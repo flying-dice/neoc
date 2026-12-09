@@ -55,10 +55,10 @@ return function(spec)
 		end
 	end
 
-	spec.test("the catalogue lists forty four modules under neoc", { story = STORY, ac = 1 }, function(t)
-		-- Built-in modules are required as `@neoc/<name>` (for example `@neoc/fs`, `@neoc/http`, `@neoc/json`, `@neoc/unicode`, `@neoc/test`), beside Lute's `@std/*`; the catalogue lists all 44.
+	spec.test("the catalogue lists forty five modules under neoc", { story = STORY, ac = 1 }, function(t)
+		-- Built-in modules are required as `@neoc/<name>` (for example `@neoc/fs`, `@neoc/http`, `@neoc/json`, `@neoc/unicode`, `@neoc/test`), beside Lute's `@std/*`; the catalogue lists all 45.
 		local sandbox = t.sandbox()
-		spec.eq({ std = #CATALOGUE.std, lib = #CATALOGUE.lib }, { std = 11, lib = 33 })
+		spec.eq({ std = #CATALOGUE.std, lib = #CATALOGUE.lib }, { std = 11, lib = 34 })
 		local unique = {}
 		for _, n in ALL do
 			unique[n] = true
@@ -67,7 +67,7 @@ return function(spec)
 		for _ in unique do
 			uniqueCount += 1
 		end
-		spec.ok(#ALL == 44 and uniqueCount == 44)
+		spec.ok(#ALL == 45 and uniqueCount == 45)
 		for _, example in { "@neoc/fs", "@neoc/http", "@neoc/json", "@neoc/unicode", "@neoc/test" } do
 			spec.has(ALL, example)
 		end

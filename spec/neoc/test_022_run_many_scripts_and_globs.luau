@@ -10,7 +10,7 @@ return function(spec)
 	-- name ending in `.luau` or `.lua`), runs the file as `neoc run main.luau a b` does, as Lute's command line takes
 	-- `lute main.luau a b`: every argument after the file is the script's own, flags and further paths included. A
 	-- subcommand or a flag named first keeps its meaning, and any other first word (`neoc bogus`, a removed command such as
-	-- `build`) stays an unknown subcommand with status 2, as story 024 requires.
+	-- `fmt`) stays an unknown subcommand with status 2, as story 024 requires.
 	spec.test("a script named first runs as neoc run does", { story = STORY, ac = 1 }, function(t)
 		local sandbox = t.sandbox()
 		sandbox:write("main.luau", ARGS)

@@ -1045,6 +1045,37 @@ fn a_bundle_and_an_executable_of_a_backslash_entry_include_its_relative_requires
     assert!(succeeded && stdout == "helper\n", "{stdout}");
 }
 
+/// A folder `LUA_PATH` names beside the app is searched for a bare name, as `neoc run` searches it, so the bundle holds that
+/// file and runs where neither the app's files nor `LUA_PATH` are (story 014, criterion 1; the greeter example).
+#[test]
+fn a_bundle_holds_a_library_found_through_lua_path_beside_the_app() {
+    let dir = tempdir().unwrap();
+    let app = dir.path().join("app");
+    fs::create_dir_all(&app).unwrap();
+    fs::create_dir_all(dir.path().join("lib")).unwrap();
+    fs::write(app.join("main.luau"), "print(require('shared_lib').value)").unwrap();
+    fs::write(dir.path().join("lib/shared_lib.luau"), "return { value = 'beside' }").unwrap();
+    let built = Command::new(BIN)
+        .current_dir(&app)
+        .env("LUA_PATH", "../lib/?.luau;;")
+        .args(["bundle", "main.luau", "-o", "app.luau"])
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let text = fs::read_to_string(app.join("app.luau")).unwrap();
+    assert!(text.contains("return { value = 'beside' }"), "{text}");
+    let elsewhere = tempdir().unwrap();
+    let bundle = app.join("app.luau");
+    let run = Command::new(BIN)
+        .current_dir(elsewhere.path())
+        .env_remove("LUA_PATH")
+        .args(["run", "--no-prompt", bundle.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(stdout(&run), "beside
+");
+}
+
 /// A link inside the app's folder is followed, as it is for `neoc run`; one that leads out of the folder is not, and
 /// what it leads to is not read for the bundle.
 #[cfg(unix)]

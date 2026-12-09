@@ -361,9 +361,12 @@ fn reach(entry: &str, source: &Arc<dyn ModuleSource>, path: &str) -> Result<Reac
             if not_a_file_name(&name) {
                 continue;
             }
+            // a bare name is searched where `package.path` says (the app's own `LUA_PATH` included, which may name a
+            // folder beside the app): that is the program's own configuration, as for `neoc run`, so unlike a
+            // relative path or an alias it is not held to the app's folder
             let target = templates(path)
                 .map(|template| normalize(&expand(template, &name)))
-                .find(|target| source.contained(target) && source.exists(target));
+                .find(|target| source.exists(target));
             if let Some(target) = target {
                 if seen.insert(target.clone()) {
                     queue.push_back(target.clone());

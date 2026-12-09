@@ -11,7 +11,7 @@ As a product engineer or CI author, I want to run a script by naming it, as I wo
 
 ## Acceptance criteria
 
-- `neoc main.luau a b`, whose first argument is neither a subcommand nor a flag and names a script (an existing file, or a name ending in `.luau` or `.lua`), runs the file as `neoc run main.luau a b` does, as Lute's command line takes `lute main.luau a b`: every argument after the file is the script's own, flags and further paths included. A subcommand or a flag named first keeps its meaning, and any other first word (`neoc bogus`, a removed command such as `build`) stays an unknown subcommand with status 2, as [story 024](024-rely-on-exit-status.md) requires.
+- `neoc main.luau a b`, whose first argument is neither a subcommand nor a flag and names a script (an existing file, or a name ending in `.luau` or `.lua`), runs the file as `neoc run main.luau a b` does, as Lute's command line takes `lute main.luau a b`: every argument after the file is the script's own, flags and further paths included. A subcommand or a flag named first keeps its meaning, and any other first word (`neoc bogus`, a removed command such as `fmt`) stays an unknown subcommand with status 2, as [story 024](024-rely-on-exit-status.md) requires.
 - `neoc run` takes one script (a file, a folder or an archive): a second path after it is the script's argument, and a pattern (`tests/*.luau`) is a path like any other, not expanded by neoc.
 
 **Status today:** met 1 and 2, by [the feature](../../features/022-run-many-scripts-and-globs.feature).

@@ -53,10 +53,10 @@ return function(spec)
 		spec.has(res.stderr, "`neoc run` runs Lua (`.lua`) scripts only")
 	end)
 
-	-- The old subcommands and flags of the retired language (`build`, `check`, `fmt`, `lsp`, `--lua`, `--neoc` and others) are
+	-- The old subcommands and flags of the retired language (`check`, `fmt`, `lsp`, `--lua`, `--neoc` and others) are
 	-- command-line usage errors.
 	local retired = {
-		{ "build" }, { "check", "x.luau" }, { "fmt" }, { "lsp" }, { "run", "--lua", "x.luau" }, { "run", "--neoc", "x.luau" },
+		{ "check", "x.luau" }, { "fmt" }, { "lsp" }, { "run", "--lua", "x.luau" }, { "run", "--neoc", "x.luau" },
 	}
 	for _, args in retired do
 		spec.test(`the retired languages commands and flags are usage errors [{table.concat(args, " ")}]`, { story = STORY, ac = 5 }, function(t)

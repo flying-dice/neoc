@@ -22,7 +22,7 @@ Legend: **decided** (with its source), **open** (a decision for the user; see E)
 |---|---|---|---|---|
 | Lute's Luau library | `@std/*`, `@batteries/*` | `crates/neoc-vm-lute`, embedded, never edited | Lute's Luau | **decided** (028) |
 | Lute-compatible native | `@lute/<m>` | `crates/neoc-vm-lute-native/<m>`, crate `neoc-vm-lute-<m>` | plain mlua via `neoc_vm_core::mlua`, registered with `neoc_vm_core::lute` (`inventory::submit! LuteModule`) | **decided** (story 030, step 2) |
-| neoc's own library | `@neoc/<name>` | `crates/neoc-vm-std`, `crates/neoc-vm-lib/<m>` (44 mlua-ir modules) | mlua-ir `#[module]`, reference-first handles | **decided** name and design (029); **done** the rename (story 030 M5, 2026-12-07): `@neoc` is a reserved mount of the resolver, granted as `@neoc/<name>`; the `std:`/`lib:` names are gone |
+| neoc's own library | `@neoc/<name>` | `crates/neoc-vm-std`, `crates/neoc-vm-lib/<m>` (45 mlua-ir modules) | mlua-ir `#[module]`, reference-first handles | **decided** name and design (029); **done** the rename (story 030 M5, 2026-12-07): `@neoc` is a reserved mount of the resolver, granted as `@neoc/<name>`; the `std:`/`lib:` names are gone |
 | Third-party native | **decided** (E1, decision 033) | its own repo from `neoc-module-template`, kit + reusable CI | `neoc-module` (re-exports mlua + mlua-ir), `neoc_module::module!` | found through a `.luaurc` alias or a relative path where a `.luau` would resolve; the bare-name `package.cpath` lookup is retired (NEOC-728) |
 
 Anything else is the script's own Luau (no grant, decision 005).
