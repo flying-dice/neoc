@@ -50,7 +50,7 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 
 - **Assets:** `neoc` for Linux x86-64 and arm64, macOS arm64 and x86-64, and Windows x86-64; `neocloud` for Linux and macOS; `SHA256SUMS` and `neoc-module-abi.txt`.
 - **Next release:** drops Intel Macs (`x86_64-apple-darwin`): macOS is arm64 only ([decision 039](crates/neoc/requirements/decisions/039-intel-macs-are-not-supported.md)).
-- **Install:** `curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud` (both; the default is `neoc` alone).
+- **Install:** `curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud` (both; the default is `neoc` alone, `neocloud` alone installs NeoCloud only). Piped from Windows CMD into `bash.exe`/`wsl.exe` it refuses; see the README's Install section.
 - **Images:** `ghcr.io/flying-dice/{neoc,neocloud,neoc-module-kit}:0.3.0`, mirrored at `flyingdice/…` on Docker Hub.
 - **ABI:** `neoc-module/1 luau/740 mlua/0.12.2`.
 - **Verified:** the macOS arm64 binary matches `SHA256SUMS` and reports 0.3.0 at `339b1a2b`; the amd64 `neoc` image runs a script that loads `@neoc/time`; the `neocloud` and `neoc-module-kit` images report 0.3.0; the Docker Hub mirror resolves.

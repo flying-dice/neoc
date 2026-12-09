@@ -73,12 +73,46 @@ or just run the neocloud apps desktop.
 
 ## Install
 
-From a [GitHub release](https://github.com/flying-dice/neoc/releases), for Linux (x86_64, arm64) and macOS (arm64; Intel Macs are not supported, [decision 039](crates/neoc/requirements/decisions/039-intel-macs-are-not-supported.md)), checked against the release's `SHA256SUMS` ([scripts/install.sh](scripts/install.sh); on Windows,
-[scripts/install.ps1](scripts/install.ps1) installs `neoc`):
+NeoC and NeoCloud install separately, from a [GitHub release](https://github.com/flying-dice/neoc/releases), each
+download checked against the release's `SHA256SUMS`. Linux (x86_64, arm64) and macOS (arm64; Intel Macs are not
+supported, [decision 039](crates/neoc/requirements/decisions/039-intel-macs-are-not-supported.md)) use
+[scripts/install.sh](scripts/install.sh); Windows uses [scripts/install.ps1](scripts/install.ps1), for NeoC only.
+
+### NeoC
+
+Linux or macOS, in a shell:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud
+curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash
 ```
+
+Native Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.ps1 | iex
+```
+
+The released v0.3.2 Windows binary needs the MinGW GCC C++ runtime (`libstdc++-6.dll` and its supporting libraries) on
+`PATH`. After adding the installer directory to `PATH` as the installer guides, open a new terminal and run
+`neoc --version`. The current release workflow links that runtime statically, so later releases are not expected to
+need it.
+
+### NeoCloud
+
+Linux or macOS, in a shell:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neocloud
+```
+
+Releases have no native Windows NeoCloud binary. On Windows, run the Linux one inside WSL: start a WSL shell first
+(`wsl` in CMD or PowerShell), then run the command above there. Piping the script into `bash.exe` or `wsl.exe` straight
+from CMD is refused, so nothing is installed by mistake.
+
+`neoc` and `neocloud` each install only the product named; the script installs NeoC when given no name. To install both
+in one go, name both: `... | bash -s -- neoc neocloud`.
+
+### Images
 
 Or run them from their images, for linux/amd64 and linux/arm64. `edge` follows `develop`; a release adds its version
 tags.
@@ -88,8 +122,7 @@ docker run --rm ghcr.io/flying-dice/neoc:edge --version
 docker run --rm ghcr.io/flying-dice/neocloud:edge --help
 ```
 
-The images are also on Docker Hub as `flyingdice/neoc` and `flyingdice/neocloud`. The only release so far, v0.1.0,
-predates the script (`neoc` for Linux x86_64 and Windows, no `SHA256SUMS`): until the next one, use the images.
+The images are also on Docker Hub as `flyingdice/neoc` and `flyingdice/neocloud`.
 
 ## Quick start
 

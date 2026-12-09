@@ -2,17 +2,22 @@
 # Installs neoc, neocloud or both from a GitHub release, after checking each download against the release's SHA256SUMS.
 #
 #   curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neocloud
 #   curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud
 #
-# Arguments: the binaries to install, `neoc` and/or `neocloud` (default: neoc).
+# Arguments: the binaries to install, `neoc` and/or `neocloud` (default: neoc alone; `neocloud` alone installs NeoCloud only).
 # Platforms: the release targets, Linux x86_64 and arm64 (glibc 2.35 or later) and macOS arm64 (not Intel Macs: decision 039). On Windows,
-# use install.ps1 (neoc only).
+# use install.ps1 (neoc only); piped from Windows CMD into bash.exe/wsl.exe it refuses and says so.
 #
 # Environment variables:
 #   NEOC_INSTALL_DIR  where to install (default: ~/.neoc/bin)
 #   NEOC_VERSION      the release to install, such as v0.3.0 or 0.3.0 (default: the latest release)
 
 set -euo pipefail
+
+# The script file when run by name; empty when the script arrives on stdin (`curl ... | bash -s`). Read here: inside a
+# function bash reports "main" for a script on stdin.
+ENTRY_SOURCE="${BASH_SOURCE[0]-}"
 
 REPO="flying-dice/neoc"
 INSTALL_DIR="${NEOC_INSTALL_DIR:-$HOME/.neoc/bin}"
@@ -48,6 +53,23 @@ detect_target() {
     esac
 }
 
+# Windows CMD or PowerShell piping this script into the legacy `bash.exe` / `wsl.exe` launches a WSL distro whose shell is
+# a child of WSL's `/init` relay (measured: /proc/$PPID/cmdline starts with exactly /init), and the person almost
+# certainly wanted a native Windows install. The same pipeline typed in a WSL shell has a shell for a parent, and a
+# script file run by name has an ENTRY_SOURCE; neither is refused.
+refuse_windows_relay() {
+    [ -n "${WSL_DISTRO_NAME:-}" ] || return 0
+    [ -z "$ENTRY_SOURCE" ] || return 0
+    local parent=""
+    # the parent's first argument: everything before the first NUL (read returns 1 at EOF, with `parent` still set)
+    IFS= read -r -d '' parent < "/proc/$PPID/cmdline" 2> /dev/null || true
+    [ "$parent" = "/init" ] || return 0
+    fail "this installer was piped into Linux from Windows (CMD running bash.exe or wsl.exe), so nothing was installed.
+  Native NeoC for Windows: run this in PowerShell:
+      irm https://raw.githubusercontent.com/$REPO/main/scripts/install.ps1 | iex
+  Linux binaries (NeoC or NeoCloud): open a WSL shell first (run wsl), then run the curl command there."
+}
+
 resolve_version() {
     local tag
     if [ "$VERSION" != "latest" ]; then
@@ -72,6 +94,7 @@ sha256() {
 
 main() {
     local binaries=("$@") target version base binary asset expected actual
+    refuse_windows_relay
     [ ${#binaries[@]} -gt 0 ] || binaries=(neoc)
     for binary in "${binaries[@]}"; do
         case "$binary" in
