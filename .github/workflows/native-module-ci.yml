@@ -439,7 +439,7 @@ jobs:
           rm -rf "$REPORTS"
           mkdir -p "$REPORTS"
           python3 - <<'PY'
-          import io, json, math, os, re, subprocess, sys, zipfile
+          import io, json, math, os, re, subprocess, sys, time, zipfile
           MB = 1 << 20
           EXECUTED = {"success", "failure", "cancelled", "timed_out", "neutral", "action_required"}
           UPLOAD = "Upload dashboard metrics"
@@ -449,8 +449,10 @@ jobs:
           def fail(message):
               print(f"::error::{message}")
               sys.exit(1)
-          def gh(*args, required=True):
-              done = subprocess.run(["gh", "api", *args], capture_output=True)
+          def gh(*args, required=True, fresh=False):
+              # fresh: ask GitHub's edge not to answer from a cache (the run and its jobs are read within seconds of the
+              # job starting, when a cached or not yet replicated read can still lack this very job)
+              done = subprocess.run(["gh", "api", *(["-H", "Cache-Control: no-cache"] if fresh else []), *args], capture_output=True)
               if done.returncode == 0:
                   return done.stdout
               if required:
@@ -465,29 +467,49 @@ jobs:
                       page, at = decoder.raw_decode(text, at)
                       found.append(page)
               return found
-          run = json.loads(gh(f"repos/{repo}/actions/runs/{run_id}"))
-          if (run.get("id") != int(run_id) or run.get("head_sha") != sha or run.get("head_branch") != "main"
-                  or run.get("event") not in ("push", "workflow_dispatch")):
-              fail("the run is not a main push or manual run of this commit; nothing is published")
-          current = run.get("run_attempt")
-          if not isinstance(current, int) or current < int(attempt):
-              fail("the run does not know this attempt; nothing is published")
-          if current > int(attempt):
-              print(f"::notice::attempt {current} of this run exists, so attempt {attempt} is stale and is not published")
-              open(os.environ["GITHUB_OUTPUT"], "a").write("current=false\n")
-              sys.exit(0)
+          # The run and its jobs are read within seconds of this job starting, and GitHub can serve a read that does not
+          # yet show this attempt or this very job (the endpoints may be cached for a minute). Both are read with
+          # no-cache and, while the only thing wrong is that the attempt or this publisher's own row is not visible yet,
+          # read again after a short back-off (about a minute in all). Everything else fails at once: a run that is not
+          # this commit on main, an attempt that is not an integer, a newer attempt (it is stale), and more than one
+          # candidate row. The last read's diagnostic is the one reported when the retries run out.
+          # LOOKUP_BACKOFF scales the waits; the tests set it to 0.
+          delays = (2, 4, 8, 16, 30)
+          scale = float(os.environ.get("LOOKUP_BACKOFF", "1"))
+          for tried in range(len(delays) + 1):
+              run = json.loads(gh(f"repos/{repo}/actions/runs/{run_id}", fresh=True))
+              if (run.get("id") != int(run_id) or run.get("head_sha") != sha or run.get("head_branch") != "main"
+                      or run.get("event") not in ("push", "workflow_dispatch")):
+                  fail("the run is not a main push or manual run of this commit; nothing is published")
+              current = run.get("run_attempt")
+              if not isinstance(current, int) or isinstance(current, bool):
+                  fail("the run does not know this attempt; nothing is published")
+              if current > int(attempt):
+                  print(f"::notice::attempt {current} of this run exists, so attempt {attempt} is stale and is not published")
+                  open(os.environ["GITHUB_OUTPUT"], "a").write("current=false\n")
+                  sys.exit(0)
+              if current < int(attempt):
+                  problem = "the run does not know this attempt; nothing is published"
+              else:
+                  # every attempt's jobs ("filter=all"): the attempt's own list leaves out the jobs a rerun did not repeat
+                  every = [j for page in pages(gh("--paginate", f"repos/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100", fresh=True))
+                           for j in page.get("jobs", []) if isinstance(j, dict)]
+                  # the caller job running this publisher names its jobs ("<caller> / <job>"); another caller job (the pull
+                  # request one, skipped on main) is not this run's validation
+                  mine = [j for j in every if j.get("status") == "in_progress" and j.get("run_attempt") == int(attempt)
+                          and isinstance(j.get("name"), str) and re.fullmatch(r"(?:.+ / )?publish metrics", j["name"])]
+                  if len(mine) > 1:
+                      fail("cannot tell which caller job runs this publisher; nothing is published")
+                  if mine:
+                      break
+                  problem = "cannot tell which caller job runs this publisher; nothing is published"
+              if tried == len(delays):
+                  fail(problem)
+              print(f"::notice::{problem[:-len('; nothing is published')]} yet; reading it again in {delays[tried]}s")
+              time.sleep(delays[tried] * scale)
           date = run.get("created_at") or ""
           if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", date):
               fail("the run has no valid creation date; nothing is published")
-          # every attempt's jobs ("filter=all"): the attempt's own list leaves out the jobs a rerun did not repeat
-          every = [j for page in pages(gh("--paginate", f"repos/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100"))
-                   for j in page.get("jobs", []) if isinstance(j, dict)]
-          # the caller job running this publisher names its jobs ("<caller> / <job>"); another caller job (the pull
-          # request one, skipped on main) is not this run's validation
-          mine = [j for j in every if j.get("status") == "in_progress" and j.get("run_attempt") == int(attempt)
-                  and isinstance(j.get("name"), str) and re.fullmatch(r"(?:.+ / )?publish metrics", j["name"])]
-          if len(mine) != 1:
-              fail("cannot tell which caller job runs this publisher; nothing is published")
           prefix = mine[0]["name"][:-len("publish metrics")]
           relevant = re.compile(r"one NeoC version|kit \(linux/(?:amd64|arm64)\)|spec \([A-Za-z0-9_.-]{1,60}\)")
           # A rerun of some jobs makes GitHub list copies of the jobs it did not repeat under the new attempt: new ids and

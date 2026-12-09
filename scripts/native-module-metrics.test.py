@@ -112,7 +112,12 @@ FAKE_GH = r'''#!/usr/bin/env bash
 [ "$1" = auth ] && exit 0
 [ "$1" = api ] || exit 64
 shift
-[ "$1" = --paginate ] && shift
+headers=""
+while [ "$1" = --paginate ] || [ "$1" = -H ]; do
+  [ "$1" = -H ] && { headers="$headers|$2"; shift; }
+  shift
+done
+echo "${1%%\?*}$headers" >> "$FIXTURES/../gh-calls.log"
 case "$1" in
   repos/owner/module/actions/runs/*/jobs\?filter=all*) f=jobs.json ;;
   repos/owner/module/actions/runs/*/jobs*) echo "fake gh: the attempt's own job list leaves out jobs a rerun did not repeat" >&2; exit 1 ;;
@@ -121,6 +126,11 @@ case "$1" in
   repos/owner/module/actions/artifacts/*/zip) f=zip-$(basename "$(dirname "$1")") ;;
   *) echo "fake gh: unexpected $1" >&2; exit 1 ;;
 esac
+# eventual visibility: the first N reads of a document are served from its stale-<document> copy
+if [ -f "$FIXTURES/stale-$f.count" ]; then
+  left=$(cat "$FIXTURES/stale-$f.count")
+  if [ "$left" -gt 0 ]; then echo $((left - 1)) > "$FIXTURES/stale-$f.count"; f="stale-$f"; fi
+fi
 [ -f "$FIXTURES/$f" ] || { echo "fake gh: HTTP 404 $1" >&2; exit 1; }
 [ ! -f "$FIXTURES/forbidden" ] || { echo "fake gh: HTTP 403 Resource not accessible by integration" >&2; exit 1; }
 cat "$FIXTURES/$f"
@@ -286,7 +296,8 @@ class World:
         env.update(PATH=f"{posix(self.bin)}:{path}", HOME=posix(self.tmp), GIT_CONFIG_GLOBAL=posix(self.gitconfig),
                    GIT_TERMINAL_PROMPT="0", GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID=str(self.run_id), GITHUB_SHA=SHA,
                    GITHUB_RUN_ATTEMPT=str(self.attempt), GITHUB_RUN_NUMBER=str(self.run_number), RUNNER_TEMP=posix(self.temp),
-                   GITHUB_OUTPUT=posix(self.tmp / "output"), FIXTURES=posix(self.fixtures), GH_TOKEN="secret-token", GITHUB_TOKEN="secret-token")
+                   GITHUB_OUTPUT=posix(self.tmp / "output"), FIXTURES=posix(self.fixtures), GH_TOKEN="secret-token", GITHUB_TOKEN="secret-token",
+                   LOOKUP_BACKOFF="0")  # the lookup's back-off is never really waited for in a test
         env.update(extra)
         return env
 
@@ -752,6 +763,48 @@ class Verify(unittest.TestCase):
         w.add_job("publish metrics", 1, conclusion=None, status="in_progress", caller="other")
         self.assertNotEqual(w.verify().returncode, 0)
         self.assertNotIn("current", w.outputs())
+
+    def stale(self, w, document, early, reads):
+        """The first `reads` reads of `document` (run.json or jobs.json) show `early`, as a lagging endpoint would."""
+        w.write(f"stale-{document}", early)
+        (w.fixtures / f"stale-{document}.count").write_text(str(reads))
+
+    def test_a_publisher_row_or_attempt_that_is_not_visible_yet_is_read_again_without_loosening_anything(self):
+        # Scenario: the jobs list (or the run) lags the job that is already running this publisher
+        jobs = lambda w: [j for j in w.job_list if j["name"] != "ci / publish metrics"]
+        w = World(self)
+        self.stale(w, "jobs.json", {"jobs": jobs(w)}, 2)
+        done = w.verify()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(w.outputs()["current"], "true")
+        self.assertEqual(done.stdout.count("reading it again in"), 2)
+        calls = (w.tmp / "gh-calls.log").read_text().splitlines()
+        endpoint = lambda c: c.split("|", 1)[0]
+        run_reads = [c for c in calls if endpoint(c) == f"repos/{REPO}/actions/runs/{w.run_id}"]
+        job_reads = [c for c in calls if endpoint(c) == f"repos/{REPO}/actions/runs/{w.run_id}/jobs"]
+        self.assertEqual((len(run_reads), len(job_reads)), (3, 3), calls)  # the run is read again with the jobs
+        for read in run_reads + job_reads:  # every run and jobs read is fresh
+            self.assertEqual(read.split("|", 1)[1:], ["Cache-Control: no-cache"], calls)
+        # the attempt itself becoming visible late (the run still reports the previous attempt)
+        w = World(self, attempt=2)
+        self.stale(w, "run.json", w.run_json(run_attempt=1), 1)
+        done = w.verify()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(w.outputs()["current"], "true")
+        self.assertIn("the run does not know this attempt yet", done.stdout)
+        # a publisher that never becomes visible fails with the original diagnostic after a bounded number of reads
+        w = World(self)
+        self.stale(w, "jobs.json", {"jobs": jobs(w)}, 99)
+        done = w.verify()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("cannot tell which caller job runs this publisher; nothing is published", done.stdout)
+        self.assertNotIn("current", w.outputs())
+        self.assertEqual(done.stdout.count("reading it again in"), 5)
+        # more than one candidate is never retried
+        w = World(self)
+        w.add_job("publish metrics", 1, conclusion=None, status="in_progress", caller="other")
+        self.assertNotEqual(w.verify().returncode, 0)
+        self.assertEqual(len([c for c in (w.tmp / "gh-calls.log").read_text().splitlines() if "/jobs" in c]), 1)
 
     def test_foreign_expired_or_ambiguous_artifacts_are_refused(self):
         w = World(self)
