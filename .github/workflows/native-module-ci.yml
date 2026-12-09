@@ -288,10 +288,18 @@ jobs:
         run: |
           dir="$RUNNER_TEMP/metrics-$ARCH"
           mkdir -p "$dir"
-          for report in bench.json coverage-features.txt coverage-units.txt; do
-            # a regular file only: the module's code wrote these, and a link would copy a file from the runner
-            if [ -f "$OUT/$report" ] && [ ! -L "$OUT/$report" ]; then head -c 1048576 -- "$OUT/$report" > "$dir/$report"; fi
-          done
+          # The module's code wrote the output directory, and a link in it or above it would copy a file from the runner:
+          # read only from the canonical directory, and only when it lies strictly under the workspace. A missing or
+          # escaped directory leaves the metrics unavailable (this step never decides the validation).
+          workspace="$(cd -- "$GITHUB_WORKSPACE" && pwd -P)"
+          if out="$(cd -- "$OUT" 2>/dev/null && pwd -P)" && [[ "$out" == "$workspace"/* ]]; then
+            for report in bench.json coverage-features.txt coverage-units.txt; do
+              # a regular file that is not itself a link
+              if [ -f "$out/$report" ] && [ ! -L "$out/$report" ]; then head -c 1048576 -- "$out/$report" > "$dir/$report"; fi
+            done
+          else
+            echo "::notice::The kit's output directory $OUT is missing or outside the workspace: this architecture's metrics are unavailable"
+          fi
           # Include the tracked workload/configuration tree, spec arguments and actual kit image identity.
           # Source edits outside the benchmark directory do not reset the performance history.
           fingerprint="$( { git ls-tree -r HEAD -- "$(dirname "$KIT_CONFIG")"; printf "%s\n" "$KIT_CONFIG" "$SPEC_ARGS"; docker image inspect --format "{{.Id}}" "$IMAGE"; } | sha256sum | cut -d " " -f1 )"

@@ -81,8 +81,8 @@ def steps_of(lines):
     return steps
 
 
-def step(name):
-    found = [s for s in steps_of(job_lines(workflow_text(), "publish-metrics")) if s["name"] == name]
+def step(name, job="publish-metrics"):
+    found = [s for s in steps_of(job_lines(workflow_text(), job)) if s["name"] == name]
     assert len(found) == 1, name
     return found[0]
 
@@ -369,6 +369,96 @@ class Workflow(unittest.TestCase):
         render = step("Render and publish dashboard")["run"]
         self.assertIn("git -C \"$dest\" push origin HEAD:refs/heads/metrics", render)
         self.assertNotRegex(render, r"push[^\n]*(--force|-f\b|\+|--mirror|--delete)")
+
+
+class Collect(unittest.TestCase):
+    """Criterion 10: the kit job's collection reads only canonical, in-workspace reports and never blocks validation."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="metrics-collect-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.workspace, self.outside, self.temp, self.bin = (self.tmp / n for n in ("workspace", "outside", "runner-temp", "bin"))
+        for d in (self.workspace / "bench", self.outside, self.temp, self.bin):
+            d.mkdir(parents=True)
+        (self.workspace / "bench" / "kit.toml").write_text("[module]\n")
+        self.gitconfig = self.tmp / "gitconfig"
+        self.gitconfig.write_text("[user]\n\tname = t\n\temail = t@x\n[init]\n\tdefaultBranch = main\n")
+        self.env = dict(os.environ, GIT_CONFIG_GLOBAL=posix(self.gitconfig))
+        subprocess.run(["git", "init", "-q", str(self.workspace)], check=True, env=self.env)
+        subprocess.run(["git", "-C", str(self.workspace), "add", "."], check=True, env=self.env)
+        subprocess.run(["git", "-C", str(self.workspace), "commit", "-qm", "x"], check=True, env=self.env)
+        # the kit image and jq are not under test
+        (self.bin / "docker").write_text("#!/usr/bin/env bash\necho sha256:image\n")
+        (self.bin / "jq").write_text("#!/usr/bin/env bash\nprintf '{\"fingerprint\":\"%s\"}\\n' \"$3\"\n")
+        for name in ("docker", "jq"):
+            (self.bin / name).chmod(0o755)
+        for name in ("bench.json", "coverage-features.txt", "coverage-units.txt"):
+            (self.outside / name).write_text("SECRET " + name)
+
+    def collect(self, out="bench/out"):
+        script = step("Collect lightweight dashboard reports", job="linux")["run"]
+        env = dict(self.env, PATH=f"{posix(self.bin)}:{os.environ['PATH']}", OUT=out, ARCH="amd64", KIT_CONFIG="bench/kit.toml", SPEC_ARGS="",
+                   IMAGE="img", GITHUB_WORKSPACE=posix(self.workspace), RUNNER_TEMP=posix(self.temp))
+        done = subprocess.run([BASH, "-e", "-o", "pipefail", "-c", script], cwd=self.workspace, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)  # never blocks: this step cannot be what fails the job
+        return done, sorted(p.name for p in (self.temp / "metrics-amd64").iterdir())
+
+    def copied_nothing_from_outside(self):
+        for p in (self.temp / "metrics-amd64").iterdir():
+            self.assertNotIn("SECRET", p.read_text(), p.name)
+
+    def test_reports_of_a_real_output_directory_are_collected(self):
+        out = self.workspace / "bench" / "out"
+        out.mkdir()
+        (out / "bench.json").write_text("{}")
+        (out / "coverage-units.txt").write_text(UNITS)
+        done, names = self.collect()
+        self.assertEqual(names, ["bench.json", "coverage-units.txt", "meta.json"])
+        self.assertNotIn("unavailable", done.stdout)
+
+    def test_a_report_that_is_itself_a_link_is_not_copied(self):
+        out = self.workspace / "bench" / "out"
+        out.mkdir()
+        os.symlink(self.outside / "bench.json", out / "bench.json")
+        (out / "coverage-units.txt").write_text(UNITS)
+        _, names = self.collect()
+        self.assertEqual(names, ["coverage-units.txt", "meta.json"])
+        self.copied_nothing_from_outside()
+
+    def test_an_output_directory_that_is_a_link_out_of_the_workspace_is_not_read(self):
+        # Scenario: the module's code made bench/out a link to a directory outside the workspace
+        os.symlink(self.outside, self.workspace / "bench" / "out")
+        done, names = self.collect()
+        self.assertEqual(names, ["meta.json"])
+        self.assertIn("missing or outside the workspace", done.stdout)
+        self.copied_nothing_from_outside()
+
+    def test_a_link_in_an_ancestor_of_the_output_directory_is_not_read(self):
+        shutil.rmtree(self.workspace / "bench")
+        os.symlink(self.outside, self.workspace / "bench")
+        (self.outside / "out").mkdir()
+        for name in ("bench.json", "coverage-units.txt"):
+            (self.outside / "out" / name).write_text("SECRET " + name)
+        _, names = self.collect()
+        self.assertEqual(names, ["meta.json"])
+        self.copied_nothing_from_outside()
+
+    def test_a_link_that_stays_inside_the_workspace_is_read_as_its_canonical_directory(self):
+        real = self.workspace / "elsewhere"
+        real.mkdir()
+        (real / "bench.json").write_text("{}")
+        os.symlink(real, self.workspace / "bench" / "out")
+        _, names = self.collect()
+        self.assertEqual(names, ["bench.json", "meta.json"])
+
+    def test_the_workspace_itself_and_a_missing_directory_are_not_a_report_directory(self):
+        (self.workspace / "bench.json").write_text("{}")
+        for out in (".", "..", "bench/missing"):
+            with self.subTest(out):
+                shutil.rmtree(self.temp / "metrics-amd64", ignore_errors=True)
+                done, names = self.collect(out)
+                self.assertEqual(names, ["meta.json"])
+                self.assertIn("unavailable", done.stdout)
 
 
 class Verify(unittest.TestCase):
