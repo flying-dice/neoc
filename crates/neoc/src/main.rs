@@ -6,6 +6,7 @@ mod compile;
 mod config;
 mod dirs;
 mod errors;
+mod github;
 mod host;
 mod init;
 mod manifest;
@@ -66,6 +67,8 @@ enum Commands {
     Build(ntar::Build),
     /// Make one `.luau` file of a script and the Luau files it requires, which `neoc run` runs as it is.
     Bundle(package::Bundle),
+    /// Share a package and publish versioned releases on GitHub.
+    Github(github::Github),
     /// Native modules: the ABI this neoc loads, and whether a built library is one it loads.
     Module(module::Module),
 }
@@ -463,6 +466,7 @@ fn main() {
     }
 
     match Cli::parse_from(command_line(env::args_os())).command {
+        Commands::Github(args) => ok_or_exit(github::run(args)),
         Commands::Init(args) => ok_or_exit(init::run(&args)),
         Commands::Compile(args) => {
             // coverage: the process's entry point; unit tests check every report a failure gives (`Failure::report`)

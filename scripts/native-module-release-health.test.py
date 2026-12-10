@@ -664,6 +664,22 @@ class Wiring(unittest.TestCase):
         self.assertTrue(all(set(t) == {"target", "runner", "ext"} for t in matrix["include"]))
         self.assertEqual({t["target"]: t["ext"] for t in matrix["include"]}, {t: "dylib" if "apple" in t else "so" for t in declared})
 
+        # A bare development scaffold names the same source revision in its SDK lock and workflow.
+        (tmp / "bench" / "Cargo.lock").write_text(
+            f'[[package]]\nname = "neoc-module"\nversion = "{NEOC}"\n'
+            f'source = "git+https://github.com/flying-dice/neoc?rev={SHA}#{SHA}"\n'
+        )
+        script = step("Resolve the NeoC release and the module", "pins")["run"]
+        for revision, strict, success in [(SHA, "false", True), ("edge", "false", False),
+                                           ("b" * 40, "false", False), (SHA, "true", False)]:
+            with self.subTest(revision=revision, strict=strict):
+                done = subprocess.run([BASH, "-e", "-c", script], cwd=tmp,
+                                      env=dict(env, SOURCE_REVISION=revision, KIT_STRICT=strict),
+                                      capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode == 0, success, done.stdout + done.stderr)
+                if success:
+                    self.assertIn(f"tag={SHA}", out.read_text().splitlines())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

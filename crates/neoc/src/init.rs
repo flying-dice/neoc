@@ -40,8 +40,8 @@ impl Kind {
     fn summary(self) -> &'static str {
         match self {
             Self::App => "a script and the modules it may load",
-            Self::LuauLib => "a Luau library other scripts require",
-            Self::RustLib => "a native module in Rust",
+            Self::LuauLib => "a Luau package other scripts require",
+            Self::RustLib => "a native package built with Rust and Cargo",
             Self::AppRust => "an app with a Rust module of its own",
         }
     }
@@ -116,6 +116,9 @@ const APP: &[File] = &[
     file!("README.md", "app/README.md"),
 ];
 const LUAU_LIB: &[File] = &[
+    file!("init.luau", "luau-lib/init.luau"),
+    file!(".gitattributes", "luau-lib/gitattributes"),
+    file!(".gitignore", "luau-lib/gitignore"),
     file!("{{module}}.luau", "luau-lib/lib.luau"),
     file!("{{module}}.test.lua", "luau-lib/lib.test.lua"),
     file!("example.luau", "luau-lib/example.luau"),
@@ -141,6 +144,9 @@ const RUST_PROJECT: &[File] = &[
     },
 ];
 const RUST_LIB: &[File] = &[
+    file!(".github/workflows/release.yml", "rust-lib/release.yml"),
+    file!("bench/kit.toml", "rust-lib/kit.toml"),
+    file!("types/{{module}}.d.luau", "rust-lib/types.d.luau"),
     file!("example.luau", "rust-lib/example.luau"),
     file!("README.md", "rust-lib/README.md"),
 ];
@@ -340,11 +346,19 @@ pub fn run(args: &Init) -> Result<(), String> {
         env!("NEOC_GIT_REV"),
         env!("CARGO_PKG_VERSION"),
     );
+    let (runtime_ref, runtime, source_pin) = workflow_pin(
+        env!("NEOC_RELEASE_TAG"),
+        env!("NEOC_GIT_REV"),
+        env!("CARGO_PKG_VERSION"),
+    );
     let vars = [
         ("name", name.as_str()),
         ("module", module.as_str()),
         ("neoc_module_dependency", dependency.as_str()),
         ("crate_dir", crate_dir.as_str()),
+        ("runtime", runtime),
+        ("runtime_ref", runtime_ref.as_str()),
+        ("source_pin", source_pin.as_str()),
         ("types_rev", types_rev.as_str()),
         ("types_dir", types_dir.as_str()),
         ("repository", env!("CARGO_PKG_REPOSITORY")),
@@ -375,6 +389,29 @@ pub fn run(args: &Init) -> Result<(), String> {
         println!("{note}");
     }
     Ok(())
+}
+
+/// The release workflow and the runtime it uses must come from the same SDK pin.
+fn workflow_pin<'a>(
+    release: &'a str,
+    revision: &str,
+    version: &'a str,
+) -> (String, &'a str, String) {
+    if !release.is_empty() {
+        return (
+            release.to_owned(),
+            release.trim_start_matches('v'),
+            String::new(),
+        );
+    }
+    if revision.is_empty() {
+        return (format!("v{version}"), version, String::new());
+    }
+    (
+        revision.to_owned(),
+        version,
+        format!("      source-revision: \"{revision}\"\n"),
+    )
 }
 
 /// The dependency line (`path = ...`, `git = ..., tag = ...` or `git = ..., rev = ...`) for the `neoc-module` crate of a
@@ -606,6 +643,26 @@ mod tests {
         assert!(
             outside.starts_with("git = \"") && !outside.contains("path"),
             "{outside}"
+        );
+    }
+
+    #[test]
+    fn a_release_workflow_uses_the_same_tag_or_immutable_revision_as_its_sdk() {
+        assert_eq!(
+            workflow_pin("v1.2.3", "abc", "0.3.0"),
+            ("v1.2.3".into(), "1.2.3", String::new())
+        );
+        assert_eq!(
+            workflow_pin("", "abc", "0.3.0"),
+            (
+                "abc".into(),
+                "0.3.0",
+                "      source-revision: \"abc\"\n".into()
+            )
+        );
+        assert_eq!(
+            workflow_pin("", "", "0.3.0"),
+            ("v0.3.0".into(), "0.3.0", String::new())
         );
     }
 

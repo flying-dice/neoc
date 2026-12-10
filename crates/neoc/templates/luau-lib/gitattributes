@@ -1,0 +1,4 @@
+/.luaurc export-ignore
+/.vscode export-ignore
+/Packages export-ignore
+/loom.config.luau export-subst

@@ -39,8 +39,11 @@ never overwrites a file. The name is the folder's unless `--name` says otherwise
 | --- | --- | --- |
 | `app` | `main.luau`, `greet.luau`, `greet.test.lua`, `neoc.json` (`{ "allow": [] }`), `.luaurc` (strict), `README.md` | `neoc run main.luau` |
 | `luau-lib` | `<module>.luau` (or a `<module>/init.luau` folder), `example.luau`, `<module>.test.lua`, `neoc.json`, `.luaurc`, `README.md` | `neoc run example.luau` |
-| `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (`allow`), `.luaurc` (the module's alias to cargo's output), `example.luau`, `README.md` | `cargo build --release`, then `neoc run example.luau` |
+| `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (`allow`), `.luaurc` (the module's alias to cargo's output), `example.luau`, type declarations, release workflow, `bench/kit.toml`, `README.md` | `cargo build --release`, then `neoc run example.luau` |
 | `app-rust` | `main.luau`, `.luaurc` (the module's alias to cargo's output), `neoc.json`, `.cargo/config.toml`, `README.md`, and the `rust-lib` crate in `rust/` | `cargo build --release --manifest-path rust/Cargo.toml`, then `neoc run main.luau` or `neoc compile` |
+
+A Luau library exposes `init.luau` as its source archive entry. Once your library passes its example, commit the source and run `neoc github share --repo OWNER/REPO` and `neoc github publish 0.1.0`. Add `--create public` to share a new repository for named installation. [Publishing a Luau package](../../_docs/packages/neoc.md#share-a-library-on-github) · [Publishing a native package](../../_docs/native-modules/neoc.md#publish-a-version-from-the-shared-git-revision)
+
 
 **neoc is not a Rust toolchain.** `neoc init` writes the files so that cargo works, and nothing more; it never runs
 cargo, and neither does any other command. The Rust kinds follow `dcs-studio`'s `rust-dll` template:

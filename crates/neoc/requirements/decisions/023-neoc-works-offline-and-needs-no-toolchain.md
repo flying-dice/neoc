@@ -7,6 +7,8 @@ decided_on: 2026-12-02
 
 Decided by the user. `neoc run`, `bundle`, running a zip or tar.gz, `compile` from prebuilt libraries and `init` work offline and need no toolchain. Building a native module is the user's own Rust toolchain's job, with its usual network access (crates.io, git). Only the Rust project kinds depend on that.
 
+Explicit native [GitHub publishing](../stories/041-author-a-package.md) builds with Cargo on the release runners. Sharing and publishing require GitHub access.
+
 ## Rationale
 
 neoc stays small and predictable; a toolchain and its network needs belong to the person who chose to write Rust.

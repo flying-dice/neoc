@@ -102,7 +102,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Local Luau files need no permission; native libraries do](decisions/005-trust-local-luau-files-but-not-native-libraries.md)
 - [Follow Lua 5.1 module loading exactly](decisions/006-follow-lua-51-module-loading-exactly.md) (superseded by [decision 027](decisions/027-resolve-modules-by-luau-require-by-string.md))
 - [Let people bring native modules, checked for version](decisions/007-let-people-bring-native-modules.md)
-- [neoc is not a Rust toolchain: it never runs cargo](decisions/008-never-run-cargo.md)
+- [Cargo builds native releases on the author’s runners](decisions/008-never-run-cargo.md)
 - [Support dynamic native modules on Linux and macOS only](decisions/009-support-native-modules-on-linux-and-macos-only.md)
 - [Compiled executables carry their grants and never prompt](decisions/010-compiled-executables-carry-their-grants-and-never-prompt.md)
 - [Share one implementation of loading and packaging with NeoCloud](decisions/011-share-one-loading-and-packaging-implementation.md)

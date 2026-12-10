@@ -378,10 +378,27 @@ fn a_file(cli: &mut Cli, path: String, step: &Step) {
     cli.write(&path, &format!("{}\n", docstring(step)));
 }
 
-/// Takes away every permission on a file the scenario wrote (Unix), so that whoever is not root may not read it. A user
-/// who bypasses file modes (root, as in many Linux containers) reads it anyway, and then the scenario cannot show what
-/// it is about: it fails here, saying so, rather than pass or fail for another reason. (The harness does not skip a
-/// scenario at run time: a skipped step fails the run.) GitHub's Ubuntu runners are not root, so CI runs it.
+/// Share and publish to a local fixture, then run the installed release.
+#[when(
+    regex = r"^a (Luau|native) author shares, publishes twice and installs from a local GitHub fixture$"
+)]
+fn publish_install(cli: &mut Cli, kind: String) {
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let mut command = Command::new(python);
+    command
+        .arg("-I")
+        .arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/author_fixture.py"))
+        .arg(kind)
+        .arg(neoc_binary())
+        .current_dir(cli.work());
+    let output = output_within(&mut command, None, cli.deadline).expect("author fixture timed out");
+    cli.run = Some(Run {
+        status: output.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    });
+}
+
 /// The native fixture module (`crates/neoc-module/tests/fixture`), built once per variant (`features` picks one the
 /// loader must refuse), and its library. Built from its own folder, as a user builds a module, and without the test
 /// run's RUSTFLAGS, which would replace the macOS link setting its `.cargo/config.toml` carries.

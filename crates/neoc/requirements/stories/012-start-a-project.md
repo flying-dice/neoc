@@ -11,7 +11,7 @@ As a product engineer or core engineer, I want `neoc init` to write a correct pr
 
 - `neoc init my-app --kind app` creates `main.luau`, `greet.luau`, `greet.test.lua`, `neoc.json` (`{ "allow": [] }`), `.luaurc` (strict) and `README.md` in `my-app`, and `neoc run main.luau` then runs.
 - `--kind luau-lib` creates a module file named after the package, an `example.luau`, a test, `neoc.json` (allowing `@neoc/test` for the test), `.luaurc` and `README.md`, and `neoc run example.luau` runs.
-- Without `--kind` at a terminal (stdin), neoc lists the four kinds and asks for a number or a name, asking again on anything else.
+- Without `--kind` at a terminal (stdin), neoc offers a Luau package and a native Rust/Cargo package alongside the two app kinds and asks for a number or a name, asking again on anything else.
 - Without `--kind` and without a terminal, neoc stops with `say what to make with --kind app|luau-lib|rust-lib|app-rust`.
 - The name is the folder's unless `--name` says otherwise; a module's name is the name with `-` replaced by `_`.
 - For the kinds that have a module (every kind but `app`), a name that is empty, uses characters other than letters, digits, `_` and `-`, starts with a digit, is a keyword in Rust or Luau, or would collide with a crate (`mlua`, `neoc_module`, `std`, `core`, `alloc`) is refused with a message.

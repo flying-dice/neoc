@@ -33,7 +33,7 @@ Use a release binary for a module you will publish. A module tested at one neoc 
 cargo build --release          # target/release/libhello_native.dylib (.so on Linux)
 ```
 
-Plain cargo, nothing from neoc: neoc runs no build.
+The author builds locally with Cargo. The GitHub publisher requests a separate release build on each supported runner.
 
 ## 3. Load it and grant it
 
@@ -99,3 +99,14 @@ The skill for module authors, [neoc-module-dev](https://github.com/flying-dice/n
 - **Libraries inside a compiled executable** are reached through an alias or a path: see [Ship it inside an executable](#ship-it-inside-an-executable). A package (folder, `.zip`, `.tar.gz`) that holds a library is refused: until the `.app.ntar` ([NEOC-767](https://flying-dice.atlassian.net/browse/NEOC-767)), run the script from its folder or compile it.
 
 [Journal: native libraries through aliases](../require-uri/log/2026-12-07-native-libraries-are-required-through-aliases.md) · [Module names and lookup](../require-uri/neoc.md) · [Building a native module](../extending-vm/neoc.md) · [Native module contract](../../crates/neoc/requirements/designs/004-native-module-contract.md) · [Native modules live in their own repositories](../../crates/neoc/requirements/designs/007-vendored-native-plugins.md)
+
+## Publish a version from the shared Git revision
+
+A fresh `rust-lib` scaffold includes `bench/kit.toml`, its type declaration and a release workflow. The [public module template](https://github.com/flying-dice/neoc-module-template) supplies the fuller module kit layout, benchmark checks and specs. Both publish the library, declarations and manifest in checksummed per-target archives.
+
+1. Set the module version in `Cargo.toml` and run `cargo build --release`. Review and commit the source, `Cargo.lock`, declarations and release workflow in the module's own Git repository.
+2. Authenticate Git and `gh`. Run `neoc github share --repo OWNER/REPO` to share to an existing repository or add `--create public` to create one for public installation.
+3. Run `neoc github publish 0.1.0` for crate version 0.1.0. The release workflow builds against its pinned neoc, checks each supported target and uploads its archive and checksum. Publishing waits for the release workflow. After a transient failure, retry the failed GitHub Actions run, then rerun the publish command at the same revision.
+4. A consumer runs `neoc install OWNER/REPO@v0.1.0`. Their app grants the library's name to load it. [Authoring evidence](../packages/log/2026-12-10-publish-from-a-shared-commit.md)
+
+A released neoc pins its SDK and workflow to its release. A bare scaffold made with a development build pins both to its exact commit. That commit must be available in the upstream repository before the runners can build the matching runtime. For a scaffold created inside the neoc checkout, change the relative SDK dependency to the matching Git pin and regenerate Cargo.lock before sharing it.

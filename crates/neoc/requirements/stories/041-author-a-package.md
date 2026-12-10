@@ -9,11 +9,20 @@ As a package author, I want to scaffold a Luau or Rust/Cargo package, share its 
 
 ## Acceptance criteria
 
-- `neoc init` can scaffold a usable Luau project or a native Cargo project. Existing project kind flags remain valid.
+- `neoc init` can scaffold a usable Luau project or a native Cargo project. The Git source archive keeps runtime dependencies and omits the scaffold’s development aliases and editor-only dependency. Existing project kind flags remain valid.
 - The GitHub command group exposes a way to share a project and a way to publish a version. Authors can discover both commands before authenticating.
 - An author can use the same publish flow to release tagged Luau source or a native package with the required target artifacts. Native compilation uses `cargo build --release`. The release flow handles the Git and GitHub operations. A clean project can install the released version by name.
+- Sharing pushes the current clean, committed branch without force. The author chooses an existing GitHub repository or explicitly chooses public or private visibility for a new one. Sharing never stages files, creates commits or changes an existing origin.
+- Publishing takes the package manifest version without a leading `v`, pushes an immutable `v<version>` tag at the shared HEAD and reports success only for a published release. A retry accepts the same revision and a different revision is refused. Git and the authenticated GitHub CLI provide credentials.
+- A native release uses the tag workflow from a released neoc to compile, inspect and load the library on Linux x64, Linux arm64 and macOS arm64. Each asset pair contains a checked archive and checksum. Both the bare Cargo starter and the public module kit template use the workflow.
 
-The first executable scenarios cover criteria 1 and 2. The release proof for criterion 3 follows the target, authentication and GitHub integration decisions in the [plan](../../../../plans/package-management-and-creation.md#open-decisions).
+## Author workflow
+
+At the root of the initialized project, review and commit the source with Git. Run `neoc github share --repo OWNER/REPO` (add `--create public` for a new repository that supports named installation, or `--create private` for private sharing), then `neoc github publish 0.1.0`. Once shared, the GitHub origin identifies the repository. Set the version in the Luau package's Loom manifest or native crate's Cargo manifest before committing. A native package commits its Cargo.lock, declarations and tag-triggered release workflow. A release scaffold pins the SDK, runtime and workflow to its release tag. A development scaffold pins them to the same Git revision, which must be available on GitHub before distribution. The release runners build the matching development runtime when prebuilt release binaries are unavailable. The public kit template also supplies reusable benchmarks and module specs.
+
+## Verification
+
+The author scenarios drive a local bare Git repository and GitHub command stand-in. The native scenario builds the tagged Cargo source and executes the release workflow's packaging and grant checks on the host. It represents the other runners through their release metadata. Hosted GitHub publication is exercised by the module release workflow.
 
 ## Related
 

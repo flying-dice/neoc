@@ -141,3 +141,14 @@ Lute grants nothing; neoc asks for each capability ([script permissions](../perm
 ## Not there yet
 
 Building an app into one sealed `.app.ntar` per target, and running one, is designed ([decision 041](../../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md)) but not built ([NEOC-764 to NEOC-767](https://flying-dice.atlassian.net/browse/NEOC-759)). Until it is, run the project folder.
+
+## Share a library on GitHub
+
+Start with `neoc init greeting --kind luau-lib`, then run the example in the new directory. Review the files and commit them in a Git repository rooted there. The scaffold includes a loadable archive entry and keeps its development aliases out of Git source archives. Authenticate the GitHub CLI with `gh auth login` and configure Git for HTTPS pushes with `gh auth setup-git` or use an existing GitHub SSH origin.
+
+```sh
+neoc github share --repo OWNER/greeting --create public
+neoc github publish 0.1.0
+```
+
+Sharing pushes the committed branch. Omit `--create public` for an existing repository. Use `--create private` for private source sharing. Named installation currently reads public releases. Publishing checks the requested version against `package.version` in `loom.config.luau` and tags the shared revision. To retry an interrupted publish, run the same command at the same commit. Once released, a consumer can run `neoc install OWNER/greeting@v0.1.0` and call `require("@greeting").greet("world")`. [Author workflow](../../crates/neoc/requirements/stories/041-author-a-package.md) · [Publishing evidence](log/2026-12-10-publish-from-a-shared-commit.md)

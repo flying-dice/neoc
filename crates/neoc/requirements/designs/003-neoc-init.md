@@ -9,8 +9,8 @@ type: design
 $ neoc init my-app
 What do you want to make?
   1. app       a script and the modules it may load
-  2. luau-lib  a Luau library other scripts require
-  3. rust-lib  a native module in Rust
+  2. luau-lib  a Luau package other scripts require
+  3. rust-lib  a native package built with Rust and Cargo
   4. app-rust  an app with a Rust module of its own
 > 1
 wrote 8 files in my-app:
@@ -47,6 +47,7 @@ The question goes to stderr and is asked only when stdin is a terminal; it takes
 - Names for kinds with a module must be letters, digits, `_` and `-`, not start with a digit, not be a Rust or Luau keyword and not be `mlua`, `neoc_module`, `std`, `core`, `alloc` or `_`. The `app` kind checks nothing.
 - If any file it would write already exists, nothing is written and the files are named (`already there, and not overwritten: ...`). A folder on the way to a file (`.vscode`) that is a link or a junction is refused, so nothing is written outside the project.
 - The type definitions are not written by neoc: they are the `neoc-types` package, which `lute pkg install` fetches from the release's tag ([story 032](../stories/032-every-runtime-api-is-typed.md), [decision 040](../decisions/040-type-definitions-ship-as-a-package-a-project-installs.md)); the `.vscode/settings.json` turns on luau-lsp's standard platform (not Roblox), its new solver (Lute's definitions need it) and the globals' definitions file. The folder is made when missing.
+- A Luau library also gets a publishable `init.luau` entry and export rules for its development configuration. A native library also gets its declarations, release job and module configuration for the existing archive contract ([author workflow](../stories/041-author-a-package.md)).
 - The luau-lib module is a flat `<module>.luau`; `<module>/init.luau` also loads but is not generated.
 - `neoc init` never runs the next step. The `neoc-module` dependency is a relative path inside a checkout of this repository and otherwise a git dependency on the revision this neoc was built from, by decision, with the user's own Rust toolchain.
 

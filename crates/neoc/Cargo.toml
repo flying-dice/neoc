@@ -34,6 +34,8 @@ miette = { version = "7", features = ["fancy"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "signal"] }
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "string", "derive"] }
 tempfile = { workspace = true }
+toml.workspace = true
+semver = "1"
 
 [dev-dependencies]
 # build the archives the package tests run

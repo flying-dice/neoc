@@ -1,0 +1,229 @@
+"""Offline author journey. Real Git pushes and tags, gh protocol stand-in, real source archives and host-native build.
+The two other runners' uploaded asset metadata is represented in the GitHub response. CI runs the same scenario per host.
+"""
+import contextlib
+import json
+import os
+import platform
+import subprocess
+import sys
+import textwrap
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+REPO = "example/greeting"
+TAG = "v0.1.0"
+TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin")
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def run(*args, cwd=None, expect=True):
+    p = subprocess.run(args, cwd=cwd, capture_output=True)
+    if (p.returncode == 0) != expect:
+        raise AssertionError(f"{args}: {p.returncode}\n{p.stdout.decode(errors='replace')}\n{p.stderr.decode(errors='replace')}")
+    return p.stdout if expect else p.stderr
+
+
+def git(repo, *args):
+    return run("git", *args, cwd=repo)
+
+
+def workflow_step(name):
+    workflow = (ROOT / ".github/workflows/native-module-release.yml").read_text()
+    step = workflow.split(f"      - name: {name}\n", 1)[1].split("\n      - ", 1)[0]
+    return textwrap.dedent(step.split("        run: |\n", 1)[1])
+
+
+def native_release(root, bare):
+    # Build and package the tagged checkout, as the release runners do. The SDK is resolved from the local checkout.
+    checkout = root / "runner"
+    run("git", "clone", "--branch", TAG, bare, checkout)
+    temp = root / "runner-temp"
+    temp.mkdir()
+    arch = platform.machine()
+    target = "aarch64-apple-darwin" if sys.platform == "darwin" else f"{arch}-unknown-linux-gnu"
+    assert target in TARGETS
+    ext = "dylib" if sys.platform == "darwin" else "so"
+    cargo_target = ROOT / "target/init-tests"
+    os.environ.update(CARGO_TARGET_DIR=str(cargo_target), CARGO_NET_OFFLINE="true",
+                      NAME="greeting", VERSION=TAG[1:], EXT=ext, NEOC=os.environ["SDK_VERSION"],
+                      TARGET=target, RUNNER_TEMP=str(temp), TYPES="types/greeting.d.luau",
+                      FEATURES="", LIB="greeting", GITHUB_ENV=str(temp / "env"),
+                      GITHUB_STEP_SUMMARY=str(temp / "summary"))
+    os.environ.pop("RUSTFLAGS", None)
+    os.environ.pop("CARGO_ENCODED_RUSTFLAGS", None)
+    run("cargo", "build", "--release", "--locked", "--lib", cwd=checkout)
+    os.environ["BUILT"] = str(cargo_target / "release" / f"libgreeting.{ext}")
+    archive = f"neoc-greeting-{TAG[1:]}-{target}.tar.gz"
+    os.environ["ARCHIVE"] = archive
+    run("bash", "-eu", "-o", "pipefail", "-c", workflow_step("Package"), cwd=checkout)
+    run("bash", "-eu", "-o", "pipefail", "-c", workflow_step("Verify the archive"), cwd=checkout)
+    real = checkout / "dist"
+    metadata = []
+    for platform_target in TARGETS:
+        for suffix in (".tar.gz", ".tar.gz.sha256"):
+            file = f"neoc-greeting-{TAG[1:]}-{platform_target}{suffix}"
+            metadata.append(dict(name=file, state="uploaded", size=(real/file).stat().st_size if platform_target == target else 1))
+    return metadata
+
+
+def gh(args):
+    root = Path(os.environ["AUTHOR_FIXTURE"])
+    bare = root / "github.git"
+    release = root / "release.json"
+    if args == ["repo", "create", REPO, "--public"]:
+        run("git", "init", "--bare", "--initial-branch=main", bare)
+    elif args[:3] == ["api", "--hostname", "github.com"]:
+        route = args[3]
+        if route == f"repos/{REPO}" and bare.is_dir():
+            print("{}")
+        elif route == f"repos/{REPO}/releases/tags/{TAG}" and release.is_file():
+            print(release.read_text())
+        elif route.startswith(f"repos/{REPO}/actions/workflows/release.yml/runs?event=push&head_sha="):
+            head = git(bare, "rev-parse", f"refs/tags/{TAG}").decode().strip()
+            assert route.endswith(head)
+            print(json.dumps(dict(workflow_runs=[dict(id=12, head_sha=head, head_branch=TAG, event="push",
+                                                      status="completed" if release.exists() else "queued", conclusion="success")])))
+        else:
+            print("gh: Not Found (HTTP 404)", file=sys.stderr)
+            sys.exit(1)
+    elif args[:3] == ["release", "create", TAG]:
+        assert not release.exists() and "--verify-tag" in args and args[args.index("--repo")+1] == REPO
+        git(bare, "rev-parse", "--verify", f"refs/tags/{TAG}")
+        release.write_text(json.dumps(dict(tag_name=TAG, draft=False, assets=[])))
+    elif args == ["run", "watch", "12", "--exit-status", "--repo", REPO]:
+        assets = native_release(root, bare)
+        release.write_text(json.dumps(dict(tag_name=TAG, draft=False, assets=assets)))
+    else:
+        raise AssertionError(f"unexpected gh call {args}")
+
+
+@contextlib.contextmanager
+def installer_host(root):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == f"/repos/{REPO}/releases/tags/{TAG}":
+                data = (root / "release.json").read_bytes()
+            elif self.path == f"/{REPO}/archive/{TAG}.zip":
+                data = git(root / "github.git", "archive", "--format=zip", "--prefix=greeting-release/", TAG)
+            elif self.path.startswith(f"/{REPO}/releases/download/{TAG}/"):
+                data = (root / "runner/dist" / self.path.rsplit("/", 1)[1]).read_bytes()
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def shim(root, neoc):
+    folder = root / "bin"
+    folder.mkdir()
+    exe = folder / ("gh.exe" if os.name == "nt" else "gh")
+    os.environ["AUTHOR_PYTHON"] = sys.executable
+    os.environ["AUTHOR_SCRIPT"] = str(Path(__file__).resolve())
+    if os.name == "nt":
+        # CreateProcess resolves an executable before a batch file. A native argv relay exercises the production lookup.
+        src = root / "relay.rs"
+        src.write_text('fn main() { let s = std::process::Command::new(std::env::var_os("AUTHOR_PYTHON").unwrap())'
+                       '.arg(std::env::var_os("AUTHOR_SCRIPT").unwrap()).arg("gh").args(std::env::args_os().skip(1))'
+                       '.status().unwrap(); std::process::exit(s.code().unwrap_or(1)) }')
+        run("rustc", src, "-o", exe)
+    else:
+        exe.write_text('#!/bin/sh\nexec "$AUTHOR_PYTHON" "$AUTHOR_SCRIPT" gh "$@"\n')
+        exe.chmod(0o755)
+        (folder / "neoc").symlink_to(neoc)
+    os.environ["PATH"] = os.pathsep.join((str(folder), os.environ["PATH"]))
+
+
+def journey(root, neoc, kind):
+    os.environ.update(AUTHOR_FIXTURE=str(root), GIT_CONFIG_NOSYSTEM="1",
+                      GIT_CONFIG_GLOBAL=str(root / "gitconfig"), GIT_TERMINAL_PROMPT="0")
+    for name in list(os.environ):
+        if name.startswith(("GH_", "GITHUB_")) or name == "NEOC_ALLOW":
+            del os.environ[name]
+    shim(root, neoc)
+    # Git transports are restricted to local files for the test, including on unexpected destinations.
+    bare = root / "github.git"
+    run("git", "config", "--global", "protocol.allow", "never")
+    run("git", "config", "--global", "protocol.file.allow", "always")
+    run("git", "config", "--global", f"url.{bare.as_posix()}.insteadOf", f"https://github.com/{REPO}.git")
+    project = root / "greeting"
+    native = kind == "native"
+    run(neoc, "init", project, "--kind", "rust-lib" if native else "luau-lib")
+    if native:
+        # An unpublished test binary pins an unpublished revision. Resolve the same SDK via this checkout for offline Cargo.
+        sdk = (ROOT / "crates/neoc-module").as_posix()
+        cargo = project / "Cargo.toml"
+        source = cargo.read_text().splitlines()
+        cargo.write_text("\n".join(f'neoc-module = {{ path = "{sdk}" }}' if line.startswith("neoc-module =") else line for line in source)+"\n")
+        os.environ["CARGO_NET_OFFLINE"] = "true"
+        run("cargo", "generate-lockfile", "--offline", cwd=project)
+        os.environ["SDK_VERSION"] = run(neoc, "--version").decode().splitlines()[0].split()[1]
+    git(project, "init", "--initial-branch=main")
+    git(project, "config", "user.name", "Package author")
+    git(project, "config", "user.email", "author@example.invalid")
+    git(project, "add", ".")
+    git(project, "commit", "-m", "Prepare greeting")
+    if native:
+        # An existing repository, as when created from the public module template.
+        run("git", "init", "--bare", "--initial-branch=main", bare)
+    args = [neoc, "github", "share", "--repo", REPO]
+    if not native:
+        args.extend(["--create", "public"])
+    dirty = project / "untracked"
+    dirty.write_text("uncommitted")
+    assert b"clean" in run(*args, cwd=project, expect=False)
+    dirty.unlink()
+    run(*args, cwd=project)
+    run(neoc, "github", "share", cwd=project)
+    head = git(project, "rev-parse", "HEAD")
+    assert git(bare, "rev-parse", "main") == head
+    assert b"manifest version" in run(neoc, "github", "publish", "0.2.0", cwd=project, expect=False)
+    assert not git(bare, "tag", "--list")
+    run(neoc, "github", "publish", TAG[1:], cwd=project)
+    release = (root / "release.json").read_bytes()
+    run(neoc, "github", "publish", TAG[1:], cwd=project)
+    assert release == (root / "release.json").read_bytes()
+    assert git(bare, "rev-parse", TAG) == head
+    if native:
+        damaged = json.loads(release)
+        damaged["assets"][0]["state"] = "new"
+        (root / "release.json").write_text(json.dumps(damaged))
+        assert b"missing uploaded asset" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        (root / "release.json").write_bytes(release)
+    git(project, "commit", "--allow-empty", "-m", "New revision")
+    assert b"another commit" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+    assert git(bare, "rev-parse", TAG) == head
+
+    consumer = root / "customer"
+    consumer.mkdir()
+    with installer_host(root) as base:
+        os.environ.update(NEOC_GITHUB_API_URL=base, NEOC_GITHUB_URL=base)
+        run(neoc, "install", f"{REPO}@{TAG}", cwd=consumer)
+    (consumer / "main.luau").write_text('print(require("@greeting").greet("customer"))')
+    args = [neoc, "run", "--no-prompt"]
+    if native:
+        assert b"permission denied" in run(*args, "main.luau", cwd=consumer, expect=False)
+        args.extend(["--allow", "greeting"])
+    result = run(*args, "main.luau", cwd=consumer).decode().strip()
+    assert result == "hello, customer", result
+    print(result)
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "gh":
+        gh(sys.argv[2:])
+    else:
+        journey(Path.cwd(), Path(sys.argv[2]).resolve(), sys.argv[1])

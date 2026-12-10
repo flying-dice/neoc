@@ -12,9 +12,13 @@ Feature: Author a package
     When I run neoc init bdd_luau --kind luau-lib
     Then it exits with status 0
     And the file `bdd_luau/bdd_luau.luau` mentions `function`
+    And the file `bdd_luau/init.luau` mentions `@self/bdd_luau`
+    And the file `bdd_luau/.gitattributes` mentions `/.luaurc export-ignore`
     When I run neoc init bdd_native --kind rust-lib
     Then it exits with status 0
     And the file `bdd_native/Cargo.toml` mentions `crate-type = ["cdylib"]`
+    And the file `bdd_native/.github/workflows/release.yml` mentions `native-module-release.yml@`
+    And the file `bdd_native/types/bdd_native.d.luau` mentions `greet`
 
   @ac-2
   Scenario Outline: Discover the share and versioned release commands without signing in
@@ -26,3 +30,15 @@ Feature: Author a package
       | action  |
       | share   |
       | publish |
+
+  @ac-3 @ac-4 @ac-5
+  Scenario: A customer installs a published Luau version from the author's Git revision
+    When a Luau author shares, publishes twice and installs from a local GitHub fixture
+    Then it exits with status 0
+    And stdout contains `hello, customer`
+
+  @ac-3 @ac-6 @slow @unix
+  Scenario: A customer installs and grants the library built from a published native revision
+    When a native author shares, publishes twice and installs from a local GitHub fixture
+    Then it exits with status 0
+    And stdout contains `hello, customer`

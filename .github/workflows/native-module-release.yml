@@ -54,6 +54,14 @@ on:
         description: On a tag, attach the archives and checksums to the GitHub Release of that tag (created if missing).
         type: boolean
         default: true
+      source-revision:
+        description: Exact neoc commit for a bare development scaffold. Its release runners build the matching neoc.
+        type: string
+        default: ""
+      kit-strict:
+        description: Require the complete benchmark/spec template layout. A bare Rust starter still checks names and pins.
+        type: boolean
+        default: true
       kit-image:
         description: The kit image repository, for a mirror (it checks Cargo.lock). Its tag is always `neoc`.
         type: string
@@ -86,6 +94,8 @@ jobs:
         id: resolve
         env:
           NEOC: ${{ inputs.neoc }}
+          SOURCE_REVISION: ${{ inputs.source-revision }}
+          KIT_STRICT: ${{ inputs.kit-strict }}
           CONFIG: ${{ inputs.config }}
           TYPES: ${{ inputs.types }}
           KIT_IMAGE: ${{ inputs.kit-image }}
@@ -121,7 +131,19 @@ jobs:
           if os.environ["GITHUB_REF_TYPE"] == "tag" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
               fail(f"the tag is {os.environ['GITHUB_REF_NAME']} but {crate}/Cargo.toml's version is {version}: "
                    f"tag v{version}, or set the version to the tag's")
-          outputs = dict(version=version, neoc=match[1], tag=f"v{match[1]}", name=name, lib=module.get("lib", name),
+          revision = os.environ.get("SOURCE_REVISION", "")
+          if revision:
+              if not re.fullmatch(r"[0-9a-f]{40}", revision) or os.environ["KIT_STRICT"] != "false":
+                  fail("a development scaffold needs an exact source revision; the full kit template needs a released neoc")
+              with open(os.path.join(crate, "Cargo.lock"), "rb") as f:
+                  packages = tomllib.load(f)["package"]
+              sdk = [p for p in packages if p["name"] == "neoc-module"]
+              source = f"git+https://github.com/flying-dice/neoc?rev={revision}#{revision}"
+              if len(sdk) != 1 or sdk[0].get("source") != source or sdk[0]["version"] != match[1]:
+                  fail("the committed Cargo.lock must pin neoc-module to the workflow's neoc version and exact Git revision")
+              if name.lower() in {"neoc", "lute", "std", "batteries"}:
+                  fail("the module's name is reserved by neoc or Lute")
+          outputs = dict(version=version, neoc=match[1], tag=revision or f"v{match[1]}", name=name, lib=module.get("lib", name),
                          crate=crate, features=",".join(module.get("features", [])), types=types,
                          image=f"{os.environ['KIT_IMAGE']}:{match[1]}")
           outputs["spec-test"] = data.get("spec", {}).get("test", "spec")
@@ -151,7 +173,11 @@ jobs:
             echo "::warning::this run lists no NeoC native-module workflow, so its ref is not checked against neoc: $TAG"
             exit 0
           fi
-          commit="$(git ls-remote https://github.com/flying-dice/neoc "refs/tags/$TAG" "refs/tags/$TAG^{}" | sort -k2 | awk 'END { print $1 }')"
+          if [[ "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            commit="$TAG"
+          else
+            commit="$(git ls-remote https://github.com/flying-dice/neoc "refs/tags/$TAG" "refs/tags/$TAG^{}" | sort -k2 | awk 'END { print $1 }')"
+          fi
           [ -n "$commit" ] || { echo "::error::NeoC has no tag $TAG: neoc must name a NeoC release"; exit 1; }
           while IFS=$'\t' read -r path ref sha; do
             if [ "$ref" = "refs/tags/$TAG" ] || [ "$sha" = "$commit" ]; then
@@ -163,10 +189,15 @@ jobs:
           done <<< "$called"
       # the pins against the kit, then the DRY rules: a module keeps only what is its own (tooling/module-kit/README.md)
       - name: The module's pins match the kit, and it keeps only what is its own
+        if: inputs.source-revision == ''
         env:
           IMAGE: ${{ steps.resolve.outputs.image }}
           KIT_CONFIG: ${{ inputs.config }}
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -e KIT_CONFIG "$IMAGE" doctor --strict
+          STRICT: ${{ inputs.kit-strict }}
+        run: |
+          args=(doctor)
+          if [[ "$STRICT" == "true" ]]; then args+=(--strict); fi
+          docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -e KIT_CONFIG "$IMAGE" "${args[@]}"
 
   package:
     name: package (${{ matrix.target }})
@@ -199,6 +230,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Download neoc ${{ needs.pins.outputs.tag }}
+        if: inputs.source-revision == ''
         run: |
           bin="$RUNNER_TEMP/neoc-bin"
           mkdir -p "$bin"
@@ -234,6 +266,21 @@ jobs:
           rustup toolchain install "$channel" --profile minimal
           echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
           rustup run "$channel" rustc --version
+      - name: Check out the pinned development runtime
+        if: inputs.source-revision != ''
+        uses: actions/checkout@v7
+        with:
+          repository: flying-dice/neoc
+          ref: ${{ needs.pins.outputs.tag }}
+          path: .neoc-release-sdk
+          persist-credentials: false
+      - name: Build the pinned development runtime
+        if: inputs.source-revision != ''
+        working-directory: .neoc-release-sdk
+        run: |
+          git submodule update --init crates/neoc-vm-lute/lute
+          NEOC_GIT_REV="$TAG" cargo build --release --locked -p neoc --target-dir "$RUNNER_TEMP/sdk-build"
+          echo "$RUNNER_TEMP/sdk-build/release" >> "$GITHUB_PATH"
       # RUSTFLAGS would replace .cargo/config.toml's rustflags (the macOS link setting)
       - name: Build the release library
         working-directory: ${{ needs.pins.outputs.crate }}
@@ -249,7 +296,7 @@ jobs:
           cp "$BUILT" "$stage/neoc-$NAME.$EXT"
           cp "$TYPES" "$stage/types/$NAME.d.luau"
           # the ABI the library was built for, read from the file by the neoc that will load it; refuses a mismatch
-          ABI="$(neoc module check "$stage/neoc-$NAME.$EXT" --name "$NAME")"
+          ABI="$(neoc module check "$stage/neoc-$NAME.$EXT" --name "$NAME" --for-release)"
           export ABI
           archive="neoc-$NAME-$VERSION-$TARGET.tar.gz"
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python3 - "$stage" "dist/$archive" <<'PY'
