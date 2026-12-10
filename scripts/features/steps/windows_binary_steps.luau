@@ -116,12 +116,13 @@ return function(step)
 	end)
 
 	step(
-		'a program that prints "{version}" for --version and "{result}" for the Luau snippet',
-		function(context, version, result)
+		'a program that prints "{version}" for --version, "{result}" for the snippet and "{packageResult}" for the folder package',
+		function(context, version, result, packageResult)
 			program(
 				context,
 				`if [ "$1" = --version ]; then echo "{version}"; exit 0; fi\n`
-					.. `[ "$1 $2 $3" = "run --no-prompt -e" ] || exit 2\necho "{result}"\n`
+					.. `[ "$1 $2" = "run --no-prompt" ] || exit 2\n`
+					.. `if [ "$3" = "-e" ]; then echo "{result}"; else test -f "$3/main.luau" && test -f "$3/double.luau" && echo "{packageResult}"; fi\n`
 			)
 		end
 	)

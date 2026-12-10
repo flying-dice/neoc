@@ -60,10 +60,11 @@ Feature: Check the Windows release binary (story 036)
     And it reports "not a Windows binary"
 
   Scenario: A binary that starts and runs Luau passes the smoke test
-    Given a program that prints "neoc 0.3.0" for --version and "[1, null]" for the Luau snippet
+    Given a program that prints "neoc 0.3.0" for --version, "[1, null]" for the snippet and "42" for the folder package
     When I run the smoke test on it
     Then it passes
     And it reports "[1, null]"
+    And it reports "42"
 
   Scenario: A binary that doesn't start fails the smoke test, saying so
     Given a program that exits 127 without output
@@ -72,7 +73,13 @@ Feature: Check the Windows release binary (story 036)
     And it reports "did not start: exit 127, no output"
 
   Scenario: A binary that runs Luau wrongly fails the smoke test
-    Given a program that prints "neoc 0.3.0" for --version and "nil" for the Luau snippet
+    Given a program that prints "neoc 0.3.0" for --version, "nil" for the snippet and "42" for the folder package
     When I run the smoke test on it
     Then it fails
     And it reports "did not run Luau: expected [1, null], got exit 0, nil"
+
+  Scenario: A working snippet cannot hide a broken package entry or relative require
+    Given a program that prints "neoc 0.3.0" for --version, "[1, null]" for the snippet and "0" for the folder package
+    When I run the smoke test on it
+    Then it fails
+    And it reports "did not run the folder package: expected 42, got exit 0, 0"
