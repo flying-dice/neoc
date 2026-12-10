@@ -1,0 +1,14 @@
+# Running the published Alpha.2 binaries
+
+GitHub published `v0.4.0-alpha.2` from commit `a138ffea44694d840a4e646fe3ea7e06bd0b9f90`. Select that prerelease explicitly. The stable download still selects `v0.3.3`, whose Windows binary requires a separate MinGW DLL. [Alpha.2 release and SHA256SUMS](https://github.com/flying-dice/neoc/releases/tag/v0.4.0-alpha.2) · [Earlier Windows startup failure](2026-12-10-windows-release-runtime.md)
+
+The published Windows x86-64 executable is 38,510,592 bytes. Its SHA-256 is `6b0f1c523832f02519051ffd1ca3ccd1d1e2a9274430f698f94aecdd72e3cb9a`. Before publication the tagged Windows build passed its import audit. On a fresh Windows runner with only system directories on PATH it reported the tagged version, encoded `[1, null]` and returned `42` from a folder package with a relative import. [Tagged Windows smoke](https://github.com/flying-dice/neoc/actions/runs/48570568410/job/149242811506) · [Publication and type-package check](https://github.com/flying-dice/neoc/actions/runs/48570568410/job/149246100430)
+
+After publication, consumers on four fresh hosted machines downloaded their release binary, matched its digest to the published `SHA256SUMS`, installed `flying-dice/neoc-qualification-luau@v0.1.0` and ran it through a relative import. Each printed `hello, customer`. The Linux binaries also ran the installed package offline in an unmodified Ubuntu 22.04 container. The macOS binary's direct library references all resolved to system paths. The Windows executable passed a separate audit of its 15 system DLL imports. [Four-platform consumer run](https://github.com/flying-dice/neoc-qualification-luau/actions/runs/48573526763)
+
+| Consumer | Public native package |
+| --- | --- |
+| [Windows x86-64](https://github.com/flying-dice/neoc-qualification-luau/actions/runs/48573526763/job/149247721504) | Refused native installation and left the fresh project without packages or configuration files. |
+| [Linux x86-64](https://github.com/flying-dice/neoc-qualification-luau/actions/runs/48573526763/job/149247721663), [Linux ARM64](https://github.com/flying-dice/neoc-qualification-luau/actions/runs/48573526763/job/149247720795) and [macOS ARM64](https://github.com/flying-dice/neoc-qualification-luau/actions/runs/48573526763/job/149247721629) | Installed the public target library, refused the call without a grant and returned `hello, customer` with `--allow greeting`. |
+
+The final hosted run used a read-only GitHub token for release metadata. In an earlier anonymous run the macOS runner received HTTP 403 from GitHub during package discovery. Both Linux jobs completed anonymously. On Windows the package checks succeeded, but the workflow propagated the expected refusal's exit code. The final workflow returns success after verifying that refusal. [Initial consumer run](https://github.com/flying-dice/neoc-qualification-luau/actions/runs/48573293207)
