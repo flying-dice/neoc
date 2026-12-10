@@ -1063,6 +1063,35 @@ fn file_contains(cli: &mut Cli, path: String, text: String) {
     assert_eq!(fs::read_to_string(cli.work().join(path)).unwrap(), text);
 }
 
+#[then(
+    regex = r"^the `(neoc|neocloud)` requirements index links to a built-in module contribution template$"
+)]
+fn contribution_template_is_linked(_: &mut Cli, runtime: String) {
+    let requirements = PathBuf::from(REPO)
+        .join("crates")
+        .join(&runtime)
+        .join("requirements");
+    let index = fs::read_to_string(requirements.join("index.md")).unwrap();
+    let target = index
+        .lines()
+        .find_map(|line| {
+            let (label, link) = line.trim().strip_prefix("- [")?.split_once("](")?;
+            let label = label.to_ascii_lowercase();
+            let (target, _) = link.split_once(')')?;
+            (label.contains("module")
+                && label.contains("template")
+                && (label.contains("built-in") || label.contains("contribut")))
+            .then_some(target)
+        })
+        .unwrap_or_else(|| {
+            panic!("{runtime} requirements index does not link to its contribution template")
+        });
+    assert!(
+        requirements.join(target).is_file(),
+        "{runtime} contribution template link points at a missing file: {target}"
+    );
+}
+
 // ---- Story 030: Lute's own test files, and scripts that must behave as under Lute ----
 
 /// The root of the repository, where `scripts/` and the Lute checkout are.

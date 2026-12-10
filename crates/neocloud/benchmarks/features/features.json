@@ -124,6 +124,18 @@
       "031": {
         "kind": "product-only",
         "scope": "Lute's embedded @std/json is a Lute compatibility contract; OpenResty has no counterpart."
+      },
+      "040": {
+        "kind": "product-only",
+        "scope": "Installing a Luau or native neoc package by name is a neoc package management operation."
+      },
+      "041": {
+        "kind": "product-only",
+        "scope": "Scaffolding and publishing a neoc package are authoring operations."
+      },
+      "044": {
+        "kind": "product-only",
+        "scope": "Template-based runtime module contribution is repository-specific."
       }
     },
     "neocloud": {
@@ -274,6 +286,14 @@
       "038": {
         "kind": "product-only",
         "scope": "Deleting a project and its platform-owned resources is a NeoCloud operation."
+      },
+      "041": {
+        "kind": "product-only",
+        "scope": "Adding a dependency or installing a published app by name is a neocloud operation."
+      },
+      "043": {
+        "kind": "product-only",
+        "scope": "Scaffolding, developing and publishing an app are neocloud authoring operations."
       }
     }
   },
@@ -599,6 +619,16 @@
     }
   },
   "gaps": {
+    "neoc/041/3": {
+      "kind": "external-release-workflow",
+      "reason": "The end-to-end GitHub publish fixture follows the workflow and target decisions. The draft exercises command discovery separately.",
+      "document": "plans/package-management-and-creation.md"
+    },
+    "neoc/044/2": {
+      "kind": "documentation",
+      "reason": "The contributor walkthrough will build and load a reference module after the templates are added. The draft checks template discoverability.",
+      "document": "crates/neoc/requirements/stories/044-contribute-a-built-in-module.md"
+    },
     "neoc/028/1": {
       "kind": "external-release-assets",
       "reason": "The binaries, SHA256SUMS and neoc-module-abi.txt are assets of a tagged GitHub release, produced by .github/workflows/release.yml."
@@ -709,6 +739,9 @@
     }
   },
   "partial_specs": {
+    "neoc/041/1": "The draft exercises existing Luau and Rust project flags. The interactive kind choice is checked when its prompt is implemented.",
+    "neoc/040/2": "The initial native scenario runs on Linux. Add the unsupported-target check with the native installer.",
+    "neocloud/041/3": "The draft checks that a failed dependency lookup preserves the running app. A successful Luau or native dependency install and sealed admission follow the client and source decisions.",
     "neoc/015/5": "Extraction and use of an embedded native library are timed. The stale-ABI startup case is skipped by the executable fixture.",
     "neoc/017/10": "The diagnostic suite measures errors reproducible with user input. Its engine-startup E0003 case is skipped because the black-box fixture cannot trigger it.",
     "neoc/024/6": "The suite times interrupt handling when the script waits for signals. A script that never waits is a recorded expected failure.",
