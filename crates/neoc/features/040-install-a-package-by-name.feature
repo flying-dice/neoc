@@ -408,6 +408,7 @@ Feature: Install a package by name
       | an extra installed source file | Packages/pigment@one/extra.luau   | different contents             |
       | a renamed installed entry      | Packages/pigment@one/renamed.luau | different contents             |
       | an alias pointing elsewhere    | .luaurc                           | already points elsewhere       |
+      | a different installed dependency name | loom.config.luau                | already names another dependency |
       | a different declared source    | loom.config.luau                  | already names another dependency |
 
   @ac-1 @ac-3
@@ -538,3 +539,79 @@ Feature: Install a package by name
     And the file `loom.config.luau` matches its recorded bytes
     And the file `Packages` does not exist
     And the file `.luaurc` does not exist
+
+  @ac-3 @unix
+  Scenario Outline: Recover from project filesystem permissions without losing the owner's files
+    Given a Unix project with a local source file
+    And the paint release depends on pigment under the alias batteries
+    When the project owner installs paint with <restriction>
+    Then it exits with status 1
+    And stderr says `<path>`
+    And the file `main.luau` matches its recorded bytes
+    And the file `loom.config.luau` does not exist
+    And the file `Packages/paint@v1.2.3` does not exist
+    When the project owner retries with write access
+    Then it exits with status 0
+    And stdout contains `as @paint`
+    And the file `main.luau` matches its recorded bytes
+
+    Examples:
+      | restriction                 | path                        |
+      | a read-only project         | creating install staging    |
+      | a read-only installer lock  | .neoc-install.lock          |
+      | an unsearchable Packages    | Packages/paint@v1.2.3       |
+      | a read-only Packages        | Packages/paint@v1.2.3       |
+      | an unreadable installed dependency | Packages/pigment@one |
+
+  @ac-3 @unix
+  Scenario Outline: Keep the project usable if access changes while a release is downloading
+    Given a Unix project with a local source file
+    When the owner installs paint and the filesystem starts <change> during the download
+    Then it exits with status 1
+    And stderr says `<path>`
+    And the file `main.luau` matches its recorded bytes
+    And the file `loom.config.luau` does not exist
+    And the file `.luaurc` does not exist
+    And the file `Packages/pigment@one` does not exist
+    And the file `Packages/paint@v1.2.3` does not exist
+    When the project owner retries with write access
+    Then it exits with status 0
+    And the file `main.luau` matches its recorded bytes
+
+    Examples:
+      | change                             | path             |
+      | denying access to project settings  | loom.config.luau |
+      | refusing a new Packages directory   | Packages         |
+      | refusing the new manifest           | loom.config.luau |
+
+  @ac-3 @unix
+  Scenario: Identify the current directory when an old terminal outlives its project
+    When I invoke neoc install from a retired working directory
+    Then it exits with status 1
+    And stderr says `locating the current project directory`
+
+  @ac-2
+  Scenario: Tell the caller which cross-install target is unknown
+    When I run neoc install example/paint --target unknown
+    Then it exits with status 1
+    And stderr says `unknown target 'unknown'`
+    And the file `Packages` does not exist
+
+  @ac-3 @unix
+  Scenario Outline: Preserve large settings when an operating-system quota prevents a complete update
+    Given the paint release depends on pigment under the alias batteries
+    And <input>
+    And I record the file `.luaurc`
+    When I install paint with a per-file limit of 192 KiB
+    Then it exits with status 1
+    And stderr says `<operation>`
+    And the file `.luaurc` matches its recorded bytes
+    And the file `Packages` does not exist
+    And the file `loom.config.luau` does not exist
+    When I run neoc install example/paint
+    Then it exits with status 0
+
+    Examples:
+      | input                                           | operation                  |
+      | a JSON alias file nearly fills 220 KiB          | writing the updated .luaurc|
+      | a JSON alias file contains 220 KiB of whitespace | backing up .luaurc        |

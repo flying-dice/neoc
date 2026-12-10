@@ -12,7 +12,7 @@ As a neoc developer, I want one command to install a Luau or native package by n
 - `neoc install <name>` resolves and installs a released Luau package and its dependencies. The project can require the package and keeps its existing aliases.
 - The same command installs a prebuilt native artifact for the current supported target. The loader can use it with an explicit grant. Approvals and the existing Windows native restriction apply.
 
-- A fresh install creates a buildable Loom manifest for main.luau. A failed install leaves a working project's files, aliases and grants usable. Running and sealing installed dependencies work offline. When adding aliases to JSON settings, the result must fit the same 256 KiB input limit on the next install. Keep the existing project if even compact JSON would exceed it.
+- A fresh install creates a buildable Loom manifest for main.luau. A failed install leaves a working project's files, aliases and grants usable. A permissions failure identifies the project path involved so its owner can correct it and retry. Running and sealing installed dependencies work offline. When adding aliases to JSON settings, the result must fit the same 256 KiB input limit on the next install. Keep the existing project if even compact JSON would exceed it.
 
 - A fresh `neoc init --kind app` project acquires its missing editor dependency during install and then runs and seals. A development revision installs only the `tooling/neoc-types/types/` subtree at the scaffold's alias locations.
 - Projects with an existing `.config.luau` keep using it, including computed aliases. The installer extends the active configuration. A checked native artifact must export the module's expected `luaopen_` entry before installation.

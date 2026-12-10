@@ -21,7 +21,7 @@ pub(super) fn optional_file(path: &Path) -> Result<Option<String>, String> {
             "{}: expected a regular file of at most 256 KiB",
             path.display()
         )),
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
     }
 }
 
@@ -201,9 +201,10 @@ fn lock(root: &Path) -> Result<File, String> {
         .write(true)
         .create(true)
         .truncate(false)
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    lock.lock().map_err(|e| e.to_string())?;
+        .open(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    lock.lock()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(lock)
 }
 
@@ -230,14 +231,15 @@ pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), St
         let dest = packages.join(folder);
         let from = stage.join(folder);
         match fs::symlink_metadata(&dest) {
-            Ok(_) if same_folder(&from, &dest).map_err(|e| e.to_string())? => {}
+            Ok(_)
+                if same_folder(&from, &dest).map_err(|e| format!("{}: {e}", dest.display()))? => {}
             Ok(_) => {
                 return Err(format!(
                     "Packages/{folder} already exists with different contents"
                 ));
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => moves.push((from, dest, None)),
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(format!("{}: {e}", dest.display())),
         }
     }
     for (file, text, old) in updates {
@@ -245,10 +247,10 @@ pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), St
             continue;
         }
         let new = stage.join(file);
-        fs::write(&new, text).map_err(|e| e.to_string())?;
+        fs::write(&new, text).map_err(|e| format!("writing the updated {file}: {e}"))?;
         let backup = if let Some(old) = old {
             let backup = stage.join(format!("{file}.original"));
-            fs::write(&backup, old).map_err(|e| e.to_string())?;
+            fs::write(&backup, old).map_err(|e| format!("backing up {file}: {e}"))?;
             Some(backup)
         } else {
             None
@@ -258,7 +260,7 @@ pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), St
     let created_packages = match fs::create_dir(&packages) {
         Ok(()) => true,
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => false,
-        Err(e) => return Err(e.to_string()),
+        Err(e) => return Err(format!("{}: {e}", packages.display())),
     };
     let mut committed: Vec<(PathBuf, PathBuf, Option<PathBuf>)> = Vec::new();
     for (from, to, backup) in moves {

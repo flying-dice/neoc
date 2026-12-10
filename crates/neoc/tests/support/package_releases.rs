@@ -23,6 +23,14 @@ impl Releases {
 
     /// Close the selected HTTP response before its advertised body has finished transferring.
     pub(crate) fn serve(routes: BTreeMap<String, Vec<u8>>, interrupted: Option<String>) -> Self {
+        Self::before_response(routes, interrupted, |_| {})
+    }
+
+    pub(crate) fn before_response(
+        routes: BTreeMap<String, Vec<u8>>,
+        interrupted: Option<String>,
+        before: impl Fn(&str) + Send + 'static,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let server = std::thread::spawn(move || {
@@ -44,6 +52,7 @@ impl Releases {
                         .split_once(':')
                         .is_some_and(|(key, _)| key.eq_ignore_ascii_case("authorization"));
                 }
+                before(path);
                 let body = routes.get(path);
                 let status = if credential {
                     "403 Forbidden"

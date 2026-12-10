@@ -60,27 +60,28 @@ fn alias_permissions(cli: &mut Cli, access: String) {
 
 #[given("the paint release depends on pigment under the alias batteries")]
 fn paint_release(cli: &mut Cli) {
+    serve(cli, paint_routes());
+}
+
+fn paint_routes() -> BTreeMap<String, Vec<u8>> {
     let upstream = r#"return {package={name="paint", dependencies={batteries={rev="one",name="pigment",sourceKind="github",source="https://github.com/example/pigment"}}}}"#;
-    serve(
-        cli,
-        BTreeMap::from([
-            (
-                "/repos/example/paint/releases/latest".into(),
-                br#"{"tag_name":"v1.2.3","assets":[]}"#.to_vec(),
-            ),
-            (
-                "/example/paint/archive/v1.2.3.zip".into(),
-                zip(&[
-                    ("loom.config.luau", upstream),
-                    ("src/init.luau", "return require('@batteries')"),
-                ]),
-            ),
-            (
-                "/example/pigment/archive/one.zip".into(),
-                zip(&[("init.luau", "return 'ultramarine'")]),
-            ),
-        ]),
-    );
+    BTreeMap::from([
+        (
+            "/repos/example/paint/releases/latest".into(),
+            br#"{"tag_name":"v1.2.3","assets":[]}"#.to_vec(),
+        ),
+        (
+            "/example/paint/archive/v1.2.3.zip".into(),
+            zip(&[
+                ("loom.config.luau", upstream),
+                ("src/init.luau", "return require('@batteries')"),
+            ]),
+        ),
+        (
+            "/example/pigment/archive/one.zip".into(),
+            zip(&[("init.luau", "return 'ultramarine'")]),
+        ),
+    ])
 }
 
 #[given("the package host has incomplete releases")]
@@ -267,6 +268,11 @@ fn project_obstacle(cli: &mut Cli, obstacle: String) {
         "an alias pointing elsewhere" => {
             fs::write(work.join(".luaurc"), r#"{"aliases":{"PAINT":"./mine"}}"#).unwrap();
         }
+        "a different installed dependency name" => {
+            fs::create_dir_all(work.join("Packages/other@v1.2.3")).unwrap();
+            fs::write(work.join("loom.config.luau"),
+                "return {package={name='app',dependencies={paint={name='other',rev='v1.2.3',source='https://github.com/example/paint',sourceKind='github'}}}}").unwrap();
+        }
         "a different declared source" => {
             fs::create_dir_all(work.join("Packages/paint@my-pin")).unwrap();
             fs::write(work.join("loom.config.luau"),
@@ -395,4 +401,112 @@ fn long_manifest(cli: &mut Cli, kib: usize) {
         project_fixture::long_manifest(kib),
     )
     .unwrap();
+}
+#[cfg(unix)]
+#[given("a Unix project with a local source file")]
+fn owner_project(cli: &mut Cli) {
+    cli.root = project_fixture::unix::project();
+    fs::write(cli.work().join("main.luau"), "return 42").unwrap();
+    record(cli, "main.luau".into());
+}
+
+#[cfg(unix)]
+fn install_as_owner(cli: &mut Cli) {
+    let mut cmd = project_fixture::unix::command(cli.root.path(), &super::neoc_binary());
+    cmd.args(["install", "example/paint"])
+        .envs(cli.env.iter().cloned());
+    let out = super::output_within(&mut cmd, None, cli.deadline).unwrap();
+    cli.run = Some(super::Run {
+        status: out.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    });
+}
+
+#[cfg(unix)]
+#[when(regex = r"^the project owner installs paint with (.+)$")]
+fn restricted_install(cli: &mut Cli, obstacle: String) {
+    let _restricted = if obstacle == "an unreadable installed dependency" {
+        project_fixture::unix::unreadable_package(
+            &cli.work(),
+            "pigment@one",
+            "init.luau",
+            "return 'ultramarine'",
+        )
+    } else {
+        project_fixture::unix::restrict(&cli.work(), &obstacle)
+    };
+    install_as_owner(cli);
+}
+
+#[cfg(unix)]
+#[when("the project owner retries with write access")]
+fn retry_as_owner(cli: &mut Cli) {
+    install_as_owner(cli);
+}
+#[cfg(unix)]
+#[when(regex = r"^the owner installs paint and the filesystem starts (.+) during the download$")]
+fn interrupted_permissions(cli: &mut Cli, obstacle: String) {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    let project = cli.work();
+    project_fixture::unix::prepare_download(&project, &obstacle);
+    let pending = AtomicBool::new(true);
+    let restricted = Arc::new(Mutex::new(None));
+    let guard = Arc::clone(&restricted);
+    let server = Releases::before_response(paint_routes(), None, move |path| {
+        if path == "/example/paint/archive/v1.2.3.zip" && pending.swap(false, Ordering::SeqCst) {
+            *guard.lock().unwrap() = Some(project_fixture::unix::restrict(&project, &obstacle));
+        }
+    });
+    configure_host(cli, server);
+    install_as_owner(cli);
+    drop(
+        restricted
+            .lock()
+            .unwrap()
+            .take()
+            .expect("the fixture served the release"),
+    );
+    let owner_note = cli.work().join("Packages/owner-note.txt");
+    if cli.work().join("Packages").exists() {
+        assert_eq!(fs::read_to_string(owner_note).unwrap(), "kept");
+    }
+}
+
+#[cfg(unix)]
+#[when("I invoke neoc install from a retired working directory")]
+fn retired_working_directory(cli: &mut Cli) {
+    cli.run_path(
+        "/bin/sh".into(),
+        &[
+            "-c".into(),
+            r#"mkdir retired && cd retired && rmdir ../retired && exec "$@""#.into(),
+            "sh".into(),
+            super::neoc_binary().display().to_string(),
+            "install".into(),
+            "example/paint".into(),
+        ],
+    );
+}
+#[cfg(unix)]
+#[given("a JSON alias file contains 220 KiB of whitespace")]
+fn padded_aliases(cli: &mut Cli) {
+    fs::write(
+        cli.work().join(".luaurc"),
+        project_fixture::padded_aliases(),
+    )
+    .unwrap();
+}
+
+#[cfg(unix)]
+#[when("I install paint with a per-file limit of 192 KiB")]
+fn install_with_config_limit(cli: &mut Cli) {
+    cli.run_path(
+        "python3".into(),
+        &project_fixture::limit_args(&super::neoc_binary(), &["install", "example/paint"]),
+    );
 }

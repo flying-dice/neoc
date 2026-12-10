@@ -95,6 +95,11 @@ fn a_manifest_or_alias_conflict_keeps_the_original_files_and_package_tree() {
     for (manifest, config, expected) in [
         (pinned, "{}", "already names another dependency"),
         (
+            "return {package={name='app',dependencies={colour={name='ink',rev='v1',source='https://github.com/team/colour',sourceKind='github'}}}}",
+            "{}",
+            "already names another dependency",
+        ),
+        (
             PROJECT,
             r#"{"aliases":{"Colour":"./handwritten"}}"#,
             "already points elsewhere",
@@ -318,4 +323,182 @@ fn generated_loom_manifests_fit_the_next_install_or_the_original_survives() {
             assert_eq!(fs::read_to_string(&manifest).unwrap(), updated);
         }
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_owner_can_diagnose_and_correct_permission_failures() {
+    const PHASE: &str = "NEOC_TEST_INSTALL_OWNER_OBSTACLE";
+    if let Ok(obstacle) = std::env::var(PHASE) {
+        verify_permission_failure(&obstacle);
+        return;
+    }
+    for obstacle in [
+        "a retired working directory",
+        "an unreadable installed dependency",
+        "a read-only project",
+        "a read-only installer lock",
+        "an unsearchable Packages",
+        "a read-only Packages",
+        "denying access to project settings",
+        "refusing a new Packages directory",
+        "refusing the new manifest",
+    ] {
+        let fixture = project_fixture::unix::project();
+        let mut child =
+            project_fixture::unix::command(fixture.path(), &std::env::current_exe().unwrap());
+        let out = child
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env(PHASE, obstacle)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+#[cfg(unix)]
+fn verify_permission_failure(obstacle: &str) {
+    let root = std::env::current_dir().unwrap();
+    if obstacle == "a retired working directory" {
+        let retired = root.join("retired");
+        fs::create_dir(&retired).unwrap();
+        std::env::set_current_dir(&retired).unwrap();
+        fs::remove_dir(&retired).unwrap();
+        let error = super::run(&super::Install {
+            name: "team/colour".into(),
+            target: None,
+        })
+        .unwrap_err();
+        std::env::set_current_dir(&root).unwrap();
+        assert!(
+            error.contains("locating the current project directory"),
+            "{error}"
+        );
+        return;
+    }
+    let stage = tempfile::tempdir_in(&root).unwrap();
+    stage_package(stage.path());
+    let commit = || project::commit(&root, stage.path(), &resolution());
+    let (expected, during_download) = match obstacle {
+        "a read-only project" => ("creating install staging", false),
+        "a read-only installer lock" => (".neoc-install.lock", false),
+        "an unsearchable Packages"
+        | "a read-only Packages"
+        | "an unreadable installed dependency" => (FOLDER, false),
+        "denying access to project settings" | "refusing the new manifest" => {
+            ("loom.config.luau", true)
+        }
+        "refusing a new Packages directory" => ("Packages", true),
+        other => panic!("unknown obstacle {other}"),
+    };
+    if during_download {
+        project_fixture::unix::prepare_download(&root, obstacle);
+    }
+    let error = {
+        let _restricted = if obstacle == "an unreadable installed dependency" {
+            project_fixture::unix::unreadable_package(&root, FOLDER, "src/init.luau", "return true")
+        } else {
+            project_fixture::unix::restrict(&root, obstacle)
+        };
+        match obstacle {
+            "a read-only project" => super::run(&super::Install {
+                name: "team/colour".into(),
+                target: None,
+            })
+            .unwrap_err(),
+            "denying access to project settings" => {
+                project::optional_file(&root.join("loom.config.luau")).unwrap_err()
+            }
+            _ => commit().unwrap_err(),
+        }
+    };
+    assert!(error.contains(expected), "{obstacle}: {error}");
+    assert!(!root.join("loom.config.luau").exists());
+    assert_eq!(
+        root.join("Packages").join(FOLDER).exists(),
+        obstacle == "an unreadable installed dependency"
+    );
+    assert!(stage.path().join(FOLDER).join("src/init.luau").is_file());
+    commit().unwrap();
+    assert!(
+        root.join("Packages")
+            .join(FOLDER)
+            .join("src/init.luau")
+            .is_file()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn config_write_and_backup_failures_preserve_the_existing_aliases() {
+    const PHASE: &str = "NEOC_TEST_INSTALL_CONFIG_QUOTA";
+    if let Ok(expected) = std::env::var(PHASE) {
+        let stage = tempfile::tempdir_in(".").unwrap();
+        stage_package(stage.path());
+        let error = project::commit(Path::new("."), stage.path(), &resolution()).unwrap_err();
+        assert!(error.contains(&expected), "{error}");
+        return;
+    }
+    for (aliases, expected) in [
+        (
+            project_fixture::crowded_aliases(220),
+            "writing the updated .luaurc",
+        ),
+        (project_fixture::padded_aliases(), "backing up .luaurc"),
+    ] {
+        let project = tempfile::tempdir().unwrap();
+        let config = project.path().join(".luaurc");
+        fs::write(&config, &aliases).unwrap();
+        let args = project_fixture::limit_args(
+            &std::env::current_exe().unwrap(),
+            &["--exact", std::thread::current().name().unwrap()],
+        );
+        let out = std::process::Command::new("python3")
+            .args(args)
+            .env(PHASE, expected)
+            .current_dir(project.path())
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(fs::read_to_string(config).unwrap(), aliases);
+        assert!(!project.path().join("Packages").exists());
+        assert!(!project.path().join("loom.config.luau").exists());
+    }
+}
+#[cfg(windows)]
+#[test]
+fn a_locked_alias_file_restores_the_previous_manifest_and_published_packages() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let stage = tempfile::tempdir_in(root.path()).unwrap();
+    let manifest = root.path().join("loom.config.luau");
+    let alias_file = root.path().join(".luaurc");
+    fs::write(&manifest, PROJECT).unwrap();
+    let aliases = r#"{"aliases":{"mine":"./local"}}"#;
+    fs::write(&alias_file, aliases).unwrap();
+    stage_package(stage.path());
+    // An editor may have the alias file open for reading without sharing delete access.
+    let editor = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&alias_file)
+        .unwrap();
+    let install = || project::commit(root.path(), stage.path(), &resolution());
+    assert!(install().unwrap_err().contains(".luaurc"));
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), PROJECT);
+    assert_eq!(fs::read_to_string(&alias_file).unwrap(), aliases);
+    assert!(!root.path().join("Packages").exists());
+    assert!(stage.path().join(FOLDER).is_dir());
+    drop(editor);
+    install().unwrap();
+    assert!(root.path().join("Packages").join(FOLDER).is_dir());
 }
