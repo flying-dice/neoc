@@ -196,9 +196,6 @@ jobs:
     needs: [build-windows-x86_64]
     runs-on: windows-2025
     timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -207,7 +204,10 @@ jobs:
           path: bin
       # Story 036: the candidate starts and runs Luau (scripts/features/windows-binary.feature)
       - name: Start and run Luau
-        run: scripts/lute.sh run scripts/windows-binary.luau smoke bin/neoc-x86_64-pc-windows-gnu.exe
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          ./scripts/lute.ps1 run scripts/windows-binary.luau smoke bin/neoc-x86_64-pc-windows-gnu.exe
 
   # The type definitions as their own package (decision 040): a commit that holds only tooling/neoc-types/types, at its
   # root and with no parent, tagged types-<tag>. `neoc init` pins it at its own version and `lute pkg install` fetches

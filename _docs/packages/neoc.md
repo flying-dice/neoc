@@ -24,7 +24,7 @@ For repeated installs, set `GH_TOKEN` or `GITHUB_TOKEN` to use GitHub's authenti
 
 ### Windows x86-64
 
-The published v0.3.3 `neoc-x86_64-pc-windows-gnu.exe` requires MinGW's `libstdc++-6.dll` and fails to start on a stock Windows installation. For a stock-machine install, use a release whose Windows build passes the PE import check and whose `smoke:windows-x86_64` job runs the staged executable. The corrected linkage has passed a release dry run. [Windows release evidence](log/2026-12-10-windows-release-runtime.md)
+The published v0.3.3 `neoc-x86_64-pc-windows-gnu.exe` requires MinGW's `libstdc++-6.dll` and fails to start on a stock Windows installation. For a stock-machine install, use a release whose Windows build passes the PE import check and whose `smoke:windows-x86_64` job runs the staged executable. The corrected linkage passed a release dry run. The v0.4.0-alpha.1 build passed its import audit, but its Windows test launcher failed before publication. [Windows release evidence](log/2026-12-10-windows-release-runtime.md)
 
 ## Installation with Lute
 
@@ -136,7 +136,7 @@ Lute's installer fetches source, not binaries. For a native module (a `.so` on L
 neoc run --allow simd_json,@lute/fs,@lute/process,@lute/system main.luau
 ```
 
-Each machine fetches its own library, so don't commit `native/`. Native modules aren't supported on Windows. A pure-Luau package runs there on Lute. neoc 0.3.0's Windows binary doesn't start on a stock machine (it needs MinGW's `libstdc++-6.dll`); the release build is being fixed, so run neoc on Windows from the next release.
+Each machine fetches its own library, so don't commit `native/`. Native modules aren't supported on Windows. Pure-Luau packages run there on Lute. For a Windows neoc binary, check the release's stock Windows result. [Windows release evidence](log/2026-12-10-windows-release-runtime.md)
 
 ## Publish a package
 

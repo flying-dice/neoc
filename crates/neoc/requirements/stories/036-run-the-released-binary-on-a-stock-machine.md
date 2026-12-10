@@ -11,7 +11,7 @@ As someone installing neoc, I want the binary for my platform to start with noth
 
 1. Each `neoc-<target>` release asset starts on a stock machine of its platform, with no compiler runtime or other library installed.
 2. The Windows binary imports only DLLs that Windows ships. The release refuses to publish a build that imports any other DLL and names that DLL.
-3. A pure-Luau package runs on the Windows binary as it does on the others (decision 041: only native modules are out of scope on Windows).
+3. A pure-Luau package runs on the Windows binary as it does on the others (decision 041: only native modules are out of scope on Windows). Before publication, the stock Windows runner starts the staged executable and runs a folder package with a relative require. The smoke check must work from a fresh checkout with only Windows system directories on PATH.
 
 **Published Windows status, 10 December 2026.** Criteria 1–3 remain open for the released Windows x86-64 executable. The v0.3.3 asset imports MinGW’s `libstdc++-6.dll`. With a fresh profile and Windows system directories on PATH, both `--version` and a pure-Luau run exited with Windows status `0xC0000135` before printing anything. The tag’s Ubuntu cross-build succeeded and uploaded the executable. Its workflow had no Windows smoke job. This also affected v0.3.0 on a stock Windows runner. [v0.3.3 build](https://github.com/flying-dice/neoc/actions/runs/48403002150/job/148658111215) · [v0.3.0 stock-runner finding](https://github.com/flying-dice/neoc-rc/pull/2)
 

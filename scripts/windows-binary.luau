@@ -1,7 +1,7 @@
 -- Story 036: neoc's Windows release binary starts on a stock Windows machine. The release runs both checks:
 --
 --   scripts/lute.sh run scripts/windows-binary.luau imports <neoc.exe>   in build:windows-x86_64, on the built binary
---   scripts/lute.sh run scripts/windows-binary.luau smoke <neoc.exe>     in smoke:windows-x86_64, on the candidate
+--   ./scripts/lute.ps1 run scripts/windows-binary.luau smoke <neoc.exe>  in smoke:windows-x86_64, on the candidate
 --
 -- `imports` reads the PE import table and refuses a DLL Windows doesn't ship, naming it (neoc 0.3.0 imported MinGW's
 -- libstdc++-6.dll and did not start). `smoke` starts the binary and runs Luau with it. Exit 0 on success, 1 with the
@@ -182,6 +182,16 @@ local function smoke(path: string): number
 		return 1
 	end
 	print(got)
+	local folder = tooling.mktemp("neoc-windows-package")
+	tooling.writeFile(folder .. "/main.luau", 'print(require("./double")(21))\n')
+	tooling.writeFile(folder .. "/double.luau", "return function(n) return n * 2 end\n")
+	local packageRun = tooling.run({ path, "run", "--no-prompt", folder })
+	tooling.rmrf(folder)
+	if not packageRun.ok or tooling.trim(packageRun.stdout) ~= "42" then
+		tooling.eprint(`{path} did not run the folder package: expected 42, got {describe(packageRun)}`)
+		return 1
+	end
+	print(tooling.trim(packageRun.stdout))
 	return 0
 end
 
