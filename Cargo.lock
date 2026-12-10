@@ -3426,6 +3426,7 @@ dependencies = [
  "rust-embed",
  "serde_json",
  "tar",
+ "tempfile",
  "tokio",
  "tracing",
 ]

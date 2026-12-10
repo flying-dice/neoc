@@ -79,6 +79,8 @@ pub fn missing_native(runtime: &Runtime, modules: &[String]) -> Option<String> {
 /// Why a deploy didn't happen.
 #[derive(Debug)]
 pub enum DeployError {
+    /// An operation required an existing app.
+    NotFound(String),
     /// The request is wrong (a bad name or an invalid bundle): say what to change.
     Invalid(String),
     /// The platform failed (the store); nothing the caller sent was at fault.
@@ -88,7 +90,7 @@ pub enum DeployError {
 impl fmt::Display for DeployError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(message) => f.write_str(message),
+            Self::Invalid(message) | Self::NotFound(message) => f.write_str(message),
             Self::Internal(error) => write!(f, "{error:#}"),
         }
     }

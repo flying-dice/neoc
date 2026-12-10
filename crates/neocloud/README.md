@@ -434,6 +434,9 @@ connection. Cancelling or abandoning an unread body closes its connection.
 
 ## The catalog: apps from release archives
 
+With a release source configured for `hello`, run `neocloud install hello` to deploy its newest stable release or see which modules need approval. To install a dependency, run `neocloud install <package> --app hello` from the local app project with the matching `neoc` installed. [Scaffold, develop and release an app](../../_docs/packages/neocloud.md)
+
+
 Apps can be installed from releases on GitHub or GitLab (public or self-hosted) and kept in step with them. CI builds
 whatever it needs to and publishes the app's directory as a `.tar.gz` or `.zip` asset (or a bundle file, a `.luau`) on a
 release; NeoCloud is not part of the pipeline.

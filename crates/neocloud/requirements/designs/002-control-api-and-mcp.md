@@ -42,6 +42,8 @@ The control surface as the node serves it today, with the intended changes marke
 | SQL | `POST /api/apps/{app}/sql` `{sql, params, rows}` | as the app's login; 400 on a failing statement |
 | Logs | `GET /api/apps/{app}/logs?after=&level=&limit=` | oldest first, limit 200 by default, 1,000 at most |
 | Queues | `GET .../queues`; `POST .../queues/{queue}/messages` `{body, delay}`; `POST .../dead-letters/redrive` | `{adapter, pending, dead_letters}`; a delay is 0 to a day (more is refused with 400); redrive answers a count |
+| Install app | `POST /api/installs` with JSON `{"name":"hello"}` | Fetch the configured source and deploy its newest stable release. Returns the catalogue deployment (201) or a hold with `needs_approval` (202). Unknown source or no stable release returns 404. |
+| Install dependency | `POST /api/installs?app=hello&name=owner%2Frepo` with `Content-Type: application/vnd.neoc.app+ntar` and the sealed app bytes | The caller resolves the named package and seals the source for the `target` returned by `GET /api/platform`. The name labels the revision. Only existing apps accept installs. Returns the sealed deployment (201), including its revision, granted and pending modules. It accepts no grant options. |
 | Source kinds | `GET /api/sources` | the host kinds this node can use |
 | Source | `PUT\|GET\|DELETE /api/apps/{app}/source` | `PUT` takes `kind`, `url`, `location`, `token`, `asset`, `auto_deploy`, `previews`; 400 with the host's refusal |
 | Sync | `POST /api/apps/{app}/source/sync` | |

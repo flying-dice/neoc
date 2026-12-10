@@ -2,6 +2,8 @@
 -- Story 041: The CLI and API use the same install-by-name path.
 
 local helpers = require("./helpers")
+local nativeFixture = require("../harness/native")
+local proc = require("../harness/proc")
 local target = require("../harness/target")
 
 local STORY = { "neocloud", "041" }
@@ -38,7 +40,88 @@ local function assert_released_app(spec, node, app)
 	spec.eq(served.text, RELEASE)
 end
 
+-- Both clients send the same sealed revision. The node has no package host configured.
+local function dependency(spec, t, native)
+	if target.isDocker() then
+		t:skip("the local client resolves and seals the package for the fixture node")
+	end
+	local node, project, host = t.auth_node(), t:tmp(), t:tmp()
+	local cli, neoc = t.neocloud_bin(), t.neoc_bin()
+	local name = if native then "multi" else "word"
+	local source = `owner/{name}@v1.0.0`
+	local packageTarget = node:get("/api/platform").data.target
+	local function checked(argv, opts)
+		local done = proc.run(argv, opts)
+		spec.eq(done.code, 0, done.stderr)
+		return (string.gsub(done.stdout, "%s+$", ""))
+	end
+	local version = string.match(checked({neoc, "--version"}), "[%d%.]+")
+	local fixture = {"python3", proc.repo .. "/spec/neocloud/fixtures/package_release.py", host, name, version}
+	if native then
+		local library = nativeFixture.buildMultiLibrary(t:tmp(), nativeFixture.abiString(neoc))
+		assert(library, "a C compiler is required for the published native package fixture")
+		table.insert(fixture, library)
+		table.insert(fixture, checked({neoc, "module", "check", library, "--name", name}))
+	end
+	checked(fixture)
+	local port = helpers.free_port()
+	local base = `http://127.0.0.1:{port}`
+	local server = proc.spawn({"python3", "-m", "http.server", tostring(port), "--bind", "127.0.0.1", "--directory", host})
+	t:cleanup(function()
+		proc.signal(server, "TERM")
+		proc.wait(server, 5)
+	end)
+	spec.ok(helpers.until_(function()
+		return helpers.http("GET", base .. "/").status == 200
+	end, 5, 0.05), "package fixture started")
+
+	local app, other = node:unique("named"), node:unique("named-api")
+	for _, id in {app, other} do
+		spec.eq(node:deploy(id).status, 201)
+	end
+	local expression = if native then 'require("@multi")' else 'require("@word")'
+	proc.write(project .. "/main.luau", 'require("@neocloud/http").on_request(function() return ' .. expression .. ' end)')
+	local env = helpers.clean_env({ NEOC_GITHUB_URL = base, NEOC_GITHUB_API_URL = base, NEOC_BIN = neoc })
+	local result = checked({cli, "install", source, "--app", app, "--url", node.url, "--token", node.api_token}, {cwd = project, env = env})
+	checked({neoc, "build", "--target", packageTarget}, {cwd = project, env = env})
+	local file = checked({"find", project .. "/dist", "-name", "*.app.ntar"})
+	local bytes = proc.read(file)
+	local function admit(id)
+		return node:post("/api/installs", nil, {
+			params = {app = id, name = source},
+			headers = {["Content-Type"] = "application/vnd.neoc.app+ntar"}, data = bytes,
+		})
+	end
+	local unknown = node:unique("absent")
+	spec.eq(admit(unknown).status, 404)
+	spec.eq(node:get("/api/apps").data.apps[unknown], nil)
+	local api = admit(other)
+	spec.eq(api.status, 201, api.text)
+	spec.ok(string.find(result, api.data.revision, 1, true) ~= nil, result)
+	for _, id in {app, other} do
+		if native then
+			local denied = node:wait_app(id, function(r) return r.status == 500 end)
+			spec.ok(string.find(denied.text, name, 1, true) ~= nil, denied.text)
+			spec.ok(node:post(`/api/apps/{id}/grants/{name}`).status < 300)
+		end
+		local wanted = if native then "multi" else "from the released package"
+		spec.ok(node:wait_app(id, function(r) return r.status == 200 and r.text == wanted end), wanted)
+	end
+	local revision, grants = node:get("/api/apps").data.apps[app], node:grants(app).granted
+	local fail = proc.run({cli, "install", "owner/missing@v1", "--app", app, "--url", node.url, "--token", node.api_token}, {cwd = project, env = env})
+	spec.ok(fail.code ~= 0, fail.stdout)
+	spec.eq(node:get("/api/apps").data.apps[app], revision)
+	spec.eq(node:grants(app).granted, grants)
+end
+
 return function(spec)
+	spec.test("the CLI and API install and serve a published Luau package", { story = STORY, ac = 3 }, function(t)
+		dependency(spec, t, false)
+	end)
+	spec.test("a published native dependency loads on both installs after a grant", { story = STORY, ac = 3 }, function(t)
+		dependency(spec, t, true)
+	end)
+
 	spec.test("the API installs a configured app release by name", { story = STORY, ac = 2 }, function(t)
 		local node, app = released_app(t)
 		local installed = node:post("/api/installs", { name = app })

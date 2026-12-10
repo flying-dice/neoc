@@ -22,6 +22,8 @@ use std::{path::Path, sync::Arc};
 /// What a deploy of an `.app.ntar` is asked to do besides storing it.
 #[derive(Debug, Default)]
 pub struct NtarDeploy {
+    /// A dependency install updates an existing app only.
+    pub existing_only: bool,
     /// A label for the revision (`deploy` when absent).
     pub label: Option<String>,
     /// Modules to grant with the deploy: offered ones, and native libraries the archive carries (by their grant name).
@@ -65,7 +67,7 @@ pub async fn deploy_ntar(
         modules.extend(admitted.bundle.apis.iter().cloned());
     }
     let label = options.label.unwrap_or_else(|| "deploy".to_owned());
-    let revision = runtime
+    let (revision, granted) = runtime
         .store()
         .deploy_artifact(
             app,
@@ -73,9 +75,13 @@ pub async fn deploy_ntar(
             &admitted.bundle,
             admitted.app.tar(),
             &GrantChange::Add { modules: &modules, by: &by },
+            options.existing_only,
         )
         .await
-        .map_err(DeployError::Internal)?;
+        .map_err(DeployError::Internal)?
+        .ok_or_else(|| {
+            DeployError::NotFound(format!("no app {app}: deploy it before installing a dependency"))
+        })?;
     runtime.event(
         app,
         &revision,
@@ -89,7 +95,6 @@ pub async fn deploy_ntar(
             admitted.app.digest()
         ),
     );
-    let granted = runtime.store().granted_modules(app).await.map_err(DeployError::Internal)?;
     let pending = apis::exceeding(&admitted.bundle.apis, &granted);
     if !pending.is_empty() {
         runtime.event(

@@ -39,11 +39,25 @@ impl Client {
     pub async fn send(&self, method: &str, path: &str, body: Option<Value>) -> anyhow::Result<Value> {
         let method = reqwest::Method::from_bytes(method.as_bytes())?;
         let mut request = self.http.request(method, format!("{}{path}", self.base));
-        if let Some(token) = &self.token {
-            request = request.bearer_auth(token);
-        }
         if let Some(body) = body {
             request = request.json(&body);
+        }
+        self.execute(request).await
+    }
+
+    pub async fn install_package(&self, app: &str, name: &str, bytes: Vec<u8>) -> anyhow::Result<Value> {
+        let request = self
+            .http
+            .post(format!("{}/api/installs", self.base))
+            .query(&[("app", app), ("name", name)])
+            .header("content-type", "application/vnd.neoc.app+ntar")
+            .body(bytes);
+        self.execute(request).await
+    }
+
+    async fn execute(&self, mut request: reqwest::RequestBuilder) -> anyhow::Result<Value> {
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
         }
         let response =
             request.send().await.with_context(|| format!("no NeoCloud node answered at {}", self.base))?;
@@ -106,24 +120,13 @@ impl Client {
         if !modules.is_empty() {
             query.push(("grant", modules.join(",")));
         }
-        let mut request = self
+        let request = self
             .http
             .post(format!("{}/api/apps/{app}/deployments", self.base))
             .query(&query)
             .header("content-type", "application/vnd.neoc.app+ntar")
             .body(bytes);
-        if let Some(token) = &self.token {
-            request = request.bearer_auth(token);
-        }
-        let response =
-            request.send().await.with_context(|| format!("no NeoCloud node answered at {}", self.base))?;
-        let status = response.status();
-        let text = response.text().await?;
-        let value: Value = serde_json::from_str(&text).unwrap_or(Value::String(text));
-        if !status.is_success() {
-            let message = value["error"].as_str().map_or_else(|| value.to_string(), str::to_owned);
-            bail!("{message} ({status})");
-        }
+        let value = self.execute(request).await?;
         let names = |key: &str| {
             value[key]
                 .as_array()

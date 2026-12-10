@@ -4,11 +4,12 @@
 use crate::{GrantChange, Store};
 use neocloud_domain::bundle::Bundle;
 use sqlx::Row;
+use std::collections::BTreeSet;
 
 impl Store {
     /// Store a revision that came from an `.app.ntar` together with the archive (`tar`, canonical and uncompressed), make
     /// it active and announce it, in one transaction: a node that sees the revision can always fetch its archive. Returns
-    /// the revision id. Deploying the same archive again is the same revision and stores nothing new.
+    /// the revision id and effective grants, or None if an existing app was required and absent. Deploying the same archive again is the same revision and stores nothing new.
     pub async fn deploy_artifact(
         &self,
         app: &str,
@@ -16,13 +17,23 @@ impl Store {
         bundle: &Bundle,
         tar: &[u8],
         grants: &GrantChange<'_>,
-    ) -> anyhow::Result<String> {
+        existing_only: bool,
+    ) -> anyhow::Result<Option<(String, BTreeSet<String>)>> {
         let digest = bundle
             .ntar
             .as_ref()
             .map(|info| info.digest.as_str())
             .ok_or_else(|| anyhow::anyhow!("a bundle with no .app.ntar has no artifact to store"))?;
         let mut tx = self.pool.begin().await?;
+        if existing_only
+            && sqlx::query("SELECT name FROM apps WHERE name = $1 FOR UPDATE")
+                .bind(app)
+                .fetch_optional(&mut *tx)
+                .await?
+                .is_none()
+        {
+            return Ok(None);
+        }
         let revision = Self::store_in(&mut tx, app, label, bundle).await?;
         sqlx::query(
             "INSERT INTO revision_artifacts (app, revision, digest, size, bytes) VALUES ($1, $2, $3, $4, $5) \
@@ -37,8 +48,9 @@ impl Store {
         .await?;
         grants.apply(&mut tx, app).await?;
         Self::activate_in(&mut tx, app, &revision).await?;
+        let granted = Self::grants_in(&mut *tx, app).await?;
         tx.commit().await?;
-        Ok(revision)
+        Ok(Some((revision, granted)))
     }
 
     /// The archive of a revision and its recorded digest, when the revision came from an `.app.ntar`.

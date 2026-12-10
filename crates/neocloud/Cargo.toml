@@ -35,6 +35,7 @@ neocloud-store = { path = "crates/store" }
 neoc-package = { workspace = true }
 neoc-vm = { workspace = true }   # the Luau runtime: the node's threads need its VM stack size
 anyhow = { workspace = true }
+tempfile.workspace = true
 jiff = "1.0"
 axum = { workspace = true }
 serde_json = { workspace = true }

@@ -16,6 +16,7 @@ The command line, the node's flags and environment variables, and their defaults
 | `neocloud dev [dirs…] [flags]` | A local node (embedded database in `./.neocloud`, node `local`) that deploys each folder, grants what it declares, redeploys on save and prints the logs. |
 | `neocloud init <dir> [-t template] [--force]` | Write an app from a bundled template (`hello`). |
 | `neocloud deploy [dir\|file] [-l label] [--grant-declared]` | Deploy a folder, `.zip`, `.tar.gz` or bundle file. |
+| `neocloud install <name> [--app APP [--dir DIR]]` | Install a configured catalogue release. With `--app`, use the local project (current directory by default) and matching `neoc` to install a package and seal its revision for the serving node. |
 | `neocloud apps` | List apps and their live revisions. |
 | `neocloud logs <app> [-f]` | The newest 200 lines; `-f` keeps printing. |
 | `neocloud secret set <app> <name> [value]` / `list <app>` / `delete <app> <name>` | Write-only secrets; the value comes from the argument or standard input. |

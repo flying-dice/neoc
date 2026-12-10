@@ -45,3 +45,33 @@ Feature: Install by name
     When method get
     Then status 200
     And match response == 'ok'
+
+  @ac-3
+  Scenario: Admission rejects a damaged sealed dependency revision and preserves grants
+    * call read('support/deploy.feature') { url: '#(authUrl)', app: 'pr128-admission', headers: { Authorization: '#("Bearer " + authToken)' } }
+    * url authUrl
+    * configure headers = { Authorization: '#("Bearer " + authToken)' }
+    Given path 'api', 'apps', 'pr128-admission', 'grants'
+    When method get
+    Then status 200
+    * def before = response
+    Given path 'api', 'apps'
+    When method get
+    Then status 200
+    * def active = response.apps['pr128-admission']
+    Given path 'api', 'installs'
+    And param name = 'owner/sample'
+    And param app = 'pr128-admission'
+    And header Content-Type = 'application/vnd.neoc.app+ntar'
+    And request 'damaged'
+    When method post
+    Then status 400
+    And match response.error contains 'refused'
+    Given path 'api', 'apps', 'pr128-admission', 'grants'
+    When method get
+    Then status 200
+    And match response == before
+    Given path 'api', 'apps'
+    When method get
+    Then status 200
+    And match response.apps['pr128-admission'] == active

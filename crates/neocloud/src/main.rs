@@ -18,6 +18,7 @@ mod dev;
 #[cfg(feature = "embedded-postgres")]
 mod embedded;
 mod init;
+mod install;
 mod package;
 mod remote;
 mod terminal;

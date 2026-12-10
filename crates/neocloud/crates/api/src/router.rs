@@ -26,6 +26,10 @@ pub fn router(
         .route("/api/platform", get(cluster::platform))
         .route("/api/cluster", get(cluster::cluster))
         .route("/api/apps", get(apps::list_apps))
+        .route(
+            "/api/installs",
+            post(apps::install).layer(axum::extract::DefaultBodyLimit::max(neoc_package::MAX_ARCHIVE)),
+        )
         .route("/api/projects", get(apps::projects))
         .route("/api/templates", get(apps::templates))
         .route("/api/apps/{app}", delete(apps::delete_app))
