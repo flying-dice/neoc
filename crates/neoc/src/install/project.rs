@@ -14,7 +14,7 @@ const ALIASES: &str = ".luaurc";
 pub(super) fn optional_file(path: &Path) -> Result<Option<String>, String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Ok(m) if m.is_file() && m.len() <= 256 * 1024 => fs::read_to_string(path)
+        Ok(m) if m.is_file() && m.len() <= manifest::MAX_SOURCE as u64 => fs::read_to_string(path)
             .map(Some)
             .map_err(|e| format!("{}: {e}", path.display())),
         Ok(_) => Err(format!(
@@ -137,10 +137,19 @@ fn aliases(file: &str, old: Option<&str>, r: &Resolution) -> Result<String, Stri
         luau_settings(&updated, file)?;
         return Ok(updated);
     }
-    Ok(format!(
-        "{}\n",
-        serde_json::to_string_pretty(&rc).map_err(|e| e.to_string())?
-    ))
+    let pretty = format!("{rc:#}\n");
+    if pretty.len() <= manifest::MAX_SOURCE {
+        return Ok(pretty);
+    }
+    // A densely written configuration can fit on input but exceed the same limit when indented.
+    let compact = rc.to_string();
+    if compact.len() > manifest::MAX_SOURCE {
+        return Err(format!(
+            "{file}: adding package aliases would exceed {} KiB",
+            manifest::MAX_SOURCE / 1024
+        ));
+    }
+    Ok(compact)
 }
 
 /// Check paths without following a link in an already-installed tree. A retry can reuse byte-identical files.

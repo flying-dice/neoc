@@ -347,3 +347,50 @@ fn libcolour_release(cli: &mut Cli) {
     let digest = neoc_package::ntar::sha256_hex(&archive);
     serve(cli, native_routes(name, triple, archive, &digest));
 }
+#[cfg(unix)]
+#[given("the ink release contains a large colour sample")]
+fn ink_sample(cli: &mut Cli) {
+    serve(
+        cli,
+        BTreeMap::from([(
+            "/example/ink/archive/v1.zip".into(),
+            fixtures::ink_with_sample(),
+        )]),
+    );
+}
+
+#[cfg(unix)]
+#[when("I install ink under the shell's file size limit")]
+fn install_under_limit(cli: &mut Cli) {
+    cli.run_path(
+        "/bin/sh".into(),
+        &[
+            "-c".into(),
+            fixtures::LIMIT_FILE_SIZE.into(),
+            "sh".into(),
+            super::neoc_binary().display().to_string(),
+            "install".into(),
+            "example/ink@v1".into(),
+        ],
+    );
+}
+#[path = "package_project.rs"]
+mod project_fixture;
+
+#[given(regex = r"^a JSON alias file nearly fills (220|256) KiB$")]
+fn crowded_aliases(cli: &mut Cli, kib: usize) {
+    fs::write(
+        cli.work().join(".luaurc"),
+        project_fixture::crowded_aliases(kib),
+    )
+    .unwrap();
+}
+
+#[given(regex = r"^a Loom manifest is (255|256) KiB$")]
+fn long_manifest(cli: &mut Cli, kib: usize) {
+    fs::write(
+        cli.work().join("loom.config.luau"),
+        project_fixture::long_manifest(kib),
+    )
+    .unwrap();
+}

@@ -46,7 +46,19 @@ fn failed_dependency_graphs_leave_the_project_intact_and_can_be_retried() {
         ("/team/drawing/archive/v1.zip".into(), root),
         ("/team/conflict/archive/v1.zip".into(), conflict),
     ]);
-    for phase in ["missing", "available"] {
+    routes.extend(fixtures::incomplete());
+    #[cfg(unix)]
+    routes.insert(
+        "/example/ink/archive/v1.zip".into(),
+        fixtures::ink_with_sample(),
+    );
+    let phases = [
+        "missing",
+        "available",
+        #[cfg(unix)]
+        "limited",
+    ];
+    for phase in phases {
         if phase == "available" {
             routes.insert(
                 "/team/pigment/archive/v1.zip".into(),
@@ -54,7 +66,16 @@ fn failed_dependency_graphs_leave_the_project_intact_and_can_be_retried() {
             );
         }
         let host = fixtures::Releases::new(routes.clone());
-        let result = Command::new(env::current_exe().unwrap())
+        let executable = env::current_exe().unwrap();
+        let mut child = Command::new(&executable);
+        #[cfg(unix)]
+        if phase == "limited" {
+            child = Command::new("/bin/sh");
+            child
+                .args(["-c", fixtures::LIMIT_FILE_SIZE, "sh"])
+                .arg(executable);
+        }
+        let result = child
             .args(["--exact", std::thread::current().name().unwrap()])
             .current_dir(project.path())
             .env(PHASE, phase)
@@ -90,9 +111,17 @@ fn verify_install_phase(phase: &str) {
         );
     }
     let original = config();
+    if phase == "limited" {
+        let failure = install("example/ink@v1", None).unwrap_err();
+        assert!(failure.contains("samples/colours.txt"), "{failure}");
+        assert_eq!(config(), original);
+        assert!(!std::path::Path::new("Packages/ink@v1").exists());
+        return;
+    }
     let refusals = if phase == "missing" {
         vec![
             ("team/drawing@v1", Some("unknown"), "unknown target"),
+            ("team/tool@extra-separator", None, "invalid package path"),
             ("team/missing@v1", None, "/team/missing/archive/v1.zip"),
             ("team/drawing@v1", None, "/team/pigment/archive/v1.zip"),
         ]

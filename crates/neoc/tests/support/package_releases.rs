@@ -150,6 +150,10 @@ pub(crate) fn incomplete() -> BTreeMap<String, Vec<u8>> {
         ),
         ("/team/tool/archive/main.zip".into(), b"not a zip".to_vec()),
         (
+            "/team/tool/archive/extra-separator.zip".into(),
+            zip(&[("src//init.luau", "return 1")]),
+        ),
+        (
             "/team/tool/archive/binary.zip".into(),
             zip(&[("module.so", "invalid binary")]),
         ),
@@ -252,3 +256,13 @@ pub(crate) fn damaged_native(defect: &str) -> BTreeMap<String, Vec<u8>> {
     }
     routes
 }
+#[cfg(unix)]
+pub(crate) fn ink_with_sample() -> Vec<u8> {
+    zip(&[
+        ("init.luau", "return 'ink'"),
+        ("samples/colours.txt", &"x".repeat(3 * 1024 * 1024)),
+    ])
+}
+
+#[cfg(unix)]
+pub(crate) const LIMIT_FILE_SIZE: &str = "trap '' XFSZ; ulimit -f 2048 || exit 2; exec \"$@\"";

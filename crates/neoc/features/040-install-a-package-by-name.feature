@@ -470,3 +470,71 @@ Feature: Install a package by name
     And stdout contains `as @libcolour`
     And the file `.luaurc` mentions `native/linux_x64/liblibcolour`
     And the file `neoc.json` does not exist
+
+  @ac-3 @unix
+  Scenario: A filesystem write limit leaves room for a normal retry
+    Given the ink release contains a large colour sample
+    When I install ink under the shell's file size limit
+    Then it exits with status 1
+    And stderr says `samples/colours.txt`
+    And the file `Packages` does not exist
+    And the file `loom.config.luau` does not exist
+    When I run neoc install example/ink@v1
+    Then it exits with status 0
+    And the file `Packages/ink@v1/init.luau` mentions `ink`
+
+  @ac-3
+  Scenario: A package path must have a single spelling on disk
+    Given the package host has incomplete releases
+    When I run neoc install team/tool@extra-separator
+    Then it exits with status 1
+    And stderr says `invalid package path`
+    And the file `Packages` does not exist
+    When I run neoc install team/tool@
+    Then it exits with status 1
+    And stderr says `invalid repository, package name or revision`
+
+  @ac-3
+  Scenario: Reinstall with a large JSON alias file that fits the project's configuration limit
+    Given the paint release depends on pigment under the alias batteries
+    And a JSON alias file nearly fills 220 KiB
+    When I run neoc install example/paint
+    Then it exits with status 0
+    And the file `.luaurc` mentions `./existing-code`
+    When I run neoc install example/paint
+    Then it exits with status 0
+
+  @ac-3
+  Scenario: Preserve the project when its JSON aliases cannot fit with another dependency
+    Given the paint release depends on pigment under the alias batteries
+    And a JSON alias file nearly fills 256 KiB
+    And I record the file `.luaurc`
+    When I run neoc install example/paint
+    Then it exits with status 1
+    And stderr says `adding package aliases would exceed 256 KiB`
+    And the file `.luaurc` matches its recorded bytes
+    And the file `Packages` does not exist
+    And the file `loom.config.luau` does not exist
+
+  @ac-3
+  Scenario: Reinstall with an updated Loom manifest close to its size limit
+    Given the paint release depends on pigment under the alias batteries
+    And a Loom manifest is 255 KiB
+    When I run neoc install example/paint
+    Then it exits with status 0
+    Given I record the file `loom.config.luau`
+    When I run neoc install example/paint
+    Then it exits with status 0
+    And the file `loom.config.luau` matches its recorded bytes
+
+  @ac-3
+  Scenario: Preserve a valid Loom manifest when a dependency update would make it too large
+    Given the paint release depends on pigment under the alias batteries
+    And a Loom manifest is 256 KiB
+    And I record the file `loom.config.luau`
+    When I run neoc install example/paint
+    Then it exits with status 1
+    And stderr says `256 KiB`
+    And the file `loom.config.luau` matches its recorded bytes
+    And the file `Packages` does not exist
+    And the file `.luaurc` does not exist

@@ -256,3 +256,66 @@ fn incompatible_existing_project_paths_are_preserved() {
         assert!(staged.path().join(FOLDER).is_dir());
     }
 }
+#[path = "../../tests/support/package_project.rs"]
+mod project_fixture;
+
+#[test]
+fn alias_updates_stay_readable_on_retry_or_leave_the_original_file_intact() {
+    for kib in [220, 256] {
+        let root = tempfile::tempdir().unwrap();
+        let stage = tempfile::tempdir().unwrap();
+        let config = root.path().join(".luaurc");
+        let original = project_fixture::crowded_aliases(kib);
+        fs::write(&config, &original).unwrap();
+        stage_package(stage.path());
+        let install = || project::commit(root.path(), stage.path(), &resolution());
+        if kib == 256 {
+            assert!(
+                install()
+                    .unwrap_err()
+                    .contains("adding package aliases would exceed 256 KiB")
+            );
+            assert_eq!(fs::read_to_string(&config).unwrap(), original);
+            assert!(!root.path().join("Packages").exists());
+            assert!(!root.path().join("loom.config.luau").exists());
+        } else {
+            install().unwrap();
+            let updated = fs::read_to_string(&config).unwrap();
+            let mut aliases: serde_json::Value = serde_json::from_str(&original).unwrap();
+            aliases["aliases"]["colour"] = format!("./Packages/{FOLDER}").into();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&updated).unwrap(),
+                aliases
+            );
+            stage_package(stage.path());
+            install().unwrap();
+            assert_eq!(fs::read_to_string(&config).unwrap(), updated);
+        }
+    }
+}
+
+#[test]
+fn generated_loom_manifests_fit_the_next_install_or_the_original_survives() {
+    for kib in [255, 256] {
+        let root = tempfile::tempdir().unwrap();
+        let stage = tempfile::tempdir().unwrap();
+        let manifest = root.path().join("loom.config.luau");
+        let original = project_fixture::long_manifest(kib);
+        fs::write(&manifest, &original).unwrap();
+        stage_package(stage.path());
+        let install = || project::commit(root.path(), stage.path(), &resolution());
+        if kib == 256 {
+            assert!(install().unwrap_err().contains("256 KiB"));
+            assert_eq!(fs::read_to_string(&manifest).unwrap(), original);
+            assert!(!root.path().join("Packages").exists());
+            assert!(!root.path().join(".luaurc").exists());
+        } else {
+            install().unwrap();
+            let updated = fs::read_to_string(&manifest).unwrap();
+            assert!(updated.contains(&original));
+            stage_package(stage.path());
+            install().unwrap();
+            assert_eq!(fs::read_to_string(&manifest).unwrap(), updated);
+        }
+    }
+}

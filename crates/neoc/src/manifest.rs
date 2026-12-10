@@ -13,7 +13,7 @@ use neoc_package::ntar::Target;
 use serde_json::{Map, Number, Value as Json};
 
 /// The largest manifest or lock file read.
-const MAX_SOURCE: usize = 256 * 1024;
+pub(crate) const MAX_SOURCE: usize = 256 * 1024;
 /// How much memory evaluating one may use.
 const MAX_MEMORY: usize = 16 * 1024 * 1024;
 /// How long evaluating one may take.
