@@ -76,8 +76,13 @@ Run the focused baseline from the repository root.
 
 The original Linux baseline had 12 failing and three passing scenarios across the three runners. The existing package scaffolds, bundled app and dev reload were the three passes. Missing install commands, the API, the GitHub command group and contributor templates accounted for the failures. The baseline did not yet include the publish/install, sealed dependency and contributor walkthrough fixtures.
 
-## Sequence
+## Implementation evidence
 
-neoc 040 comes first. The authoring slices of neoc 041, the init, dev and release validation of neocloud 043 and neoc 044 can start independently. The published-package proof in neoc 041 waits for neoc 040. neocloud 041 reuses the neoc 040 resolver, and the installable-app proof in neocloud 043 waits for neocloud 041.
+| Feature | Acceptance evidence |
+| --- | --- |
+| neoc 040 | The released FlipbookBatteries and Hyper packages exercised install, require and seal on Linux x64. Windows x64 installed the Luau package and refused the native release. The [CLI scenarios](../crates/neoc/features/040-install-a-package-by-name.feature) also exercise offline reuse, computed aliases, a fresh scaffold's editor dependency, a bad checksum and a mismatched native entry point. The native Linux arm64 and macOS arm64 CI lanes exercise their target artifacts. |
+| neoc 041 | The [author scenarios](../crates/neoc/features/041-author-a-package.feature) shared a real Git commit, published its tag, installed the version in a clean project and retried the publication. The native case built the tagged crate, ran the release workflow's packaging and verification steps and loaded the resulting library after a grant. The fixture runs one host per job and supplies release metadata for the other targets. It uses a local GitHub stand-in. |
+| NeoCloud 041 and 043 | Five HTTP scenarios and six local CLI/API scenarios passed on Linux x64. They cover node authentication, catalogue install and approval, Luau and native dependency admission, unchanged revision and grants on failure, and the scaffold, edit, reload and published-app install loop. [Install spec](../spec/neocloud/test_041_install_by_name.luau) · [App author spec](../spec/neocloud/test_043_develop_and_publish_an_app.luau) |
+| neoc 044 | Both templates were applied to a development checkout and built on Linux x64. The neoc script and NeoCloud handler each observed a permission refusal and then the greeting after a grant. [CLI scenario](../crates/neoc/contributor-template/greeting.feature) · [HTTP scenario](../crates/neocloud/contributor-template/greeting.feature) |
 
-One branch, `plan/package-management-and-creation`, one draft pull request against `main`. Establish the baseline with the executable scenarios before changing product code. Later slices name their feature and update this file as red scenarios turn green.
+The [CI workflow](../.github/workflows/ci.yml) runs the local CLI scenarios as well as the stock binary tests and builds the contributor examples in its disposable checkout. The commands above select the five stock workflows. Each contributor guide gives its separate build command.
