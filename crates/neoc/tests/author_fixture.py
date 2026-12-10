@@ -2,9 +2,11 @@
 The two other runners' uploaded asset metadata is represented in the GitHub response. CI runs the same scenario per host.
 """
 import contextlib
+import hashlib
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -61,10 +63,20 @@ def native_release(root, bare):
     run("bash", "-eu", "-o", "pipefail", "-c", workflow_step("Verify the archive"), cwd=checkout)
     real = checkout / "dist"
     metadata = []
+    packages = []
+    def asset(name, data):
+        metadata.append(dict(name=name, id=len(metadata)+1, state="uploaded", size=len(data),
+                             digest="sha256:" + hashlib.sha256(data).hexdigest()))
+        (real / name).write_bytes(data)
     for platform_target in TARGETS:
-        for suffix in (".tar.gz", ".tar.gz.sha256"):
-            file = f"neoc-greeting-{TAG[1:]}-{platform_target}{suffix}"
-            metadata.append(dict(name=file, state="uploaded", size=(real/file).stat().st_size if platform_target == target else 1))
+        archive = f"neoc-greeting-{TAG[1:]}-{platform_target}.tar.gz"
+        data = (real / archive).read_bytes() if platform_target == target else platform_target.encode()
+        asset(archive, data)
+        asset(archive + ".sha256", f"{hashlib.sha256(data).hexdigest()}  {archive}\n".encode())
+        packages.append(dict(target=platform_target, archive=archive, checksum=archive + ".sha256"))
+    health = dict(schema=1, repository=REPO, version=TAG, commit=git(bare, "rev-parse", TAG).decode().strip(),
+                  release_run_id=12, release_run_attempt=1, packages=packages)
+    asset("neoc-health-v1.json", json.dumps(health).encode())
     return metadata
 
 
@@ -80,15 +92,24 @@ def gh(args):
             print("{}")
         elif route == f"repos/{REPO}/releases/tags/{TAG}" and release.is_file():
             print(release.read_text())
+        elif route.startswith(f"repos/{REPO}/releases/assets/"):
+            assert args[4:] == ["-H", "Accept: application/octet-stream"]
+            asset_id = int(route.rsplit("/", 1)[1])
+            entry = next(a for a in json.loads(release.read_text())["assets"] if a["id"] == asset_id)
+            sys.stdout.buffer.write((root / "runner/dist" / entry["name"]).read_bytes())
         elif route == f"repos/{REPO}/releases?per_page=100":
             assert args[4:] == ["--paginate", "--jq", ".[] | select(.draft) | .tag_name"]
             if (root / "draft").exists():
                 print(TAG)
         elif route.startswith(f"repos/{REPO}/actions/workflows/release.yml/runs?event=push&head_sha="):
+            if (root / "history-removed").exists():
+                print('{"workflow_runs":[]}')
+                return
             head = git(bare, "rev-parse", f"refs/tags/{TAG}").decode().strip()
             assert route.endswith(head)
             print(json.dumps(dict(workflow_runs=[dict(id=12, head_sha=head, head_branch=TAG, event="push",
-                                                      status="completed" if release.exists() else "queued", conclusion="success")])))
+                                                      status="completed" if release.exists() else "queued",
+                                                      conclusion="failure" if (root / "failed-run").exists() else "success")])))
         elif route == f"repos/{REPO}/actions/runs/12":
             if (root / "in-progress").is_file():
                 assets = native_release(root, bare)
@@ -178,7 +199,10 @@ def journey(root, neoc, kind):
         source = cargo.read_text().splitlines()
         cargo.write_text("\n".join(f'neoc-module = {{ path = "{sdk}" }}' if line.startswith("neoc-module =") else line for line in source)+"\n")
         os.environ["CARGO_NET_OFFLINE"] = "true"
-        run("cargo", "generate-lockfile", "--offline", cwd=project)
+        # The host build populated Cargo's cache from this lock, including any locked yanked versions.
+        # Cargo prunes the unrelated workspace crates and records the new package in the standalone lock.
+        shutil.copyfile(ROOT / "Cargo.lock", project / "Cargo.lock")
+        run("cargo", "tree", "--offline", cwd=project)
         os.environ["SDK_VERSION"] = run(neoc, "--version").decode().splitlines()[0].split()[1]
     git(project, "init", "--initial-branch=main")
     git(project, "config", "user.name", "Package author")
@@ -210,10 +234,27 @@ def journey(root, neoc, kind):
         (root / "draft").unlink()
     run(neoc, "github", "publish", TAG[1:], cwd=project)
     release = (root / "release.json").read_bytes()
+    if native:
+        (root / "failed-run").touch()
+        assert b"release run 12 failed" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        (root / "failed-run").unlink()
+        (root / "history-removed").touch()
     run(neoc, "github", "publish", TAG[1:], cwd=project)
     assert release == (root / "release.json").read_bytes()
     assert git(bare, "rev-parse", TAG) == head
     if native:
+        damaged = json.loads(release)
+        damaged["assets"][0]["digest"] = "sha256:" + "0" * 64
+        (root / "release.json").write_text(json.dumps(damaged))
+        assert b"checksum" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        path = root / "runner/dist/neoc-health-v1.json"
+        health = path.read_bytes()
+        path.write_bytes(health.replace(head.strip(), b"0" * 40))
+        damaged = json.loads(release)
+        damaged["assets"][-1]["digest"] = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        (root / "release.json").write_text(json.dumps(damaged))
+        assert b"health" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        path.write_bytes(health)
         damaged = json.loads(release)
         damaged["assets"][0]["state"] = "new"
         (root / "release.json").write_text(json.dumps(damaged))

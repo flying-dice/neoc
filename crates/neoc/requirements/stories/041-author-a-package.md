@@ -18,6 +18,8 @@ As a package author, I want to scaffold a Luau or Rust/Cargo package, share its 
 
 ## Author workflow
 
+A native retry can verify an already published release after GitHub removes its Actions run history. It checks the release health record against the shared commit, repository, tag and target set, and each published archive digest against the corresponding checksum. Missing or inconsistent evidence fails the retry.
+
 At the root of the initialized project, review and commit the source with Git. Run `neoc github share --repo OWNER/REPO` (add `--create public` for a new repository that supports named installation, or `--create private` for private sharing), then `neoc github publish 0.1.0`. Once shared, the GitHub origin identifies the repository. Set the version in the Luau package's Loom manifest or native crate's Cargo manifest before committing. A native package commits its Cargo.lock, declarations and tag-triggered release workflow. A release scaffold pins the SDK, runtime and workflow to its release tag. A development scaffold pins them to the same Git revision, which must be available on GitHub before distribution. The release runners build the matching development runtime when prebuilt release binaries are unavailable. The public kit template also supplies reusable benchmarks and module specs.
 
 ## Verification

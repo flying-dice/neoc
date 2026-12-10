@@ -249,7 +249,13 @@ fn package(head: &str, version: &semver::Version) -> Result<Package, String> {
     Ok(package)
 }
 
-fn share_tag(project: &Project, url: &str, tag: &str) -> Result<(), String> {
+#[derive(Clone, Copy)]
+enum TagState {
+    Existing,
+    NewlyPushed,
+}
+
+fn share_tag(project: &Project, url: &str, tag: &str) -> Result<TagState, String> {
     let tag_ref = format!("refs/tags/{tag}");
     let peeled = format!("{tag_ref}^{{}}");
     let refs = checked(
@@ -267,6 +273,7 @@ fn share_tag(project: &Project, url: &str, tag: &str) -> Result<(), String> {
         if *previous != project.head {
             return Err(format!("{tag} already identifies another commit"));
         }
+        Ok(TagState::Existing)
     } else {
         if refs.get(project.branch.as_str()).copied() != Some(&project.head) {
             return Err("share this commit with `neoc github share` first".into());
@@ -275,16 +282,27 @@ fn share_tag(project: &Project, url: &str, tag: &str) -> Result<(), String> {
             "git",
             &["push", "--", url, &format!("{}:{tag_ref}", project.head)],
         )?;
+        Ok(TagState::NewlyPushed)
     }
-    Ok(())
 }
 
-fn native_workflow(repo: &str, head: &str, tag: &str) -> Result<(), String> {
+#[derive(Clone, Copy)]
+enum ReleaseEvidence {
+    WorkflowRun,
+    PublishedAssets,
+}
+
+fn native_workflow(
+    repo: &str,
+    head: &str,
+    tag: &str,
+    tag_state: TagState,
+) -> Result<ReleaseEvidence, String> {
     let path =
         format!("repos/{repo}/actions/workflows/release.yml/runs?event=push&head_sha={head}");
     let started = Instant::now();
     loop {
-        let runs = api(&path)?.ok_or("release.yml is unavailable on GitHub")?;
+        let runs = api(&path)?.unwrap_or_default();
         let run = runs["workflow_runs"].as_array().and_then(|runs| {
             runs.iter().find(|run| {
                 run["head_sha"] == head && run["head_branch"] == tag && run["event"] == "push"
@@ -310,7 +328,12 @@ fn native_workflow(repo: &str, head: &str, tag: &str) -> Result<(), String> {
                     "release run {id} failed; inspect the run and retry it on GitHub"
                 ));
             }
-            return Ok(());
+            return Ok(ReleaseEvidence::WorkflowRun);
+        }
+        if matches!(tag_state, TagState::Existing)
+            && api(&format!("repos/{repo}/releases/tags/{tag}"))?.is_some()
+        {
+            return Ok(ReleaseEvidence::PublishedAssets);
         }
         if started.elapsed() >= Duration::from_secs(90) {
             return Err(format!(
@@ -321,28 +344,108 @@ fn native_workflow(repo: &str, head: &str, tag: &str) -> Result<(), String> {
     }
 }
 
-fn native_assets(
+const NATIVE_TARGETS: [&str; 3] = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+];
+
+fn uploaded<'a>(
+    release: &'a serde_json::Value,
+    file: &str,
+) -> Result<&'a serde_json::Value, String> {
+    release["assets"]
+        .as_array()
+        .and_then(|assets| {
+            assets.iter().find(|asset| {
+                asset["name"] == file
+                    && asset["state"] == "uploaded"
+                    && asset["size"].as_u64().is_some_and(|size| size > 0)
+            })
+        })
+        .ok_or_else(|| format!("release is missing uploaded asset {file}"))
+}
+
+// Download a small text asset by its immutable asset ID. GitHub supplies the archive's digest
+// directly, so checking three platforms never requires downloading their native binaries.
+fn asset_text(repo: &str, asset: &serde_json::Value, limit: u64) -> Result<String, String> {
+    let id = asset["id"].as_u64().ok_or("release asset has no ID")?;
+    let size = asset["size"]
+        .as_u64()
+        .filter(|&n| n <= limit)
+        .ok_or("invalid release asset size")?;
+    let path = format!("repos/{repo}/releases/assets/{id}");
+    let out = command(
+        "gh",
+        &[
+            "api",
+            "--hostname",
+            "github.com",
+            &path,
+            "-H",
+            "Accept: application/octet-stream",
+        ],
+    )?;
+    let digest = format!("sha256:{}", neoc_package::ntar::sha256_hex(&out.stdout));
+    if !out.status.success() || out.stdout.len() as u64 != size || asset["digest"] != digest {
+        return Err(format!("could not verify release asset {}", asset["name"]));
+    }
+    String::from_utf8(out.stdout).map_err(|_| "invalid UTF-8 in release asset".into())
+}
+
+fn verify_native_release(
+    repo: &str,
+    head: &str,
     release: &serde_json::Value,
     name: &str,
     version: &semver::Version,
+    evidence: ReleaseEvidence,
 ) -> Result<(), String> {
-    let assets = release["assets"]
-        .as_array()
-        .ok_or("release has no assets")?;
-    for target in [
-        "x86_64-unknown-linux-gnu",
-        "aarch64-unknown-linux-gnu",
-        "aarch64-apple-darwin",
-    ] {
+    let mut packages = Vec::new();
+    for target in NATIVE_TARGETS {
         let archive = format!("neoc-{name}-{version}-{target}.tar.gz");
-        for file in [&archive, &format!("{archive}.sha256")] {
-            if !assets.iter().any(|asset| {
-                asset["name"] == *file
-                    && asset["state"] == "uploaded"
-                    && asset["size"].as_u64().is_some_and(|size| size > 0)
-            }) {
-                return Err(format!("release is missing uploaded asset {file}"));
+        let checksum = format!("{archive}.sha256");
+        let binary = uploaded(release, &archive)?;
+        let sum = uploaded(release, &checksum)?;
+        if matches!(evidence, ReleaseEvidence::PublishedAssets) {
+            let text = asset_text(repo, sum, 1024)?;
+            let (hash, file) = text
+                .trim_end()
+                .split_once("  ")
+                .ok_or("invalid release checksum line")?;
+            if file != archive
+                || hash.len() != 64
+                || !hash.bytes().all(|b| b.is_ascii_hexdigit())
+                || binary["digest"] != format!("sha256:{hash}")
+            {
+                return Err(format!("release checksum does not match {archive}"));
             }
+            packages.push(
+                serde_json::json!({"target": target, "archive": archive, "checksum": checksum}),
+            );
+        }
+    }
+    if matches!(evidence, ReleaseEvidence::PublishedAssets) {
+        let text = asset_text(repo, uploaded(release, "neoc-health-v1.json")?, 1 << 20)?;
+        let health: serde_json::Value =
+            serde_json::from_str(&text).map_err(|_| "invalid release health record")?;
+        let matches = health["packages"].as_array().is_some_and(|entries| {
+            entries.len() == packages.len()
+                && packages.iter().all(|package| entries.contains(package))
+        });
+        if health["schema"] != 1
+            || !health["repository"]
+                .as_str()
+                .is_some_and(|s| s.eq_ignore_ascii_case(repo))
+            || health["version"] != format!("v{version}")
+            || health["commit"] != head
+            || !matches
+            || health["release_run_id"].as_u64().unwrap_or(0) == 0
+            || health["release_run_attempt"].as_u64().unwrap_or(0) == 0
+        {
+            return Err(
+                "release health record does not identify this commit, tag and packages".into(),
+            );
         }
     }
     Ok(())
@@ -380,11 +483,14 @@ fn publish(project: &Project, version: &semver::Version) -> Result<(), String> {
         .as_ref()
         .ok_or("share the package to GitHub first")?;
     let tag = format!("v{version}");
-    share_tag(project, url, &tag)?;
+    let tag_state = share_tag(project, url, &tag)?;
     let path = format!("repos/{repo}/releases/tags/{tag}");
-    if let Package::Native(_) = &package {
-        native_workflow(repo, &project.head, &tag)?;
-    } else if api(&path)?.is_none() {
+    let native = if let Package::Native(name) = &package {
+        Some((name, native_workflow(repo, &project.head, &tag, tag_state)?))
+    } else {
+        None
+    };
+    if native.is_none() && api(&path)?.is_none() {
         refuse_draft(repo, &tag)?;
         checked(
             "gh",
@@ -409,8 +515,8 @@ fn publish(project: &Project, version: &semver::Version) -> Result<(), String> {
     if release["tag_name"] != tag || release["draft"] != false {
         return Err(format!("the release of {tag} has not been published"));
     }
-    if let Package::Native(name) = &package {
-        native_assets(&release, name, version)?;
+    if let Some((name, evidence)) = native {
+        verify_native_release(repo, &project.head, &release, name, version, evidence)?;
     }
     println!("Published {repo}@{tag}");
     Ok(())
