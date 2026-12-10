@@ -1,183 +1,75 @@
 # Package management and creation
 
-**Planning draft, 10 December 2026.** The plan is led by ten story-level features, linked below, that say what a person sees from outside. Each work package realises one or more of them. The features have no scenarios yet: requirements, then executable scenarios, come before the code in later slices of this draft pull request. Requirement numbers and API shapes are proposals until then.
+**Planning draft, 10 December 2026.** Requirements and then acceptance scenarios come before code. Names, flags and API shapes marked provisional are for the owner to settle.
 
-**Ownership.** Authors create Luau and native packages with neoc, including Rust Cargo projects and experimental Zig, and publish them through the release workflow. neocloud authors create apps with `neocloud init` and publish them as releases that operators install by name. `neocloud install` adds either package kind to an app and installs published apps.
-
-**Priority.** After Alpha and before the Beta UI work, stabilise how developers install, create and publish packages. The installer handles aliases. The milestone focuses on repeatable builds, compatibility and recovery.
+**Intent.** Before Beta, give developers one stable way to install, create, publish and contribute packages and modules. Five features carry it. Each is a one-role prose story under a product's `requirements/features/` folder. [Planning and build rules](../AGENTS.md#plan-build-review)
 
 ## Features
 
-Each feature is a user story in Gherkin, under `crates/<product>/requirements/features/`, with matching reserved numbers across the two products. They are prose beside the requirements, outside the runners and the CI selector's runtime paths. Work packages (WP) are below; gates are in [Gates](#gates).
+| Feature | Intent | Shipped today | Smallest increments | Done when |
+| --- | --- | --- | --- | --- |
+| [neoc 040 Install a package by name](../crates/neoc/requirements/features/040-install-a-package-by-name.feature) | One command installs a Luau or native package. | `lute pkg install` plus hand aliases ([story 038](../crates/neoc/requirements/stories/038-install-a-published-luau-package.md), [design 009](../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md)). A native package is a per-target archive with a `.sha256`, fetched by README steps ([story 035](../crates/neoc/requirements/stories/035-publish-a-native-package.md), [guide](../_docs/native-modules/neoc.md)). `neoc build` seals aliases, packages and libraries ([`ntar.rs`](../crates/neoc/src/ntar.rs)) and the loader checks the ABI ([`neoc-native`](../crates/neoc-native/src/lib.rs)). | (1) `neoc install <name>` for a Luau package resolves the name, records the dependency in the existing manifest, installs the files and writes the `.luaurc` alias. (2) The same for a native package, which also fetches this target's archive, verifies its checksum and ABI and places the library where the alias points. The install method is an implementation choice. | From an empty project, one Luau and one native install are followed by `neoc run`, and `neoc build` seals the result, on each supported target. Hand-written aliases and existing projects keep working. |
+| [neoc 041 Author a package](../crates/neoc/requirements/features/041-author-a-package.feature) | Start any package kind from `neoc init` and release a new external native package from the public template. | `neoc init` writes `app`, `luau-lib`, `rust-lib` and `app-rust` ([design 003](../crates/neoc/requirements/designs/003-neoc-init.md), [story 012](../crates/neoc/requirements/stories/012-start-a-project.md), [decision 013](../crates/neoc/requirements/decisions/013-offer-four-project-kinds.md)). The native contract is [design 004](../crates/neoc/requirements/designs/004-native-module-contract.md) and [`neoc-module`](../crates/neoc-module/README.md). The [public template](https://github.com/flying-dice/neoc-module-template), the module kit and [`native-module-release.yml`](../.github/workflows/native-module-release.yml) are the release path. | (1) `neoc init` asks Luau or native. A native choice then offers a Rust Cargo project (today's `rust-lib`) or an experimental Zig project. Existing `--kind` values, including `app` and `app-rust`, keep working. (2) The Zig template implements the exports and ABI string the loader checks ([`neoc-native`](../crates/neoc-native/src/lib.rs), [`neoc-abi`](../crates/neoc-abi/src/lib.rs), [`build.rs`](../crates/neoc/build.rs)). (3) The public template and its docs follow the documented contract. | The Rust and Zig projects each build, pass `neoc module check` and load with a grant. Zig is shown on one developer platform, or its blocker is recorded as the result. A fixture made from the public template is released by the existing workflow and installed with neoc 040. |
+| [neocloud 041 Install by name](../crates/neocloud/requirements/features/041-install-by-name.feature) | One command and API install a neoc package or a published app. | Catalogue install from releases and held releases ([story 015](../crates/neocloud/requirements/stories/015-add-an-app-from-releases.md), [decision 012](../crates/neocloud/requirements/decisions/012-hold-releases-that-ask-for-more.md)). Sealed `.app.ntar` admission and per-library grants ([story 040](../crates/neocloud/requirements/stories/040-deploy-a-sealed-app.md), [decision 042](../crates/neocloud/requirements/decisions/042-admit-a-sealed-app-before-it-runs-and-grant-its-library-by-file-name.md)). Routes in [`router.rs`](../crates/neocloud/crates/api/src/router.rs), [`apps.rs`](../crates/neocloud/crates/api/src/apps.rs), [`auth.rs`](../crates/neocloud/crates/api/src/auth.rs) and [`ops.rs`](../crates/neocloud/crates/api/src/ops.rs). | (1) `neocloud install <name>` and an authenticated API route add a published app from its release source, as story 015 does. (2) The same command and route add a Luau or native package to an app. The client resolves with the neoc 040 resolver and seals an `.app.ntar`, which the node admits through the existing deploy path. | The CLI and API give the same result for a published app, a Luau package and a native package. A native library loads after its name is granted. A failed install leaves the live revision and its grants in place. |
+| [neocloud 043 Develop and publish an app](../crates/neocloud/requirements/features/043-develop-and-publish-an-app.feature) | Scaffold, run locally, edit and release an app. | `neocloud init <dir>` writes the `hello` template ([story 009](../crates/neocloud/requirements/stories/009-start-an-app-from-a-template.md), [`init.rs`](../crates/neocloud/src/init.rs)). `neocloud dev` starts a local node, deploys, redeploys on save, streams logs and grants what the app declares ([story 008](../crates/neocloud/requirements/stories/008-develop-with-a-local-node-that-redeploys-on-save.md), [`dev.rs`](../crates/neocloud/src/dev.rs)), and with no argument uses the current directory when it holds `main.luau`. Release archives and sync are in [decision 009](../crates/neocloud/requirements/decisions/009-install-from-release-archives.md) and the [catalogue README](../crates/neocloud/README.md#the-catalog-apps-from-release-archives). | (1) `neocloud run` in an app's directory starts a local node with that app running, reusing `dev`. (2) Author steps from `init` to a release use the existing archive and release flow. | A fresh `neocloud init` app runs under `neocloud run`, and a saved edit appears through the existing redeploy. A release of the app is installed by name through neocloud 041. |
+| [neoc 044 Contribute a built-in module](../crates/neoc/requirements/features/044-contribute-a-built-in-module.feature), covering neoc and neocloud | A contributor adds a built-in module by following a template. | neoc has a `neoc-vm-std` or `neoc-vm-lib-<m>` crate with `#[mlua_ir::module("@neoc/<m>")]`, linked by a `pub use` in [`modules/mod.rs`](../crates/neoc-vm/src/modules/mod.rs) ([short loops](../AGENTS.md#short-change--test-loops), [design 006](../crates/neoc/requirements/designs/006-built-in-module-catalogue.md)). neocloud has a file in [`sandbox/src/modules`](../crates/neocloud/crates/sandbox/src/modules/mod.rs) and an entry in the offered catalogue ([`apis.rs`](../crates/neocloud/crates/domain/src/apis.rs), [decision 041](../crates/neocloud/requirements/decisions/041-name-the-platform-modules-neocloud-and-offer-only-lute-digests.md)). | (1) A repository skeleton and checklist for neoc. (2) The same for neocloud. Each matches today's registration and adds no CLI. | Following each checklist adds a throwaway module that loads when granted and is refused without the grant, under the runtime's existing rules ([neoc decision 002](../crates/neoc/requirements/decisions/002-deny-modules-by-default.md), [neocloud decision 011](../crates/neocloud/requirements/decisions/011-deny-every-module-by-default.md)). |
 
-| Feature | Current surface it changes | Realised by |
-| --- | --- | --- |
-| [neoc 040 Install a package by name](../crates/neoc/requirements/features/040-install-a-package-by-name.feature) | `lute pkg install` and hand aliases ([story 038](../crates/neoc/requirements/stories/038-install-a-published-luau-package.md)), the [sealer](../crates/neoc/src/ntar.rs) | WP2, WP3 |
-| [neoc 041 Create a package](../crates/neoc/requirements/features/041-create-a-package.feature) | `neoc init` ([design 003](../crates/neoc/requirements/designs/003-neoc-init.md), [story 012](../crates/neoc/requirements/stories/012-start-a-project.md)); Rust writes a Cargo project, and Zig stays experimental under WP5 | WP4 |
-| [neoc 042 Publish and consume a native package](../crates/neoc/requirements/features/042-publish-and-consume-a-native-package.feature) | [story 035](../crates/neoc/requirements/stories/035-publish-a-native-package.md), [`neoc-native`](../crates/neoc-native/src/lib.rs), the public module template | WP1, then WP9 |
-| [neoc 043 Create a native package with Zig](../crates/neoc/requirements/features/043-create-a-native-package-with-zig.feature) | The loader's exports and ABI check ([`neoc-native`](../crates/neoc-native/src/lib.rs), [`build.rs`](../crates/neoc/build.rs)) | WP5 |
-| [neoc 044 Add a built-in module to neoc](../crates/neoc/requirements/features/044-add-a-built-in-module-to-neoc.feature) | `neoc-vm-std` and `neoc-vm-lib-*` crates ([short loops](../AGENTS.md#short-change--test-loops)) | WP10 |
-| [neocloud 041 Install an app dependency by name](../crates/neocloud/requirements/features/041-install-an-app-dependency-by-name.feature) | Deploy, auth and admission paths ([`router.rs`](../crates/neocloud/crates/api/src/router.rs), [`apps.rs`](../crates/neocloud/crates/api/src/apps.rs), [`ops.rs`](../crates/neocloud/crates/api/src/ops.rs), [story 040](../crates/neocloud/requirements/stories/040-deploy-a-sealed-app.md)); a neoc package, either kind, added to one app | WP8, after WP3 |
-| [neocloud 042 Install a catalogue app by name](../crates/neocloud/requirements/features/042-install-a-catalogue-app-by-name.feature) | [Story 015](../crates/neocloud/requirements/stories/015-add-an-app-from-releases.md), [decision 012](../crates/neocloud/requirements/decisions/012-hold-releases-that-ask-for-more.md); installs what neocloud 044 publishes | WP8 |
-| [neocloud 043 Run an app locally](../crates/neocloud/requirements/features/043-run-an-app-locally.feature) | `neocloud init` creates an app and `dev` runs it on a local node ([story 008](../crates/neocloud/requirements/stories/008-develop-with-a-local-node-that-redeploys-on-save.md), [009](../crates/neocloud/requirements/stories/009-start-an-app-from-a-template.md), [`dev.rs`](../crates/neocloud/src/dev.rs)) | WP7 |
-| [neocloud 044 Publish a neocloud app](../crates/neocloud/requirements/features/044-publish-a-neocloud-app.feature) | The existing release format and flow ([decision 009](../crates/neocloud/requirements/decisions/009-install-from-release-archives.md), [story 015](../crates/neocloud/requirements/stories/015-add-an-app-from-releases.md), [016](../crates/neocloud/requirements/stories/016-keep-an-app-in-step-with-its-releases.md), [story 040](../crates/neocloud/requirements/stories/040-deploy-a-sealed-app.md)) | WP6, then WP8 for the named install |
-| [neocloud 045 Add a built-in module to neocloud](../crates/neocloud/requirements/features/045-add-a-built-in-module-to-neocloud.feature) | App-scoped `@neocloud/*` APIs in the node | WP10 |
+The in-tree feature lives under neoc and covers both runtimes. neocloud keeps its IDs 041 and 043.
 
-Add targeted acceptance checks before implementing each story. For Gherkin checks, move the same file into `crates/<product>/features/`, update its links and add the runner's story and criterion tags. neoc checks run through cucumber-rs against the built binary. neocloud HTTP checks run in Karate. For neocloud CLI-only stories, keep the feature here and link its checks in `spec/neocloud`. The neocloud install stories verify the same outcome through both the CLI and API. [Planning and build rules](../AGENTS.md#plan-build-review)
+## Commands and contracts
 
-The final demonstration starts with a clean, dependency-free app from `neocloud init`. Run it locally with `neocloud run`, edit and save, then deploy and publish it through the existing release flow. Install the same release by name through the CLI and API using fresh app names. Verify by-name installs of Luau and native neoc dependencies separately through sealed app admission in WP8 and WP9. Run the demonstration after WP6, WP7 and WP8.
-
-## Terms
-
-| Term | Meaning |
+| Defined by the product owner | Provisional |
 | --- | --- |
-| package | A neoc package, an installable dependency chosen by name. Kinds are `luau` and `native`. The user never has to know the kind. |
-| app | A runnable project created by `neocloud init <app>`. An author publishes it as a release in the existing catalogue format and an operator installs it by name. |
-| package directory | Where installed files sit (`Packages/<name>@<rev>`, `native/`). |
-| manifest | What a project or package declares (`loom.config.luau` today). |
-| resolver namespace | The package names and aliases resolved by `require`. |
-| lockfile | The exact revisions, digests, targets and ABI an install uses. |
-| native built-in | A module linked into a runtime, such as `@neoc/*` in neoc or an app-scoped `@neocloud/*` API in neocloud. |
+| `neoc install <name>` and the `.luaurc` alias it writes. | Name and version syntax. |
+| `neoc init` asks Luau or native, then Rust or Zig for native. | Prompt wording, a Zig flag or kind name. |
+| `neocloud install <name>` and an authenticated API behind it. | Flags for the app, its name and grants. API route, payload and answer. |
+| `neocloud init` and `neocloud run` from the app's directory. | Whether `run` is an alias of `dev`. |
 
-## Shipped baseline
+## Audit of the first ten stories
 
-- `lute pkg install` plus hand-written aliases installs Luau packages and their transitive dependencies. `neoc run` uses installed files and aliases. `neoc build` checks the installed dependency tree against `loom.lock.luau` when present before sealing the app. [Package story](../crates/neoc/requirements/stories/038-install-a-published-luau-package.md) · [Sealer](../crates/neoc/src/ntar.rs)
-- Native packages ship as per-target archives with a checksum and an ABI string, are granted by library name, and are checked by the loader's preflight ([`neoc-native`](../crates/neoc-native/src/lib.rs), with [`neoc-abi`](../crates/neoc-abi/src/lib.rs) as the descriptor) ([story 035](../crates/neoc/requirements/stories/035-publish-a-native-package.md), [guide](../_docs/native-modules/neoc.md)).
-- `neoc init` writes `app`, `luau-lib`, `rust-lib` and `app-rust` ([design 003](../crates/neoc/requirements/designs/003-neoc-init.md)). `neocloud init`, `dev` and `deploy` exist ([design 009](../crates/neocloud/requirements/designs/009-command-line-and-node-settings.md), [dev source](../crates/neocloud/src/dev.rs)).
-- neocloud installs catalogue apps from releases ([story 015](../crates/neocloud/requirements/stories/015-add-an-app-from-releases.md)) and holds releases that ask for more modules ([decision 012](../crates/neocloud/requirements/decisions/012-hold-releases-that-ask-for-more.md)). Its deploy and auth paths are in [`router.rs`](../crates/neocloud/crates/api/src/router.rs), [`apps.rs`](../crates/neocloud/crates/api/src/apps.rs), [`auth.rs`](../crates/neocloud/crates/api/src/auth.rs) and [`ops.rs`](../crates/neocloud/crates/api/src/ops.rs). A sealed `.app.ntar` is admitted before it runs ([story 040](../crates/neocloud/requirements/stories/040-deploy-a-sealed-app.md), [decision 042](../crates/neocloud/requirements/decisions/042-admit-a-sealed-app-before-it-runs-and-grant-its-library-by-file-name.md)).
-- The [package-manager prototype](https://github.com/flying-dice/neoc-package-manager-poc) provides a Python reference and executable scenarios for the proposed name resolver and installer. This plan brings those behaviours into the product CLI and adds the neocloud install API, the `run` entry point and the Zig template.
-- The public [neoc-module-template](https://github.com/flying-dice/neoc-module-template) pins v0.3.3 in its files, while its repository description still says v0.2.0.
-
-## Supported targets and the first index slice
-
-The planned native targets are Linux x64, Linux arm64 and macOS arm64. On Windows, Luau source packages are supported and native installs return the platform error ([decision 009](../crates/neoc/requirements/decisions/009-support-native-modules-on-linux-and-macos-only.md)). Intel Macs are unsupported ([decision 039](../crates/neoc/requirements/decisions/039-intel-macs-are-not-supported.md)).
-
-| Inventory entry | Role |
-| --- | --- |
-| [rc](https://github.com/flying-dice/neoc-rc), pinned by full commit SHA while untagged | Luau install and default `@rc` on Windows. Its published manifest declares [simd_json v0.1.0](https://github.com/flying-dice/neoc-vnd-simd-json/releases/tag/v0.1.0) as a source dependency. Only `@rc/simd` needs the native binary. Settle how the index represents that optional dependency in WP2. |
-| [FlipbookBatteries v0.9.0](https://github.com/flipbook-labs/flipbook-batteries/releases/tag/v0.9.0) | Published Luau package for the transitive dependency and compatibility checks already exercised in Alpha A2. |
-| [Hyper v0.1.1](https://github.com/flying-dice/neoc-vnd-hyper/releases/tag/v0.1.1) | Release archives and checksums for the three native targets in scope. |
-| [Hyper v0.1.0](https://github.com/flying-dice/neoc-vnd-hyper/releases/tag/v0.1.0) | Linux x64-only release for verifying the missing-target error on arm64 and macOS. |
-
-## Proposed surface
-
-**Decided** means the user asked for it. **Validate** means a detail to settle in the named work package.
-
-| Command | Intent | Status |
+| Original story | Outcome | Scope removed from the earlier story or plan |
 | --- | --- | --- |
-| `neoc install hyper@0.1.1` | Install a package by name and update the manifest, lock, installed files and alias. Kind comes from the index. | The command is decided. Settle name and version syntax in WP2. |
-| `neoc install` / `neoc install --locked` | Reproduce the lock. `--locked` fails on drift. Fetches missing inputs at their exact locked revisions. `--offline` requires every input to be cached or vendored. | Validate (WP3) |
-| `neoc init [dir]` | Choose an app, Luau package or native package. The native option prompts for Rust, which writes a Cargo project, or experimental Zig, which stays subject to WP5. `--kind` values keep working. | The flow is decided. Validate flags in WP4. |
-| `neocloud init <app>` | Create a runnable app from the template. | Decided |
-| Publish a neocloud app | The author publishes the release archive through the existing release flow and an operator installs it by name. | Decided to reuse the existing flow. Check the format in WP6. |
-| `neocloud run` | Start a local node with the app from the app project running, print URLs and logs, and redeploy on save. | Decided (WP7) |
-| `neocloud install <name> [--app <name>] [--as <name>] [--grant <module>]` | Both neoc package kinds as an app dependency, and a published app, same command, by name. | The command is decided. Settle its contract in WP8. |
-| `POST /api/installs` (plan and apply) | Proposed authenticated API shared by the CLI and direct API clients. | Validate (WP8) |
+| neoc 040 Install a package by name | Kept as neoc 040. | `--locked` and `--offline` flags, lockfile format, alias-conflict reporting, managed-alias records. |
+| neoc 041 Create a package | Merged into neoc 041. | None. |
+| neoc 042 Publish and consume a native package | Merged into neoc 041 as its done check. | None. |
+| neoc 043 Create a native package with Zig | Merged into neoc 041 as the Zig template. | Reproducible-build comparison, the sealed-neocloud claim for Zig. |
+| neoc 044 Add a built-in module to neoc | Kept as neoc 044, the neoc case. | None. |
+| neocloud 041 Install an app dependency by name | Merged into neocloud 041. | Plan and apply protocol, node-side build from registered source. |
+| neocloud 042 Install a catalogue app by name | Merged into neocloud 041. | Duplicate-name conflict and update rules beyond the catalogue's. |
+| neocloud 043 Run an app locally | Merged into neocloud 043. | Last-healthy-revision and restart guarantees, extra grant reporting. |
+| neocloud 044 Publish a neocloud app | Merged into neocloud 043. | None. |
+| neocloud 045 Add a built-in module to neocloud | Merged into neoc 044 as the neocloud case. | The app-isolation test. |
 
-## Requirements to update before code
+The plan also leaves out performance claims, offline vendoring, byte-for-byte reproducibility, index governance, a package publisher and permission or UI redesign.
 
-Numbers are proposals. Pages follow the house planning and build rules in [AGENTS.md](../AGENTS.md#plan-build-review).
+## Implementation constraints
 
-| File | Change |
-| --- | --- |
-| `crates/neoc/requirements/index.md`, [story 012](../crates/neoc/requirements/stories/012-start-a-project.md), [design 003](../crates/neoc/requirements/designs/003-neoc-init.md) | Index the new pages and update the init and install flows. |
-| neoc stories 040 to 044 and neocloud stories 041 to 045 (044 is publish an app), numbered to match the [features](#features) | Acceptance criteria from the work packages. Each feature links its story once it exists. |
-| neoc designs 010 (package model, index, lock) and 011 (package generator, Rust and experimental Zig), [design 009](../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md) and [story 035](../crates/neoc/requirements/stories/035-publish-a-native-package.md) | Create the two designs and revise the existing pages to cover named installs and sealed builds. |
-| neoc decisions 042 (index and source trust), 043 (Zig experimental scope) | Record choices and gates. |
-| `crates/neocloud/requirements/index.md`, [design 002](../crates/neocloud/requirements/designs/002-control-api-and-mcp.md), stories 041 (attach a package to an app), 042 (install a catalogue app by name), 043 (run an app locally), [story 008](../crates/neocloud/requirements/stories/008-develop-with-a-local-node-that-redeploys-on-save.md) and [009](../crates/neocloud/requirements/stories/009-start-an-app-from-a-template.md) | New and amended pages. |
-| neocloud design 012 (install API) and decision 043 (install contract) | Record the target, adapter and build contract for G2. |
-| neocloud story 044 (publish an app), [story 015](../crates/neocloud/requirements/stories/015-add-an-app-from-releases.md), [016](../crates/neocloud/requirements/stories/016-keep-an-app-in-step-with-its-releases.md) and [decision 009](../crates/neocloud/requirements/decisions/009-install-from-release-archives.md) | Write story 044 against the existing release format. Amend the others only if WP6 finds a gap. |
-| The ten [features](#features), `spec/neoc/` and `spec/neocloud/` | Stories exist. Scenarios and black-box checks are added per work package before code. |
-| `_docs/packages/`, `_docs/native-modules/`, `_docs/README.md` | Revise guides and add dated `log/` entries for the Zig result and the trust model. |
-| neoc story 044, neocloud story 045 and a design (WP10) | Requirements for `@neoc/*` and `@neocloud/*` creation. |
+These hold today and the work keeps them true.
 
-## Work packages, in dependency order
+- **Targets.** Native packages install on Linux x64, Linux arm64 and macOS arm64. On Windows only Luau packages install, and [design 009](../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md) words the native refusal ([decision 009](../crates/neoc/requirements/decisions/009-support-native-modules-on-linux-and-macos-only.md)). Intel Macs are unsupported ([decision 039](../crates/neoc/requirements/decisions/039-intel-macs-are-not-supported.md)).
+- **Grants.** Installing grants nothing. A native library loads after its name is granted ([decision 021](../crates/neoc/requirements/decisions/021-native-grants-record-the-name-only.md), [decision 042](../crates/neocloud/requirements/decisions/042-admit-a-sealed-app-before-it-runs-and-grant-its-library-by-file-name.md)), and held releases behave as today.
+- **Serving node.** The node serves and admits sealed archives. Dependencies are resolved and sealed by the client when an app is built ([decision 041](../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md), [design 009](../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md)).
+- **Sealed app-local libraries.** A native library reaches neocloud inside the app's own `.app.ntar` ([decision 040](../crates/neocloud/requirements/decisions/040-native-modules-travel-only-in-an-apps-ntar.md)). A folder, zip or tarball that carries one is still refused.
+- **Release sync and local folders.** Catalogue release sync takes the package forms and no sealed `.app.ntar` ([story 040](../crates/neocloud/requirements/stories/040-deploy-a-sealed-app.md)), and a local folder run carries no native library. The app release is verified with a stock app, and native dependencies are verified through sealed deploy.
+- **Existing projects.** `lute pkg install` projects, hand-written aliases, `neoc.json` allow lists and `neoc init --kind` values keep working. A failed `neoc install` leaves a working project working, and a failed `neocloud install` leaves the live revision serving.
+- **Seams.** Name lookup, CLI and API parity under the same authentication, targeting an app, sealing and deploy compatibility, and the existing permissions. One resolver serves both products.
 
-### WP0 — Requirements and contracts (docs only)
-Write the requirements and initial checks listed above. Settle the neocloud contract (G2), including where an app is sealed when dependencies change.
-**Done when:** the vault link check passes, the ten story-level features exist (this draft), each work package's scenarios are specified before its code, and G0 and G2 are closed.
+## Requirements to settle before code
 
-### WP1 — Template baseline audit (enables neoc 042, can start now)
-An outside contributor builds from the public template, generates types, checks the ABI, runs the spec and follows the existing release workflow. Use a published example to exercise the manual consumer flow. Correct stale descriptions, mismatched pins and broken guide links found during the audit.
-**Done when:** a clean checkout builds and passes the documented checks and a fresh consumer can install the existing release using public docs. Publishing and consuming a *new fixture by name* is WP9, because it needs the index and `neoc install`.
+- **Conflict.** Update [decision 041](../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md) and the Aliases section of [design 009](../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md) to cover fetching and writing aliases at install time. The shipped sealer uses local installed inputs. Clarify how named install fits the locked-native-fetch allowance in [decision 023](../crates/neoc/requirements/decisions/023-neoc-works-offline-and-needs-no-toolchain.md), and preserve offline execution.
+- **Update.** [Story 012](../crates/neoc/requirements/stories/012-start-a-project.md) and [design 003](../crates/neoc/requirements/designs/003-neoc-init.md) for the init choice. The deferred items of [story 035](../crates/neoc/requirements/stories/035-publish-a-native-package.md) that install needs. neocloud [design 002](../crates/neocloud/requirements/designs/002-control-api-and-mcp.md) for the install route and [design 009](../crates/neocloud/requirements/designs/009-command-line-and-node-settings.md) for `run`.
+- **Stories and guides.** One story per feature under the IDs above, listed in both indexes, with scenarios in each runner's home afterwards. Revise [`_docs/packages`](../_docs/packages/neoc.md) and [`_docs/native-modules`](../_docs/native-modules/neoc.md) with a dated journal entry for the Zig result.
 
-### WP2 — Package model, index and trust (enables neoc 040, neocloud 041 and 042; design 010, decision 042)
-Keep the four artifacts separate. Decide the index format, its pinned source, and who may update it. Record the expected native archive digest per target in the committed index and copy it into the lock. Verify the actual bytes against that digest, then check the target and ABI. A tag resolves to a pinned revision, and an untagged package pins a full commit. Use the prototype scenarios to guide the acceptance checks.
-**Done when:** G1 is closed.
+## Open decisions
 
-### WP3 — `neoc install` (neoc 040)
-- A clean project reaches `neoc run` with no hand-edited `.luaurc`, for `rc` and for Hyper v0.1.1 on each supported target.
-- Lock pinned versions and transitive dependencies. A second clean install from the same inputs gives the same lock. Feed the installed dependency closure, exact package identities and digests into the existing sealer. Check that it rejects an incomplete or inconsistent tree.
-- A fresh install fetches missing artifacts. `--locked` preserves the chosen versions and digests. `--offline` cuts off network access and names any missing artifact. Verify offline reinstall, build and run after caching or vendoring the complete locked inputs.
-- Preserve hand-written aliases. If an alias points elsewhere, report the alias, file and `--alias` option. Record managed aliases in the lock and update only those on upgrade.
-- Install reports the required grant for explicit operator or project-owner approval.
-- Verify clear errors for a wrong or missing target, a bad checksum, an incompatible ABI, and a native install on Windows.
+1. **Name lookup.** How a package name resolves to its source, kind and per-target artifacts, and how an app name resolves to the existing catalogue release source and asset pattern.
+2. **How the client uses sealing and admission.** Where the app's source comes from, and what the install API takes and returns. The client seals and the node admits, as decision 041 and design 009 set out.
+3. **A name shared by a package and an app.** How `neocloud install` chooses.
+4. **Zig.** Whether the loader's exports and ABI string can be implemented in Zig, possibly with a narrow shim. A blocker is a recorded result.
+5. **Skeleton location.** Where each runtime's skeleton and checklist live.
 
-### WP4 — Guided `neoc init` and the package generator (neoc 041, design 011)
-- Cover the new choices and documented `--kind` values. Record any changes to generated files in the requirements.
-- Rust scaffolds a Cargo project. Experimental Zig is offered as WP5 allows.
-- With no terminal, the current refusal text stays.
-- A generated Rust package builds with the current `neoc-module` and mlua workflow, passes `neoc module check`, and installs by name through a test index pointing to its local fixture artifact.
+## Sequence
 
-### WP5 — Experimental Zig template (neoc 043, decision 043)
-An actual project template the user wants, labelled experimental, with Rust as the supported path. Scope is one target, Linux x64, one pinned Zig version and one exact neoc release. The loader runs preflight on the exports and ABI string before opening a library ([`neoc-native`](../crates/neoc-native/src/lib.rs)). Check the pinned release’s actual Luau C exports, how the library reaches them, which symbols the existing loader requires, and whether a narrow, checked shim is needed. [Current host export configuration](../crates/neoc/build.rs)
-- Build twice from the generated project with the pinned toolchain and compare hashes. Ship the type definition. Check the library ABI, call it with a grant and verify denial without one. If the template advertises sealed neocloud compatibility, verify admission and the same grant behaviour on the supported target.
-- If the existing ABI is insufficient, write the concrete blocker and the decision in decision 043 *before* widening the ABI or advertising `--lang zig`. No other targets, Windows, or new ecosystem promise.
+neoc 040 comes first. The authoring slices of neoc 041, the `run` slice of neocloud 043 and neoc 044 can start independently. The published-package proof in neoc 041 waits for neoc 040. neocloud 041 reuses the neoc 040 resolver, and the installable-app proof in neocloud 043 waits for neocloud 041.
 
-### WP6 — Publish a neocloud app (neocloud 044, integrates with WP8)
-Use the ordinary release route in the [catalog README](../crates/neocloud/README.md#the-catalog-apps-from-release-archives), [decision 009](../crates/neocloud/requirements/decisions/009-install-from-release-archives.md) and [story 015](../crates/neocloud/requirements/stories/015-add-an-app-from-releases.md). The author archives the app directory with `neocloud.json` at its root, attaches it to a GitHub or GitLab release, and the asset pattern picks it. Write story 044 and its authoring steps from a clean `neocloud init` to a release another operator can add. Check the route with a release of the generated app, including a held release that asks for more modules ([decision 012](../crates/neocloud/requirements/decisions/012-hold-releases-that-ask-for-more.md)). Use the dependency-free app for this check. Catalogue support for a native-dependent sealed `.app.ntar` is a recorded compatibility gap, because [story 040](../crates/neocloud/requirements/stories/040-deploy-a-sealed-app.md) says release sync does not take one yet.
-**Done when:** an author follows the written steps from a clean `neocloud init` to a release that story 015's flow accepts, and the compatibility gap is recorded. WP8 checks the named install end to end through the CLI and the API.
-
-### WP7 — `neocloud run` (neocloud 043, independent of WP8)
-Reuse `dev`. Discover the app through its manifest, including a custom entry and the generated template layout. Report an error if several projects could match.
-- Prints local app and console URLs, streams logs and redeploys on a successful save.
-- A broken edit keeps the last healthy revision serving, prints the error and recovers on the next good save.
-- `.neocloud` data and revisions survive Ctrl-C and restart.
-- Prints which grants dev mode made and reports denied grants.
-- Verify `neocloud init`, `run`, edit and save independently before the install API is ready.
-
-### WP8 — `neocloud install` and the API (neocloud 041 and 042, design 012, after WP3 and G2)
-Use one command and one authenticated API for both neoc package kinds as app dependencies and for published apps. Reuse catalogue sources and sealed admission. App authors or a build worker seal dependencies before the serving node admits them.
-- **Published app.** The node installs from the release source as story 015 does, including an app published through WP6. Use `--as` to choose the app name. Return a conflict on a duplicate name unless the caller explicitly chose an update. Required modules are held for approval unless `--grant` names them.
-- **Dependency (`luau`, `native`) for an app.** The authoritative inputs are the app author's source (manifest, lock, files), because a deployed revision is immutable and content-addressed and a sealed archive cannot be edited without changing its digest. The flow is **plan** (resolved set, locked artifacts with target, digest and ABI, requested grants, the app's current revision and grants) then a **candidate** sealed by the author's client or a build worker, then **apply** through the existing admission. Apply names the plan's base revision and fails with a conflict if the live revision moved.
-- **Apply outcome.** Keep the prior revision serving until admission succeeds. Apply only explicitly approved grant changes and grant native libraries by file name. A failed apply preserves the project, revision and grants. Verified cache bytes can be shared by digest, while each sealed archive carries its own copy and receives app-specific grants.
-- **Open decision.** Decision 043 settles whether the caller plans and applies around its local seal, or a dedicated worker seals from registered source for a single API request. Both paths retain the same by-name outcome and plan and apply data. It also defines how an app name resolves to a release source and asset pattern, and how a name shared with a neoc package is disambiguated.
-- Resolve and fetch during installation or build. Load native libraries from their app-local sealed archive.
-- Integrate WP6 using a configured release lookup for its published fixture app. Install that app by name through the CLI and the API using fresh app names, then compare the outcomes.
-- Verify Luau and native dependencies through sealed app admission here. WP9 also verifies the native package contributor workflow.
-
-### WP9 — Contributor loop on a new fixture (neoc 042, with neocloud 041 for the consume side; needs WP3, and WP8 for the neocloud side)
-Publish a new native fixture from the template to the index, then install it by name in a clean neoc project and in a neocloud app, with grant denied then granted. This is the first point where the template's release-to-consumer path is exercised by name.
-
-### WP10 — In-tree module creation (neoc 044 and neocloud 045; separate workstream, after WP3 and WP8)
-This work contributes to the platform itself. Scaffold `@neoc/*` and `@neocloud/*` modules in this repository with crate and runtime registration, generated types and a feature file. For neocloud, test granted access, denied access and isolation between apps. Use [the repo’s crate checks](../AGENTS.md#short-change--test-loops). Write the requirements in this milestone and agree with the owner on when to implement them.
-
-## Cross-cutting acceptance
-
-- **Compatibility.** Verify existing `lute pkg install` projects, hand aliases, `neoc.json` allow lists and documented `--kind` values.
-- **Permissions.** Require an explicit grant by name to load a native library in neoc or neocloud.
-- **Reproducibility.** Compare locks from two clean installs and compare `.app.ntar` bytes from two builds of the same inputs.
-- **Rollback.** Interrupt `neoc install` after staging. Verify that the previous manifest, lock, hand-written `.luaurc`, active aliases and installed package files still work. A failed neocloud apply preserves the live revision and grants.
-- **Docs.** Record settled findings in dated `_docs` journal entries and update the affected guides.
-
-## Gates
-
-| Gate | Question | Settled by |
-| --- | --- | --- |
-| G0 | Are the requirements consistent enough to code? | Passing link check, the story-level features, and resolved requirement conflicts. Scenarios follow per work package. |
-| G1 | Do the index and lock capture the required identities and digests? | A fixture demonstrates the full dependency closure and digest match. Offline rebuild and a tamper refusal are runtime checks in WP3. |
-| G2 | Is the neocloud target, adapter and build contract settled? | Decision 043, before WP8 code and before end-to-end signoff |
-| G3 | What happens to Zig? | WP5 checks pass, or the blocker and decision are recorded |
-| Ready | May the pull request leave draft? | Below |
-
-**Ready for review** requires the following evidence.
-- Every [feature](#features) delivered in this milestone has executable scenarios that pass, with no skipped or undefined steps. Any feature not delivered has an owner-agreed deferral or blocker recorded.
-- WP3, WP4, WP6 and WP7 acceptance.
-- Matching results from the WP8 CLI and API for `luau` and `native` dependencies and for published apps.
-- The final clean demonstration after WP6, WP7 and WP8, with the separate sealed dependency checks in WP8 and WP9.
-- A Rust fixture through the WP9 contributor loop, plus the checked experimental Zig template. A Zig blocker requires a documented decision with the owner before readiness.
-- WP10 requirements and either implementation evidence or an agreed deferral.
-
-## Handover
-
-One branch, `plan/package-management-and-creation`, one draft pull request against `main`. The first slice is this file and the story-level features, with no implementation or publishing in it. Later commits name their work package. Update this file's status as evidence arrives and keep decisions as dated records. Delegation, build and review follow [AGENTS.md](../AGENTS.md#plan-build-review).
+One branch, `plan/package-management-and-creation`, one draft pull request against `main`. This file and the five feature files are the whole of it. Later slices name their feature and update this file as evidence arrives.

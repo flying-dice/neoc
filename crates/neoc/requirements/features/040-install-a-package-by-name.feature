@@ -1,8 +1,6 @@
 # Draft plan: ../../../../plans/package-management-and-creation.md
-# Native packages install on Linux x64, Linux arm64 and macOS arm64; on Windows only Luau packages do.
 
 Feature: Install a package by name
-  As an app developer
-  I want to install a Luau or native package by its name
-  and reproduce the same locked dependencies on another supported machine
-  So that I can run what I tested without hand-editing aliases or paths
+  As a neoc developer
+  I want neoc install <name> to add a Luau or native package to my project and write its .luaurc alias
+  So that I can require the package straight away
