@@ -216,3 +216,43 @@ fn the_entry_budget_applies_to_the_combined_graph_before_it_is_committed() {
     assert!(error.contains("dependency graph exceeds"), "{error}");
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn incompatible_existing_project_paths_are_preserved() {
+    for (path, content, expected) in [
+        (".luaurc", vec![0xff], ".luaurc"),
+        (".luaurc", vec![b' '; 256 * 1024 + 1], "at most 256 KiB"),
+        ("Packages", b"mine".to_vec(), "project-local directory"),
+        (
+            ".neoc-install.lock/mine",
+            b"mine".to_vec(),
+            "expected a regular",
+        ),
+        ("Packages/colour@v1", b"mine".to_vec(), "different contents"),
+        (
+            "Packages/colour@v1/src/extra.luau",
+            b"mine".to_vec(),
+            "different contents",
+        ),
+        (
+            "Packages/colour@v1/renamed.luau",
+            b"mine".to_vec(),
+            "different contents",
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let staged = tempfile::tempdir().unwrap();
+        let original = root.path().join(path);
+        fs::create_dir_all(original.parent().unwrap()).unwrap();
+        fs::write(&original, &content).unwrap();
+        if path.ends_with("extra.luau") {
+            fs::write(original.with_file_name("init.luau"), "return true").unwrap();
+        }
+        stage_package(staged.path());
+        let error = project::commit(root.path(), staged.path(), &resolution()).unwrap_err();
+        assert!(error.contains(expected), "{path}: {error}");
+        assert_eq!(fs::read(original).unwrap(), content);
+        assert!(!root.path().join("loom.config.luau").exists());
+        assert!(staged.path().join(FOLDER).is_dir());
+    }
+}

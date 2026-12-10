@@ -9,7 +9,10 @@ pub(super) use fixtures::Releases;
 use fixtures::{native_archive, native_routes, zip};
 
 fn serve(cli: &mut Cli, routes: BTreeMap<String, Vec<u8>>) {
-    let server = Releases::new(routes);
+    configure_host(cli, Releases::new(routes));
+}
+
+fn configure_host(cli: &mut Cli, server: Releases) {
     let url = server.url();
     cli.env.push(("NEOC_GITHUB_API_URL".into(), url.clone()));
     cli.env.push(("NEOC_GITHUB_URL".into(), url));
@@ -226,4 +229,121 @@ fn greeting_release(cli: &mut Cli) {
         ]),
     );
     serve(cli, routes);
+}
+#[given(regex = r"^a native release with (.+)$")]
+fn damaged_native(cli: &mut Cli, defect: String) {
+    serve(cli, fixtures::damaged_native(&defect));
+}
+#[given(regex = r"^the project contains (.+)$")]
+fn project_obstacle(cli: &mut Cli, obstacle: String) {
+    let work = cli.work();
+    let pigment = work.join("Packages/pigment@one");
+    match obstacle.as_str() {
+        "an invalid UTF-8 alias file" => fs::write(work.join(".luaurc"), [0xff]).unwrap(),
+        "an oversized alias file" => {
+            fs::write(work.join(".luaurc"), vec![b' '; 256 * 1024 + 1]).unwrap()
+        }
+        "a directory at the lock path" => {
+            let lock = work.join(".neoc-install.lock");
+            fs::create_dir(&lock).unwrap();
+            fs::write(lock.join("mine"), "my file").unwrap();
+        }
+        "a file at the Packages path" => fs::write(work.join("Packages"), "my file").unwrap(),
+        "a file at the dependency path" => {
+            fs::create_dir(work.join("Packages")).unwrap();
+            fs::write(pigment, "my file").unwrap();
+        }
+        "an extra installed source file" | "a renamed installed entry" => {
+            fs::create_dir_all(&pigment).unwrap();
+            if obstacle == "an extra installed source file" {
+                fs::write(pigment.join("init.luau"), "return 'ultramarine'").unwrap();
+                fs::write(pigment.join("extra.luau"), "return 42").unwrap();
+            } else {
+                fs::write(pigment.join("renamed.luau"), "return 'ultramarine'").unwrap();
+            }
+        }
+        "an alias pointing elsewhere" => {
+            fs::write(work.join(".luaurc"), r#"{"aliases":{"PAINT":"./mine"}}"#).unwrap()
+        }
+        "a different declared source" => {
+            fs::create_dir_all(work.join("Packages/paint@my-pin")).unwrap();
+            fs::write(work.join("loom.config.luau"),
+                "return {package={name='app',dependencies={paint={rev='my-pin',source='https://github.com/other/paint',sourceKind='github'}}}}").unwrap();
+        }
+        other => panic!("unknown project fixture: {other}"),
+    }
+}
+#[given("a source release named std")]
+fn std_release(cli: &mut Cli) {
+    serve(
+        cli,
+        BTreeMap::from([(
+            "/example/std/archive/v1.zip".into(),
+            zip(&[("init.luau", "return 'installed'")]),
+        )]),
+    );
+}
+
+#[given(regex = r"^a drawing package with (.+)$")]
+fn drawing_graph(cli: &mut Cli, problem: String) {
+    let pigment =
+        "name='pigment',sourceKind='github',source='https://github.com/example/pigment',rev='v1'";
+    let deps = match problem.as_str() {
+        "two sources sharing one install folder" => format!(
+            "first={{{pigment}}}, second={{{}}}",
+            pigment.replace("example/pigment", "other/pigment")
+        ),
+        "a dependency shadowing its root alias" => format!("Drawing={{{pigment}}}"),
+        "too many files across its releases" => format!("pigment={{{pigment}}}"),
+        other => panic!("unknown graph fixture: {other}"),
+    };
+    let drawing = format!("return {{package={{name='drawing',dependencies={{{deps}}}}}}}");
+    let mut routes = BTreeMap::from([
+        (
+            "/example/drawing/archive/v1.zip".into(),
+            zip(&[("loom.config.luau", &drawing), ("init.luau", "return {}")]),
+        ),
+        (
+            "/other/pigment/archive/v1.zip".into(),
+            zip(&[("init.luau", "return 'blue'")]),
+        ),
+    ]);
+    let pigment = if problem == "too many files across its releases" {
+        let names = (0..neoc_package::MAX_ENTRIES - 1)
+            .map(|n| format!("colour{n}.luau"))
+            .collect::<Vec<_>>();
+        let files = names
+            .iter()
+            .map(|name| (name.as_str(), "return {}"))
+            .collect::<Vec<_>>();
+        zip(&files)
+    } else {
+        zip(&[("init.luau", "return 'red'")])
+    };
+    routes.insert("/example/pigment/archive/v1.zip".into(), pigment);
+    serve(cli, routes);
+}
+#[given("a pinned source archive transfer is interrupted")]
+fn interrupted_download(cli: &mut Cli) {
+    let path = "/example/tool/archive/v1.zip".to_owned();
+    let server = Releases::serve(
+        BTreeMap::from([(path.clone(), b"partial".to_vec())]),
+        Some(path),
+    );
+    configure_host(cli, server);
+}
+
+#[given("a release for the native module libcolour")]
+fn libcolour_release(cli: &mut Cli) {
+    let name = "libcolour";
+    let triple = "x86_64-unknown-linux-gnu";
+    let library = objects::elf_with(
+        0x3e,
+        &["libc.so.6"],
+        Some(neoc_abi::ABI),
+        &["neoc_module_abi", "luaopen_libcolour"],
+    );
+    let archive = native_archive(name, triple, "so", library);
+    let digest = neoc_package::ntar::sha256_hex(&archive);
+    serve(cli, native_routes(name, triple, archive, &digest));
 }

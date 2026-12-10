@@ -162,25 +162,27 @@ fn a_source_pin_without_release_metadata_installs_its_src_entry_and_literal_depe
 fn a_prebuilt_dependency_is_installed_at_its_loom_name_with_the_native_library_entry() {
     let target = Target::LinuxX64;
     let triple = "x86_64-unknown-linux-gnu";
-    let module = objects::elf_with(
-        0x3e,
-        &["libc.so.6"],
-        Some(neoc_abi::ABI),
-        &["neoc_module_abi", "luaopen_colour"],
-    );
-    let archive = fixtures::native_archive("colour", triple, "so", module.clone());
-    let checksum = neoc_package::ntar::sha256_hex(&archive);
-    let (_server, host) = release_host(fixtures::native_routes(
-        "colour", triple, archive, &checksum,
-    ));
-    let pkg = host
-        .download("example/colour", Some("v1.2.3"), Some("drawing"), target)
-        .unwrap();
-    assert_eq!(pkg.name, "drawing");
-    assert_eq!(pkg.entry, "/native/linux_x64/colour");
-    assert_eq!(pkg.files["native/linux_x64/colour.so"], module);
-    assert!(pkg.files.contains_key("types/colour.d.luau"));
-    assert!(pkg.children.is_empty());
+    for (name, stem) in [("colour", "colour"), ("libcolour", "liblibcolour")] {
+        let module = objects::elf_with(
+            0x3e,
+            &["libc.so.6"],
+            Some(neoc_abi::ABI),
+            &["neoc_module_abi", &format!("luaopen_{name}")],
+        );
+        let archive = fixtures::native_archive(name, triple, "so", module.clone());
+        let checksum = neoc_package::ntar::sha256_hex(&archive);
+        let (_server, host) =
+            release_host(fixtures::native_routes(name, triple, archive, &checksum));
+        let repo = format!("example/{name}");
+        let pkg = host
+            .download(&repo, Some("v1.2.3"), Some("drawing"), target)
+            .unwrap();
+        assert_eq!(pkg.name, "drawing");
+        assert_eq!(pkg.entry, format!("/native/linux_x64/{stem}"));
+        assert_eq!(pkg.files[&format!("native/linux_x64/{stem}.so")], module);
+        assert!(pkg.files.contains_key(&format!("types/{name}.d.luau")));
+        assert!(pkg.children.is_empty());
+    }
 }
 
 #[test]
@@ -192,6 +194,12 @@ fn missing_releases_mismatched_tags_and_incomplete_source_downloads_name_the_fai
         (Some("v3"), "release tags/v3"),
         (Some("main"), "expected a source zip"),
         (Some("binary"), "publish a native release"),
+        (Some("corrupt"), "team/tool@corrupt"),
+        (Some("syntax"), "loom.config.luau"),
+        (Some("shape"), "loom.config.luau"),
+        (Some("local"), "unsupported source kind"),
+        (Some("other-host"), "needs a public GitHub source"),
+        (Some("invalid-alias"), "invalid repository, package name"),
     ] {
         let error = host
             .download("team/tool", pin, None, Target::LinuxX64)
@@ -301,5 +309,114 @@ fn native_selection_requires_one_archive_of_the_requested_version_and_its_own_ch
             .collect::<Vec<_>>();
         let error = host.native(source.clone(), &assets, target).err().unwrap();
         assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn release_metadata_and_published_files_must_describe_one_usable_native_library() {
+    for (defect, target, expected) in [
+        (
+            "only a health report",
+            Target::LinuxArm64,
+            "expected one native archive",
+        ),
+        (
+            "only a checksum",
+            Target::MacosArm64,
+            "expected one native archive",
+        ),
+        (
+            "no published checksum",
+            Target::LinuxX64,
+            "missing neoc-colour",
+        ),
+        (
+            "a stale checksum",
+            Target::LinuxX64,
+            "checksum does not match",
+        ),
+        (
+            "an oversized checksum",
+            Target::LinuxX64,
+            "download exceeds 4096 bytes",
+        ),
+        (
+            "another archive's digest",
+            Target::LinuxX64,
+            "expected one sha256 naming",
+        ),
+        (
+            "an uncompressed archive",
+            Target::LinuxX64,
+            "expected a gzip archive",
+        ),
+        ("a truncated archive", Target::LinuxX64, "tar.gz"),
+        ("an unreadable manifest", Target::LinuxX64, "manifest.json"),
+        (
+            "a stale release manifest",
+            Target::LinuxX64,
+            "contents disagree",
+        ),
+        (
+            "an absent library",
+            Target::LinuxX64,
+            "missing neoc-colour.so",
+        ),
+        (
+            "a text library",
+            Target::LinuxX64,
+            "binary is not a native library",
+        ),
+    ] {
+        let (_server, host) = release_host(fixtures::damaged_native(defect));
+        let error = host
+            .download("example/colour", Some("v1.2.3"), None, target)
+            .err()
+            .unwrap();
+        assert!(error.contains(expected), "{defect}: {error}");
+    }
+}
+
+#[test]
+fn interrupted_archive_transfers_identify_the_download_to_retry() {
+    let path = "/example/ink/archive/v1.zip".to_owned();
+    let server = fixtures::Releases::serve(
+        BTreeMap::from([(path.clone(), b"partial".to_vec())]),
+        Some(path.clone()),
+    );
+    let mut github = Github::new().unwrap();
+    github.api = ReleaseApi::Override(server.url());
+    github.web = server.url();
+    let error = github
+        .download("example/ink", Some("v1"), None, Target::LinuxX64)
+        .err()
+        .unwrap();
+    assert!(error.contains(&path), "{error}");
+}
+
+#[test]
+fn editor_dependencies_select_the_pinned_tree_for_both_release_and_development_scaffolds() {
+    let development = fixtures::zip(&[
+        ("README.md", "workspace root"),
+        ("tooling/neoc-types/types/neoc/task.d.luau", "return {}"),
+    ]);
+    let released = fixtures::zip(&[("neoc/task.d.luau", "return {}")]);
+    let (_server, host) = release_host(BTreeMap::from([
+        ("/flying-dice/neoc/archive/abc123.zip".into(), development),
+        ("/flying-dice/neoc/archive/types-v1.zip".into(), released),
+    ]));
+    for (rev, path) in [
+        ("abc123", "tooling/neoc-types/types/neoc/task.d.luau"),
+        ("types-v1", "neoc/task.d.luau"),
+    ] {
+        let package = host
+            .download(
+                "flying-dice/neoc",
+                Some(rev),
+                Some("neoc-types"),
+                Target::LinuxX64,
+            )
+            .unwrap();
+        assert_eq!(package.files.keys().collect::<Vec<_>>(), [path]);
     }
 }

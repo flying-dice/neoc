@@ -18,6 +18,11 @@ impl Releases {
     }
 
     pub(crate) fn new(routes: BTreeMap<String, Vec<u8>>) -> Self {
+        Self::serve(routes, None)
+    }
+
+    /// Close the selected HTTP response before its advertised body has finished transferring.
+    pub(crate) fn serve(routes: BTreeMap<String, Vec<u8>>, interrupted: Option<String>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let server = std::thread::spawn(move || {
@@ -51,7 +56,7 @@ impl Releases {
                 write!(
                     socket,
                     "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
+                    body.len() + usize::from(interrupted.as_deref() == Some(path))
                 )
                 .unwrap();
                 socket.write_all(body).unwrap();
@@ -88,15 +93,19 @@ pub(crate) fn native_archive(name: &str, triple: &str, ext: &str, module: Vec<u8
     let library = format!("neoc-{name}.{ext}");
     let types = format!("types/{name}.d.luau");
     let manifest = serde_json::json!({"name":name,"version":"1.2.3","target":triple,"abi":neoc_abi::ABI,"library":library,"types":types});
+    tar_gz(&[
+        (library.as_str(), module),
+        ("manifest.json", manifest.to_string().into_bytes()),
+        (types.as_str(), b"return {}".to_vec()),
+    ])
+}
+
+fn tar_gz(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
         Vec::new(),
         flate2::Compression::fast(),
     ));
-    for (path, data) in [
-        (library.as_str(), module),
-        ("manifest.json", manifest.to_string().into_bytes()),
-        (types.as_str(), b"return {}".to_vec()),
-    ] {
+    for (path, data) in files {
         let mut header = tar::Header::new_gnu();
         header.set_size(data.len() as u64);
         header.set_mode(0o644);
@@ -130,7 +139,7 @@ pub(crate) fn native_routes(
 }
 
 pub(crate) fn incomplete() -> BTreeMap<String, Vec<u8>> {
-    BTreeMap::from([
+    let mut routes = BTreeMap::from([
         (
             "/repos/team/tool/releases/tags/v1".into(),
             br#"{"tag_name":"v2","assets":[]}"#.to_vec(),
@@ -144,5 +153,102 @@ pub(crate) fn incomplete() -> BTreeMap<String, Vec<u8>> {
             "/team/tool/archive/binary.zip".into(),
             zip(&[("module.so", "invalid binary")]),
         ),
-    ])
+    ]);
+    routes.insert(
+        "/team/tool/archive/corrupt.zip".into(),
+        b"PK\x03\x04".to_vec(),
+    );
+    for (pin, manifest) in [
+        ("syntax", "return { unfinished ="),
+        ("shape", "return {package={dependencies={}}}"),
+        (
+            "local",
+            "return {package={name='tool',dependencies={ink={sourceKind='local',source='./ink',rev='v1'}}}}",
+        ),
+        (
+            "other-host",
+            "return {package={name='tool',dependencies={ink={sourceKind='github',source='https://example.org/team/ink',rev='v1'}}}}",
+        ),
+        (
+            "invalid-alias",
+            "return {package={name='tool',dependencies={['ink colour']={sourceKind='github',source='https://github.com/team/ink',rev='v1'}}}}",
+        ),
+    ] {
+        routes.insert(
+            format!("/team/tool/archive/{pin}.zip"),
+            zip(&[("loom.config.luau", manifest)]),
+        );
+    }
+    routes
+}
+pub(crate) fn damaged_native(defect: &str) -> BTreeMap<String, Vec<u8>> {
+    const TRIPLE: &str = "x86_64-unknown-linux-gnu";
+    const BASE: &str = "neoc-colour-1.2.3-x86_64-unknown-linux-gnu.tar.gz";
+    let metadata = "/repos/example/colour/releases/tags/v1.2.3";
+    let checksum = format!("/example/colour/releases/download/v1.2.3/{BASE}.sha256");
+    let manifest = serde_json::json!({"name":"colour","version":"1.2.3","target":TRIPLE,
+        "abi":neoc_abi::ABI,"library":"neoc-colour.so","types":"types/colour.d.luau"});
+    let mut files = [
+        ("manifest.json", manifest.to_string().into_bytes()),
+        ("neoc-colour.so", b"this file is text".to_vec()),
+        ("types/colour.d.luau", b"return {}".to_vec()),
+    ];
+    let bytes = match defect {
+        "an uncompressed archive" => b"uncompressed".to_vec(),
+        "a truncated archive" => vec![0x1f, 0x8b, 0x08],
+        _ => {
+            match defect {
+                "an unreadable manifest" => files[0].1 = b"{".to_vec(),
+                "a stale release manifest" => {
+                    let mut stale = manifest;
+                    stale["version"] = "1.2.2".into();
+                    files[0].1 = stale.to_string().into_bytes();
+                }
+                "an absent library" => files[1].0 = "README.txt",
+                _ => {}
+            }
+            tar_gz(&files)
+        }
+    };
+    let digest = neoc_package::ntar::sha256_hex(&bytes);
+    let mut routes = native_routes("colour", TRIPLE, bytes, &digest);
+    let assets = match defect {
+        "only a health report" => Some(vec!["neoc-health-v1.json".to_owned()]),
+        "only a checksum" => Some(vec![format!("{BASE}.sha256")]),
+        "no published checksum" => Some(vec![BASE.to_owned()]),
+        "an invalid library name" => Some(vec![BASE.replace("colour", "3colour")]),
+        "an oversized checksum" => {
+            routes.insert(checksum, vec![b' '; 4097]);
+            None
+        }
+        "a stale checksum" => {
+            routes.insert(checksum, format!("{}  {BASE}", "0".repeat(64)).into_bytes());
+            None
+        }
+        "another archive's digest" => {
+            routes.insert(checksum, format!("{digest}  another.tar.gz").into_bytes());
+            None
+        }
+        "a Linux archive"
+        | "an uncompressed archive"
+        | "a truncated archive"
+        | "an unreadable manifest"
+        | "a stale release manifest"
+        | "an absent library"
+        | "a text library" => None,
+        other => panic!("unknown release fixture: {other}"),
+    };
+    if let Some(assets) = assets {
+        let assets = assets
+            .into_iter()
+            .map(|name| serde_json::json!({"name":name}))
+            .collect::<Vec<_>>();
+        routes.insert(
+            metadata.into(),
+            serde_json::json!({"tag_name":"v1.2.3","assets":assets})
+                .to_string()
+                .into_bytes(),
+        );
+    }
+    routes
 }
