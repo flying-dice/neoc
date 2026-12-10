@@ -10,6 +10,8 @@ neoc build
 
 This installs the package and its dependencies under `Packages/`, records the direct dependency in `loom.config.luau`, and adds aliases to `.luaurc`. Existing aliases keep their meaning. The direct alias comes from the Luau package's name or the native library's name. For this release use `require("@FlipbookBatteries/src/find")`. Its Lute dependency remains accessible at `./Packages/Lute@v1.0.0`. The built-in runtime namespaces keep their existing meaning. [Named installation](log/2026-12-10-install-before-sealing.md)
 
+An existing Loom dependency can keep its GitHub clone URL spelling, including a trailing `.git/` and differences in owner or repository case. If installation finds a shared package directory whose contents differ, it reports the conflict before changing the project. [Installer retry and rollback](log/2026-12-10-reuse-existing-package-pins.md)
+
 The short names `FlipbookBatteries` and `hyper` select FlipbookBatteries v0.9.0 and flying-dice/neoc-vnd-hyper v0.1.1. For other packages, use `owner/repository[@version]`. For a native package, pass `--target linux_x64`, `linux_arm64` or `macos_arm64` when sealing for a different platform. Installing grants nothing.
 
 When a project already uses `.config.luau` for its Luau settings, installation adds the new aliases to that active configuration so its existing aliases continue to resolve.

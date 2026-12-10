@@ -18,10 +18,10 @@ As a native module author, I want to publish my module once with a binary for ea
 7. A Luau package that depends on a native package names it as a dependency; installing it brings the native package in, and the Luau package ships no binaries.
 8. The package's README gives its named install command and library grant. The existing manual procedure also works. Named installation verifies release archives and writes aliases as specified by [story 040](040-install-a-package-by-name.md).
 
-**Status today:** not met.
+**Status today:** The GitHub release and named-install path has acceptance coverage. Criteria 1 and 5 remain deferred for the pinned Lute installer.
 
 - **8, manual steps:** simd_json's README documents fetching the library. Named installation and grants are covered in the [native module guide](../../../../_docs/native-modules/neoc.md). [Manual consumer CI](https://github.com/flying-dice/neoc-rc/pull/1)
-- **7 holds for installing source:** Loom installs neoc-rc's dependency on simd_json, and neoc-rc ships no binaries. Loom installs simd_json's Rust source too, which is unused.
+- **7, transitive native dependencies:** A clean consumer installs a source-only Luau package that declares a native dependency, then runs offline. The first run is refused and a run with the native library grant succeeds. [CLI acceptance scenario](../../features/040-install-a-package-by-name.feature)
 - **3 is met** by simd_json's v0.1.0 release: four per-target archives, each with its `.sha256`.
 - **2:** the Python prototype in [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) demonstrates it against its own local artifact host (transcript steps 0 and 1). Its Mach-O linkage check is not written, and the current native release workflow checks target format, architecture, ABI, exports and system linkage with `neoc module check --for-release` before packaging.
 - **4 is met for GitHub Releases.** The release job refuses replacement, and the author command refuses a tag already assigned to another commit. [Release contract tests](../../../../scripts/native-module-release-health.test.py)
