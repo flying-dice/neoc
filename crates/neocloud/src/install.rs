@@ -1,11 +1,14 @@
 //! Install a configured app release, or use the standalone package tools on the client and send the sealed revision.
 #![allow(clippy::print_stdout)]
 
+#[cfg(test)]
+mod tests;
+
 use crate::client::Client;
 use anyhow::{Context as _, bail};
 use neoc_package::ntar::Target;
 use serde_json::json;
-use std::{ffi::OsString, path::Path, process::Command};
+use std::{ffi::OsStr, path::Path, process::Command};
 
 pub async fn run(client: &Client, name: &str, app: Option<&str>, dir: Option<&Path>) -> anyhow::Result<()> {
     let result = if let Some(app) = app {
@@ -18,7 +21,8 @@ pub async fn run(client: &Client, name: &str, app: Option<&str>, dir: Option<&Pa
         let dir =
             dir.unwrap_or(Path::new(".")).canonicalize().context("locating the app source directory")?;
         let package = name.to_owned();
-        let bytes = tokio::task::spawn_blocking(move || seal(&dir, &package, target)).await??;
+        let neoc = std::env::var_os("NEOC_BIN").unwrap_or_else(|| "neoc".into());
+        let bytes = tokio::task::spawn_blocking(move || seal(&dir, &package, target, &neoc)).await??;
         client.install_package(app, name, bytes).await?
     } else {
         client.send("POST", "/api/installs", Some(json!({"name": name}))).await?
@@ -27,8 +31,7 @@ pub async fn run(client: &Client, name: &str, app: Option<&str>, dir: Option<&Pa
     Ok(())
 }
 
-fn seal(project: &Path, name: &str, target: Target) -> anyhow::Result<Vec<u8>> {
-    let neoc = std::env::var_os("NEOC_BIN").unwrap_or_else(|| OsString::from("neoc"));
+fn seal(project: &Path, name: &str, target: Target, neoc: &OsStr) -> anyhow::Result<Vec<u8>> {
     let output = tempfile::tempdir()?;
     let command = |command: &mut Command| -> anyhow::Result<()> {
         let status = command
@@ -40,8 +43,8 @@ fn seal(project: &Path, name: &str, target: Target) -> anyhow::Result<Vec<u8>> {
         }
         Ok(())
     };
-    command(Command::new(&neoc).args(["install", "--target", target.as_str(), "--", name]))?;
-    command(Command::new(&neoc).args(["build", "--target", target.as_str(), "--out"]).arg(output.path()))?;
+    command(Command::new(neoc).args(["install", "--target", target.as_str(), "--", name]))?;
+    command(Command::new(neoc).args(["build", "--target", target.as_str(), "--out"]).arg(output.path()))?;
     // A fresh output directory and exactly one target identify the newly built archive.
     let mut files = output.path().read_dir()?;
     let archive = files.next().transpose()?.context("neoc build produced no archive")?.path();

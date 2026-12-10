@@ -1,4 +1,7 @@
 //! GitHub's tagged source archives and the native-module-release asset contract.
+#[cfg(test)]
+mod tests;
+
 use super::{Files, component};
 use crate::manifest;
 use neoc_package::ntar::sha256_hex;

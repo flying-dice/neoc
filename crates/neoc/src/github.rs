@@ -1,4 +1,7 @@
 //! GitHub author commands. Only committed source is shared. The native workflow owns the release assets.
+#[cfg(test)]
+mod tests;
+
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 

@@ -1,4 +1,7 @@
 //! Resolve packages into a temporary directory before exposing any dependency or changing project configuration.
+#[cfg(test)]
+mod tests;
+
 mod project;
 mod source;
 pub(crate) use project::luau_settings;
