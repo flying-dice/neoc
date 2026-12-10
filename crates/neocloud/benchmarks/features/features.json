@@ -619,11 +619,6 @@
     }
   },
   "gaps": {
-    "neoc/041/3": {
-      "kind": "external-release-workflow",
-      "reason": "The end-to-end GitHub publish fixture follows the workflow and target decisions. The draft exercises command discovery separately.",
-      "document": "plans/package-management-and-creation.md"
-    },
     "neoc/028/1": {
       "kind": "external-release-assets",
       "reason": "The binaries, SHA256SUMS and neoc-module-abi.txt are assets of a tagged GitHub release, produced by .github/workflows/release.yml."
@@ -734,9 +729,6 @@
     }
   },
   "partial_specs": {
-    "neoc/041/1": "The draft exercises existing Luau and Rust project flags. The interactive kind choice is checked when its prompt is implemented.",
-    "neoc/040/2": "The initial native scenario runs on Linux. Add the unsupported-target check with the native installer.",
-    "neocloud/041/3": "The draft checks that a failed dependency lookup preserves the running app. A successful Luau or native dependency install and sealed admission follow the client and source decisions.",
     "neoc/015/5": "Extraction and use of an embedded native library are timed. The stale-ABI startup case is skipped by the executable fixture.",
     "neoc/017/10": "The diagnostic suite measures errors reproducible with user input. Its engine-startup E0003 case is skipped because the black-box fixture cannot trigger it.",
     "neoc/024/6": "The suite times interrupt handling when the script waits for signals. A script that never waits is a recorded expected failure.",

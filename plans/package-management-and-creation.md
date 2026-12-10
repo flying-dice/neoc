@@ -1,12 +1,12 @@
 # Package management and creation
 
-**Planning draft, 10 December 2026.** Requirements and then acceptance scenarios come before code. Names, flags and API shapes marked provisional are for the owner to settle.
+**Implementation record, 10 December 2026.** The table below preserves the starting point and acceptance bar for the five workflows. The [implementation decisions](#implementation-decisions) record their public interfaces.
 
 **Intent.** Before Beta, give developers one stable way to install, create, publish and contribute packages and modules. Five features carry it. The product `features/` folders hold the executable BDD scenarios, with linked acceptance criteria under `requirements/stories/`. [Planning and build rules](../AGENTS.md#plan-build-review)
 
 ## Features
 
-| Feature | Intent | Shipped today | Smallest increments | Done when |
+| Feature | Intent | Starting point | Implementation increments | Done when |
 | --- | --- | --- | --- | --- |
 | [neoc 040 Install a package by name](../crates/neoc/features/040-install-a-package-by-name.feature) | One command installs a Luau or native package. | `lute pkg install` plus hand aliases ([story 038](../crates/neoc/requirements/stories/038-install-a-published-luau-package.md), [design 009](../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md)). A native package is a per-target archive with a `.sha256`, fetched by README steps ([story 035](../crates/neoc/requirements/stories/035-publish-a-native-package.md), [guide](../_docs/native-modules/neoc.md)). `neoc build` seals aliases, packages and libraries ([`ntar.rs`](../crates/neoc/src/ntar.rs)) and the loader checks the ABI ([`neoc-native`](../crates/neoc-native/src/lib.rs)). | (1) `neoc install <name>` for a Luau package resolves the name, records the dependency in the existing manifest, installs the files and writes the `.luaurc` alias. (2) The same for a native package, which also fetches this target's archive, verifies its checksum and ABI and places the library where the alias points. The install method is an implementation choice. | From an empty project, one Luau and one native install are followed by `neoc run`, and `neoc build` seals the result, on each supported target. Hand-written aliases and existing projects keep working. |
 | [neoc 041 Author a package](../crates/neoc/features/041-author-a-package.feature) | An npm-like author journey. Start any package kind from `neoc init`, share it to GitHub and publish an installable version, using the public template for native packages. | `neoc init` writes `app`, `luau-lib`, `rust-lib` and `app-rust` ([design 003](../crates/neoc/requirements/designs/003-neoc-init.md), [story 012](../crates/neoc/requirements/stories/012-start-a-project.md), [decision 013](../crates/neoc/requirements/decisions/013-offer-four-project-kinds.md)). The native contract is [design 004](../crates/neoc/requirements/designs/004-native-module-contract.md) and [`neoc-module`](../crates/neoc-module/README.md). The [public template](https://github.com/flying-dice/neoc-module-template), the module kit and [`native-module-release.yml`](../.github/workflows/native-module-release.yml) are the release path. On a `v<version>` tag the workflow publishes per-target archives to the GitHub Release with their checksums. Each archive contains the library, its manifest and types. A Luau package installs from a tagged source revision ([story 038](../crates/neoc/requirements/stories/038-install-a-published-luau-package.md)). | (1) `neoc init` asks Luau or native. A native choice generates the existing Rust Cargo project (today's `rust-lib`). Existing `--kind` values, including `app` and `app-rust`, keep working. (2) The public template and its docs follow the documented contract. (3) Provisional `neoc github share` puts the initialized project's source on the chosen GitHub repository and reuses an existing one. (4) Provisional `neoc github publish <version>` makes a versioned GitHub Release that neoc 040 installs by name, by driving the existing release conventions. | The Rust project builds, passes `neoc module check` and loads with a grant. A fresh Luau package and a fresh native package, each shared and published through the GitHub commands, install through the shared package installation proof of neoc 040. The native release carries validated binaries, checksums, manifests and types under the existing artifact contract. |
@@ -18,13 +18,14 @@ The in-tree feature lives under neoc and covers both runtimes. neocloud keeps it
 
 ## Commands and contracts
 
-| Defined by the product owner | Provisional |
+| Operation | Public interface |
 | --- | --- |
-| `neoc install <name>` and the `.luaurc` alias it writes. | Name and version syntax. |
-| `neoc init` offers Luau and native packages. The native option generates the existing Rust/Cargo project. | Prompt wording. |
-| GitHub-specific author commands live under `neoc github`. | Names `share` and `publish <version>`. Whether publish and release are one action or two. Authentication, version input and repository selection. |
-| `neocloud install <name>` and an authenticated API behind it. | Flags for the app, its name and grants. API route, payload and answer. |
-| `neocloud init`, then `neocloud dev` from the app's directory, both as they ship today. | None. |
+| Install a package in a project | `neoc install OWNER/REPO[@VERSION]` |
+| Create a package | `neoc init DIR` at a terminal, or `--kind luau-lib` / `--kind rust-lib` |
+| Share and publish | `neoc github share --repo OWNER/REPO`, then `neoc github publish VERSION` |
+| Install a catalogue release | `neocloud install NAME`, or JSON `{"name":"NAME"}` to `POST /api/installs` |
+| Add an app dependency | `neocloud install OWNER/REPO[@VERSION] --app APP [--dir DIR]` |
+| Develop locally | `neocloud init DIR`, then `neocloud dev` inside the generated directory |
 
 ## Audit of the first ten stories
 
@@ -43,15 +44,6 @@ The in-tree feature lives under neoc and covers both runtimes. neocloud keeps it
 
 The plan also leaves out performance claims, offline vendoring, byte-for-byte reproducibility, index governance, a neoc-owned registry and permission or UI redesign.
 
-## GitHub author commands
-
-GitHub is the first hosting integration. The package manifest, source and native artifacts keep their existing formats, and named installs use the same resolver across hosts.
-
-- `neoc github share` is the proposed command to put the project's source on the author's chosen GitHub repository. It can create a repository or use one the author selects.
-- `neoc github publish <version>` is the proposed command to make a versioned GitHub Release. The author-facing flow is the same for Luau and native packages. Each release identifies the tagged source revision. A native release also carries the compiled artifacts under the existing target, ABI, checksum, manifest and types contract. The release is ready when the validated archives and checksums are attached. The end-to-end check installs each released package by name through neoc 040.
-- **Native compilation.** The publish flow shells out to `cargo build --release` to compile the shared library. The neoc release flow handles version and tag selection, any commits or pushes, release creation and artifact uploads. The release design will choose the build location, target strategy and commit and push policy. The existing template workflow is a candidate for building release artifacts in CI.
-- The GitHub commands publish neoc packages without using `cargo publish` or publishing to crates.io.
-
 ## Implementation constraints
 
 These hold today and the work keeps them true.
@@ -64,25 +56,17 @@ These hold today and the work keeps them true.
 - **Existing projects.** `lute pkg install` projects, hand-written aliases, `neoc.json` allow lists and `neoc init --kind` values keep working. A failed `neoc install` leaves a working project working, and a failed `neocloud install` leaves the live revision serving.
 - **Seams.** Name lookup, CLI and API parity under the same authentication, targeting an app, sealing and deploy compatibility, and the existing permissions. One resolver serves both products.
 
-## Requirements to settle before code
+## Implementation decisions
 
-- **Conflict.** Update [decision 041](../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md) and the Aliases section of [design 009](../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md) to cover fetching and writing aliases at install time. The shipped sealer uses local installed inputs. Clarify how named install fits the locked-native-fetch allowance in [decision 023](../crates/neoc/requirements/decisions/023-neoc-works-offline-and-needs-no-toolchain.md), and preserve offline execution.
-- **Cargo exception.** Reconcile [decision 008](../crates/neoc/requirements/decisions/008-never-run-cargo.md) and [decision 023](../crates/neoc/requirements/decisions/023-neoc-works-offline-and-needs-no-toolchain.md) with an exception limited to the explicit native publish step. `neoc init`, `neoc run`, `neoc build` and `neoc install` keep their existing toolchain requirements.
-- **Publisher wording.** Clarify the scope of the GitHub commands against the deferred publisher work in [decision 041](../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md) (native package and Not done), the deferred-publisher notes in [design 009](../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md), and the deferred publisher notes in [story 035](../crates/neoc/requirements/stories/035-publish-a-native-package.md).
-- **Update.** [Story 012](../crates/neoc/requirements/stories/012-start-a-project.md) and [design 003](../crates/neoc/requirements/designs/003-neoc-init.md) for the init choice. The deferred items of [story 035](../crates/neoc/requirements/stories/035-publish-a-native-package.md) that install needs. neocloud [design 002](../crates/neocloud/requirements/designs/002-control-api-and-mcp.md) for the install route.
-- **Stories and guides.** One story per feature under the IDs above, listed in both indexes, with scenarios in each runner's home afterwards. Revise [`_docs/packages`](../_docs/packages/neoc.md) and [`_docs/native-modules`](../_docs/native-modules/neoc.md).
-
-## Open decisions
-
-1. **Name lookup.** How a package name resolves to its source, kind and per-target artifacts, and how an app name resolves to the existing catalogue release source and asset pattern.
-2. **How the client uses sealing and admission.** Where the app's source comes from, and what the install API takes and returns. The client seals and the node admits, as decision 041 and design 009 set out.
-3. **A name shared by a package and an app.** How `neocloud install` chooses.
-4. **Skeleton location.** Where each runtime's skeleton and checklist live.
-5. **GitHub command shape.** Whether publish and release stay one versioned action, the final command names, how the author authenticates, whether the integration calls GitHub through its CLI or API, how the version is supplied and agrees with the manifest and tag, and how the repository is selected.
+1. **Name lookup.** A public GitHub repository identifies a package. A version selects its tag, and an unversioned repository uses its latest release. The short fixture names `FlipbookBatteries` and `hyper` have pinned resolutions. The native release contract supplies the library, types, target and checksum. [Standalone install contract](../crates/neoc/requirements/stories/040-install-a-package-by-name.md)
+2. **Source for a sealed revision.** The client uses the local app directory, queries the node target, installs with neoc and builds the sealed revision. An HTTP caller posts the same bytes to `/api/installs?app=APP&name=PACKAGE`. Admission preserves the operator's grants. [HTTP contract](../crates/neocloud/requirements/designs/002-control-api-and-mcp.md)
+3. **Name collisions.** Without `--app`, a name selects the existing catalogue source. With `--app`, the name selects a package for the target app. [Cloud install contract](../crates/neocloud/requirements/stories/041-install-by-name.md)
+4. **Contributing a built-in.** Each runtime owns a patch that links a throwaway module and an executable permission scenario. [neoc template](../crates/neoc/contributor-template/README.md) · [NeoCloud template](../crates/neocloud/contributor-template/README.md)
+5. **Publishing.** The author commits the project and chooses a GitHub repository. Git pushes the shared commit and version tag. The authenticated GitHub CLI manages the release. The native workflow runs Cargo and validates the per-target assets. [Package author workflow](../crates/neoc/requirements/stories/041-author-a-package.md)
 
 ## BDD baseline
 
-The draft uses the five executable feature files above and linked acceptance criteria. The neoc CLI scenarios run with cucumber-rs. The neocloud HTTP scenarios use Karate, and the two linked Luau specs cover the CLI dev loop and released applications.
+The initial red baseline used the five executable feature files above and linked acceptance criteria. The neoc CLI scenarios run with cucumber-rs. The neocloud HTTP scenarios use Karate, and the two linked Luau specs cover the CLI dev loop and released applications.
 
 Run the focused baseline from the repository root.
 
@@ -90,7 +74,7 @@ Run the focused baseline from the repository root.
 - `crates/neocloud/features/run.sh crates/neocloud/features/041-install-by-name.feature crates/neocloud/features/043-develop-and-publish-an-app.feature`
 - `scripts/lute.sh run spec/run.luau neocloud --file test_041 --file test_043`
 
-The Linux baseline has 12 failing and three passing scenarios across the three runners. The existing package scaffolds, bundled app and dev reload are the three passes. Missing install commands and API, the GitHub command group, and module contribution templates are baseline failures. The GitHub release proof, successful app dependency installation and the module contributor build walkthrough need their remaining fixtures before those features can be called green.
+The original Linux baseline had 12 failing and three passing scenarios across the three runners. The existing package scaffolds, bundled app and dev reload were the three passes. Missing install commands, the API, the GitHub command group and contributor templates accounted for the failures. The baseline did not yet include the publish/install, sealed dependency and contributor walkthrough fixtures.
 
 ## Sequence
 
