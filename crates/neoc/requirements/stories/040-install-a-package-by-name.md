@@ -25,7 +25,7 @@ Install the declared source dependencies recursively using their Loom names and 
 
 The native-module-release archive names identify native releases. Install the selected target's archive only after checking its .sha256, manifest, declarations, architecture, linkage and embedded ABI. Installation adds no grant. The target defaults to the client platform. A client sealing for another platform can pass `--target` with that platform's name. Windows targets accept Luau packages only.
 
-**Verification.** The pinned releases install, run and seal on Linux x64. Windows x64 installs, runs and seals the Luau package and refuses the native package. The Linux x64 client also installs and seals the published Linux arm64 and macOS arm64 native artifacts. The native runner scenarios run on the matching CI hosts. [Acceptance scenarios](../../features/040-install-a-package-by-name.feature) · [Offline release fixtures](../../tests/install.rs)
+**Verification.** The pinned releases install, run and seal on Linux x64. Windows x64 installs, runs and seals the Luau package and refuses the native package. The Linux x64 client also installs and seals the published Linux arm64 and macOS arm64 native artifacts. The native runner scenarios run on the matching CI hosts. [Acceptance scenarios](../../features/040-install-a-package-by-name.feature) · [Offline release fixtures](../../tests/support/package_install.rs)
 
 ## Related
 

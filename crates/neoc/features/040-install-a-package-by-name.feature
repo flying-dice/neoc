@@ -63,3 +63,109 @@ Feature: Install a package by name
     When I run neoc install hyper
     Then it exits with status 1
     And stderr says `native modules are not supported on Windows`
+
+  @ac-3 @ac-5
+  Scenario: Keep computed aliases and run the installed dependency offline, including from its sealed archive
+    Given the paint release depends on pigment under the alias batteries
+    And a file `.config.luau` containing:
+      """
+      local name = "helper"
+      return { luau = { aliases = { [name] = "./helper" } } }
+      """
+    And a file `helper.luau` containing:
+      """
+      return "old alias"
+      """
+    And a file `main.luau` containing:
+      """
+      print(require("@helper"))
+      """
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `old alias`
+    When I run neoc install example/paint
+    Then it exits with status 0
+    And the file `.luaurc` does not exist
+    Given I record the file `loom.config.luau`
+    And a file `Packages/pigment@one/.gitignore` containing:
+      """
+      tmp/
+      """
+    When I run neoc install example/paint
+    Then it exits with status 0
+    And the file `loom.config.luau` matches its recorded bytes
+    Given a file `main.luau` containing:
+      """
+      print(require("@helper") .. " " .. require("@paint"))
+      """
+    When the package release host goes offline
+    And I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `old alias ultramarine`
+    When I run neoc build
+    Then it exits with status 0
+    When I execute the sealed app from dist
+    Then it exits with status 0
+    And stdout is `old alias ultramarine`
+
+  @ac-3
+  Scenario: Refuse a release with the wrong checksum and keep my project working
+    Given the colour native release has a wrong checksum
+    And a file `.luaurc` containing:
+      """
+      {"aliases":{"ours":"./value"}}
+      """
+    And a file `neoc.json` containing:
+      """
+      {"allow":[]}
+      """
+    And I record the file `.luaurc`
+    And I record the file `neoc.json`
+    And a file `value.luau` containing:
+      """
+      return "unchanged"
+      """
+    And a file `main.luau` containing:
+      """
+      print(require("@ours"))
+      """
+    When I run neoc install example/colour@1.2.3 --target linux_x64
+    Then it exits with status 1
+    And stderr says `checksum does not match`
+    And the file `Packages` does not exist
+    And the file `loom.config.luau` does not exist
+    And the file `.luaurc` matches its recorded bytes
+    And the file `neoc.json` matches its recorded bytes
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `unchanged`
+
+  @ac-4
+  Scenario: Install into a fresh app and keep the editor definitions at the scaffold's pinned paths
+    When I run neoc init consumer --kind app
+    Then it exits with status 0
+    Given I am in the folder `consumer`
+    And the tool release and the scaffold's pinned editor definitions are available
+    And I record the file `consumer/.vscode/settings.json`
+    When I run neoc install example/tool@v1
+    Then it exits with status 0
+    And the editor definitions are installed at the scaffold's aliases without unrelated repository files
+    And the file `consumer/.vscode/settings.json` matches its recorded bytes
+    Given a file `consumer/main.luau` containing:
+      """
+      print(require("@tool"))
+      """
+    When the package release host goes offline
+    And I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `painted`
+    When I run neoc build
+    Then it exits with status 0
+
+  @ac-5
+  Scenario: Refuse a checksummed native library exporting another package's entry
+    Given the colour native release is checksummed but exports luaopen_wrong
+    When I run neoc install example/colour@v1.2.3 --target linux_x64
+    Then it exits with status 1
+    And stderr says `luaopen_colour`
+    And the file `Packages` does not exist

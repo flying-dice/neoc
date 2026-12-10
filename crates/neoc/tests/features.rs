@@ -34,6 +34,9 @@ use cucumber::{World, given, then, when};
 use futures::FutureExt as _;
 use tempfile::TempDir;
 
+#[path = "support/package_install.rs"]
+mod package_install;
+
 /// How long one program may run before it is killed (the previous black-box runner gave each child 60 seconds).
 const DEADLINE: Duration = Duration::from_secs(60);
 
@@ -76,6 +79,8 @@ struct Cli {
     started: Option<Started>,
     /// How the containers of Lute's image a scenario runs neoc and Lute in are set up.
     container: Container,
+    /// The package release host lives until the scenario takes it offline or the world is dropped.
+    releases: Option<package_install::Releases>,
 }
 
 /// How a scenario's containers run (`in Lute's image`): further `docker create` options, the system calls their
@@ -122,6 +127,7 @@ impl Cli {
             deadline: DEADLINE,
             started: None,
             container: Container::default(),
+            releases: None,
         }
     }
 
