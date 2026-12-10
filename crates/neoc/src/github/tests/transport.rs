@@ -34,7 +34,7 @@ fn github_transport_preserves_release_identity_across_failures_and_retries() {
     let gh = tools.join("gh");
     fs::write(
         &gh,
-        "#!/bin/sh\nexec python3 -I \"$NEOC_TEST_GH_SCRIPT\" gh \"$@\"\n",
+        "#!/bin/sh\nif test -f \"$AUTHOR_FIXTURE/tag\"; then read -r AUTHOR_RELEASE_TAG < \"$AUTHOR_FIXTURE/tag\"; export AUTHOR_RELEASE_TAG; fi\nexec python3 -I \"$NEOC_TEST_GH_SCRIPT\" gh \"$@\"\n",
     )
     .unwrap();
     fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
@@ -111,7 +111,15 @@ fn exercise_transport(root: &Path) {
         );
     }
     fs::remove_file(root.join("api-response.json")).unwrap();
-    share(Some(Visibility::Private)).unwrap();
+    // A repository inaccessible to this account cannot be re-created by the share command.
+    fs::write(root.join("github.git"), "").unwrap();
+    assert!(
+        share(Some(Visibility::Private))
+            .unwrap_err()
+            .contains("gh repo failed")
+    );
+    fs::remove_file(root.join("github.git")).unwrap();
+    share(Some(Visibility::Public)).unwrap();
     share(None).unwrap();
 
     let publish = || {
@@ -137,10 +145,20 @@ fn exercise_transport(root: &Path) {
     let head = git(&["rev-parse", "HEAD"]);
     verify_workflow_states(root, &head);
     verify_asset_responses(root);
+    fs::remove_file(root.join("api-response.json")).unwrap();
+    verify_prerelease_publication(root);
 }
 
 fn verify_workflow_states(root: &Path, head: &str) {
-    let workflow = || publisher::native_workflow(REPO, head, TAG, TagState::Existing);
+    let workflow = || {
+        publisher::native_workflow(
+            REPO,
+            head,
+            TAG,
+            TagState::Existing,
+            std::time::Duration::from_secs(1),
+        )
+    };
     assert!(matches!(workflow().unwrap(), ReleaseEvidence::WorkflowRun));
     fs::write(root.join("still-running"), "").unwrap();
     let state_route = format!("repos/{REPO}/actions/runs/12");
@@ -163,6 +181,19 @@ fn verify_workflow_states(root: &Path, head: &str) {
         workflow().unwrap(),
         ReleaseEvidence::PublishedAssets
     ));
+    let error = publisher::native_workflow(
+        REPO,
+        head,
+        TAG,
+        TagState::NewlyPushed,
+        std::time::Duration::from_secs(1),
+    )
+    .err()
+    .unwrap();
+    assert!(
+        error.contains("no release.yml run found for v0.1.0"),
+        "{error}"
+    );
     let route =
         format!("repos/{REPO}/actions/workflows/release.yml/runs?event=push&head_sha={head}");
     let run = json!({"head_sha":head,"head_branch":TAG,"event":"push"});
@@ -204,4 +235,126 @@ fn verify_asset_responses(root: &Path) {
             .unwrap_err()
             .contains("UTF-8")
     );
+}
+
+fn verify_prerelease_publication(root: &Path) {
+    let git = |args: &[&str]| publisher::checked("git", args).unwrap();
+    let version = "0.2.0-beta.1";
+    let tag = format!("v{version}");
+    fs::write(root.join("tag"), format!("{tag}\n")).unwrap();
+    fs::remove_file(root.join("history-removed")).unwrap();
+    fs::write(
+        "loom.config.luau",
+        format!("return {{package={{name='greeting',version='{version}'}}}}"),
+    )
+    .unwrap();
+    git(&["commit", "-am", "Prepare Luau prerelease"]);
+    let share = || {
+        publisher::run(Github {
+            action: Action::Share {
+                repo: None,
+                create: None,
+            },
+        })
+        .unwrap();
+    };
+    let publish = |v: &str| {
+        publisher::run(Github {
+            action: Action::Publish {
+                version: v.parse().unwrap(),
+            },
+        })
+    };
+    share();
+    assert!(publish("0.3.0").unwrap_err().contains("manifest version"));
+    publish(version).unwrap();
+    let path = root.join(format!("{tag}.json"));
+    let luau: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(luau["prerelease"], true);
+
+    let version = "0.3.0-beta.1";
+    let tag = format!("v{version}");
+    fs::write(root.join("tag"), format!("{tag}\n")).unwrap();
+    fs::create_dir_all("bench").unwrap();
+    fs::create_dir_all("types").unwrap();
+    fs::create_dir_all(".github/workflows").unwrap();
+    fs::write("Cargo.toml", format!("[package]\nversion='{version}'")).unwrap();
+    fs::write("Cargo.lock", "version = 4").unwrap();
+    fs::write("bench/kit.toml", "[module]").unwrap();
+    fs::write("types/greeting.d.luau", "return {}").unwrap();
+    fs::write(".github/workflows/release.yml", "jobs: [unfinished").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-m", "Prepare incomplete native metadata"]);
+    assert!(publish(version).unwrap_err().contains("module.name"));
+    fs::write("bench/kit.toml", "[module]\nname='greeting'").unwrap();
+    git(&["commit", "-am", "Add module name"]);
+    assert!(
+        publish(version)
+            .unwrap_err()
+            .contains("could not read jobs")
+    );
+    let old = "jobs:\n  release:\n    uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.3.3";
+    fs::write(".github/workflows/release.yml", old).unwrap();
+    git(&["commit", "-am", "Use the stable-only workflow"]);
+    assert!(
+        publish(version)
+            .unwrap_err()
+            .contains("update the native release workflow")
+    );
+    fs::write(
+        ".github/workflows/release.yml",
+        old.replace("v0.3.3", "v0.4.0"),
+    )
+    .unwrap();
+    git(&["commit", "-am", "Update the native workflow"]);
+    share();
+
+    // Verify a retained legacy release from uploaded checksum bodies without rebuilding a library.
+    let head = git(&["rev-parse", "HEAD"]);
+    git(&["push", "origin", &format!("{head}:refs/tags/{tag}")]);
+    let assets = legacy_assets(root, version);
+    let path = root.join(format!("{tag}.json"));
+    let mut release = json!({"tag_name":tag,"draft":false,"prerelease":true,"assets":assets});
+    fs::write(&path, release.to_string()).unwrap();
+    publish(version).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), release.to_string());
+    release["assets"][0]["digest"] = json!("sha256:changed");
+    fs::write(&path, release.to_string()).unwrap();
+    assert!(
+        publish(version)
+            .unwrap_err()
+            .contains("checksum does not match")
+    );
+    release["assets"][0] = assets[0].clone();
+    release["assets"].as_array_mut().unwrap().push(json!({"name":"neoc-health-v1.json","size":1,"state":"uploaded","content_type":"text/plain"}));
+    fs::write(&path, release.to_string()).unwrap();
+    assert!(publish(version).unwrap_err().contains("application/json"));
+    assert_eq!(fs::read_to_string(path).unwrap(), release.to_string());
+    let tag_ref = format!("refs/tags/{tag}");
+    assert_eq!(
+        git(&["ls-remote", "origin", &tag_ref]),
+        format!("{head}\t{tag_ref}")
+    );
+}
+
+fn legacy_assets(root: &Path, version: &str) -> Vec<serde_json::Value> {
+    let dist = root.join("runner/dist");
+    fs::create_dir_all(&dist).unwrap();
+    let mut assets = Vec::new();
+    for target in publisher::NATIVE_TARGETS {
+        let archive = format!("neoc-greeting-{version}-{target}.tar.gz");
+        let hash = neoc_package::ntar::sha256_hex(target.as_bytes());
+        let checksum = format!("{hash}  {archive}\n");
+        for (name, bytes) in [
+            (archive.clone(), target.as_bytes()),
+            (format!("{archive}.sha256"), checksum.as_bytes()),
+        ] {
+            fs::write(dist.join(&name), bytes).unwrap();
+            assets.push(json!({
+                "name":name, "state":"uploaded", "id":assets.len()+1, "size":bytes.len(),
+                "digest":format!("sha256:{}",neoc_package::ntar::sha256_hex(bytes)),
+            }));
+        }
+    }
+    assets
 }

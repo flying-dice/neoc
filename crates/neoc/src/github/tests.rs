@@ -11,6 +11,8 @@ mod transport;
 fn only_an_old_official_native_publisher_blocks_a_new_prerelease_tag() {
     let caller = "flying-dice/neoc/.github/workflows/native-module-release.yml";
     for (workflow, allowed) in [
+        ("./.github/workflows/check.yml".into(), true),
+        ("actions/checkout@v4".into(), true),
         (format!("{caller}@v0.3.3"), false),
         (format!("{caller}@v0.2.0"), false),
         (
@@ -86,6 +88,7 @@ fn check_repository_contents_and_tags() {
     git(&["commit", "-m", "Record manifest"]);
     let project = super::project().unwrap();
     assert!(project.origin.is_none());
+    verify_publisher_requires_a_branch_at_the_root();
     assert!(
         package(&project.head, &version)
             .err()
@@ -166,6 +169,23 @@ fn check_repository_contents_and_tags() {
     );
 }
 
+fn verify_publisher_requires_a_branch_at_the_root() {
+    fs::create_dir("src").unwrap();
+    env::set_current_dir("src").unwrap();
+    assert!(super::project().err().unwrap().contains("repository root"));
+    env::set_current_dir("..").unwrap();
+    let git = |args: &[&str]| super::checked("git", args).unwrap();
+    git(&["update-ref", "refs/reviews/current", "HEAD"]);
+    git(&["symbolic-ref", "HEAD", "refs/reviews/current"]);
+    assert!(
+        super::project()
+            .err()
+            .unwrap()
+            .contains("check out the branch")
+    );
+    git(&["symbolic-ref", "HEAD", "refs/heads/main"]);
+}
+
 #[test]
 fn publication_requires_the_matching_published_tag_and_prerelease_status() {
     let tag = "v0.2.0-beta.1";
@@ -214,6 +234,11 @@ fn a_missing_or_different_destination_is_rejected_before_sharing() {
             .contains("differs from origin")
     );
     assert_eq!(owner_repo("Owner/tools.rs").unwrap(), "Owner/tools.rs");
+    assert!(
+        share(&project, Some("owner/"), None)
+            .unwrap_err()
+            .contains("OWNER/REPO")
+    );
     for invalid in ["owner", "owner/", "owner/tools/extra", "-owner/tools"] {
         assert!(owner_repo(invalid).is_err(), "{invalid}");
     }
@@ -307,11 +332,11 @@ fn every_available_health_record_must_identify_the_actual_release() {
     let health = json!({"schema":1,"repository":"OWNER/colour","version":"v1.2.3","commit":head,
                         "neoc":"0.2.1","abi":"neoc-module/1 luau/700 mlua/0.11.0",
                         "release_run_id":14,"release_run_attempt":2,"packages":packages});
-    let verify = |evidence, health: &serde_json::Value| {
+    let verify = |release: &serde_json::Value, evidence, health: &serde_json::Value| {
         verify_native_release(
             "owner/colour",
             &head,
-            &release,
+            release,
             "colour",
             &version,
             evidence,
@@ -329,7 +354,7 @@ fn every_available_health_record_must_identify_the_actual_release() {
         ReleaseEvidence::WorkflowRun,
         ReleaseEvidence::PublishedAssets,
     ] {
-        verify(evidence, &health).unwrap();
+        verify(&release, evidence, &health).unwrap();
         for (field, value) in [
             ("schema", json!(2)),
             ("repository", json!("another/colour")),
@@ -349,11 +374,34 @@ fn every_available_health_record_must_identify_the_actual_release() {
             let mut wrong = health.clone();
             wrong[field] = value;
             assert!(
-                verify(evidence, &wrong)
+                verify(&release, evidence, &wrong)
                     .unwrap_err()
                     .contains("health record"),
                 "{field}"
             );
         }
     }
+    let mut legacy = release.clone();
+    let mut record = legacy["assets"].as_array_mut().unwrap().pop().unwrap();
+    verify(&legacy, ReleaseEvidence::WorkflowRun, &health).unwrap();
+    assert!(
+        verify(&legacy, ReleaseEvidence::PublishedAssets, &health)
+            .unwrap_err()
+            .contains("neoc-health-v1.json")
+    );
+    // A fourth platform was optional. Once advertised, its digest is as binding as the other three.
+    let mut bad_intel = legacy.clone();
+    bad_intel["assets"][6]["digest"] = json!("sha256:changed");
+    assert!(
+        verify(&bad_intel, ReleaseEvidence::WorkflowRun, &health)
+            .unwrap_err()
+            .contains("x86_64-apple-darwin")
+    );
+    record["content_type"] = json!("text/plain");
+    legacy["assets"].as_array_mut().unwrap().push(record);
+    assert!(
+        verify(&legacy, ReleaseEvidence::WorkflowRun, &health)
+            .unwrap_err()
+            .contains("application/json")
+    );
 }

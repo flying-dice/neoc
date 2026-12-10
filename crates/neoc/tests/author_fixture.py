@@ -21,8 +21,8 @@ TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-app
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def run(*args, cwd=None, expect=True):
-    p = subprocess.run(args, cwd=cwd, capture_output=True)
+def run(*args, cwd=None, expect=True, env=None):
+    p = subprocess.run(args, cwd=cwd, env=env, capture_output=True)
     if (p.returncode == 0) != expect:
         raise AssertionError(f"{args}: {p.returncode}\n{p.stdout.decode(errors='replace')}\n{p.stderr.decode(errors='replace')}")
     return p.stdout if expect else p.stderr
@@ -222,6 +222,13 @@ def refusals(root, neoc):
         output = run(neoc, "github", *args, cwd=folder, expect=False)
         assert message.encode() in output, output
     refuse(["share"], "choose --repo")
+    unavailable = run(neoc, "github", "share", cwd=project, expect=False,
+                      env=os.environ | {"PATH": str(root / "empty-path")})
+    assert b"cannot start git" in unavailable, unavailable
+    git(project, "update-ref", "refs/reviews/current", "HEAD")
+    git(project, "symbolic-ref", "HEAD", "refs/reviews/current")
+    refuse(["share", "--repo", REPO], "check out the branch")
+    git(project, "symbolic-ref", "HEAD", "refs/heads/main")
     refuse(["share", "--repo", "example/"], "OWNER/REPO")
     nested = project / "lib"
     nested.mkdir()
@@ -253,6 +260,9 @@ def refusals(root, neoc):
     git(project, "add", ".")
     git(project, "commit", "-m", "Prepare incomplete native metadata")
     refuse(["publish", "0.1.0"], "module.name")
+    (project / "Cargo.toml").write_text("[package]\n")
+    git(project, "commit", "-am", "Remove the native version")
+    refuse(["publish", "0.1.0"], "Cargo.toml needs package.version")
     assert git(bare, "rev-parse", "main") == head
     assert not git(bare, "tag", "--list")
     print("the shared branch and release tags were preserved")
@@ -323,6 +333,11 @@ def journey(root, neoc, kind):
     assert (root / "draft").read_text() == "author's unreleased notes" and not (root / "release.json").exists()
     assert not git(bare, "tag", "--list"), "draft refusal must leave remote tags untouched"
     (root / "draft").unlink()
+    reply = root / "api-response.json"
+    reply.write_text(json.dumps(dict(route=f"repos/{REPO}/releases?per_page=100", body=[255], status=0)))
+    assert b"invalid UTF-8" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+    assert not git(bare, "tag", "--list")
+    reply.unlink()
     print("draft and Git refs preserved")
     run(neoc, "github", "publish", TAG[1:], cwd=project)
     release = (root / "release.json").read_bytes()
@@ -338,6 +353,14 @@ def journey(root, neoc, kind):
         original = checksum.read_bytes()
         checksum.write_bytes(original + b"changed")
         assert b"verify release asset" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        # Even if GitHub's digest agrees with the downloaded bytes, a checksum must be UTF-8 text.
+        malformed = b"\xff"
+        checksum.write_bytes(malformed)
+        metadata = json.loads(release)
+        metadata["assets"][1].update(size=len(malformed), digest="sha256:" + hashlib.sha256(malformed).hexdigest())
+        (root / "release.json").write_text(json.dumps(metadata))
+        assert b"invalid UTF-8 in release asset" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        (root / "release.json").write_bytes(release)
         checksum.write_bytes(original)
         wrong_type = json.loads(release)
         wrong_type["assets"][-1]["content_type"] = "text/plain"
@@ -353,7 +376,18 @@ def journey(root, neoc, kind):
         (root / "failed-run").touch()
         assert b"release run 12 failed" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
         (root / "failed-run").unlink()
+        # Older workflow versions emitted archive/checksum pairs without a health record.
+        legacy = json.loads(release)
+        legacy["assets"] = [a for a in legacy["assets"] if a["name"] != "neoc-health-v1.json"]
+        (root / "release.json").write_text(json.dumps(legacy))
+        run(neoc, "github", "publish", TAG[1:], cwd=project)
         (root / "history-removed").touch()
+        error = run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        assert b"missing uploaded asset neoc-health-v1.json" in error, error
+        assert json.loads((root / "release.json").read_bytes()) == legacy
+        assert git(bare, "rev-parse", TAG) == head
+        (root / "release.json").write_bytes(release)
+        print("verified a legacy release with retained workflow evidence")
     run(neoc, "github", "publish", TAG[1:], cwd=project)
     assert release == (root / "release.json").read_bytes()
     assert git(bare, "rev-parse", TAG) == head
@@ -412,6 +446,26 @@ def journey(root, neoc, kind):
         assert b"update" in error and b"prerelease" in error, error
         assert not git(bare, "tag", "--list", f"v{beta}")
         print("kept the beta tag off a stable-only workflow")
+        workflow.write_text("jobs: [unterminated")
+        git(project, "commit", "-am", "Commit an invalid release workflow")
+        run(neoc, "github", "share", cwd=project)
+        error = run(neoc, "github", "publish", beta, cwd=project, expect=False)
+        assert b"could not read jobs" in error and not git(bare, "tag", "--list", f"v{beta}"), error
+        # GitHub creates no push run for this caller. Only uses of the official workflow
+        # can impose its old prerelease restriction, even alongside a malformed job reference.
+        workflow.write_text("on: workflow_dispatch\njobs:\n"
+                            "  local:\n    uses: ./.github/workflows/quality.yml\n"
+                            "  misplaced_action:\n    uses: actions/checkout@v4\n"
+                            "  build:\n    uses: example/other/.github/workflows/build.yml@v0.3.3\n"
+                            "  release:\n    uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.4.0\n")
+        git(project, "commit", "-am", "Prepare candidate without an automatic release run")
+        run(neoc, "github", "share", cwd=project)
+        error = run(neoc, "github", "publish", beta, cwd=project, expect=False)
+        assert f"no release.yml run found for v{beta}".encode() in error, error
+        assert git(bare, "rev-parse", f"v{beta}") == git(project, "rev-parse", "HEAD")
+        assert not (root / f"v{beta}.json").exists()
+        assert (root / "release.json").read_bytes() == release and git(bare, "rev-parse", TAG) == head
+        print("reported the missing tag workflow without publishing a release")
     if not native:
         beta = "0.2.0-beta.1"
         config = project / "loom.config.luau"
