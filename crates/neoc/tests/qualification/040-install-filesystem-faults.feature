@@ -1,5 +1,6 @@
 @story-040 @ac-3 @linux @untyped
 Feature: Recover package installations from operating-system failures
+  Story: [040 Install a package by name](../../requirements/stories/040-install-a-package-by-name.md)
   Run this qualification explicitly on Linux with strace.
 
   Scenario Outline: Diagnose the failed filesystem operation and preserve recoverable project data
