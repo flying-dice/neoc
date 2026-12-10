@@ -22,6 +22,8 @@ ends in `.luau` or `.lua`; any other first word that is not a command (`neoc bog
 
 See the [neoc and NeoCloud concept guides](../../_docs/README.md) for advice on tuning, performance, the VM environment, permissions, extensions and imports.
 
+Install packages in the project with `neoc install owner/repository@version`. The command resolves dependencies, checks this target's native archives and adds aliases for `require`. [Packages in neoc](../../_docs/packages/neoc.md)
+
 ## Getting started
 
 ```sh

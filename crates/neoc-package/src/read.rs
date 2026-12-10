@@ -54,7 +54,7 @@ fn clean(name: &str) -> Result<Option<String>, PackageError> {
     if path.len() > MAX_PATH {
         return Err(PackageError::new(format!(
             "the package holds a path over {MAX_PATH} characters: {}…",
-            &path[..40.min(path.len())]
+            path.chars().take(40).collect::<String>()
         )));
     }
     let path = path.trim_end_matches('/');
@@ -135,13 +135,23 @@ pub(crate) fn tar_gz(bytes: &[u8]) -> Result<Files, PackageError> {
 }
 
 /// The files of a `.zip`, hidden ones left out.
-pub(crate) fn zip(bytes: &[u8]) -> Result<Files, PackageError> {
+pub(crate) fn zip(
+    bytes: &[u8],
+    keep_luau_config: bool,
+    subtree: Option<&str>,
+) -> Result<Files, PackageError> {
     let broken = |e: &dyn std::fmt::Display| PackageError::new(format!("a broken .zip: {e}"));
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| broken(&e))?;
     let (mut budget, mut files) = (Budget::default(), Files::new());
     for index in 0..archive.len() {
-        budget.entry()?;
         let mut entry = archive.by_index(index).map_err(|e| broken(&e))?;
+        if let Some(prefix) = subtree {
+            let name = entry.name().map_err(|e| broken(&e))?;
+            if !name.split_once('/').is_some_and(|(_, path)| path.starts_with(prefix)) {
+                continue;
+            }
+        }
+        budget.entry()?;
         // a link is a file whose mode says so (S_IFLNK); like the tar reader, skip it
         let link = entry.unix_mode().is_some_and(|mode| mode & 0o170_000 == 0o120_000);
         if entry.is_dir() || link {
@@ -149,7 +159,9 @@ pub(crate) fn zip(bytes: &[u8]) -> Result<Files, PackageError> {
         }
         let name = entry.name().map_err(|e| broken(&e))?.into_owned();
         let Some(path) = clean(&name)? else { continue };
-        if hidden(&path) {
+        let (parent, name) = path.rsplit_once('/').unwrap_or(("", &path));
+        let config = keep_luau_config && matches!(name, ".luaurc" | ".config.luau") && !hidden(parent);
+        if hidden(&path) && !config {
             continue;
         }
         // the size a zip declares is the writer's word: read no more than the limit allows, whatever it says

@@ -118,10 +118,22 @@ impl Package {
         let files = if bytes.starts_with(&[0x1f, 0x8b]) {
             read::tar_gz(bytes)?
         } else if bytes.starts_with(b"PK\x03\x04") {
-            read::zip(bytes)?
+            read::zip(bytes, false, None)?
         } else {
             return Self::from_script(bytes);
         };
+        Ok(Self { files: Self::root(files) })
+    }
+
+    /// A publisher's Git source zip, preserving its Luau module configuration alongside its source.
+    pub fn from_source_zip(bytes: &[u8], subtree: Option<&str>) -> Result<Self, PackageError> {
+        if bytes.len() > MAX_ARCHIVE {
+            return Err(PackageError::new("the source zip exceeds the package size limit"));
+        }
+        let files = read::zip(bytes, true, subtree)?;
+        if files.is_empty() {
+            return Err(PackageError::new("the source zip contains no package files"));
+        }
         Ok(Self { files: Self::root(files) })
     }
 

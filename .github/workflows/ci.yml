@@ -383,12 +383,13 @@ jobs:
           cargo test -p neoc --test features -- --input "$PWD/crates/neoc/contributor-template/greeting.feature"
 
   # Story 034's sealed archive with a native library, on a real linux/arm64 host (A4): `neoc build` seals the app and the
-  # fixture's `libhello_native.so`, and `neoc run` runs it from nothing but the archive. Only this one test, only when
+  # fixture's `libhello_native.so`, and `neoc run` runs it from nothing but the archive. Story 040 also installs and
+  # runs published Luau and native packages on this host. Both checks run only when
   # `neoc` is affected. `cargo test -- --exact` passes silently when its filter matches nothing, so discovery is checked
   # first and the result line after: exactly this test ran, 1 passed, none failed or ignored. The host is proved aarch64
   # (kernel, rustc, and the ELF headers of the `neoc` and the library); the test itself asserts that the archive's label
-  # and file name are `linux_arm64`. The fixture is the repository's own (crates/neoc-module/tests/fixture): nothing else
-  # is installed.
+  # and file name are `linux_arm64`. Story 034 uses the repository's own native fixture, and story 040 uses the
+  # published FlipbookBatteries and Hyper releases.
   test-native-linux-arm64:
     name: test (native linux arm64)
     needs: [lint, changes]
@@ -438,6 +439,9 @@ jobs:
           grep -Fx "running 1 test" "$RUNNER_TEMP/sealed.txt"
           grep -Fx "test $TEST_NAME ... ok" "$RUNNER_TEMP/sealed.txt"
           grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out;' "$RUNNER_TEMP/sealed.txt"
+      - name: Publish, install, run and seal packages on Linux arm64
+        if: needs.changes.outputs.neoc == 'true'
+        run: cargo test -p neoc --test features -- --tags '@story-040 or (@story-041 and @ac-6)'
       - name: What ran was aarch64
         run: |
           for file in target/debug/neoc target/native-fixture/ok/debug/libhello_native.so; do

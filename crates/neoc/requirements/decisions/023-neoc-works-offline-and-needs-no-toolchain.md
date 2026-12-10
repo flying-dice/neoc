@@ -19,6 +19,8 @@ neoc stays small and predictable; a toolchain and its network needs belong to th
 
 ## Related
 
+Named installation is an explicit network operation. It resolves source revisions and downloads prebuilt, checksummed native archives without a Rust or Lute toolchain. Subsequent runs and builds consume those project-local files offline. See [story 040](../stories/040-install-a-package-by-name.md).
+
 - Story: [Build my native module with cargo and no surprises](../stories/013-build-a-native-module-with-cargo.md)
 - Story: [Start a project of the right kind](../stories/012-start-a-project.md)
 - Decision: [neoc is not a Rust toolchain: it never runs cargo](008-never-run-cargo.md)

@@ -2572,6 +2572,7 @@ dependencies = [
  "neoc-package",
  "neoc-vm",
  "neoc-vm-lute",
+ "reqwest",
  "semver",
  "serde",
  "serde_json",

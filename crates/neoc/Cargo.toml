@@ -18,6 +18,7 @@ neoc-vm-lute = { workspace = true }
 neoc-abi = { workspace = true }
 neoc-native = { workspace = true }
 neoc-package = { workspace = true }
+reqwest = { workspace = true, features = ["blocking"] }
 sha2 = { workspace = true }
 thiserror = "2"
 serde = "1"

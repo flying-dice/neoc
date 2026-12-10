@@ -30,8 +30,17 @@ Feature: Install a package by name
     Then it exits with status 0
     And stdout contains `bG9vbQ==`
     And stdout contains `local alias kept`
+    Then the file `loom.config.luau` mentions `flipbook-labs/flipbook-batteries`
+    When I run neoc build
+    Then it exits with status 0
+    When I run neoc install nonexistent-short-name
+    Then it exits with status 1
+    And stderr says `nonexistent-short-name`
+    When I run neoc run --no-prompt --allow @lute/fs,@lute/process,@lute/system main.luau
+    Then it exits with status 0
+    And stdout contains `local alias kept`
 
-  @ac-2 @linux
+  @ac-2 @unix
   Scenario: Install a native package by the same command and load it with a grant
     Given a file `main.luau` containing:
       """
@@ -40,6 +49,17 @@ Feature: Install a package by name
       """
     When I run neoc install hyper
     Then it exits with status 0
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 1
+    And stderr says `permission denied`
     When I run neoc run --no-prompt --allow hyper main.luau
     Then it exits with status 0
     And stdout is `hyper loaded`
+    When I run neoc build
+    Then it exits with status 0
+
+  @ac-2 @windows
+  Scenario: A Windows project refuses native releases
+    When I run neoc install hyper
+    Then it exits with status 1
+    And stderr says `native modules are not supported on Windows`

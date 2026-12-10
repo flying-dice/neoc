@@ -255,24 +255,33 @@ fn gather(
     Ok(found)
 }
 
-/// Removes comments and trailing commas, which Luau's configuration files allow and JSON does not.
-fn relaxed_json(text: &str) -> String {
+/// Converts Luau's quoted JSON strings, comments and trailing commas to standard JSON.
+pub(crate) fn relaxed_json(text: &str) -> String {
     let (mut out, mut chars) = (String::with_capacity(text.len()), text.chars().peekable());
-    let mut quoted = false;
+    let mut quote = None;
     while let Some(c) = chars.next() {
-        if quoted {
-            out.push(c);
-            match c {
-                '\\' => out.extend(chars.next()),
-                '"' => quoted = false,
-                _ => {}
+        if let Some(delimiter) = quote {
+            if c == delimiter {
+                out.push('"');
+                quote = None;
+            } else if c == '\\' {
+                if delimiter == '\'' && chars.peek() == Some(&'\'') {
+                    out.extend(chars.next());
+                } else {
+                    out.push('\\');
+                    out.extend(chars.next());
+                }
+            } else if c == '"' {
+                out.push_str("\\\"");
+            } else {
+                out.push(c);
             }
             continue;
         }
         match (c, chars.peek()) {
-            ('"', _) => {
-                quoted = true;
-                out.push(c);
+            ('"' | '\'', _) => {
+                quote = Some(c);
+                out.push('"');
             }
             ('/', Some('/')) => {
                 for next in chars.by_ref() {
@@ -361,8 +370,13 @@ fn check_aliases(
     let Some(text) = files.get(".luaurc") else {
         return Ok(());
     };
-    let rc: serde_json::Value = serde_json::from_str(&relaxed_json(&String::from_utf8_lossy(text)))
-        .map_err(|e| format!(".luaurc is not valid JSON: {e}"))?;
+    let text = String::from_utf8_lossy(text);
+    let rc: serde_json::Value = if text.trim_start().starts_with('{') {
+        serde_json::from_str(&relaxed_json(&text))
+            .map_err(|e| format!(".luaurc is not valid JSON: {e}"))?
+    } else {
+        crate::install::luau_settings(&text, ".luaurc")?
+    };
     let Some(aliases) = rc.get("aliases").and_then(serde_json::Value::as_object) else {
         return Ok(());
     };
@@ -427,6 +441,24 @@ fn check_install(root: &Path, manifest: &Manifest) -> Result<(), String> {
 /// The native libraries of one target.
 type Natives = Vec<NativeInput>;
 
+/// Named installation uses a target-specific path. Conventional project libraries belong to the host.
+fn library_target(file: &str, host: Option<Target>) -> Option<Target> {
+    let mut parts = file.split('/');
+    if let (Some("Packages"), Some(package), Some("native"), Some(target), Some(_), None) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) && package.contains('@')
+        && let Some(installed) = Target::parse(target)
+    {
+        return Some(installed);
+    }
+    host
+}
+
 /// Every `--sha256` for `target` pins a library that is there: the project's or one given with `--native`.
 fn check_pins(
     target: Target,
@@ -482,16 +514,19 @@ fn natives_for(
             .filter(|(_, file)| without_extension(file) == key)
             .map(|(target, _)| *target)
             .collect();
-        if project.keys().any(|file| without_extension(file) == key) {
-            has.extend(host);
-        }
+        has.extend(
+            project
+                .keys()
+                .filter(|file| without_extension(file) == key)
+                .filter_map(|file| library_target(file, host)),
+        );
         has.into_iter().collect()
     };
     // the machine's own libraries are used as they are; on any other target none of the project's is (the fill below
     // names each as missing), and on Windows none ships at all
     for (file, bytes) in project
         .iter()
-        .filter(|_| Some(target) == host && target.supports_native())
+        .filter(|(file, _)| Some(target) == library_target(file, host) && target.supports_native())
     {
         if extension_of(file).as_deref() == Some(extension) {
             inputs.insert(
