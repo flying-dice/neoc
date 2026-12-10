@@ -1,4 +1,4 @@
-use super::{Project, native_assets, owner_repo, package, share};
+use super::{Project, ReleaseEvidence, owner_repo, package, share, verify_native_release};
 use serde_json::json;
 
 #[test]
@@ -42,6 +42,16 @@ fn published_versions_reject_build_metadata_before_reading_the_repository() {
 #[test]
 fn publishing_requires_a_nonempty_uploaded_archive_and_checksum_for_every_target() {
     let version = "1.2.3-rc.1".parse().unwrap();
+    let verify = |release: &serde_json::Value| {
+        verify_native_release(
+            "owner/colour",
+            "head",
+            release,
+            "colour",
+            &version,
+            ReleaseEvidence::WorkflowRun,
+        )
+    };
     let mut assets = Vec::new();
     for target in [
         "x86_64-unknown-linux-gnu",
@@ -53,7 +63,7 @@ fn publishing_requires_a_nonempty_uploaded_archive_and_checksum_for_every_target
             assets.push(json!({"name":name,"state":"uploaded","size":30}));
         }
     }
-    assert!(native_assets(&json!({"assets": assets}), "colour", &version).is_ok());
+    assert!(verify(&json!({"assets": assets})).is_ok());
     for (index, property, value) in [
         (0, "size", json!(0)),
         (3, "state", json!("new")),
@@ -61,14 +71,15 @@ fn publishing_requires_a_nonempty_uploaded_archive_and_checksum_for_every_target
     ] {
         let mut changed = assets.clone();
         changed[index][property] = value;
-        let error = native_assets(&json!({"assets": changed}), "colour", &version).unwrap_err();
+        let error = verify(&json!({"assets": changed})).unwrap_err();
         assert!(
             error.contains(assets[index]["name"].as_str().unwrap()),
             "{error}"
         );
     }
-    assert_eq!(
-        native_assets(&json!({}), "colour", &version).unwrap_err(),
-        "release has no assets"
+    assert!(
+        verify(&json!({}))
+            .unwrap_err()
+            .contains("missing uploaded asset")
     );
 }
