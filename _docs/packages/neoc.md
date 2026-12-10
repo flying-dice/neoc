@@ -22,6 +22,10 @@ For JSON `.luaurc` files, put the opening `{` and first double-quoted key before
 
 For repeated installs, set `GH_TOKEN` or `GITHUB_TOKEN` to use GitHub's authenticated quota for public release metadata. `neoc` uses the first nonempty variable in that order. It sends the credential only to the standard `https://api.github.com` release endpoint. Source archives, release assets, API overrides and redirects to another origin receive no credential. With neither variable set, installation uses GitHub's anonymous quota. [Observed rate limit and request checks](log/2026-12-10-authenticate-release-lookups.md)
 
+### Windows x86-64
+
+The published v0.3.3 `neoc-x86_64-pc-windows-gnu.exe` requires MinGW's `libstdc++-6.dll` and fails to start on a stock Windows installation. For a stock-machine install, use a release whose Windows build passes the PE import check and whose `smoke:windows-x86_64` job runs the staged executable. The corrected linkage has passed a release dry run. [Windows release evidence](log/2026-12-10-windows-release-runtime.md)
+
 ## Installation with Lute
 
 The following manual workflow works for existing Loom projects. Its example uses [neoc-rc](https://github.com/flying-dice/neoc-rc) at commit `7c95ac4`.
