@@ -14,8 +14,9 @@ As an operator or home-labber, I want to start NeoCloud with one command on a la
 - State survives a restart: an app deployed before the node stopped serves again after it starts, with its KV, SQL data and secrets.
 - Every setting can be given as a flag or as an environment variable, and an empty value means unset (text, numeric and path settings alike: an empty `NEOCLOUD_POOL_SIZE` is the default).
 - A node can be stopped with Ctrl-C or SIGTERM and stops its embedded database with it.
+- On a busy machine, a first initialization taking longer than five seconds can still complete within the first-start bound. A failed first setup identifies the stage and data directory, preserves saved credentials and permits another start after its cause is fixed.
 
-**Status today:** criteria 1, 3, 4, 5 met (`test_001_one_node.py` asserts the 60 s and 5 s bounds and the empty-means-unset rule for text, numeric and path settings). Criterion 2 has separate executable checks for downloading once and for starting an empty bundled installation without a network interface beyond loopback. The bundled check also times a restart against the same data directory.
+**Status today:** the [one-node specifications](../../../../spec/neocloud/test_001_one_node.luau) cover criteria 1, 3, 4, 5 and 6. On Linux a six-second initdb delay passed the 60-second first-start bound, recovery from an incomplete initialization kept the same password, and the next start passed the five-second restart bound. Criterion 2 has separate executable checks for downloading once and for starting an empty bundled installation without a network interface beyond loopback. The bundled check also times a restart against the same data directory.
 
 ## Notes
 
