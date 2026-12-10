@@ -1,0 +1,36 @@
+--- a/crates/neocloud/crates/sandbox/src/modules/mod.rs
++++ b/crates/neocloud/crates/sandbox/src/modules/mod.rs
+@@ -30,4 +30,5 @@
+ mod cron;
+ mod env;
++mod greeting;
+ mod http;
+ mod kv;
+--- a/crates/neocloud/crates/sandbox/src/modules/mod.rs
++++ b/crates/neocloud/crates/sandbox/src/modules/mod.rs
+@@ -53,4 +53,5 @@
+ /// The platform modules, for the allowlist.
+ pub const PLATFORM: &[&str] = &[
++    "neocloud:greeting",
+     "neocloud:http",
+     "neocloud:kv",
+--- a/crates/neocloud/crates/domain/src/apis.rs
++++ b/crates/neocloud/crates/domain/src/apis.rs
+@@ -19,4 +19,5 @@
+ /// offered and cannot be declared.
+ pub const OFFERED: &[Offered] = &[
++    module("neocloud:greeting", "Greet a caller"),
+     module("neocloud:http", "Handle HTTP requests and build responses"),
+     module("neocloud:kv", "Key-value storage in the app's own and bound namespaces"),
+--- /dev/null
++++ b/crates/neocloud/crates/sandbox/src/modules/greeting.rs
+@@ -0,0 +1,9 @@
++//! The reference platform module for an app.
++
++#[mlua_ir::module("neocloud:greeting")]
++pub mod api {
++    /// Greet the caller.
++    pub fn hello() -> String {
++        "hello".to_owned()
++    }
++}

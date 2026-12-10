@@ -10,8 +10,13 @@ impl Catalog {
     /// skips the conditional request ("sync now", a webhook); the poll sends the last `ETag`.
     pub async fn sync(&self, app: &str, full: bool) -> Result<Value, CatalogError> {
         let source = self.require(app).await?;
-        let result = self.sync_source(&source, full).await;
-        self.record_outcome(&source, result.as_ref().err().map(|e| format!("{e:#}")).as_deref()).await;
+        self.refresh(&source, full, source.auto_deploy).await
+    }
+
+    async fn refresh(&self, source: &Source, full: bool, auto_deploy: bool) -> Result<Value, CatalogError> {
+        let app = &source.app;
+        let result = self.sync_source(source, full, auto_deploy).await;
+        self.record_outcome(source, result.as_ref().err().map(|e| format!("{e:#}")).as_deref()).await;
         match result {
             Ok(read) => Ok(json!({ "app": app, "releases_read": read })),
             Err(e) => {
@@ -19,6 +24,23 @@ impl Catalog {
                 Err(CatalogError::invalid(format!("{e:#}")))
             }
         }
+    }
+
+    /// Explicitly install the latest stable release, even when automatic deployments are disabled.
+    pub async fn install(&self, app: &str) -> Result<Value, CatalogError> {
+        let source = self.require(app).await?;
+        self.refresh(&source, true, false).await?;
+        let release = self
+            .runtime()
+            .store()
+            .newest_stable_release(app)
+            .await?
+            .ok_or_else(|| CatalogError::NotFound(format!("{app} has no stable release to install")))?;
+        let built = self
+            .build(&source, &release.tag, true, None)
+            .await
+            .map_err(|error| CatalogError::invalid(format!("{error:#}")))?;
+        Ok(built.answer(app, &release.tag))
     }
 
     /// Store how the sync went. The previous error comes back from the same statement, so a failure is logged when it
@@ -49,7 +71,7 @@ impl Catalog {
     }
 
     /// Returns how many releases were read (0 when nothing changed).
-    async fn sync_source(&self, source: &Source, full: bool) -> anyhow::Result<usize> {
+    async fn sync_source(&self, source: &Source, full: bool, auto_deploy: bool) -> anyhow::Result<usize> {
         let port = self.port(source)?;
         let etag = if full { None } else { source.etag.as_deref() };
         let read = match port.releases(account(source), &source.location, etag).await? {
@@ -94,7 +116,7 @@ impl Catalog {
                 count
             }
         };
-        if source.auto_deploy {
+        if auto_deploy {
             self.auto_deploy(source).await?;
         }
         Ok(read)

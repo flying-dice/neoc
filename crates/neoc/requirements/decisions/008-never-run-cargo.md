@@ -3,9 +3,9 @@ type: decision
 decided_on: 2026-12-02
 ---
 
-# neoc is not a Rust toolchain: it never runs cargo
+# Cargo builds native releases on the author’s runners
 
-No neoc command runs cargo. `neoc init` dumps the right files into the project so that cargo works, modelled on `flying-dice/dcs-studio`: one name across package, lib and Lua module, plain mlua, and comments that explain footguns.
+Local app and runtime commands do not run Cargo. The explicit native `neoc github publish` action requests `cargo build --release` on the GitHub release runners. The author chooses this action after sharing the crate. See [story 041](../stories/041-author-a-package.md). `neoc init` dumps the right files into the project so that cargo works, modelled on `flying-dice/dcs-studio`: one name across package, lib and Lua module, plain mlua, and comments that explain footguns.
 
 ## Rationale
 

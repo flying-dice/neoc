@@ -43,7 +43,7 @@ impl Built {
     }
 
     /// The answer the dashboard and MCP get.
-    fn answer(&self, app: &str, tag: &str) -> Value {
+    pub(super) fn answer(&self, app: &str, tag: &str) -> Value {
         match self {
             Self::Reused { revision } => {
                 json!({ "app": app, "tag": tag, "revision": revision, "live": true, "reused": true })

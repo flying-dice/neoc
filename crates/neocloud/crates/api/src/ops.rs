@@ -11,6 +11,7 @@ use axum::{
     body::to_bytes,
     http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode},
 };
+use neoc_package::ntar::Target;
 use neocloud_domain::{
     apis,
     bundle::{AppFiles, MAX_BUNDLE_BYTES, check_app, valid_name},
@@ -70,6 +71,7 @@ pub async fn platform(runtime: &Runtime, api: &ApiSettings) -> Value {
         .collect();
     json!({
         "node": cfg.node,
+        "target": Target::current().map(Target::as_str),
         "adapters": adapters,
         "modules": { "platform": PLATFORM, "library": library, "native": runtime.platform().native.names() },
         "limits": {
@@ -147,6 +149,7 @@ pub async fn deploy_ntar(runtime: &Runtime, app: &str, bytes: Vec<u8>, query: &P
     });
     let options = NtarDeploy {
         label: query.label.clone(),
+        target: neocloud_store::ArtifactTarget::CreateOrUpdate,
         grant,
         grant_declared: query.grant_declared,
         granted_by: query.granted_by.clone(),

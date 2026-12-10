@@ -1,6 +1,7 @@
 --!nocheck
 -- Story 001: Run one node with no external services (port of test_001_one_node.py).
 
+local fs = require("@lute/fs")
 local helpers = require("./helpers")
 local target = require("../harness/target")
 local proc = require("../harness/proc")
@@ -34,12 +35,47 @@ local function listening(port: number): boolean
 	return r.code == 0
 end
 
-local function fileSize(p: string): number
-	local r = proc.sh(`stat -f %z '{p}' 2>/dev/null || stat -c %s '{p}'`)
-	return tonumber((string.gsub(r.stdout, "%s+$", ""))) :: number
-end
-
 return function(spec)
+	spec.test("a delayed first initialization and a repaired setup start a real embedded server", { story = STORY, ac = 6 }, function(t)
+		if target.isDocker() then
+			t:skip("the Docker target supplies its database separately")
+		end
+		local warm = t.fresh_node("spec-installed-server")
+		local opts = proc.read(warm.data_dir .. "/postgres/postmaster.opts")
+		local realBin = assert(string.match(opts, '^"?(.+)/postgres"? "%-D"'), opts)
+		warm:stop()
+		local cache = t:tmp()
+		local version = assert(string.match(realBin, "/([^/]+)/bin$"), realBin)
+		local bin = cache .. "/" .. version .. "/bin"
+		local n = Node.new(t.neocloud_bin(), t:tmp(), "spec-slow-init", { env = { NEOCLOUD_POSTGRES_DIR = cache } })
+		t:cleanup(function() n:stop() end)
+		proc.write(n.data_dir .. "/postgres.password", "")
+		-- initdb has already written postgresql.conf when this post-bootstrap error occurs.
+		proc.write(bin .. "/initdb", "#!/bin/sh\nexec " .. proc.quote(realBin .. "/initdb")
+			.. ' "$@" --no-clean -c shared_preload_libraries=missing_first_boot_fixture\n', "755")
+		local ok = pcall(function() n:start() end)
+		spec.ok(not ok)
+		local log = n:log()
+		spec.ok(string.find(log, "setting up embedded PostgreSQL", 1, true) ~= nil, log)
+		spec.ok(string.find(log, n.data_dir, 1, true) ~= nil, log)
+		spec.ok(string.find(log, "missing_first_boot_fixture", 1, true) ~= nil, log)
+		spec.ok(not proc.exists(n.data_dir .. "/postgres"), "a failed initdb published its incomplete cluster")
+		local password = proc.read(n.data_dir .. "/postgres.password")
+		spec.ok(#password > 0, "first start did not repair the empty password file")
+		proc.write(bin .. "/initdb", "#!/bin/sh\nsleep 6\nexec " .. proc.quote(realBin .. "/initdb") .. ' "$@"\n', "755")
+		proc.write(bin .. "/pg_ctl", "#!/bin/sh\nexec " .. proc.quote(realBin .. "/pg_ctl") .. ' "$@"\n', "755")
+		local began = proc.clock()
+		n:start(60)
+		spec.ok(proc.clock() - began < 60)
+		spec.eq(n:healthz().status, 200)
+		spec.ok(proc.read(n.data_dir .. "/postgres.password") == password, "setup retry changed the persisted password")
+		n:stop()
+		began = proc.clock()
+		n:start(5)
+		spec.ok(proc.clock() - began < 5)
+		spec.eq(n:healthz().status, 200)
+	end)
+
 	spec.test("node answers on every surface within the start bounds", { story = STORY, ac = 1 }, function(t)
 		-- `neocloud serve` with no database setting starts a node whose console, API, MCP and apps answer ... within 60
 		-- seconds of a first start and within 5 seconds of later starts (the default address 127.0.0.1:8080 is a
@@ -92,8 +128,8 @@ return function(spec)
 		spec.eq(first:healthz().status, 200)
 		local binaries = proc.find(cache, "bin/postgres")
 		spec.eq(#binaries, 1, binaries)
-		local binary = binaries[1]
-		local installedMtime, installedSize = proc.mtime(binary), fileSize(binary)
+		local binary = proc.join(cache, binaries[1])
+		local installedMtime, installedSize = proc.mtime(binary), fs.stat(binary).size
 		spec.ok(installedSize > 0)
 		first:stop()
 
@@ -108,7 +144,7 @@ return function(spec)
 		local warm = t.fresh_node("spec-reused-embedded", { env = blocked })
 		spec.eq(warm:healthz().status, 200)
 		spec.eq(proc.mtime(binary), installedMtime)
-		spec.eq(fileSize(binary), installedSize)
+		spec.eq(fs.stat(binary).size, installedSize)
 	end)
 
 	spec.test("state survives a restart", { story = STORY, ac = 3 }, function(t)

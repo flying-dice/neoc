@@ -28,6 +28,76 @@ pub async fn templates(State(assets): State<Arc<dyn Assets>>) -> Json<Value> {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InstallName {
+    name: String,
+    app: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstallQuery {
+    app: Option<String>,
+    name: Option<String>,
+    base_revision: Option<String>,
+}
+
+/// Install a configured catalogue release, or admit a dependency revision sealed by the caller.
+pub async fn install(
+    State(runtime): RuntimeState,
+    State(catalog): State<Arc<neocloud_source::Catalog>>,
+    Query(query): Query<InstallQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let content_type = headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim();
+    if content_type.eq_ignore_ascii_case("application/vnd.neoc.app+ntar") {
+        let app = query.app.ok_or_else(|| ApiError::bad_request("name the target app with ?app="))?;
+        let name = query
+            .name
+            .filter(|name| !name.trim().is_empty())
+            .ok_or_else(|| ApiError::bad_request("supply the resolved package name with ?name="))?;
+        let options = neocloud_runtime::NtarDeploy {
+            label: Some(format!("install {name}")),
+            target: neocloud_store::ArtifactTarget::Existing { base_revision: query.base_revision },
+            ..Default::default()
+        };
+        let installed = neocloud_runtime::deploy_ntar(&runtime, &app, body.to_vec(), options).await?;
+        return Ok((StatusCode::CREATED, Json(json!(installed))));
+    }
+    if !content_type.eq_ignore_ascii_case("application/json") {
+        return Err(ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "send a JSON app name or a sealed application/vnd.neoc.app+ntar",
+        ));
+    }
+    if query.base_revision.is_some() {
+        return Err(ApiError::bad_request("base_revision applies only to a sealed dependency install"));
+    }
+    if query.app.is_some() || query.name.is_some() {
+        return Err(ApiError::bad_request("send the catalogue name in the JSON body"));
+    }
+    let install: InstallName = serde_json::from_slice(&body).map_err(ApiError::bad_request)?;
+    if let Some(app) = install.app {
+        return Err(ApiError::not_found(format!(
+            "no resolved archive for {}: use neocloud install {} --app {app} from the app source directory",
+            install.name, install.name
+        )));
+    }
+    ops::app_name(&install.name)?;
+    let result = catalog.install(&install.name).await?;
+    let status = if result["needs_approval"] == true { StatusCode::ACCEPTED } else { StatusCode::CREATED };
+    Ok((status, Json(result)))
+}
+
+#[derive(Deserialize)]
 pub struct InitBody {
     template: String,
 }

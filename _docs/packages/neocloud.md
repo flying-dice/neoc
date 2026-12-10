@@ -1,7 +1,35 @@
 # Packages in a NeoCloud app
 
-While you develop, packages work as they do for neoc: name them in `loom.config.luau`, run `lute pkg install`, alias them in `.luaurc`, and fetch any native module's library by following its README ([packages in neoc](neoc.md)). Run and test the project with `neoc run`.
+## Install a published package
 
-NeoCloud's own modules are NeoCloud-only. They are being renamed from `neocloud:<name>` to `@neocloud/<name>`, a reserved name a package can't define ([NEOC-751](https://flying-dice.atlassian.net/browse/NEOC-751)). A package that requires one works only in NeoCloud, so its README should say so.
+Run the following command from your app source directory. Supply `--dir DIR` to name a different project. Install the matching `neoc` executable on your path or point `NEOC_BIN` to it.
 
-NeoCloud's side of deploying an app with packages is built: a node takes the same sealed `.app.ntar` that `neoc build` writes for its target, with the app's packages and native libraries inside, admits it before any of the app runs, and resolves and fetches nothing itself ([decision 041](../../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md), [NeoCloud story 040](../../crates/neocloud/requirements/stories/040-deploy-a-sealed-app.md)). Its checks run against archives sealed by the shared writer; an archive from the released `neoc build` is the next thing to try.
+```sh
+neocloud install FlipbookBatteries --app hello
+```
+
+The CLI asks the node for its target, installs the dependency into your local project with `neoc install`, then runs `neoc build` and sends the sealed revision. Commit the generated dependency manifest and aliases with your source. Admission checks the archive before changing the live revision. Existing app grants carry over. A native library needs an explicit grant for its library name. [Package names and versions](neoc.md) · [Native grants](../native-modules/neocloud.md) · [Named native dependency check](log/2026-12-10-installing-a-dependency-from-app-source.md)
+
+If the active revision at admission differs from the one the CLI read, the node returns HTTP 409 and keeps the winning revision and its grants. Reconcile your local project with the newly deployed source before rerunning the install. A custom HTTP client can request the same check by supplying `base_revision` on its sealed upload. [Concurrent dependency installs](log/2026-12-10-concurrent-dependency-installs.md)
+
+## Install a published app
+
+```sh
+neocloud init hello
+cd hello
+neocloud dev
+```
+
+Open `/apps/hello/` on the local node, edit `main.luau` and save to see the change. Stop the dev process when ready to package. From the generated project, create a release archive of the files that make up the app.
+
+```sh
+tar -czf ../hello.tar.gz main.luau neocloud.json public
+```
+
+Attach `hello.tar.gz` to a stable GitHub or GitLab release. In the destination node’s catalogue, configure a source for the app `hello` with that repository, the asset pattern `hello.tar.gz` and automatic deployment off. Run the following command against that node, with `NEOCLOUD_URL` and, when required, `NEOCLOUD_TOKEN` set.
+
+```sh
+neocloud install hello
+```
+
+The result identifies the release and revision. If it returns `needs_approval`, inspect the requested modules and accept the release when appropriate. The starter app then serves its version at `/apps/hello/`. [Release sources](../../crates/neocloud/README.md#the-catalog-apps-from-release-archives) · [Named install API](../../crates/neocloud/requirements/designs/002-control-api-and-mcp.md) · [Development and release checks](../../spec/neocloud/test_043_develop_and_publish_an_app.luau)

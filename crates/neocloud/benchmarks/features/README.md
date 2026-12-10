@@ -4,6 +4,8 @@ The feature inventory follows the standalone [neoc requirements](../../../neoc/r
 
 ## Validate coverage
 
+The CI lint job validates the inventory and uploads `feature-inventory`. Its `coverage.csv` links each separately exercised criterion to the repository check, or to the story that explicitly defers it. Both numbered and bulleted acceptance lists use the order in the requirements document.
+
 ```sh
 python3 -m venv spec/.venv
 spec/.venv/bin/pip install -r spec/requirements.txt

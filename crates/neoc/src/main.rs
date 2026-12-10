@@ -6,8 +6,10 @@ mod compile;
 mod config;
 mod dirs;
 mod errors;
+mod github;
 mod host;
 mod init;
+mod install;
 mod manifest;
 mod module;
 mod native;
@@ -64,8 +66,12 @@ enum Commands {
     /// Build the app of a project into one sealed `.app.ntar` for each target: `dist/<name>-<version>-<target>.app.ntar`,
     /// which `neoc run` runs offline from any folder. Reads `loom.config.luau`; fetches nothing and never runs cargo.
     Build(ntar::Build),
+    /// Install a published Luau or native package and add its project alias.
+    Install(install::Install),
     /// Make one `.luau` file of a script and the Luau files it requires, which `neoc run` runs as it is.
     Bundle(package::Bundle),
+    /// Share a package and publish versioned releases on GitHub.
+    Github(github::Github),
     /// Native modules: the ABI this neoc loads, and whether a built library is one it loads.
     Module(module::Module),
 }
@@ -463,6 +469,7 @@ fn main() {
     }
 
     match Cli::parse_from(command_line(env::args_os())).command {
+        Commands::Github(args) => ok_or_exit(github::run(args)),
         Commands::Init(args) => ok_or_exit(init::run(&args)),
         Commands::Compile(args) => {
             // coverage: the process's entry point; unit tests check every report a failure gives (`Failure::report`)
@@ -471,6 +478,7 @@ fn main() {
                 compile::run(&args).unwrap_or_else(|failure| host::fail(&failure.report()));
             println!("built {}", output.display());
         }
+        Commands::Install(args) => println!("installed {}", ok_or_exit(install::run(&args))),
         Commands::Build(args) => {
             for built in ok_or_exit(ntar::build(&args)) {
                 println!("built {} (sha256 {})", built.file.display(), built.digest);

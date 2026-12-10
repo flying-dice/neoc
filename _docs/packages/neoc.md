@@ -1,6 +1,34 @@
 # Packages in neoc
 
-A package is Luau source you install from a Git revision with Lute's package manager. The same package runs unchanged on Lute and neoc. Everything below is a manual step: neoc runs no install or link command of its own, and nothing fetches binaries for you ([design 009](../../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md)). The example throughout is [neoc-rc](https://github.com/flying-dice/neoc-rc), whose CI follows these steps in a fresh project on Linux x86-64, Linux arm64 and macOS arm64. The examples pin neoc-rc's commit `7c95ac4` by its full SHA. Its first release, `v0.1.0`, isn't tagged yet; once it is, use `v0.1.0` in its place.
+Install a public GitHub package from your project directory. A pinned name selects the specified release or source revision. An unversioned repository name selects its latest GitHub Release.
+
+```sh
+neoc install flipbook-labs/flipbook-batteries@v0.9.0
+neoc run --allow @lute/fs,@lute/process,@lute/system main.luau
+neoc build
+```
+
+This installs the package and its dependencies under `Packages/`, records the direct dependency in `loom.config.luau`, and adds aliases to `.luaurc`. Existing aliases keep their meaning. The direct alias comes from the Luau package's name or the native library's name. For this release use `require("@FlipbookBatteries/src/find")`. Its Lute dependency remains accessible at `./Packages/Lute@v1.0.0`. The built-in runtime namespaces keep their existing meaning. [Named installation](log/2026-12-10-install-before-sealing.md)
+
+An existing Loom dependency can keep its GitHub clone URL spelling, including a trailing `.git/` and differences in owner or repository case. If installation finds a shared package directory whose contents differ, it reports the conflict before changing the project. [Installer retry and rollback](log/2026-12-10-reuse-existing-package-pins.md)
+
+The short names `FlipbookBatteries` and `hyper` select FlipbookBatteries v0.9.0 and flying-dice/neoc-vnd-hyper v0.1.1. For other packages, use `owner/repository[@version]`. For a native package, pass `--target linux_x64`, `linux_arm64` or `macos_arm64` when sealing for a different platform. Installing grants nothing.
+
+When a project already uses `.config.luau` for its Luau settings, installation adds the new aliases to that active configuration so its existing aliases continue to resolve.
+
+For JSON `.luaurc` files, put the opening `{` and first double-quoted key before any comment so `neoc run` recognizes JSON. `neoc build` accepts leading `//` and `/* … */` comments and carries the original file bytes. When `neoc install` adds aliases to such a file, it writes JSON that `neoc run` can read.
+
+`neoc install` also fetches missing dependencies already declared in the project manifest. In a fresh `neoc init --kind app` project this includes the matching editor definitions. Release tags contain just the definitions. For development commits, the installer keeps their `tooling/neoc-types/types/` subtree at the paths your editor expects.
+
+For repeated installs, set `GH_TOKEN` or `GITHUB_TOKEN` to use GitHub's authenticated quota for public release metadata. `neoc` uses the first nonempty variable in that order. It sends the credential only to the standard `https://api.github.com` release endpoint. Source archives, release assets, API overrides and redirects to another origin receive no credential. With neither variable set, installation uses GitHub's anonymous quota. [Observed rate limit and request checks](log/2026-12-10-authenticate-release-lookups.md)
+
+### Windows x86-64
+
+The published v0.3.3 `neoc-x86_64-pc-windows-gnu.exe` requires MinGW's `libstdc++-6.dll` and fails to start on a stock Windows installation. For a stock-machine install, use a release whose Windows build passes the PE import check and whose `smoke:windows-x86_64` job runs the staged executable. The corrected linkage has passed a release dry run. [Windows release evidence](log/2026-12-10-windows-release-runtime.md)
+
+## Installation with Lute
+
+The following manual workflow works for existing Loom projects. Its example uses [neoc-rc](https://github.com/flying-dice/neoc-rc) at commit `7c95ac4`.
 
 ## Use a package
 
@@ -138,6 +166,19 @@ Lute grants nothing; neoc asks for each capability ([script permissions](../perm
 | `@std/json` | none |
 | a native library `native/<name>.so` | `<name>`, the file name |
 
-## Not there yet
+## Seal the installed project
 
-Building an app into one sealed `.app.ntar` per target, and running one, is designed ([decision 041](../../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md)) but not built ([NEOC-764 to NEOC-767](https://flying-dice.atlassian.net/browse/NEOC-759)). Until it is, run the project folder.
+Run `neoc build` from the app directory. The archive in `dist/` contains its installed Luau source and checked native libraries for the selected target. The sealer reads local inputs and the published app runs offline. [App archives and native packages](../../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md)
+
+## Share a library on GitHub
+
+Start with `neoc init greeting --kind luau-lib`, then run the example in the new directory. Review the files and commit them in a Git repository rooted there. The scaffold includes a loadable archive entry and keeps its development aliases out of Git source archives. Authenticate the GitHub CLI with `gh auth login` and configure Git for HTTPS pushes with `gh auth setup-git` or use an existing GitHub SSH origin.
+
+```sh
+neoc github share --repo OWNER/greeting --create public
+neoc github publish 0.1.0
+```
+
+Sharing pushes the committed branch. Omit `--create public` for an existing repository. Use `--create private` for private source sharing. Named installation currently reads public releases. Publishing checks the requested version against `package.version` in `loom.config.luau` and tags the shared revision. To retry an interrupted publish, run the same command at the same commit. Once released, a consumer can run `neoc install OWNER/greeting@v0.1.0` and call `require("@greeting").greet("world")`. [Author workflow](../../crates/neoc/requirements/stories/041-author-a-package.md) · [Publishing evidence](log/2026-12-10-publish-from-a-shared-commit.md)
+
+To offer an early release, set the package version to `0.2.0-beta.1`, commit and share the change, then run `neoc github publish 0.2.0-beta.1`. Testers can install `OWNER/greeting@v0.2.0-beta.1`. Installs without a version keep using GitHub's latest stable release. If you already prepared a draft for that version, inspect it on GitHub before retrying. [Release discovery and retry checks](log/2026-12-10-prerelease-discovery.md)

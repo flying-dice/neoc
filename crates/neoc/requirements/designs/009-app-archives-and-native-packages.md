@@ -19,7 +19,7 @@ return {
 
 ## A native package
 
-*Deferred with the publisher ([NEOC-759](https://flying-dice.atlassian.net/browse/NEOC-759)).* Today a native package's binaries are its per-target release archives, each with a `.sha256`, and its README gives the commands that fetch them (Developing). Later, the package's own manifest is to add `native`: the module author writes `module` and `alias`, and releasing fills in `abi` and one entry per target.
+*An additional binary index is deferred ([NEOC-759](https://flying-dice.atlassian.net/browse/NEOC-759)).* Today a native package's binaries are its per-target release archives, each with a `.sha256`, and its README gives the commands that fetch them (Developing). Later, the package's own manifest is to add `native`: the module author writes `module` and `alias`, and releasing fills in `abi` and one entry per target.
 
 ```luau
 native = {
@@ -37,7 +37,7 @@ A binary's `url` is the library itself or the release archive NeoC's `native-mod
 
 ## Aliases
 
-Developers write their own aliases; no tool writes them ([NEOC-761](https://flying-dice.atlassian.net/browse/NEOC-761), 8 December 2026). Neither runtime reads the installer's lockfile, and neoc mustn't start reading it, because Lute doesn't. The resolver reads `.luaurc`, so the app's `.luaurc` gives one alias for every name required anywhere in the app: the app's own dependencies, and each name an installed package requires.
+Named installation writes aliases into the project's root `.luaurc`, alongside the developer's own aliases. Runtime resolution uses the same Luau configuration as before. Each dependency required by an alias must have that name available to its caller.
 
 ```
 .luaurc                       the app's aliases     { "rc": "./Packages/rc@v0.1.0", "simd_json": "./native/simd_json" }
@@ -47,13 +47,13 @@ native/<module>.<ext>         each native library   this machine's, fetched by h
 
 **One namespace.** A package's files find their aliases by searching upwards from the package's folder. The package ships no `.luaurc` of its own (Publishing a package), so that search reaches the app's. A package therefore requires each dependency by that dependency's package name, and its README lists those names. Two packages can't use one name for different things, and an app can't hold two revisions of one package. This is accepted for now.
 
-**An alias points at the package's entry**, chosen by the pinned Lute's rules, not at the package folder: Lute 1.0.0 tries `src/init.luau`, `src/init.lua`, `init.luau`, then `init.lua` ([packagerun.cpp](https://github.com/luau-lang/lute/blob/v1.0.0/lute/cli/src/packagerun.cpp#L56-L75)). So a package whose only entry is `src/init.luau` is aliased to `Packages/<name>@<rev>/src`. NeoC's own directory resolution doesn't descend into `src`, so the alias names that folder itself. The rules follow the Lute version NeoC pins.
+**A named install exposes the package root** when it has a root entry, preserving imports of subpaths such as `@FlipbookBatteries/src/find`. A package with only a `src` entry is aliased to `Packages/<name>@<rev>/src`. A directory with no entry can still supply subpaths.
 
 **Publishing a package.** The installer fetches the revision's source archive, so whatever the archive holds is installed. A package's own development `.luaurc` would hide the app's aliases from the package's files (`could not resolve child component`), so it is left out with `.gitattributes`: `/.luaurc export-ignore`. [Journal](../../../../_docs/packages/log/2026-12-08-a-packages-luaurc-hides-the-apps-aliases.md)
 
 ## Developing
 
-All steps are manual, documented in the README of each package and in [the packages guide](../../../../_docs/packages/neoc.md); NeoC runs no step of its own.
+Use `neoc install <owner/repository[@revision]>` to resolve, verify and install files and aliases before sealing. See [story 040](../stories/040-install-a-package-by-name.md) for source lookup, native target selection and failure handling. The existing manual procedure also works:
 
 1. Name the dependency in `loom.config.luau`.
 2. Run `lute pkg install`. It writes `Packages/<name>@<rev>`, without aliases or binaries.
@@ -108,4 +108,4 @@ The runtime reads `ntar.json`, makes the one check, asks once for `allow` (keyed
 ## Not in the proof of concept
 
 The prototype predates the manual steps. It still runs its own `link` step and writes the `.neoc/deps` layout, per-package `.luaurc` files and `neoc.lock.json` that the Developing section drops. Entry selection: the prototype aliases a package's folder and expects a root `init.luau` (its shipping rule also leaves out `src/`).
-The Mach-O and PE linkage checks (only ELF's is written); a registry of each runtime's built-in modules (the prototype compares namespace prefixes); NeoCloud deploying or admitting an `.app.ntar`; `neoc compile` from an `.app.ntar`; editor types; the real publisher (NeoC's `native-module-release` workflow is unchanged) and installing from a revision the pinned installer fetches: the prototype serves its own artifact host.
+The Mach-O and PE linkage checks (only ELF's is written); a registry of each runtime's built-in modules (the prototype compares namespace prefixes); NeoCloud deploying or admitting an `.app.ntar`; `neoc compile` from an `.app.ntar`; editor types; GitHub authoring ([story 041](../stories/041-author-a-package.md)) and named installation ([story 040](../stories/040-install-a-package-by-name.md)): the prototype serves its own artifact host.

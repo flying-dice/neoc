@@ -10,12 +10,12 @@ Decided by the product owner, 8 December 2026 ([NEOC-748](https://flying-dice.at
 **Three kinds.**
 
 - A **package** is Luau source with a manifest of its dependencies, at a pinned revision. A vanilla Lute package is a package. A Luau library that uses a native package names it as a dependency and never ships its binaries.
-- A **native package** is a package whose releases publish a prebuilt binary per target, each with its sha256, as release artifacts; its README says how to fetch one. (Listing those binaries in its manifest waits for a publisher, which is deferred.) Its native module is built against the Luau and mlua binding ABI only, never against NeoC's built-in modules, and is republished when that ABI changes.
+- A **native package** is a package whose releases publish a prebuilt binary per target, each with its sha256, as release artifacts; its README says how to fetch one. The GitHub publisher uses the release archive and checksum names. A separate manifest listing binary URLs remains deferred. Its native module is built against the Luau and mlua binding ABI only, never against NeoC's built-in modules, and is republished when that ABI changes.
 - A **bundled package** is an app built for one target: `<name>-<version>-<target>.app.ntar`, an uncompressed tar of the app's Luau, its packages and their binaries for that target, with no runtime inside, like a Java JAR. It is run, never depended on. `neoc compile` wraps NeoC around one to make an executable.
 
 **The build is the only gate.** The project names the NeoC release it targets and its targets (`linux_x64`, `linux_arm64`, `macos_arm64`, `windows_x64`). For each target the build writes one `.app.ntar` or none: it refuses a package with no binary for the target (there is no building from source), a binary whose checksum differs from the sha256 the developer gave for it, one of the wrong format or architecture, one built for another ABI than the targeted NeoC's, and one that links a library outside the target's system base. It records every built-in module the app and its packages require, warns when one is deprecated, and writes the same bytes for the same inputs. A written app is sealed.
 
-**Developing is manual** ([NEOC-759](https://flying-dice.atlassian.net/browse/NEOC-759)). The developer aliases packages in the app's `.luaurc` and fetches each native library by following its README (design 009). The build keeps those aliases, uses this machine's libraries offline, and takes another target's from a file or URL the developer passes with its sha256.
+**Developing.** [Story 040](../stories/040-install-a-package-by-name.md) adds explicit named installation before the build. It fetches a pinned source revision or a checksummed release archive for the target, writes project-local packages and aliases, and grants nothing. Developers may still install manually. The sealer consumes the installed files offline.
 
 **One check before running.** The app's manifest records its target, ABI, entry, grants and the built-in modules it requires, with the package that requires each. There is no host flag. Any runtime that starts an app (`neoc run`, a NeoCloud node, a later host) checks the target, the ABI and that it provides every listed built-in module, and refuses with a plain message otherwise. Under `neoc run` the grants are a request confirmed once ([decision 019](019-a-packages-allow-list-is-a-request.md)); NeoCloud applies its per-app grants.
 
@@ -23,7 +23,7 @@ Decided by the product owner, 8 December 2026 ([NEOC-748](https://flying-dice.at
 
 **Windows** is an app target, and a pure-Luau app builds for it. Native modules on Windows stay out of scope ([decision 009](009-support-native-modules-on-linux-and-macos-only.md)), so an app with a native dependency is refused for that target.
 
-**Not done:** resolving or fetching at run time, a second package manager, a tool that writes aliases or fetches binaries while developing, a publisher of our own (deferred), `package.cpath`, `LUA_CPATH` or a global directory, an operator install step, one archive for several targets, depending on an app, a host flag.
+**Out of scope:** resolving or fetching at run time, a separate registry, `package.cpath`, `LUA_CPATH` or a global directory, node-side dependency resolution, one archive for several targets, depending on an app, a host flag. Package authors publish using [story 041](../stories/041-author-a-package.md).
 
 ## Rationale
 

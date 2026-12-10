@@ -74,7 +74,10 @@ case "$1" in
         [ ! -f "$FIXTURES/forbidden" ] || { echo "fake gh: HTTP 403 Resource not accessible by integration" >&2; exit 1; }
         [ -f "$FIXTURES/history.json" ] || { echo "fake gh: HTTP 404 Not Found" >&2; exit 1; }
         cat "$FIXTURES/history.json" ;;
-      "repos/owner/module/releases/tags/v0.3.3")
+      "repos/owner/module/releases?per_page=100")
+        [ "$2" = "--paginate" ] && [ "$3" = "--jq" ] && [ "$4" = ".[] | select(.draft) | .tag_name" ] || exit 64
+        if [ -f "$FIXTURES/draft-tag" ]; then cat "$FIXTURES/draft-tag"; fi ;;
+      "repos/owner/module/releases/tags/$GITHUB_REF_NAME")
         [ ! -f "$FIXTURES/release-error" ] || { echo "fake gh: HTTP 502 Bad Gateway" >&2; exit 1; }
         [ -f "$FIXTURES/release.json" ] || { echo "fake gh: HTTP 404 Not Found" >&2; exit 1; }
         cat "$FIXTURES/release.json" ;;
@@ -103,16 +106,16 @@ def archive_name(target, name=NAME, version=VERSION):
     return f"neoc-{name}-{version}-{target}.tar.gz"
 
 
-def make_archive(dist, target, manifest=None, members=None, raw=None):
+def make_archive(dist, target, manifest=None, members=None, raw=None, version=VERSION):
     """A package as the release workflow builds it: library, declarations and manifest.json in a gzipped tar."""
     ext = "dylib" if target.endswith("apple-darwin") else "so"
     library = f"neoc-{NAME}.{ext}"
-    manifest_data = dict(name=NAME, version=VERSION, target=target, abi="neoc-module/1 luau/740 mlua/0.12.2", neoc=NEOC,
+    manifest_data = dict(name=NAME, version=version, target=target, abi="neoc-module/1 luau/740 mlua/0.12.2", neoc=NEOC,
                          library=library, types=f"types/{NAME}.d.luau")
     manifest_data.update(manifest or {})
     files = {library: b"\x7fELF", f"types/{NAME}.d.luau": b"declare", "manifest.json": json.dumps(manifest_data).encode()}
     files.update(members or {})
-    path = Path(dist) / archive_name(target)
+    path = Path(dist) / archive_name(target, version=version)
     if raw is not None:
         path.write_bytes(raw)
     else:
@@ -128,15 +131,15 @@ def make_archive(dist, target, manifest=None, members=None, raw=None):
 
 
 class World:
-    def __init__(self, case, targets=TARGETS):
+    def __init__(self, case, targets=TARGETS, version=VERSION):
         self.tmp = Path(tempfile.mkdtemp(prefix="release-health-"))
         case.addCleanup(shutil.rmtree, self.tmp, True)
         self.workspace, self.bin, self.temp, self.fixtures = (self.tmp / n for n in ("workspace", "bin", "runner-temp", "fixtures"))
         for d in (self.workspace / "dist", self.bin, self.temp, self.fixtures):
             d.mkdir(parents=True)
-        self.dist, self.targets = self.workspace / "dist", list(targets)
+        self.dist, self.targets, self.version = self.workspace / "dist", list(targets), version
         for t in targets:
-            make_archive(self.dist, t)
+            make_archive(self.dist, t, version=version)
         for name, text in (("gh", FAKE_GH), ("cargo", FAKE_CARGO)):
             (self.bin / name).write_text(text, newline="\n")
             (self.bin / name).chmod(0o755)
@@ -144,8 +147,8 @@ class World:
     def env(self, **extra):
         env = {k: v for k, v in os.environ.items() if k in ("SYSTEMROOT", "TEMP", "TMP", "LANG")}
         env.update(PATH=f"{posix(self.bin)}:{os.environ['PATH']}", HOME=posix(self.tmp), GITHUB_REPOSITORY=REPO, GITHUB_SHA=SHA,
-                   GITHUB_REF_NAME=TAG, GITHUB_REF_TYPE="tag", GITHUB_RUN_ID="5551234", GITHUB_RUN_ATTEMPT="2", NAME=NAME,
-                   VERSION=VERSION, NEOC=NEOC, SPEC="true", TARGETS=",".join(self.targets), RUNNER_TEMP=posix(self.temp),
+                   GITHUB_REF_NAME=f"v{self.version}", GITHUB_REF_TYPE="tag", GITHUB_RUN_ID="5551234", GITHUB_RUN_ATTEMPT="2", NAME=NAME,
+                   VERSION=self.version, NEOC=NEOC, SPEC="true", TARGETS=",".join(self.targets), RUNNER_TEMP=posix(self.temp),
                    FIXTURES=posix(self.fixtures), GH_TOKEN="secret-token")
         env.update(extra)
         return env
@@ -355,8 +358,8 @@ class Contract(unittest.TestCase):
 class Attach(unittest.TestCase):
     """A tag's release is written once: complete sets are created, published binaries are never replaced."""
 
-    def prepared(self):
-        w = World(self)
+    def prepared(self, version=VERSION):
+        w = World(self, version=version)
         w.history([record(7)])
         self.assertEqual(w.check().returncode, 0)
         return w
@@ -375,7 +378,7 @@ class Attach(unittest.TestCase):
             if digests:
                 asset["digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
             assets.append(asset)
-        (w.fixtures / "release.json").write_text(json.dumps({"tag_name": tag, "assets": assets}))
+        (w.fixtures / "release.json").write_text(json.dumps({"tag_name": tag, "prerelease": "-" in tag, "assets": assets}))
 
     def attach(self, w):
         return w.run(ATTACH, NEOC=NEOC, HEALTH=posix(w.health_path()))
@@ -394,8 +397,38 @@ class Attach(unittest.TestCase):
         self.assertEqual(sorted(a for a in args if a.startswith("dist/")), sorted(f"dist/{n}" for n in archives))
         self.assertEqual(args.count(posix(w.health_path())), 1)
         self.assertIn("--verify-tag", args)
+        self.assertNotIn("--prerelease", args)
         self.assertNotIn("--clobber", args)
         self.assertNotIn("ci-metrics", " ".join(args))
+
+    def test_a_beta_is_marked_as_a_prerelease_and_a_conflicting_existing_release_is_preserved(self):
+        tag = "v0.3.4-beta.1"
+        w = self.prepared(tag[1:])
+        made = self.attach(w)
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        self.assertEqual(self.args(w).count("--prerelease"), 1)
+        (w.fixtures / "release.args").unlink()
+        path = w.fixtures / "release.json"
+        original = json.dumps({"tag_name": tag, "prerelease": False, "assets": []})
+        path.write_text(original)
+        refused = self.attach(w)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("prerelease", refused.stdout + refused.stderr)
+        self.assertIsNone(self.args(w))
+        self.assertEqual(path.read_text(), original)
+
+    def test_an_existing_draft_is_preserved_including_when_tag_lookup_returns_404(self):
+        for by_tag in (True, False):
+            with self.subTest(by_tag=by_tag):
+                w = self.prepared()
+                if by_tag:
+                    (w.fixtures / "release.json").write_text(json.dumps({"tag_name": TAG, "draft": True}))
+                else:
+                    (w.fixtures / "draft-tag").write_text(TAG + "\n")
+                done = self.attach(w)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("inspect the existing draft", done.stdout + done.stderr)
+                self.assertIsNone(self.args(w))
 
     def test_a_release_that_is_already_complete_is_left_alone(self):
         w = self.prepared()
@@ -628,6 +661,23 @@ class Wiring(unittest.TestCase):
         self.assertIn("TARGETS: ${{ needs.pins.outputs.targets }}", body)
         self.assertNotIn("secrets.", workflow_text())
 
+    @unittest.skipIf(WINDOWS, "runs the hosted shell script")
+    def test_referenced_workflows_may_report_a_commit_sha_without_a_ref(self):
+        tmp = Path(tempfile.mkdtemp(prefix="release-workflow-sha-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        gh = tmp / "gh"
+        gh.write_text('#!/bin/sh\ncat "$RUN_JSON"\n')
+        gh.chmod(0o755)
+        response = tmp / "run.json"
+        env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}", TAG=SHA, RUN_JSON=str(response),
+                   GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID="12")
+        script = step("This workflow is NeoC ${{ steps.resolve.outputs.tag }}", "pins")["run"]
+        path = f"flying-dice/neoc/.github/workflows/native-module-release.yml@{SHA}"
+        for actual, expected in [(SHA, 0), ("b"*40, 1)]:
+            response.write_text(json.dumps({"referenced_workflows": [{"path": path, "sha": actual}]}))
+            done = subprocess.run([BASH, "-e", "-c", script], cwd=tmp, env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, expected, done.stdout + done.stderr)
+
     def test_the_package_matrix_and_the_checked_targets_are_one_declaration(self):
         text = workflow_text()
         package = "\n".join(helpers.job_lines(text, "package"))
@@ -663,6 +713,37 @@ class Wiring(unittest.TestCase):
         self.assertEqual(outputs["targets"].split(","), declared)  # the publish job checks the very targets the matrix builds
         self.assertTrue(all(set(t) == {"target", "runner", "ext"} for t in matrix["include"]))
         self.assertEqual({t["target"]: t["ext"] for t in matrix["include"]}, {t: "dylib" if "apple" in t else "so" for t in declared})
+
+    @unittest.skipUnless(importlib.util.find_spec("tomllib"), "the hosted runner uses Python 3.11+")
+    def test_bare_scaffolds_pin_the_sdk_and_release_runner_to_the_same_revision(self):
+        tmp = Path(tempfile.mkdtemp(prefix="release-dev-sdk-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "bench").mkdir()
+        (tmp / "types").mkdir()
+        (tmp / "src").mkdir()
+        (tmp / "src" / "lib.rs").touch()
+        (tmp / "types" / f"{NAME}.d.luau").touch()
+        (tmp / "bench" / "kit.toml").write_text(f'[module]\nname = "{NAME}"\npath = ".."\n')
+        (tmp / "Cargo.toml").write_text(f'[package]\nname = "{NAME}"\nversion = "{VERSION}"\n')
+        (tmp / "Cargo.lock").write_text(
+            f'[[package]]\nname = "neoc-module"\nversion = "{NEOC}"\n'
+            f'source = "git+https://github.com/flying-dice/neoc?rev={SHA}#{SHA}"\n'
+        )
+        out = tmp / "output"
+        env = dict(os.environ, GITHUB_OUTPUT=str(out), GITHUB_REF_TYPE="tag", GITHUB_REF_NAME=TAG,
+                   NEOC=NEOC, CONFIG="bench/kit.toml", TYPES="", KIT_IMAGE="ghcr.io/flying-dice/neoc-module-kit")
+        # Run the workflow's Python body directly so Windows workers can exercise the input checks too.
+        run = step("Resolve the NeoC release and the module", "pins")["run"]
+        script = run.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+        for revision, strict, success in [(SHA, "false", True), ("edge", "false", False),
+                                           ("b" * 40, "false", False), (SHA, "true", False)]:
+            with self.subTest(revision=revision, strict=strict):
+                done = subprocess.run([sys.executable, "-I", "-c", script], cwd=tmp,
+                                      env=dict(env, SOURCE_REVISION=revision, KIT_STRICT=strict),
+                                      capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode == 0, success, done.stdout + done.stderr)
+                if success:
+                    self.assertIn(f"tag={SHA}", out.read_text().splitlines())
 
 
 if __name__ == "__main__":

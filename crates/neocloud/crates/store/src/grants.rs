@@ -86,9 +86,16 @@ pub struct GrantEvent {
 impl Store {
     /// The modules granted to the app.
     pub async fn granted_modules(&self, app: &str) -> anyhow::Result<BTreeSet<String>> {
+        Self::grants_in(&self.pool, app).await
+    }
+
+    pub(crate) async fn grants_in<'a>(
+        db: impl sqlx::Executor<'a, Database = Postgres>,
+        app: &str,
+    ) -> anyhow::Result<BTreeSet<String>> {
         let rows = sqlx::query_scalar("SELECT module FROM app_grants WHERE app = $1")
             .bind(app)
-            .fetch_all(&self.pool)
+            .fetch_all(db)
             .await?;
         Ok(rows.into_iter().collect())
     }

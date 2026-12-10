@@ -16,12 +16,14 @@ use neocloud_sandbox::{
     cache::PrivateCache,
     ntar::{Carried, node_host},
 };
-use neocloud_store::{GrantChange, Store};
+use neocloud_store::{ArtifactDeployment, ArtifactTarget, GrantChange, Store};
 use std::{path::Path, sync::Arc};
 
 /// What a deploy of an `.app.ntar` is asked to do besides storing it.
 #[derive(Debug, Default)]
 pub struct NtarDeploy {
+    /// Which app may receive this revision.
+    pub target: ArtifactTarget,
     /// A label for the revision (`deploy` when absent).
     pub label: Option<String>,
     /// Modules to grant with the deploy: offered ones, and native libraries the archive carries (by their grant name).
@@ -65,7 +67,7 @@ pub async fn deploy_ntar(
         modules.extend(admitted.bundle.apis.iter().cloned());
     }
     let label = options.label.unwrap_or_else(|| "deploy".to_owned());
-    let revision = runtime
+    let outcome = runtime
         .store()
         .deploy_artifact(
             app,
@@ -73,9 +75,23 @@ pub async fn deploy_ntar(
             &admitted.bundle,
             admitted.app.tar(),
             &GrantChange::Add { modules: &modules, by: &by },
+            &options.target,
         )
         .await
         .map_err(DeployError::Internal)?;
+    let (revision, granted) = match outcome {
+        ArtifactDeployment::Activated { revision, granted } => (revision, granted),
+        ArtifactDeployment::UnknownApp => {
+            return Err(DeployError::NotFound(format!(
+                "no app {app}: deploy it before installing a dependency"
+            )));
+        }
+        ArtifactDeployment::StaleRevision => {
+            return Err(DeployError::Conflict(format!(
+                "the live revision of {app} changed while preparing the dependency; reconcile the current app source and retry"
+            )));
+        }
+    };
     runtime.event(
         app,
         &revision,
@@ -89,7 +105,6 @@ pub async fn deploy_ntar(
             admitted.app.digest()
         ),
     );
-    let granted = runtime.store().granted_modules(app).await.map_err(DeployError::Internal)?;
     let pending = apis::exceeding(&admitted.bundle.apis, &granted);
     if !pending.is_empty() {
         runtime.event(

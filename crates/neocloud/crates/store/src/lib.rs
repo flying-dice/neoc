@@ -18,6 +18,7 @@ mod schema;
 mod sql;
 mod store;
 
+pub use artifacts::{ArtifactDeployment, ArtifactTarget};
 pub use bindings::{references_to, resolve as resolve_bindings};
 pub use cache::PostgresCache;
 pub use catalog::{

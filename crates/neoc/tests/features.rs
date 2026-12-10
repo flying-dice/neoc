@@ -34,6 +34,9 @@ use cucumber::{World, given, then, when};
 use futures::FutureExt as _;
 use tempfile::TempDir;
 
+#[path = "support/package_install.rs"]
+mod package_install;
+
 /// How long one program may run before it is killed (the previous black-box runner gave each child 60 seconds).
 const DEADLINE: Duration = Duration::from_secs(60);
 
@@ -76,6 +79,8 @@ struct Cli {
     started: Option<Started>,
     /// How the containers of Lute's image a scenario runs neoc and Lute in are set up.
     container: Container,
+    /// The package release host lives until the scenario takes it offline or the world is dropped.
+    releases: Option<package_install::Releases>,
 }
 
 /// How a scenario's containers run (`in Lute's image`): further `docker create` options, the system calls their
@@ -122,6 +127,7 @@ impl Cli {
             deadline: DEADLINE,
             started: None,
             container: Container::default(),
+            releases: None,
         }
     }
 
@@ -378,10 +384,27 @@ fn a_file(cli: &mut Cli, path: String, step: &Step) {
     cli.write(&path, &format!("{}\n", docstring(step)));
 }
 
-/// Takes away every permission on a file the scenario wrote (Unix), so that whoever is not root may not read it. A user
-/// who bypasses file modes (root, as in many Linux containers) reads it anyway, and then the scenario cannot show what
-/// it is about: it fails here, saying so, rather than pass or fail for another reason. (The harness does not skip a
-/// scenario at run time: a skipped step fails the run.) GitHub's Ubuntu runners are not root, so CI runs it.
+/// Share and publish to a local fixture, then run the installed release.
+#[when(
+    regex = r"^a (Luau|native) author shares, publishes twice and installs from a local GitHub fixture$"
+)]
+fn publish_install(cli: &mut Cli, kind: String) {
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let mut command = Command::new(python);
+    command
+        .arg("-I")
+        .arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/author_fixture.py"))
+        .arg(kind)
+        .arg(neoc_binary())
+        .current_dir(cli.work());
+    let output = output_within(&mut command, None, cli.deadline).expect("author fixture timed out");
+    cli.run = Some(Run {
+        status: output.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    });
+}
+
 /// The native fixture module (`crates/neoc-module/tests/fixture`), built once per variant (`features` picks one the
 /// loader must refuse), and its library. Built from its own folder, as a user builds a module, and without the test
 /// run's RUSTFLAGS, which would replace the macOS link setting its `.cargo/config.toml` carries.
@@ -1063,6 +1086,35 @@ fn file_contains(cli: &mut Cli, path: String, text: String) {
     assert_eq!(fs::read_to_string(cli.work().join(path)).unwrap(), text);
 }
 
+#[then(
+    regex = r"^the `(neoc|neocloud)` requirements index links to a built-in module contribution template$"
+)]
+fn contribution_template_is_linked(_: &mut Cli, runtime: String) {
+    let requirements = PathBuf::from(REPO)
+        .join("crates")
+        .join(&runtime)
+        .join("requirements");
+    let index = fs::read_to_string(requirements.join("index.md")).unwrap();
+    let target = index
+        .lines()
+        .find_map(|line| {
+            let (label, link) = line.trim().strip_prefix("- [")?.split_once("](")?;
+            let label = label.to_ascii_lowercase();
+            let (target, _) = link.split_once(')')?;
+            (label.contains("module")
+                && label.contains("template")
+                && (label.contains("built-in") || label.contains("contribut")))
+            .then_some(target)
+        })
+        .unwrap_or_else(|| {
+            panic!("{runtime} requirements index does not link to its contribution template")
+        });
+    assert!(
+        requirements.join(target).is_file(),
+        "{runtime} contribution template link points at a missing file: {target}"
+    );
+}
+
 // ---- Story 030: Lute's own test files, and scripts that must behave as under Lute ----
 
 /// The root of the repository, where `scripts/` and the Lute checkout are.
@@ -1409,6 +1461,9 @@ fn container_unset(cli: &mut Cli, name: String) {
 #[given(regex = r"^the container's programs may map at most `(\d+)` KiB of address space$")]
 fn container_address_space(cli: &mut Cli, kib: u64) {
     cli.container.address_space = Some(kib);
+    // Bound runtime startup as well: on a many-core host Tokio reserves a stack for every
+    // available CPU before the script can exercise the password hash's allocation failure.
+    cli.container.options.push("--cpus=1".into());
 }
 
 /// Options `docker create` takes (`--cpus=2`, `-v /dev/null:/proc/uptime:ro`), for a limit or a mount the system sets.

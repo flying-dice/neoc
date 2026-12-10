@@ -66,8 +66,13 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Publish a native package](stories/035-publish-a-native-package.md)
 - [Install a published Luau package](stories/038-install-a-published-luau-package.md) (a published package with a transitive dependency, installed by the pinned Lute and run unchanged on Lute and neoc)
 
+- [Install a package by name](stories/040-install-a-package-by-name.md)
+- [Author a package](stories/041-author-a-package.md)
+
 ### Built-in modules
 
+- [Contribute a built-in module](stories/044-contribute-a-built-in-module.md)
+- [Built-in module contribution template](../contributor-template/README.md)
 - [Read and write YAML](stories/039-read-and-write-yaml.md) (`@neoc/yaml`, a battery and not a native module; the NeoCloud catalog offers it too)
 
 
@@ -97,7 +102,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Local Luau files need no permission; native libraries do](decisions/005-trust-local-luau-files-but-not-native-libraries.md)
 - [Follow Lua 5.1 module loading exactly](decisions/006-follow-lua-51-module-loading-exactly.md) (superseded by [decision 027](decisions/027-resolve-modules-by-luau-require-by-string.md))
 - [Let people bring native modules, checked for version](decisions/007-let-people-bring-native-modules.md)
-- [neoc is not a Rust toolchain: it never runs cargo](decisions/008-never-run-cargo.md)
+- [Cargo builds native releases on the author’s runners](decisions/008-never-run-cargo.md)
 - [Support dynamic native modules on Linux and macOS only](decisions/009-support-native-modules-on-linux-and-macos-only.md)
 - [Compiled executables carry their grants and never prompt](decisions/010-compiled-executables-carry-their-grants-and-never-prompt.md)
 - [Share one implementation of loading and packaging with NeoCloud](decisions/011-share-one-loading-and-packaging-implementation.md)
@@ -149,7 +154,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - **Lute semantics.** What Lute's APIs promise, neoc does: Lute's own tests at the pinned release pass on neoc except the files listed as deferred ([decision 026](decisions/026-lute-is-neocs-reference.md)). Deliberate departures are listed in the open questions, not scattered. (This replaces "Standard Lua semantics", [decision 006](decisions/006-follow-lua-51-module-loading-exactly.md).)
 - **Performance against Lute.** Paired workloads take at most 1.5x Lute's time and warn above 1.1x; OpenResty remains the reference for NeoCloud only.
 - **Actionable error messages.** A failure about modules, permissions or packaging names what happened, shows the call site where there is one, and says what to do ([Understand a failure from its message](stories/017-understand-a-failure.md)).
-- **Offline, and no toolchain.** `neoc run`, `bundle`, running a zip or tar.gz, `compile` from prebuilt libraries and `init` work offline and need no toolchain; neoc itself makes no network call. Building a native module is the person's own Rust toolchain's job, with its usual network access ([decision](decisions/023-neoc-works-offline-and-needs-no-toolchain.md)).
+- **Offline execution.** Running, bundling, sealing installed inputs, compiling from prebuilt libraries and scaffolding work offline. Explicit package installation fetches source or checked target archives. Native development uses the author's Rust toolchain. [Decision 023](decisions/023-neoc-works-offline-and-needs-no-toolchain.md)
 - **No terminal, no hang.** With no terminal, or `--no-prompt`, neoc never waits for input. A compiled executable never prompts.
 - **Platform support.** Linux and macOS support everything. On Windows, dynamic native modules are not supported (a known limit); the rest of the platform story on Windows is open (question 15).
 - **Determinism of shipped artefacts.** A compiled executable behaves the same wherever it is copied; what it may load is fixed when it is built.

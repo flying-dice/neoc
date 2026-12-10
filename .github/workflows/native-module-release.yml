@@ -54,6 +54,14 @@ on:
         description: On a tag, attach the archives and checksums to the GitHub Release of that tag (created if missing).
         type: boolean
         default: true
+      source-revision:
+        description: Exact neoc commit for a bare development scaffold. Its release runners build the matching neoc.
+        type: string
+        default: ""
+      kit-strict:
+        description: Require the complete benchmark/spec template layout. A bare Rust starter still checks names and pins.
+        type: boolean
+        default: true
       kit-image:
         description: The kit image repository, for a mirror (it checks Cargo.lock). Its tag is always `neoc`.
         type: string
@@ -86,6 +94,8 @@ jobs:
         id: resolve
         env:
           NEOC: ${{ inputs.neoc }}
+          SOURCE_REVISION: ${{ inputs.source-revision }}
+          KIT_STRICT: ${{ inputs.kit-strict }}
           CONFIG: ${{ inputs.config }}
           TYPES: ${{ inputs.types }}
           KIT_IMAGE: ${{ inputs.kit-image }}
@@ -121,7 +131,19 @@ jobs:
           if os.environ["GITHUB_REF_TYPE"] == "tag" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
               fail(f"the tag is {os.environ['GITHUB_REF_NAME']} but {crate}/Cargo.toml's version is {version}: "
                    f"tag v{version}, or set the version to the tag's")
-          outputs = dict(version=version, neoc=match[1], tag=f"v{match[1]}", name=name, lib=module.get("lib", name),
+          revision = os.environ.get("SOURCE_REVISION", "")
+          if revision:
+              if not re.fullmatch(r"[0-9a-f]{40}", revision) or os.environ["KIT_STRICT"] != "false":
+                  fail("a development scaffold needs an exact source revision; the full kit template needs a released neoc")
+              with open(os.path.join(crate, "Cargo.lock"), "rb") as f:
+                  packages = tomllib.load(f)["package"]
+              sdk = [p for p in packages if p["name"] == "neoc-module"]
+              source = f"git+https://github.com/flying-dice/neoc?rev={revision}#{revision}"
+              if len(sdk) != 1 or sdk[0].get("source") != source or sdk[0]["version"] != match[1]:
+                  fail("the committed Cargo.lock must pin neoc-module to the workflow's neoc version and exact Git revision")
+              if name.lower() in {"neoc", "lute", "std", "batteries"}:
+                  fail("the module's name is reserved by neoc or Lute")
+          outputs = dict(version=version, neoc=match[1], tag=revision or f"v{match[1]}", name=name, lib=module.get("lib", name),
                          crate=crate, features=",".join(module.get("features", [])), types=types,
                          image=f"{os.environ['KIT_IMAGE']}:{match[1]}")
           outputs["spec-test"] = data.get("spec", {}).get("test", "spec")
@@ -141,32 +163,45 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.resolve.outputs.tag }}
         run: |
-          # The run lists the reusable workflows it called and at which ref (readable with actions: read).
-          if ! called="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-                --jq '.referenced_workflows[]? | select(.path | test("/neoc/\\.github/workflows/native-module-")) | [.path, (.ref // ""), .sha] | @tsv' 2> err.txt)"; then
-            echo "::warning::cannot read which NeoC ref this run called ($(head -c 200 err.txt)), so it is not checked against neoc: $TAG. Grant the calling job actions: read."
-            exit 0
-          fi
-          if [ -z "$called" ]; then
-            echo "::warning::this run lists no NeoC native-module workflow, so its ref is not checked against neoc: $TAG"
-            exit 0
-          fi
-          commit="$(git ls-remote https://github.com/flying-dice/neoc "refs/tags/$TAG" "refs/tags/$TAG^{}" | sort -k2 | awk 'END { print $1 }')"
-          [ -n "$commit" ] || { echo "::error::NeoC has no tag $TAG: neoc must name a NeoC release"; exit 1; }
-          while IFS=$'\t' read -r path ref sha; do
-            if [ "$ref" = "refs/tags/$TAG" ] || [ "$sha" = "$commit" ]; then
-              echo "$path: NeoC ${ref:-$sha}, as neoc wants"
-            else
-              echo "::error::$path is NeoC ${ref:-$sha}, but neoc is ${TAG#v}. Use one NeoC version: uses: flying-dice/neoc/.github/workflows/native-module-release.yml@$TAG with neoc: ${TAG#v}, and the same NeoC for neoc-module in Cargo.toml."
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > called.json; then
+            if [[ "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::cannot verify the development workflow pin; grant the calling job actions: read"
               exit 1
             fi
-          done <<< "$called"
+            echo "::warning::cannot read this run's referenced workflows; grant the calling job actions: read"
+            exit 0
+          fi
+          if [[ "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            commit="$TAG"
+          else
+            commit="$(git ls-remote https://github.com/flying-dice/neoc "refs/tags/$TAG" "refs/tags/$TAG^{}" | sort -k2 | awk 'END { print $1 }')"
+            [ -n "$commit" ] || { echo "::error::NeoC has no tag $TAG"; exit 1; }
+          fi
+          EXPECTED="$commit" python3 -I - <<'PY'
+          import json, os, sys
+          with open("called.json") as f:
+              workflows = [w for w in json.load(f).get("referenced_workflows", [])
+                           if w["path"].startswith("flying-dice/neoc/.github/workflows/native-module-")]
+          if not workflows:
+              if os.environ["TAG"] == os.environ["EXPECTED"]:
+                  sys.exit("the run lists no referenced NeoC native-module workflow")
+              print("::warning::the run lists no referenced NeoC native-module workflow")
+          for workflow in workflows:
+              # GitHub omits ref for a caller pinned by SHA. The resolved SHA is present in both forms.
+              if workflow.get("sha") != os.environ["EXPECTED"]:
+                  sys.exit(f"{workflow['path']} resolves to a different commit than the configured NeoC pin")
+          PY
       # the pins against the kit, then the DRY rules: a module keeps only what is its own (tooling/module-kit/README.md)
       - name: The module's pins match the kit, and it keeps only what is its own
+        if: inputs.source-revision == ''
         env:
           IMAGE: ${{ steps.resolve.outputs.image }}
           KIT_CONFIG: ${{ inputs.config }}
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -e KIT_CONFIG "$IMAGE" doctor --strict
+          STRICT: ${{ inputs.kit-strict }}
+        run: |
+          args=(doctor)
+          if [[ "$STRICT" == "true" ]]; then args+=(--strict); fi
+          docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -e KIT_CONFIG "$IMAGE" "${args[@]}"
 
   package:
     name: package (${{ matrix.target }})
@@ -199,6 +234,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Download neoc ${{ needs.pins.outputs.tag }}
+        if: inputs.source-revision == ''
         run: |
           bin="$RUNNER_TEMP/neoc-bin"
           mkdir -p "$bin"
@@ -234,6 +270,21 @@ jobs:
           rustup toolchain install "$channel" --profile minimal
           echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
           rustup run "$channel" rustc --version
+      - name: Check out the pinned development runtime
+        if: inputs.source-revision != ''
+        uses: actions/checkout@v7
+        with:
+          repository: flying-dice/neoc
+          ref: ${{ needs.pins.outputs.tag }}
+          path: .neoc-release-sdk
+          persist-credentials: false
+      - name: Build the pinned development runtime
+        if: inputs.source-revision != ''
+        working-directory: .neoc-release-sdk
+        run: |
+          git submodule update --init crates/neoc-vm-lute/lute
+          NEOC_GIT_REV="$TAG" cargo build --release --locked -p neoc --target-dir "$RUNNER_TEMP/sdk-build"
+          echo "$RUNNER_TEMP/sdk-build/release" >> "$GITHUB_PATH"
       # RUSTFLAGS would replace .cargo/config.toml's rustflags (the macOS link setting)
       - name: Build the release library
         working-directory: ${{ needs.pins.outputs.crate }}
@@ -249,7 +300,7 @@ jobs:
           cp "$BUILT" "$stage/neoc-$NAME.$EXT"
           cp "$TYPES" "$stage/types/$NAME.d.luau"
           # the ABI the library was built for, read from the file by the neoc that will load it; refuses a mismatch
-          ABI="$(neoc module check "$stage/neoc-$NAME.$EXT" --name "$NAME")"
+          ABI="$(neoc module check "$stage/neoc-$NAME.$EXT" --name "$NAME" --for-release)"
           export ABI
           archive="neoc-$NAME-$VERSION-$TARGET.tar.gz"
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python3 - "$stage" "dist/$archive" <<'PY'
@@ -527,6 +578,7 @@ jobs:
           repo, tag, neoc, health = e["GITHUB_REPOSITORY"], e["GITHUB_REF_NAME"], e["NEOC"], e["HEALTH"]
           if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo) or not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
               fail("the repository or tag is not in the shape this publisher accepts")
+          prerelease = "-" in tag
           def gh(*args, check=True):
               done = subprocess.run(["gh", *args], capture_output=True, timeout=600)
               if check and done.returncode != 0:
@@ -542,17 +594,27 @@ jobs:
           if not os.path.isfile(health) or os.path.islink(health):
               fail("neoc-health-v1.json was not written")
           print("local files:", ", ".join([*local, "neoc-health-v1.json"]))
+          draft_message = f"inspect the existing draft for {tag} on GitHub; verify its commit and assets, or choose another version"
           view = gh("api", f"repos/{repo}/releases/tags/{tag}", check=False)
           if view.returncode != 0:
               if b"HTTP 404" not in view.stderr:
                   fail(f"cannot read the release of {tag}: {view.stderr.decode(errors='replace')[:300].strip()}")
-              gh("release", "create", tag, *local.values(), health, "--verify-tag", "--generate-notes", "--repo", repo,
+              # A failed asset upload may leave a draft visible only to the authenticated list endpoint.
+              drafts = gh("api", f"repos/{repo}/releases?per_page=100", "--paginate", "--jq", ".[] | select(.draft) | .tag_name")
+              if tag in drafts.stdout.decode().splitlines():
+                  fail(draft_message)
+              flags = ["--prerelease"] if prerelease else []
+              gh("release", "create", tag, *local.values(), health, *flags, "--verify-tag", "--generate-notes", "--repo", repo,
                  "--notes", f"Built for and checked with neoc {neoc}. Each archive's manifest.json names the module ABI; neoc-health-v1.json lists the packages and the CI snapshot of this commit.")
               print(f"created the release of {tag}")
               sys.exit(0)
           release = json.loads(view.stdout)
+          if release.get("draft") is True:
+              fail(draft_message)
           if release.get("tag_name") != tag:
               fail(f"the release found for {tag} is tagged {release.get('tag_name')!r}")
+          if release.get("prerelease") is not prerelease:
+              fail(f"the existing release's prerelease setting disagrees with {tag}; inspect it on GitHub")
           present = {a["name"]: a for a in release.get("assets", []) if isinstance(a, dict) and isinstance(a.get("name"), str)}
           # An existing neoc-health-v1.json is trusted only when it is the published contract of these packages: uploaded, JSON,
           # bounded, parsing, and equal to this run's on the stable fields (the release run's id and attempt differ on a retry).

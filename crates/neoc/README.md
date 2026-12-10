@@ -22,6 +22,8 @@ ends in `.luau` or `.lua`; any other first word that is not a command (`neoc bog
 
 See the [neoc and NeoCloud concept guides](../../_docs/README.md) for advice on tuning, performance, the VM environment, permissions, extensions and imports.
 
+Install packages in the project with `neoc install owner/repository@version`. The command resolves dependencies, checks this target's native archives and adds aliases for `require`. [Packages in neoc](../../_docs/packages/neoc.md)
+
 ## Getting started
 
 ```sh
@@ -39,11 +41,12 @@ never overwrites a file. The name is the folder's unless `--name` says otherwise
 | --- | --- | --- |
 | `app` | `main.luau`, `greet.luau`, `greet.test.lua`, `neoc.json` (`{ "allow": [] }`), `.luaurc` (strict), `README.md` | `neoc run main.luau` |
 | `luau-lib` | `<module>.luau` (or a `<module>/init.luau` folder), `example.luau`, `<module>.test.lua`, `neoc.json`, `.luaurc`, `README.md` | `neoc run example.luau` |
-| `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (`allow`), `.luaurc` (the module's alias to cargo's output), `example.luau`, `README.md` | `cargo build --release`, then `neoc run example.luau` |
+| `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (`allow`), `.luaurc` (the module's alias to cargo's output), `example.luau`, type declarations, release workflow, `bench/kit.toml`, `README.md` | `cargo build --release`, then `neoc run example.luau` |
 | `app-rust` | `main.luau`, `.luaurc` (the module's alias to cargo's output), `neoc.json`, `.cargo/config.toml`, `README.md`, and the `rust-lib` crate in `rust/` | `cargo build --release --manifest-path rust/Cargo.toml`, then `neoc run main.luau` or `neoc compile` |
 
-**neoc is not a Rust toolchain.** `neoc init` writes the files so that cargo works, and nothing more; it never runs
-cargo, and neither does any other command. The Rust kinds follow `dcs-studio`'s `rust-dll` template:
+A Luau library exposes `init.luau` as its source archive entry. Once your library passes its example, commit the source and run `neoc github share --repo OWNER/REPO` and `neoc github publish 0.1.0`. Add `--create public` to share a new repository for named installation. [Publishing a Luau package](../../_docs/packages/neoc.md#share-a-library-on-github) · [Publishing a native package](../../_docs/native-modules/neoc.md#publish-a-version-from-the-shared-git-revision)
+
+**Building with Cargo.** `neoc init` writes the crate. Build locally with Cargo, or use the native GitHub publish action to build on the release runners. The Rust kinds follow `dcs-studio`'s `rust-dll` template:
 
 - One identifier is the package name, the `[lib]` name and the Lua module name (hyphens in the folder become `_`). It
   must be valid in Rust and in Luau: a leading digit, a keyword of either language, or a name the crate would collide with

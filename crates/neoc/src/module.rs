@@ -27,6 +27,9 @@ enum Command {
         /// `lib` and its extension.
         #[arg(long)]
         name: Option<String>,
+        /// Check the library's architecture, format and system linkage for this release runner as well.
+        #[arg(long)]
+        for_release: bool,
     },
 }
 
@@ -44,13 +47,31 @@ fn module_name(library: &str) -> Option<String> {
 pub fn run(args: &Module) -> Result<String, String> {
     match &args.command {
         Command::Abi => Ok(neoc_abi::ABI.to_owned()),
-        Command::Check { library, name } => {
+        Command::Check {
+            library,
+            name,
+            for_release,
+        } => {
             let name = match name {
                 Some(name) => name.clone(),
                 None => module_name(library).ok_or_else(|| {
                     format!("{library}: cannot tell the module's name; pass --name")
                 })?,
             };
+            if *for_release {
+                use neoc_package::ntar::{Target, native_problem};
+                let target = Target::current().ok_or("unsupported native release target")?;
+                let bytes = std::fs::read(library).map_err(|e| format!("{library}: {e}"))?;
+                if let Some(problem) = native_problem(
+                    &name,
+                    target,
+                    env!("CARGO_PKG_VERSION"),
+                    neoc_abi::ABI,
+                    &bytes,
+                ) {
+                    return Err(problem);
+                }
+            }
             neoc_native::inspect(library, &name)
         }
     }

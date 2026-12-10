@@ -81,6 +81,7 @@ pub fn evaluate(text: &str, what: &str) -> Result<Json, String> {
     }
     let value = lua
         .load(text)
+        .set_mode(mlua::chunk::ChunkMode::Text)
         .set_name(format!("={what}"))
         .set_environment(globals)
         .eval::<Value>()

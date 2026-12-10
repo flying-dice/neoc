@@ -16,6 +16,7 @@
 
 local process_lib = require("@lute/process")
 local pylib = require("../../../neoc/benchmarks/lib/pylib")
+local acceptanceCriteria = require("../../../../spec/harness/criteria")
 local ratio_lanes = require("./ratio_lanes")
 local cli_cases = require("./cli_cases")
 
@@ -90,7 +91,12 @@ local SCHEMA = 1
 -- Gherkin features written next to a README, one runner per surface: neoc's on cucumber-rs, NeoCloud's (API and console) on
 -- Karate (crates/neocloud/features/run.sh)
 local GHERKIN = {
-	neoc = { REPO .. "/crates/neoc/features" },
+	-- Story neoc/044 owns the contributor walkthrough in both runtimes.
+	neoc = {
+		REPO .. "/crates/neoc/features",
+		REPO .. "/crates/neoc/contributor-template",
+		REPO .. "/crates/neocloud/contributor-template",
+	},
 	neocloud = { REPO .. "/crates/neocloud/console/features", REPO .. "/crates/neocloud/features" },
 }
 bench.LANES = LANES
@@ -411,41 +417,13 @@ local function load_story(project: string, path: string)
 			break
 		end
 	end
-	local criteria = {}
-	local start = nil
-	for index, line in lines do
-		if string.match(line, "^## Acceptance criteria%s*$") then
-			start = index + 1
-			break
-		end
-	end
-	if start then
-		local body, closed = {}, false
-		for index = start, #lines do
-			local line = lines[index]
-			if pylib.startsWith(line, "**Status today") or pylib.startsWith(line, "## ") then
-				closed = true
-				break
-			end
-			table.insert(body, line)
-		end
-		if closed then
-			for _, line in body do
-				if string.sub(line, 1, 2) == "- " then
-					table.insert(criteria, trim(string.sub(line, 3)))
-				elseif string.sub(line, 1, 2) == "  " and #criteria > 0 and trim(line) ~= "" then
-					criteria[#criteria] ..= " " .. trim(line)
-				end
-			end
-		end
-	end
 	return {
 		project = project,
 		sid = string.sub(pylib.basename(path), 1, 3),
 		path = path,
 		name = pylib.basename(path),
 		title = title or pylib.stem(path),
-		criteria = criteria,
+		criteria = acceptanceCriteria(text),
 		status = status,
 	}
 end
@@ -566,7 +544,7 @@ local function build_inventory(manifest, selection)
 		end
 	end
 	verify_keys("Criteria without a collected spec", without_tests, manifest.gaps)
-	local kinds = { "external-release-workflow", "external-release-assets", "documentation", "paired-reference-lane" }
+	local kinds = { "external-release-workflow", "external-release-assets", "documentation", "paired-reference-lane", "separate-check", "deferred" }
 	for _, ref in pylib.keys(manifest.gaps) do
 		local gap = manifest.gaps[ref]
 		local reason = pylib.get(gap, "reason")
@@ -578,6 +556,9 @@ local function build_inventory(manifest, selection)
 			error(`{ref}: related test was not collected`, 0)
 		end
 		local document = pylib.get(gap, "document")
+		if (gap.kind == "separate-check" or gap.kind == "deferred") and not document then
+			error(`{ref}: name the separate check or deferring story`, 0)
+		end
 		if document and not pylib.isFile(REPO .. "/" .. document) then
 			error(`{ref}: coverage note points to a missing document`, 0)
 		end
@@ -759,7 +740,7 @@ function bench.validate(out, manifest)
 	end
 	local rows = {
 		csv_row({
-			n = 12,
+			n = 13,
 			"criterion",
 			"story",
 			"requirement",
@@ -772,6 +753,7 @@ function bench.validate(out, manifest)
 			"comparison scope",
 			"known coverage limits",
 			"external evidence",
+			"repository evidence",
 		}),
 	}
 	local criteria_count = 0
@@ -812,7 +794,7 @@ function bench.validate(out, manifest)
 			table.insert(
 				rows,
 				csv_row({
-					n = 12,
+					n = 13,
 					ac.id,
 					story.title,
 					story.requirement,
@@ -825,6 +807,7 @@ function bench.validate(out, manifest)
 					story.comparison_scope.scope,
 					reason,
 					pylib.get(gap, "external_evidence"),
+					pylib.get(gap, "document"),
 				})
 			)
 		end

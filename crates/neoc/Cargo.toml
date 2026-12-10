@@ -18,10 +18,12 @@ neoc-vm-lute = { workspace = true }
 neoc-abi = { workspace = true }
 neoc-native = { workspace = true }
 neoc-package = { workspace = true }
+reqwest = { workspace = true, features = ["blocking"] }
 sha2 = { workspace = true }
 thiserror = "2"
 serde = "1"
 serde_json = { version = "1", features = ["raw_value"] }
+serde-saphyr = { version = "3", default-features = false, features = ["deserialize"] }
 
 # `mlua::Error` surfaces when a script fails; the bin maps it to a plain
 # diagnostic. `miette` renders the runtime's `NeocError`. Both are the runtime's
@@ -34,6 +36,8 @@ miette = { version = "7", features = ["fancy"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "signal"] }
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "string", "derive"] }
 tempfile = { workspace = true }
+toml.workspace = true
+semver = "1"
 
 [dev-dependencies]
 # build the archives the package tests run

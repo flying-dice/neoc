@@ -70,6 +70,18 @@ pub enum Command {
         #[command(flatten)]
         remote: Remote,
     },
+    /// Install a configured release by name, or a package into an existing app
+    Install {
+        name: String,
+        /// Target app for a neoc package dependency
+        #[arg(long)]
+        app: Option<String>,
+        /// App source project used to resolve and seal the dependency (default: current directory)
+        #[arg(long, requires = "app")]
+        dir: Option<PathBuf>,
+        #[command(flatten)]
+        remote: Remote,
+    },
     /// List the apps and their live revisions (`apps rm <app>` deletes one)
     Apps {
         #[command(subcommand)]
@@ -198,6 +210,9 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
                 grant,
             )
             .await
+        }
+        Command::Install { name, app, dir, remote } => {
+            crate::install::run(&remote.client(), &name, app.as_deref(), dir.as_deref()).await
         }
         Command::Apps { action: None, remote } => remote::apps(&remote.client()).await,
         Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), .. } => {

@@ -35,13 +35,14 @@ class Story:
 
     @staticmethod
     def _criteria(text: str) -> List[str]:
-        match = re.search(r"^## Acceptance criteria\s*\n(.*?)(?=^\*\*Status today|^## )", text, re.M | re.S)
+        match = re.search(r"^## Acceptance criteria\s*\n(.*?)(?=^\*\*Status today|^## |\Z)", text, re.M | re.S)
         if not match:
             return []
         items: List[str] = []
         for line in match.group(1).splitlines():
-            if line.startswith("- "):
-                items.append(line[2:].strip())
+            item = re.match(r"^(?:- |\d+\. )(.+)", line)
+            if item:
+                items.append(item.group(1).strip())
             elif line.startswith("  ") and items and line.strip():
                 items[-1] += " " + line.strip()
         return items

@@ -13,7 +13,7 @@ neoc init hello_native --kind rust-lib
 cd hello_native
 ```
 
-This writes `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml` (the macOS link setting), `.gitignore`, `neoc.json`, `.luaurc`, `example.luau` and `README.md`. The `.luaurc` names cargo's output as the alias `hello_native` (`./target/release/libhello_native`), and `example.luau` requires `@hello_native`, so after the build `neoc run example.luau` works with no copy step. The library's name, the crate's `[lib]` name and the name in `neoc_module::module!(hello_native, api)` are one identifier; keep them in agreement. `neoc.json` already grants it.
+This writes `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml` (the macOS link setting), `.gitignore`, `neoc.json`, `.luaurc`, `example.luau`, `README.md`, `types/hello_native.d.luau`, `bench/kit.toml` and the release workflow. The `.luaurc` names cargo's output as the alias `hello_native` (`./target/release/libhello_native`), and `example.luau` requires `@hello_native`, so after the build `neoc run example.luau` works with no copy step. The library's name, the crate's `[lib]` name and the name in `neoc_module::module!(hello_native, api)` are one identifier; keep them in agreement. `neoc.json` already grants it.
 
 The one dependency on neoc is `neoc-module`, which brings the mlua and mlua-ir this neoc was built with. Do not add an `mlua` of your own.
 
@@ -33,9 +33,11 @@ Use a release binary for a module you will publish. A module tested at one neoc 
 cargo build --release          # target/release/libhello_native.dylib (.so on Linux)
 ```
 
-Plain cargo, nothing from neoc: neoc runs no build.
+The author builds locally with Cargo. The GitHub publisher requests a separate release build on each supported runner.
 
 ## 3. Load it and grant it
+
+To consume a published package, run `neoc install flying-dice/neoc-vnd-hyper@v0.1.1` in your project, then `require("@hyper")` in your script and `neoc run --allow hyper main.luau`. Installation checks the target archive, checksum, manifest and embedded library ABI before writing the alias. The supported native targets are Linux x64, Linux arm64 and macOS arm64. [Named installation](../packages/log/2026-12-10-install-before-sealing.md)
 
 A native library is a module of `require`-by-string. It resolves where a `.luau` file would. Map an alias to it in `.luaurc`, or require it by relative path. Cargo names the file `libhello_native.<ext>`, so name it, or copy it to `hello_native.<ext>`:
 
@@ -75,7 +77,7 @@ A module needs no test host of its own: the release `neoc` is the host that load
 
 `neoc compile app` carries each library that `neoc.json` grants, where the app's literal `require` of a path or an alias reaches it inside the app's folder, and the `.luaurc` and `.config.luau` files read on the way from each bundled file, and each Luau file those `require`s reach, up to the app's folder: `native/hello_native.so` with `{ "aliases": { "libs": "./native" } }` and `require("@libs/hello_native")`, say. The executable then runs from any folder, and a `.luaurc` where it runs cannot change where the alias leads. `neoc compile` finds them with neoc's own resolver, the one `neoc run` uses, so it reads `.luaurc` and `.config.luau` exactly as the executable will: a trailing comma, single quotes and a `//` comment after the first key are fine; an unquoted key, a `--` comment, an unknown key, or a `//` comment straight after the opening `{` (mlua then runs the file as Luau) are not. A `.luaurc` the runtime cannot read is carried as it is, `neoc compile` warns naming it, and the executable fails at the `require` that reads it with the same message as `neoc run` ([journal](log/2026-12-08-compile-resolves-with-the-runtimes-resolver.md)). An alias in `.config.luau` (`return { luau = { aliases = { libs = "./native" } } }`) and `@self` in an `init.luau` reach a library the same way. A `.config.luau` runs once when compiled and again in the executable, so the aliases it returns must come out the same both times: compile carries the library its alias led to when compiled, and an alias that leads somewhere else at run time (from the time, the environment or a random value) finds no library there. Only configuration inside the app's folder is read: a `.luaurc` in the folder above the app is not, as `neoc run main.luau` from inside the app does not read it either, so an alias defined only there is not an alias of the executable. Each configuration file is read once, held to the package limits before it is read, and those exact bytes are what the executable carries. To find libraries, `neoc compile` reads at most 2,000 of the app's Luau files and 32 MiB of their source, and resolves at most 20,000 `require`s; past any of these it stops with an error naming the file and the limit, such as `lib/big.luau: the Luau files neoc compile reads to find the app's libraries would be over 32 MiB`. `neoc compile` never looks for a library by its bare name, and never where `LUA_CPATH` says: it refuses a granted library that no literal `require` of a path or an alias reaches, with the alias to add.
 
-An app archive that carries its native libraries is the `.app.ntar` ([decision 041](../../crates/neoc/requirements/decisions/041-an-app-ships-as-one-ntar-per-target.md)), which is not built yet. A package (a folder, `.zip` or `.tar.gz` run with `neoc run`) carries no native library: `neoc run` refuses one that holds a `.so`, `.dylib` or `.dll`, naming the file. Run the app's script from its folder instead (`neoc run main.luau`, where its `.luaurc` alias reaches the library), or compile it.
+Use `neoc build` to seal an app with its installed libraries into a target-specific `.app.ntar`. `neoc run main.luau` loads the library from the development folder under its normal grant. To distribute the app, ship the sealed archive. [App archives and native packages](../../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md)
 
 The library must be built for the system the app runs on: a `.so` does not load on macOS.
 
@@ -99,3 +101,22 @@ The skill for module authors, [neoc-module-dev](https://github.com/flying-dice/n
 - **Libraries inside a compiled executable** are reached through an alias or a path: see [Ship it inside an executable](#ship-it-inside-an-executable). A package (folder, `.zip`, `.tar.gz`) that holds a library is refused: until the `.app.ntar` ([NEOC-767](https://flying-dice.atlassian.net/browse/NEOC-767)), run the script from its folder or compile it.
 
 [Journal: native libraries through aliases](../require-uri/log/2026-12-07-native-libraries-are-required-through-aliases.md) · [Module names and lookup](../require-uri/neoc.md) · [Building a native module](../extending-vm/neoc.md) · [Native module contract](../../crates/neoc/requirements/designs/004-native-module-contract.md) · [Native modules live in their own repositories](../../crates/neoc/requirements/designs/007-vendored-native-plugins.md)
+
+## Publish a version from the shared Git revision
+
+A fresh `rust-lib` scaffold includes `bench/kit.toml`, its type declaration and a release workflow. The [public module template](https://github.com/flying-dice/neoc-module-template) supplies the fuller module kit layout, benchmark checks and specs. Both publish the library, declarations and manifest in checksummed per-target archives.
+
+1. Set the module version in `Cargo.toml` and run `cargo build --release`. Review and commit the source, `Cargo.lock`, declarations and release workflow in the module's own Git repository.
+2. Authenticate Git and `gh`. Run `neoc github share --repo OWNER/REPO` to share to an existing repository or add `--create public` to create one for public installation.
+3. Run `neoc github publish 0.1.0` for crate version 0.1.0. The release workflow builds against its pinned neoc, checks each supported target and uploads its archive and checksum. Publishing waits for the release workflow. After a transient failure, retry the failed GitHub Actions run, then rerun the publish command at the same revision. If an interrupted upload left a draft, inspect it on GitHub. Verify the commit and all target archives and checksums before publishing it yourself, or choose a fresh package version.
+4. A consumer runs `neoc install OWNER/REPO@v0.1.0`. Their app grants the library's name to load it. [Authoring evidence](../packages/log/2026-12-10-publish-from-a-shared-commit.md)
+
+If GitHub has removed the release run history, rerun the publish command at the tagged commit. It verifies the published health record and checks each target archive's GitHub digest against its checksum.
+
+For a native beta, set the crate version to a SemVer prerelease such as `0.2.0-beta.1`. The release workflow marks that version as a GitHub prerelease. Every publish checks the uploaded archives against their checksums, including retries after a successful Actions run. [Release discovery and retry checks](../packages/log/2026-12-10-prerelease-discovery.md)
+
+If your module uses the official workflow from v0.3.3 or earlier, update the publisher and its matching SDK before sharing a new beta. Those workflow versions create stable GitHub Releases for all tags. [v0.3.3 publisher](https://github.com/flying-dice/neoc/blob/v0.3.3/.github/workflows/native-module-release.yml)
+
+A released neoc pins its SDK and workflow to its release. A bare scaffold made with a development build pins both to its exact commit. That commit must be available in the upstream repository before the runners can build the matching runtime. For a scaffold created inside the neoc checkout, change the relative SDK dependency to the matching Git pin and regenerate Cargo.lock before sharing it.
+
+When building neoc from a source export, set `NEOC_GIT_REV` to the full commit that supplied the source. A build without this revision or a release tag cannot generate a publishable native scaffold.

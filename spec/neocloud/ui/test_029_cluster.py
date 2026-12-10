@@ -67,6 +67,7 @@ def test_a_node_that_stops_heartbeating_is_shown_as_missing(ui_for, fresh_node):
     assert a.get("/api/healthz").status == 200
 
 
+@pytest.mark.story("neocloud", "029", ac=3)
 @pytest.mark.story("neocloud", "014", ac=5)
 def test_a_node_whose_lua_cpath_names_a_library_lists_no_native_module(ui_for, fresh_node, native_lib):
     """The Cluster screen lists each node's native modules: none, on a node whose `LUA_CPATH` names a library too (a node

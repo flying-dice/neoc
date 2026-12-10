@@ -12,19 +12,21 @@ As a native module author, I want to publish my module once with a binary for ea
 1. *Deferred.* The package's manifest names its native module and, once released, its ABI and one binary per target, each with a URL and checksum (design 009).
 2. Releasing refuses, before anything is published, a binary of the wrong format or architecture for its target, one that carries no neoc module ABI, one that links a library outside its target's system base, binaries built for different ABIs, and a Windows binary (decision 009).
 3. A release publishes one archive per target, each with its `.sha256`: the library, its types and a `manifest.json`. These are NeoC's existing per-target release archives, from `native-module-release`. Nobody needs the Rust source to use them.
-4. *Deferred.* A published version is immutable: re-running a release with the same bytes changes nothing, and a release that would replace a published package or binary with different bytes is refused, so a lock that pins its URL and checksum keeps working.
+4. A published version is immutable: re-running a release with the same bytes changes nothing, and a release that would replace a published package or binary with different bytes is refused, so a lock that pins its URL and checksum keeps working.
 5. *Deferred.* The published package is installable by the installer of the Lute NeoC pins, from an immutable revision that installer can fetch, directly and as a transitive dependency.
-6. *Deferred.* The publisher and the install path have executable coverage that runs before anything is published: a dry run of the real publisher, a clean install of its output, a refused bad artifact and an unchanged retry.
+6. The publisher and the install path have executable coverage that runs before anything is published: a dry run of the real publisher, a clean install of its output, a refused bad artifact and an unchanged retry.
 7. A Luau package that depends on a native package names it as a dependency; installing it brings the native package in, and the Luau package ships no binaries.
-8. The package's README gives the manual steps that make `neoc run main.luau` work after installing: the alias line, and commands that download this machine's binary, check its sha256 and put it where the alias points. NeoC runs no step of its own (design 009, Developing).
+8. The package's README gives its named install command and library grant. The existing manual procedure also works. Named installation verifies release archives and writes aliases as specified by [story 040](040-install-a-package-by-name.md).
 
-**Status today:** not met.
+**Status today:** The GitHub release and named-install path has acceptance coverage. Criteria 1 and 5 remain deferred for the pinned Lute installer.
 
-- **8 is met** by simd_json's README ("Get the library", [neoc-vnd-simd-json#4](https://github.com/flying-dice/neoc-vnd-simd-json/pull/4)). neoc-rc's CI follows those steps in a fresh project on Linux x86-64, Linux arm64 and macOS arm64 ([neoc-rc#1](https://github.com/flying-dice/neoc-rc/pull/1)).
-- **7 holds for installing source:** Loom installs neoc-rc's dependency on simd_json, and neoc-rc ships no binaries. Loom installs simd_json's Rust source too, which is unused.
+- **8, manual steps:** simd_json's README documents fetching the library. Named installation and grants are covered in the [native module guide](../../../../_docs/native-modules/neoc.md). [Manual consumer CI](https://github.com/flying-dice/neoc-rc/pull/1)
+- **7, transitive native dependencies:** A clean consumer installs a source-only Luau package that declares a native dependency, then runs offline. The first run is refused and a run with the native library grant succeeds. [CLI acceptance scenario](../../features/040-install-a-package-by-name.feature)
 - **3 is met** by simd_json's v0.1.0 release: four per-target archives, each with its `.sha256`.
-- **2:** the Python prototype in [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) demonstrates it against its own local artifact host (transcript steps 0 and 1). Its Mach-O linkage check is not written, and `native-module-release` doesn't refuse yet.
-- **1, 4, 5 and 6 are deferred** with the publisher. Building one is out of scope for [NEOC-759](https://flying-dice.atlassian.net/browse/NEOC-759)'s minimal approach (checksummed release archives plus documented manual steps), and the installer will follow the newer Lute that NeoC aligns with.
+- **2:** the Python prototype in [`tooling/packaging-poc`](../../../../tooling/packaging-poc/README.md) demonstrates it against its own local artifact host (transcript steps 0 and 1). Its Mach-O linkage check is not written, and the current native release workflow checks target format, architecture, ABI, exports and system linkage with `neoc module check --for-release` before packaging.
+- **4 is met for GitHub Releases.** The release job refuses replacement, and the author command refuses a tag already assigned to another commit. [Release contract tests](../../../../scripts/native-module-release-health.test.py)
+- **6 has checks for the GitHub path.** The host acceptance fixture builds and installs tagged output and retries the same publish. The release contract suite exercises the actual upload steps against local good and bad artifacts. [Author workflow](041-author-a-package.md)
+- **1 and 5 remain deferred.** GitHub installation uses the release archive and checksum asset names. A binary URL index in the source manifest and resolving native assets through the pinned Lute package manager are separate work.
 
 Jira: [NEOC-762](https://flying-dice.atlassian.net/browse/NEOC-762), [NEOC-763](https://flying-dice.atlassian.net/browse/NEOC-763) (epic [NEOC-759](https://flying-dice.atlassian.net/browse/NEOC-759)).
 

@@ -7,8 +7,8 @@ local STORY = { "neoc", "012" }
 
 local FILES = {
 	app = { "main.luau", "greet.luau", "greet.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "loom.config.luau", "README.md" },
-	["luau-lib"] = { "my_lib.luau", "example.luau", "my_lib.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "loom.config.luau", "README.md" },
-	["rust-lib"] = { "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", ".luaurc", "example.luau", "README.md" },
+	["luau-lib"] = { "init.luau", ".gitattributes", ".gitignore", "my_lib.luau", "example.luau", "my_lib.test.lua", "neoc.json", ".luaurc", ".vscode/settings.json", "loom.config.luau", "README.md" },
+	["rust-lib"] = { ".github/workflows/release.yml", "bench/kit.toml", "types/my_lib.d.luau", "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", ".luaurc", "example.luau", "README.md" },
 	["app-rust"] = { "main.luau", "neoc.json", ".luaurc", ".cargo/config.toml", "README.md", "rust/Cargo.toml", "rust/src/lib.rs", "rust/.gitignore" },
 }
 local KINDS = { "app", "luau-lib", "rust-lib", "app-rust" }
@@ -69,6 +69,8 @@ return function(spec)
 	for _, c in {
 		{ { "2" }, "luau-lib", "2" },
 		{ { "luau-lib" }, "luau-lib", "luau-lib" },
+		{ { "3" }, "rust-lib", "3-native" },
+		{ { "rust-lib" }, "rust-lib", "rust-lib" },
 		{ { "9", "nonsense", "", "1" }, "app", "9-nonsense-empty-1" },
 		{ { "app" }, "app", "app" },
 	} do
@@ -77,6 +79,8 @@ return function(spec)
 			local sandbox = t.sandbox()
 			local r = sandbox:tty({ "init", "proj" }, { typed = c[1] })
 			spec.has(r.prompt, "What do you want to make", r)
+			spec.has(r.prompt, "a Luau package other scripts require", r)
+			spec.has(r.prompt, "a native package built with Rust and Cargo", r)
 			for _, name in KINDS do
 				spec.has(r.prompt, name, r)
 			end

@@ -110,6 +110,15 @@ jobs:
         run: scripts/lute.sh run scripts/stamp-version.test.luau
       - name: Check the installer's macOS paths
         run: scripts/lute.sh run scripts/install.check.luau
+      - name: Validate the feature inventory against the product requirements
+        run: |
+          scripts/lute.sh run crates/neocloud/benchmarks/features/test_bench.luau
+          scripts/lute.sh run crates/neocloud/benchmarks/features/bench.luau validate --out "$RUNNER_TEMP/feature-inventory"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: feature-inventory
+          path: ${{ runner.temp }}/feature-inventory
+          if-no-files-found: error
       # the coverage script's own rules (marker test names, its out-dir), on fixtures: no Cargo, no Rust build
       - name: Check the coverage script's rules
         run: scripts/lute.sh run scripts/lute-coverage.check.luau
@@ -280,6 +289,7 @@ jobs:
         if: env.ARGS != ''
         env:
           NEOC_FEATURES_SELFCHECK: "1"
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           case "$RUNNER_OS" in
             Linux) ;;
@@ -354,13 +364,42 @@ jobs:
           }
           if (-not $symlinks) { exit 1 }
 
+      # Exercise the contributor walkthroughs last. Each example changes the runtime it builds.
+      - uses: actions/setup-java@v5
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neocloud == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+      # The Docker spec lane supplies a separate database and skips client-side sealing and dev reload.
+      - name: Start an embedded node and exercise the local package and app workflows
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neocloud == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          export KARATE_CACHE="$HOME/.neocloud"
+          crates/neocloud/features/run.sh crates/neocloud/features/{041-install-by-name,043-develop-and-publish-an-app}.feature
+          NEOCLOUD_SPEC_COLD_EMBEDDED=1 scripts/lute.sh run spec/run.luau neocloud --file test_001_one_node --file test_041 --file test_043
+      - name: Build and grant the reference NeoCloud module
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neocloud == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git apply crates/neocloud/contributor-template/greeting.patch
+          KARATE_CACHE="$HOME/.neocloud" crates/neocloud/features/run.sh crates/neocloud/contributor-template/greeting.feature
+      - name: Build and grant the reference neoc module
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neoc == 'true'
+        run: |
+          git apply crates/neoc/contributor-template/greeting.patch
+          cargo test -p neoc --test features -- --input "$PWD/crates/neoc/contributor-template/greeting.feature"
+
   # Story 034's sealed archive with a native library, on a real linux/arm64 host (A4): `neoc build` seals the app and the
-  # fixture's `libhello_native.so`, and `neoc run` runs it from nothing but the archive. Only this one test, only when
+  # fixture's `libhello_native.so`, and `neoc run` runs it from nothing but the archive. Story 040 also installs and
+  # runs published Luau and native packages on this host. Both checks run only when
   # `neoc` is affected. `cargo test -- --exact` passes silently when its filter matches nothing, so discovery is checked
   # first and the result line after: exactly this test ran, 1 passed, none failed or ignored. The host is proved aarch64
   # (kernel, rustc, and the ELF headers of the `neoc` and the library); the test itself asserts that the archive's label
-  # and file name are `linux_arm64`. The fixture is the repository's own (crates/neoc-module/tests/fixture): nothing else
-  # is installed.
+  # and file name are `linux_arm64`. Story 034 uses the repository's own native fixture, and story 040 uses the
+  # published FlipbookBatteries and Hyper releases.
   test-native-linux-arm64:
     name: test (native linux arm64)
     needs: [lint, changes]
@@ -410,6 +449,11 @@ jobs:
           grep -Fx "running 1 test" "$RUNNER_TEMP/sealed.txt"
           grep -Fx "test $TEST_NAME ... ok" "$RUNNER_TEMP/sealed.txt"
           grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out;' "$RUNNER_TEMP/sealed.txt"
+      - name: Publish, install, run and seal packages on Linux arm64
+        if: needs.changes.outputs.neoc == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cargo test -p neoc --test features -- --tags '@story-040 or (@story-041 and @ac-6)'
       - name: What ran was aarch64
         run: |
           for file in target/debug/neoc target/native-fixture/ok/debug/libhello_native.so; do
