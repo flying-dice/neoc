@@ -94,6 +94,7 @@ local GHERKIN = {
 	-- Story neoc/044 owns the contributor walkthrough in both runtimes.
 	neoc = {
 		REPO .. "/crates/neoc/features",
+		REPO .. "/crates/neoc/tests/qualification",
 		REPO .. "/crates/neoc/contributor-template",
 		REPO .. "/crates/neocloud/contributor-template",
 	},

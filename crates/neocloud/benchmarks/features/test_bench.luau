@@ -150,14 +150,20 @@ end)
 t.test("neoc scenarios name the criteria they check", function()
 	local items = gherkin_items("neoc", GHERKIN.neoc)
 	local criteria, ids = {}, {}
+	local qualification = "crates/neoc/tests/qualification/040-install-filesystem-faults.feature::"
+	local hasFilesystemQualification = false
 	local count = 0
 	for _, item in items do
 		for _, ref in item.criteria do
 			criteria[ref] = true
+			if ref == "neoc/040/3" and pylib.startsWith(item.nodeid, qualification) then
+				hasFilesystemQualification = true
+			end
 		end
 		ids[item.nodeid] = true
 		count += 1
 	end
+	t.assertTrue(hasFilesystemQualification, "Linux package recovery scenarios must appear in the acceptance inventory")
 	for _, ref in { "neoc/001/1", "neoc/008/10", "neoc/021/5", "neoc/044/2" } do
 		t.assertTrue(criteria[ref], ref)
 	end
