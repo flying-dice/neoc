@@ -370,15 +370,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      # The Docker spec lane skips commands that operate on a local project, including client-side sealing and dev reload.
-      - name: Install packages and release a scaffolded app through the local CLI
+      # The Docker spec lane supplies a separate database and skips client-side sealing and dev reload.
+      - name: Start an embedded node and exercise the local package and app workflows
         if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neocloud == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           export KARATE_CACHE="$HOME/.neocloud"
           crates/neocloud/features/run.sh crates/neocloud/features/{041-install-by-name,043-develop-and-publish-an-app}.feature
-          scripts/lute.sh run spec/run.luau neocloud --file test_041 --file test_043
+          scripts/lute.sh run spec/run.luau neocloud --file test_001_one_node --file test_041 --file test_043
       - name: Build and grant the reference NeoCloud module
         if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neocloud == 'true'
         env:
