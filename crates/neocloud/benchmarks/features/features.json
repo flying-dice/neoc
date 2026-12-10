@@ -125,6 +125,38 @@
         "kind": "product-only",
         "scope": "Lute's embedded @std/json is a Lute compatibility contract; OpenResty has no counterpart."
       },
+      "032": {
+        "kind": "product-only",
+        "scope": "The generated Luau declarations and strict editor checks describe the neoc runtime API."
+      },
+      "033": {
+        "kind": "product-only",
+        "scope": "The target-specific sealed archive, runtime label and recorded grants are neoc formats."
+      },
+      "034": {
+        "kind": "product-only",
+        "scope": "Running a sealed neoc app validates its target, dependencies, ABI and grants."
+      },
+      "035": {
+        "kind": "product-only",
+        "scope": "The release workflow verifies the target libraries against the neoc module ABI and publishes its package format."
+      },
+      "036": {
+        "kind": "product-only",
+        "scope": "Stock-host startup checks exercise the dependencies and installation paths of the released neoc binary."
+      },
+      "037": {
+        "kind": "product-only",
+        "scope": "The control for the upstream std and batteries tests is the pinned Lute runtime."
+      },
+      "038": {
+        "kind": "product-only",
+        "scope": "The acceptance workload installs a published Loom dependency graph and runs the same Luau entry point in Lute and neoc."
+      },
+      "039": {
+        "kind": "product-only",
+        "scope": "The built-in YAML workload exercises neoc grants, structured errors and parsing limits. No matched OpenResty timing is recorded."
+      },
       "040": {
         "kind": "product-only",
         "scope": "Installing a Luau or native neoc package by name is a neoc package management operation."
@@ -286,6 +318,14 @@
       "038": {
         "kind": "product-only",
         "scope": "Deleting a project and its platform-owned resources is a NeoCloud operation."
+      },
+      "039": {
+        "kind": "product-only",
+        "scope": "Service authoring uses NeoCloud's app-safe module catalogue and per-app grants."
+      },
+      "040": {
+        "kind": "product-only",
+        "scope": "Sealed revision admission, library grants and preservation of the serving revision are NeoCloud deployment semantics."
       },
       "041": {
         "kind": "product-only",
@@ -619,6 +659,24 @@
     }
   },
   "gaps": {
+    "neoc/008/11": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-require, which grades the neoc/OpenResty ratio of the workload (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py, decision neoc/024), not by a scenario; it moves into the features with the module kit's builtin mode."
+    },
+    "neoc/014/9": {
+      "kind": "separate-check",
+      "reason": "The Cargo CLI integration test runs the two-file app as source, bundle and executable with its original files removed.",
+      "document": "crates/neoc/tests/package.rs"
+    },
+    "neoc/015/9": {
+      "kind": "separate-check",
+      "reason": "The Cargo CLI integration test runs the two-file app as source, bundle and executable with its original files removed.",
+      "document": "crates/neoc/tests/package.rs"
+    },
+    "neoc/021/6": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-args, which grades the neoc/OpenResty ratio of the workload (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py, decision neoc/024), not by a scenario; it moves into the features with the module kit's builtin mode."
+    },
     "neoc/028/1": {
       "kind": "external-release-assets",
       "reason": "The binaries, SHA256SUMS and neoc-module-abi.txt are assets of a tagged GitHub release, produced by .github/workflows/release.yml."
@@ -665,6 +723,11 @@
       "reason": "native-module-ci.yml runs in a module repository against a release binary.",
       "document": "crates/neoc-module/README.md"
     },
+    "neoc/028/11": {
+      "kind": "separate-check",
+      "reason": "The installer shell checks verify product selection and installed paths with disposable release assets.",
+      "document": "scripts/install.check.luau"
+    },
     "neoc/029/1": {
       "kind": "external-release-assets",
       "reason": "The module kit image is published by .github/workflows/images.yml to the GitHub Container Registry.",
@@ -705,17 +768,50 @@
       "reason": "The workflows' ref and doctor checks run in a module repository.",
       "document": "tooling/module-kit/README.md"
     },
-    "neocloud/021/5": {
-      "kind": "paired-reference-lane",
-      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane platform-kv, which grades the neocloud/OpenResty ratio of the scalar put and get (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py), not by a scenario; it moves into the features with the module kit's builtin mode."
+    "neoc/029/9": {
+      "kind": "separate-check",
+      "reason": "The metrics workflow contract is exercised by the workflow-lint job against fixture artifacts and a Git remote.",
+      "document": "scripts/native-module-metrics.test.py"
     },
-    "neoc/008/11": {
-      "kind": "paired-reference-lane",
-      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-require, which grades the neoc/OpenResty ratio of the workload (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py, decision neoc/024), not by a scenario; it moves into the features with the module kit's builtin mode."
+    "neoc/029/10": {
+      "kind": "separate-check",
+      "reason": "The metrics workflow contract is exercised by the workflow-lint job against fixture artifacts and a Git remote.",
+      "document": "scripts/native-module-metrics.test.py"
     },
-    "neoc/021/6": {
-      "kind": "paired-reference-lane",
-      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-args, which grades the neoc/OpenResty ratio of the workload (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py, decision neoc/024), not by a scenario; it moves into the features with the module kit's builtin mode."
+    "neoc/029/11": {
+      "kind": "separate-check",
+      "reason": "The metrics workflow contract is exercised by the workflow-lint job against fixture artifacts and a Git remote.",
+      "document": "scripts/native-module-metrics.test.py"
+    },
+    "neoc/029/12": {
+      "kind": "separate-check",
+      "reason": "The metrics workflow contract is exercised by the workflow-lint job against fixture artifacts and a Git remote.",
+      "document": "scripts/native-module-metrics.test.py"
+    },
+    "neoc/029/13": {
+      "kind": "separate-check",
+      "reason": "The metrics workflow contract is exercised by the workflow-lint job against fixture artifacts and a Git remote.",
+      "document": "scripts/native-module-metrics.test.py"
+    },
+    "neoc/029/14": {
+      "kind": "separate-check",
+      "reason": "The metrics workflow contract is exercised by the workflow-lint job against fixture artifacts and a Git remote.",
+      "document": "scripts/native-module-metrics.test.py"
+    },
+    "neoc/029/15": {
+      "kind": "separate-check",
+      "reason": "The metrics workflow contract is exercised by the workflow-lint job against fixture artifacts and a Git remote.",
+      "document": "scripts/native-module-metrics.test.py"
+    },
+    "neoc/029/16": {
+      "kind": "separate-check",
+      "reason": "The release workflow's packaging and health record are exercised by its workflow-lint contract tests.",
+      "document": "scripts/native-module-release-health.test.py"
+    },
+    "neoc/029/17": {
+      "kind": "separate-check",
+      "reason": "The release workflow's packaging and health record are exercised by its workflow-lint contract tests.",
+      "document": "scripts/native-module-release-health.test.py"
     },
     "neoc/030/4": {
       "kind": "paired-reference-lane",
@@ -726,6 +822,210 @@
       "kind": "paired-reference-lane",
       "reason": "A performance criterion: it is measured against Lute v1.0.0, neoc's reference (decision neoc/026), by the paired Lute harness in crates/neoc/benchmarks/lute (fail above 1.5x, warn above 1.1x), not by a scenario: workloads json-deserialize-4k, json-deserialize-512k, json-serialize-4k and json-serialize-512k.",
       "document": "crates/neoc/benchmarks/lute/README.md"
+    },
+    "neoc/032/2": {
+      "kind": "separate-check",
+      "reason": "The neoc-types Cargo tests compare committed declarations with the runtime schema and pinned Lute types.",
+      "document": "tooling/neoc-types/Cargo.toml"
+    },
+    "neoc/032/4": {
+      "kind": "separate-check",
+      "reason": "The strict-Luau Cargo tests run the pinned analyzer on the supported scripts.",
+      "document": "tooling/neoc-types/tests/strict_luau.rs"
+    },
+    "neoc/033/2": {
+      "kind": "separate-check",
+      "reason": "The archive integration tests inspect the app files, aliases and per-target libraries.",
+      "document": "crates/neoc/tests/ntar.rs"
+    },
+    "neoc/033/3": {
+      "kind": "separate-check",
+      "reason": "The tests inspect the sealed manifest and check runtime requirements against the target.",
+      "document": "crates/neoc/tests/ntar.rs"
+    },
+    "neoc/033/4": {
+      "kind": "separate-check",
+      "reason": "Target selection and missing or invalid native libraries are checked before any output is written.",
+      "document": "crates/neoc/tests/ntar.rs"
+    },
+    "neoc/033/5": {
+      "kind": "separate-check",
+      "reason": "The integration suite builds the pure Luau app for Windows.",
+      "document": "crates/neoc/tests/ntar.rs"
+    },
+    "neoc/033/6": {
+      "kind": "separate-check",
+      "reason": "The CLI builds the same inputs twice and checks the archive bytes.",
+      "document": "crates/neoc/tests/ntar.rs"
+    },
+    "neoc/034/2": {
+      "kind": "separate-check",
+      "reason": "The NeoCloud node test sends target and ABI mismatches through the HTTP deployment route.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
+    },
+    "neoc/034/3": {
+      "kind": "separate-check",
+      "reason": "The terminal integration test checks grants remembered by archive digest.",
+      "document": "crates/neoc/tests/ntar.rs"
+    },
+    "neoc/034/4": {
+      "kind": "separate-check",
+      "reason": "The CLI integration tests exercise the unpacked cache and archive-local libraries.",
+      "document": "crates/neoc/tests/ntar.rs"
+    },
+    "neoc/034/6": {
+      "kind": "separate-check",
+      "reason": "The offline CLI test runs the sealed app in isolation from its original source and dependencies.",
+      "document": "crates/neoc/tests/ntar.rs"
+    },
+    "neoc/035/1": {
+      "kind": "deferred",
+      "reason": "The source-manifest index of binary URLs is explicitly deferred in this story.",
+      "document": "crates/neoc/requirements/stories/035-publish-a-native-package.md"
+    },
+    "neoc/035/2": {
+      "kind": "separate-check",
+      "reason": "Target, ABI and system linkage are verified by the module checker used in the release job.",
+      "document": "crates/neoc/src/module.rs"
+    },
+    "neoc/035/3": {
+      "kind": "external-release-workflow",
+      "reason": "Per-target packaging and checksum publication run in the tagged module repository.",
+      "document": ".github/workflows/native-module-release.yml"
+    },
+    "neoc/035/5": {
+      "kind": "deferred",
+      "reason": "Native binary installation by the pinned Lute package manager is explicitly deferred in this story.",
+      "document": "crates/neoc/requirements/stories/035-publish-a-native-package.md"
+    },
+    "neoc/035/8": {
+      "kind": "documentation",
+      "reason": "Named installation, the explicit library grant and the manual installation procedure are documented for package consumers.",
+      "document": "_docs/native-modules/neoc.md"
+    },
+    "neoc/036/1": {
+      "kind": "external-release-workflow",
+      "reason": "Stock-system startup uses the built artifact on the release runners.",
+      "document": ".github/workflows/release.yml"
+    },
+    "neoc/036/2": {
+      "kind": "external-release-workflow",
+      "reason": "The Windows release checks the imported DLLs and starts the shipped executable on a stock runner.",
+      "document": ".github/workflows/release.yml"
+    },
+    "neoc/036/3": {
+      "kind": "external-release-workflow",
+      "reason": "The Windows smoke gate runs pure Luau with the shipped release executable.",
+      "document": ".github/workflows/release.yml"
+    },
+    "neoc/037/1": {
+      "kind": "separate-check",
+      "reason": "The paired gate discovers the upstream files and enforces the pinned discovery baseline.",
+      "document": "scripts/lute-paired.luau"
+    },
+    "neoc/037/2": {
+      "kind": "separate-check",
+      "reason": "The paired gate runs the discovered files on both runtimes and compares their case counts.",
+      "document": "scripts/lute-paired.luau"
+    },
+    "neoc/037/3": {
+      "kind": "separate-check",
+      "reason": "The pinned Lute run is the control for every upstream case.",
+      "document": "scripts/lute-paired.luau"
+    },
+    "neoc/037/4": {
+      "kind": "separate-check",
+      "reason": "The paired gate compares neoc's results against the named exceptions.",
+      "document": "scripts/lute-paired.luau"
+    },
+    "neoc/037/5": {
+      "kind": "separate-check",
+      "reason": "Missing files, skipped cases and unexpected outcomes fail the paired gate.",
+      "document": "scripts/lute-paired.luau"
+    },
+    "neoc/037/6": {
+      "kind": "separate-check",
+      "reason": "The documented paired command is its own CI step across supported hosts.",
+      "document": "scripts/lute-paired.luau"
+    },
+    "neoc/037/7": {
+      "kind": "separate-check",
+      "reason": "The paired gate records case totals for each runtime.",
+      "document": "scripts/lute-paired.luau"
+    },
+    "neoc/037/8": {
+      "kind": "separate-check",
+      "reason": "The paired public API probe compares module names and types against the recorded variances.",
+      "document": "scripts/lute-paired.luau"
+    },
+    "neoc/037/9": {
+      "kind": "separate-check",
+      "reason": "The coverage runner has separate discovery checks and a Windows CI execution.",
+      "document": "scripts/lute-coverage.check.luau"
+    },
+    "neoc/037/10": {
+      "kind": "separate-check",
+      "reason": "The CI launcher probes require a completion record on both Unix and Windows.",
+      "document": ".github/workflows/ci.yml"
+    },
+    "neoc/039/7": {
+      "kind": "separate-check",
+      "reason": "The generated YAML definitions and the strict-mode script are checked in the neoc-types Cargo suite.",
+      "document": "tooling/neoc-types/tests/strict_luau.rs"
+    },
+    "neoc/039/8": {
+      "kind": "separate-check",
+      "reason": "The sandbox tests exercise refusal and loading of the built-in YAML module for an app.",
+      "document": "crates/neocloud/crates/sandbox/tests/yaml_module.rs"
+    },
+    "neocloud/021/5": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane platform-kv, which grades the neocloud/OpenResty ratio of the scalar put and get (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py), not by a scenario; it moves into the features with the module kit's builtin mode."
+    },
+    "neocloud/040/1": {
+      "kind": "separate-check",
+      "reason": "The node integration suite deploys a target-matched pure Luau archive.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
+    },
+    "neocloud/040/2": {
+      "kind": "separate-check",
+      "reason": "Admission refuses invalid or incompatible input and preserves the live revision.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
+    },
+    "neocloud/040/3": {
+      "kind": "separate-check",
+      "reason": "The node integration suite exercises restart, persisted content and cache recovery.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
+    },
+    "neocloud/040/4": {
+      "kind": "separate-check",
+      "reason": "The node serves a carried native library only after the operator grants it.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
+    },
+    "neocloud/040/5": {
+      "kind": "separate-check",
+      "reason": "The node test checks the sealed app's file and module visibility.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
+    },
+    "neocloud/040/6": {
+      "kind": "separate-check",
+      "reason": "The deployment tests include refusal of native libraries in unsealed uploads.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
+    },
+    "neocloud/040/7": {
+      "kind": "separate-check",
+      "reason": "The node tests exercise sealed manifests, grants and app naming.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
+    },
+    "neocloud/040/8": {
+      "kind": "separate-check",
+      "reason": "Stored archive digests and revisions are checked through the deployment API.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
+    },
+    "neocloud/040/9": {
+      "kind": "separate-check",
+      "reason": "The node test exercises the sealed app's module resolution rules.",
+      "document": "crates/neocloud/tests/ntar_node.rs"
     }
   },
   "partial_specs": {

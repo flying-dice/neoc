@@ -117,6 +117,13 @@ t.test("process does not store the github token in its log", function()
 	end)
 end)
 
+t.test("story criteria keep numbered and bulleted items through the end of the section", function()
+	local criteria = require("../../../../spec/harness/criteria")
+	local result = criteria("## Acceptance criteria\n\n1. First\n   continuation\n2. Second\n## Notes\n- ignored")
+	t.assertEqual(result, { "First continuation", "Second" })
+	t.assertEqual(criteria("## Acceptance criteria\n- First\n- Last"), { "First", "Last" })
+end)
+
 -- GherkinTests
 
 t.test("console scenarios name the criteria they check", function()

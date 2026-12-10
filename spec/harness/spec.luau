@@ -17,6 +17,7 @@
 -- `t` carries the fixtures (`t.sandbox()`, `t.neoc_bin()`, `t.node()`, ... : made on first use, see spec/harness/fixtures.luau
 -- and spec/neocloud/fixtures.luau), `t:skip(reason)`, `t:tmp()` (a scratch folder) and `t:cleanup(fn)`.
 
+local acceptanceCriteria = require("./criteria")
 local proc = require("./proc")
 local json = require("@std/json")
 local process = require("@lute/process")
@@ -326,25 +327,11 @@ local function loadStory(project: string, sid: string): any
 	end
 	local text = proc.read(`{dir}/{found}`)
 	local title = found
-	local items: { string } = {}
-	local inAc = false
-	for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
-		if string.sub(line, 1, 2) == "# " and title == found then
-			title = M.trim(string.sub(line, 3))
-		end
-		if string.sub(line, 1, 22) == "## Acceptance criteria" then
-			inAc = true
-		elseif inAc and (string.sub(line, 1, 15) == "**Status today:" or string.sub(line, 1, 3) == "## ") then
-			inAc = false
-		elseif inAc then
-			if string.sub(line, 1, 2) == "- " then
-				table.insert(items, M.trim(string.sub(line, 3)))
-			elseif string.sub(line, 1, 2) == "  " and #items > 0 and M.trim(line) ~= "" then
-				items[#items] ..= " " .. M.trim(line)
-			end
-		end
+	local titleLine = string.match("\n" .. text, "\n# ([^\n]+)")
+	if titleLine then
+		title = M.trim(titleLine)
 	end
-	local st = { project = project, sid = sid, title = title, criteria = items, file = found }
+	local st = { project = project, sid = sid, title = title, criteria = acceptanceCriteria(text), file = found }
 	stories[key] = st
 	return st
 end
