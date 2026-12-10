@@ -1461,6 +1461,9 @@ fn container_unset(cli: &mut Cli, name: String) {
 #[given(regex = r"^the container's programs may map at most `(\d+)` KiB of address space$")]
 fn container_address_space(cli: &mut Cli, kib: u64) {
     cli.container.address_space = Some(kib);
+    // Bound runtime startup as well: on a many-core host Tokio reserves a stack for every
+    // available CPU before the script can exercise the password hash's allocation failure.
+    cli.container.options.push("--cpus=1".into());
 }
 
 /// Options `docker create` takes (`--cpus=2`, `-v /dev/null:/proc/uptime:ro`), for a limit or a mount the system sets.
