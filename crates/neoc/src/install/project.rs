@@ -208,7 +208,12 @@ fn lock(root: &Path) -> Result<File, String> {
     Ok(lock)
 }
 
-pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), String> {
+pub(super) fn commit(
+    root: &Path,
+    staging: &mut tempfile::TempDir,
+    r: &Resolution,
+) -> Result<(), String> {
+    let stage = staging.path();
     let _lock = lock(root)?;
     let packages = root.join("Packages");
     if fs::symlink_metadata(&packages).is_ok_and(|m| !m.is_dir()) {
@@ -265,18 +270,28 @@ pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), St
     let mut committed: Vec<(PathBuf, PathBuf, Option<PathBuf>)> = Vec::new();
     for (from, to, backup) in moves {
         if let Err(e) = fs::rename(&from, &to) {
+            let mut errors = vec![format!("{}: {e}", to.display())];
             for (from, to, backup) in committed.into_iter().rev() {
-                match backup {
+                let restored = match backup {
                     Some(old) => fs::rename(old, &to),
                     None => fs::rename(&to, from),
+                };
+                if let Err(undo) = restored {
+                    errors.push(format!("restoring {}: {undo}", to.display()));
                 }
-                .map_err(|undo| format!("{e}; restoring {}: {undo}", to.display()))?;
             }
-            if created_packages {
-                fs::remove_dir(&packages)
-                    .map_err(|undo| format!("{e}; removing {}: {undo}", packages.display()))?;
+            if created_packages && let Err(undo) = fs::remove_dir(&packages) {
+                errors.push(format!("removing {}: {undo}", packages.display()));
             }
-            return Err(format!("{}: {e}", to.display()));
+            if errors.len() > 1 {
+                // The caller may still need an original settings file that failed to move back.
+                staging.disable_cleanup(true);
+                errors.push(format!(
+                    "recovery files retained in {}",
+                    staging.path().display()
+                ));
+            }
+            return Err(errors.join("; "));
         }
         committed.push((from, to, backup));
     }

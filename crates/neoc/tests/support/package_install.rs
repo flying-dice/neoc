@@ -475,3 +475,48 @@ fn install_with_config_limit(cli: &mut Cli) {
         &project_fixture::limit_args(&super::neoc_binary(), &["install", "example/paint"]),
     );
 }
+#[cfg(target_os = "linux")]
+#[path = "install_faults.rs"]
+mod faults;
+
+#[cfg(target_os = "linux")]
+#[given("an existing consumer project before a filesystem fault")]
+fn consumer_before_fault(cli: &mut Cli) {
+    faults::setup(&cli.work());
+}
+
+#[cfg(target_os = "linux")]
+#[when(regex = r"^the owner installs paint and Linux reports (.+)$")]
+fn install_with_fault(cli: &mut Cli, fault: String) {
+    assert!(faults::CASES.contains(&fault.as_str()));
+    let mut args = faults::command(&fault);
+    args.extend([
+        super::neoc_binary().display().to_string(),
+        "install".into(),
+        "example/paint".into(),
+    ]);
+    cli.run_path("strace".into(), &args);
+}
+
+#[cfg(target_os = "linux")]
+#[then(regex = r"^the filesystem outcome after (.+) preserves recoverable data$")]
+fn recovery_state(cli: &mut Cli, fault: String) {
+    faults::verify(&cli.work(), &fault, &cli.last().stderr);
+}
+
+#[cfg(target_os = "linux")]
+#[when("I restore the original manifest from the recovery directory named in the error")]
+fn recover_manifest(cli: &mut Cli) {
+    let (_, path) = cli
+        .last()
+        .stderr
+        .rsplit_once("recovery files retained in ")
+        .expect("a directory named in the error");
+    let recovery = std::path::Path::new(path.trim_end());
+    assert_eq!(recovery.parent().unwrap(), cli.work());
+    fs::copy(
+        recovery.join("loom.config.luau.original"),
+        cli.work().join("loom.config.luau"),
+    )
+    .unwrap();
+}

@@ -48,16 +48,19 @@ fn runtime_mounts_are_reserved_and_conflicting_case_variants_do_not_replace_an_a
 fn a_retry_preserves_loom_metadata_and_detects_same_size_local_edits() {
     let root = tempfile::tempdir().unwrap();
     let project = root.path();
-    fs::write(project.join("loom.config.luau"), PROJECT).unwrap();
+    let original = "return {package={name='app',version='0.2.0',dependencies={ink={source='https://github.com/team/ink',rev='blue',sourceKind='github'}}},neoc={entry='start.luau'}}";
+    fs::write(project.join("loom.config.luau"), original).unwrap();
     let config = "local name = 'mine'\nreturn {luau = {aliases = {[name] = './src'}}, callback = function() end}";
     fs::write(project.join(".config.luau"), config).unwrap();
-    let staged = tempfile::tempdir().unwrap();
+    let mut staged = tempfile::tempdir().unwrap();
     stage_package(staged.path());
-    project::commit(project, staged.path(), &resolution()).unwrap();
+    project::commit(project, &mut staged, &resolution()).unwrap();
     let manifest = fs::read_to_string(project.join("loom.config.luau")).unwrap();
     let values = crate::manifest::evaluate(&manifest, "loom.config.luau").unwrap();
     assert_eq!(values["package"]["version"], "0.2.0");
     assert_eq!(values["neoc"]["entry"], "start.luau");
+    assert_eq!(values["package"]["dependencies"]["ink"]["rev"], "blue");
+    assert_eq!(values["package"]["dependencies"]["colour"]["rev"], "v1");
     let aliases = fs::read_to_string(project.join(".config.luau")).unwrap();
     assert_eq!(
         project::luau_settings(&aliases, ".config.luau").unwrap()["aliases"]["mine"],
@@ -68,10 +71,10 @@ fn a_retry_preserves_loom_metadata_and_detects_same_size_local_edits() {
     stage_package(staged.path());
     let installed = project.join("Packages").join(FOLDER);
     fs::write(installed.join(".gitignore"), "target/").unwrap();
-    project::commit(project, staged.path(), &resolution()).unwrap();
+    project::commit(project, &mut staged, &resolution()).unwrap();
     fs::write(installed.join("src/init.luau"), "return mine").unwrap();
     assert!(
-        project::commit(project, staged.path(), &resolution())
+        project::commit(project, &mut staged, &resolution())
             .unwrap_err()
             .contains("different contents")
     );
@@ -109,10 +112,10 @@ fn a_manifest_or_alias_conflict_keeps_the_original_files_and_package_tree() {
         let dir = root.path();
         fs::write(dir.join("loom.config.luau"), manifest).unwrap();
         fs::write(dir.join(".luaurc"), config).unwrap();
-        let staged = tempfile::tempdir().unwrap();
+        let mut staged = tempfile::tempdir().unwrap();
         stage_package(staged.path());
         assert!(
-            project::commit(dir, staged.path(), &resolution())
+            project::commit(dir, &mut staged, &resolution())
                 .unwrap_err()
                 .contains(expected)
         );
@@ -128,12 +131,12 @@ fn a_manifest_or_alias_conflict_keeps_the_original_files_and_package_tree() {
 #[test]
 fn a_failed_second_move_restores_the_first_staged_package() {
     let root = tempfile::tempdir().unwrap();
-    let staged = tempfile::tempdir().unwrap();
+    let mut staged = tempfile::tempdir().unwrap();
     stage_package(staged.path());
     let mut packages = resolution();
     packages.folders.push("missing@v2".into());
     fs::write(root.path().join("loom.config.luau"), PROJECT).unwrap();
-    let error = project::commit(root.path(), staged.path(), &packages).unwrap_err();
+    let error = project::commit(root.path(), &mut staged, &packages).unwrap_err();
     assert!(error.contains("missing@v2"));
     assert!(staged.path().join(FOLDER).join("src/init.luau").is_file());
     assert!(!root.path().join("Packages").exists());
@@ -147,13 +150,13 @@ fn a_failed_second_move_restores_the_first_staged_package() {
 #[test]
 fn a_preexisting_packages_directory_survives_rollback() {
     let root = tempfile::tempdir().unwrap();
-    let staged = tempfile::tempdir().unwrap();
+    let mut staged = tempfile::tempdir().unwrap();
     let packages = root.path().join("Packages");
     fs::create_dir(&packages).unwrap();
     let mut graph = resolution();
     graph.folders.push("missing@v2".into());
     stage_package(staged.path());
-    assert!(project::commit(root.path(), staged.path(), &graph).is_err());
+    assert!(project::commit(root.path(), &mut staged, &graph).is_err());
     assert_eq!(fs::read_dir(packages).unwrap().count(), 0);
     assert!(staged.path().join(FOLDER).is_dir());
 }
@@ -161,7 +164,7 @@ fn a_preexisting_packages_directory_survives_rollback() {
 #[test]
 fn shared_pins_reuse_the_staged_root_and_keep_the_authors_repository_spelling() {
     let project = tempfile::tempdir().unwrap();
-    let stage = tempfile::tempdir().unwrap();
+    let mut stage = tempfile::tempdir().unwrap();
     let original = "return {package={name='app', dependencies={colour={sourceKind='github',source='https://github.com/Team/Colour.git/',rev='v1'}}}}";
     fs::write(project.path().join("loom.config.luau"), original).unwrap();
     let package = source::Download {
@@ -175,7 +178,7 @@ fn shared_pins_reuse_the_staged_root_and_keep_the_authors_repository_spelling() 
         Err("unexpected second download of the same package".into())
     })
     .unwrap();
-    project::commit(project.path(), stage.path(), &resolved).unwrap();
+    project::commit(project.path(), &mut stage, &resolved).unwrap();
     let manifest = fs::read_to_string(project.path().join("loom.config.luau")).unwrap();
     assert!(manifest.contains(original));
     assert_eq!(resolved.folders, [FOLDER]);
@@ -246,7 +249,7 @@ fn incompatible_existing_project_paths_are_preserved() {
         ),
     ] {
         let root = tempfile::tempdir().unwrap();
-        let staged = tempfile::tempdir().unwrap();
+        let mut staged = tempfile::tempdir().unwrap();
         let original = root.path().join(path);
         fs::create_dir_all(original.parent().unwrap()).unwrap();
         fs::write(&original, &content).unwrap();
@@ -254,7 +257,7 @@ fn incompatible_existing_project_paths_are_preserved() {
             fs::write(original.with_file_name("init.luau"), "return true").unwrap();
         }
         stage_package(staged.path());
-        let error = project::commit(root.path(), staged.path(), &resolution()).unwrap_err();
+        let error = project::commit(root.path(), &mut staged, &resolution()).unwrap_err();
         assert!(error.contains(expected), "{path}: {error}");
         assert_eq!(fs::read(original).unwrap(), content);
         assert!(!root.path().join("loom.config.luau").exists());
@@ -268,15 +271,16 @@ mod project_fixture;
 fn alias_updates_stay_readable_on_retry_or_leave_the_original_file_intact() {
     for kib in [220, 256] {
         let root = tempfile::tempdir().unwrap();
-        let stage = tempfile::tempdir().unwrap();
+        let mut stage = tempfile::tempdir().unwrap();
         let config = root.path().join(".luaurc");
         let original = project_fixture::crowded_aliases(kib);
         fs::write(&config, &original).unwrap();
         stage_package(stage.path());
-        let install = || project::commit(root.path(), stage.path(), &resolution());
+        let install =
+            |stage: &mut tempfile::TempDir| project::commit(root.path(), stage, &resolution());
         if kib == 256 {
             assert!(
-                install()
+                install(&mut stage)
                     .unwrap_err()
                     .contains("adding package aliases would exceed 256 KiB")
             );
@@ -284,7 +288,7 @@ fn alias_updates_stay_readable_on_retry_or_leave_the_original_file_intact() {
             assert!(!root.path().join("Packages").exists());
             assert!(!root.path().join("loom.config.luau").exists());
         } else {
-            install().unwrap();
+            install(&mut stage).unwrap();
             let updated = fs::read_to_string(&config).unwrap();
             let mut aliases: serde_json::Value = serde_json::from_str(&original).unwrap();
             aliases["aliases"]["colour"] = format!("./Packages/{FOLDER}").into();
@@ -293,7 +297,7 @@ fn alias_updates_stay_readable_on_retry_or_leave_the_original_file_intact() {
                 aliases
             );
             stage_package(stage.path());
-            install().unwrap();
+            install(&mut stage).unwrap();
             assert_eq!(fs::read_to_string(&config).unwrap(), updated);
         }
     }
@@ -303,23 +307,24 @@ fn alias_updates_stay_readable_on_retry_or_leave_the_original_file_intact() {
 fn generated_loom_manifests_fit_the_next_install_or_the_original_survives() {
     for kib in [255, 256] {
         let root = tempfile::tempdir().unwrap();
-        let stage = tempfile::tempdir().unwrap();
+        let mut stage = tempfile::tempdir().unwrap();
         let manifest = root.path().join("loom.config.luau");
         let original = project_fixture::long_manifest(kib);
         fs::write(&manifest, &original).unwrap();
         stage_package(stage.path());
-        let install = || project::commit(root.path(), stage.path(), &resolution());
+        let install =
+            |stage: &mut tempfile::TempDir| project::commit(root.path(), stage, &resolution());
         if kib == 256 {
-            assert!(install().unwrap_err().contains("256 KiB"));
+            assert!(install(&mut stage).unwrap_err().contains("256 KiB"));
             assert_eq!(fs::read_to_string(&manifest).unwrap(), original);
             assert!(!root.path().join("Packages").exists());
             assert!(!root.path().join(".luaurc").exists());
         } else {
-            install().unwrap();
+            install(&mut stage).unwrap();
             let updated = fs::read_to_string(&manifest).unwrap();
             assert!(updated.contains(&original));
             stage_package(stage.path());
-            install().unwrap();
+            install(&mut stage).unwrap();
             assert_eq!(fs::read_to_string(&manifest).unwrap(), updated);
         }
     }
@@ -380,9 +385,9 @@ fn verify_permission_failure(obstacle: &str) {
         );
         return;
     }
-    let stage = tempfile::tempdir_in(&root).unwrap();
+    let mut stage = tempfile::tempdir_in(&root).unwrap();
     stage_package(stage.path());
-    let commit = || project::commit(&root, stage.path(), &resolution());
+    let commit = |stage: &mut tempfile::TempDir| project::commit(&root, stage, &resolution());
     let (expected, during_download) = match obstacle {
         "a read-only project" => ("creating install staging", false),
         "a read-only installer lock" => (".neoc-install.lock", false),
@@ -413,7 +418,7 @@ fn verify_permission_failure(obstacle: &str) {
             "denying access to project settings" => {
                 project::optional_file(&root.join("loom.config.luau")).unwrap_err()
             }
-            _ => commit().unwrap_err(),
+            _ => commit(&mut stage).unwrap_err(),
         }
     };
     assert!(error.contains(expected), "{obstacle}: {error}");
@@ -423,7 +428,7 @@ fn verify_permission_failure(obstacle: &str) {
         obstacle == "an unreadable installed dependency"
     );
     assert!(stage.path().join(FOLDER).join("src/init.luau").is_file());
-    commit().unwrap();
+    commit(&mut stage).unwrap();
     assert!(
         root.join("Packages")
             .join(FOLDER)
@@ -437,9 +442,9 @@ fn verify_permission_failure(obstacle: &str) {
 fn config_write_and_backup_failures_preserve_the_existing_aliases() {
     const PHASE: &str = "NEOC_TEST_INSTALL_CONFIG_QUOTA";
     if let Ok(expected) = std::env::var(PHASE) {
-        let stage = tempfile::tempdir_in(".").unwrap();
+        let mut stage = tempfile::tempdir_in(".").unwrap();
         stage_package(stage.path());
-        let error = project::commit(Path::new("."), stage.path(), &resolution()).unwrap_err();
+        let error = project::commit(Path::new("."), &mut stage, &resolution()).unwrap_err();
         assert!(error.contains(&expected), "{error}");
         return;
     }
@@ -479,7 +484,7 @@ fn config_write_and_backup_failures_preserve_the_existing_aliases() {
 fn a_locked_alias_file_restores_the_previous_manifest_and_published_packages() {
     use std::os::windows::fs::OpenOptionsExt;
     let root = tempfile::tempdir().unwrap();
-    let stage = tempfile::tempdir_in(root.path()).unwrap();
+    let mut stage = tempfile::tempdir_in(root.path()).unwrap();
     let manifest = root.path().join("loom.config.luau");
     let alias_file = root.path().join(".luaurc");
     fs::write(&manifest, PROJECT).unwrap();
@@ -492,13 +497,74 @@ fn a_locked_alias_file_restores_the_previous_manifest_and_published_packages() {
         .share_mode(1)
         .open(&alias_file)
         .unwrap();
-    let install = || project::commit(root.path(), stage.path(), &resolution());
-    assert!(install().unwrap_err().contains(".luaurc"));
+    let install =
+        |stage: &mut tempfile::TempDir| project::commit(root.path(), stage, &resolution());
+    assert!(install(&mut stage).unwrap_err().contains(".luaurc"));
     assert_eq!(fs::read_to_string(&manifest).unwrap(), PROJECT);
     assert_eq!(fs::read_to_string(&alias_file).unwrap(), aliases);
     assert!(!root.path().join("Packages").exists());
     assert!(stage.path().join(FOLDER).is_dir());
     drop(editor);
-    install().unwrap();
+    install(&mut stage).unwrap();
     assert!(root.path().join("Packages").join(FOLDER).is_dir());
+}
+#[cfg(target_os = "linux")]
+#[path = "../../tests/support/install_faults.rs"]
+mod faults;
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "Linux qualification requiring strace syscall error injection"]
+fn filesystem_faults_preserve_recoverable_data() {
+    const CHILD: &str = "NEOC_INSTALL_FS_FAULT_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let root = std::env::current_dir().unwrap();
+        let mut stage = tempfile::Builder::new()
+            .prefix(".neoc-install-")
+            .tempdir_in(&root)
+            .unwrap();
+        let graph = Resolution {
+            root: "paint".into(),
+            source: source::Source {
+                repo: "example/paint".into(),
+                rev: "v1.2.3".into(),
+            },
+            folders: vec!["paint@v1.2.3".into(), "pigment@one".into()],
+            aliases: BTreeMap::from([("paint".into(), "./Packages/paint@v1.2.3".into())]),
+        };
+        for folder in &graph.folders {
+            store(
+                &stage.path().join(folder),
+                &BTreeMap::from([("init.luau".into(), b"return 42".to_vec())]),
+            )
+            .unwrap();
+        }
+        let error = project::commit(&root, &mut stage, &graph).unwrap_err();
+        println!("{error}");
+        return;
+    }
+    for fault in faults::CASES {
+        let root = tempfile::tempdir().unwrap();
+        faults::setup(root.path());
+        let output = std::process::Command::new("strace")
+            .args(faults::command(fault))
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .current_dir(root.path())
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        faults::verify(root.path(), fault, &String::from_utf8_lossy(&output.stdout));
+    }
 }

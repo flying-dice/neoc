@@ -153,7 +153,7 @@ pub fn run(args: &Install) -> Result<String, String> {
     };
     let root = std::env::current_dir()
         .map_err(|e| format!("locating the current project directory: {e}"))?;
-    let staging = tempfile::Builder::new()
+    let mut staging = tempfile::Builder::new()
         .prefix(".neoc-install-")
         .tempdir_in(&root)
         .map_err(|e| format!("creating install staging in {}: {e}", root.display()))?;
@@ -168,7 +168,7 @@ pub fn run(args: &Install) -> Result<String, String> {
             target,
         )
     })?;
-    project::commit(&root, staging.path(), &result)?;
+    project::commit(&root, &mut staging, &result)?;
     let name = if result.aliases.contains_key(&result.root) {
         format!("@{}", result.root)
     } else {

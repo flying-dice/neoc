@@ -16,6 +16,8 @@ The short names `FlipbookBatteries` and `hyper` select FlipbookBatteries v0.9.0 
 
 Install keeps generated Loom manifests and alias settings within the 256 KiB limit used on the next install. It can write compact JSON to preserve a large alias file. If adding the dependency would exceed the limit, the original project stays usable. [Configuration size on reinstall](log/2026-12-10-retry-large-project-configurations.md)
 
+If the filesystem denies a write during installation, correct access to the path named in the error and retry. If the filesystem also prevents rollback, the error lists every failed restore and the recovery directory. Compare any affected settings with the retained `<filename>.original` file before retrying. [Recover an interrupted package install](log/2026-12-10-recover-after-filesystem-errors.md)
+
 When a project already uses `.config.luau` for its Luau settings, installation adds the new aliases to that active configuration so its existing aliases continue to resolve.
 
 For JSON `.luaurc` files, put the opening `{` and first double-quoted key before any comment so `neoc run` recognizes JSON. `neoc build` accepts leading `//` and `/* … */` comments and carries the original file bytes. When `neoc install` adds aliases to such a file, it writes JSON that `neoc run` can read.
