@@ -4,6 +4,9 @@ use super::{
 use serde_json::json;
 use std::{env, fs, process::Command};
 
+#[cfg(unix)]
+mod transport;
+
 #[test]
 fn only_an_old_official_native_publisher_blocks_a_new_prerelease_tag() {
     let caller = "flying-dice/neoc/.github/workflows/native-module-release.yml";

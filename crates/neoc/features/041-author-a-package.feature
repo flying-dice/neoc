@@ -32,6 +32,12 @@ Feature: Author a package
       | publish |
 
   @ac-3 @ac-4 @ac-5
+  Scenario: Refuse an incomplete package or an unavailable GitHub repository before publishing
+    When an author tries to publish incomplete commits and receives GitHub API errors
+    Then it exits with status 0
+    And stdout contains `the shared branch and release tags were preserved`
+
+  @ac-3 @ac-4 @ac-5
   Scenario: A customer installs a published Luau version from the author's Git revision
     When a Luau author shares, publishes twice and installs from a local GitHub fixture
     Then it exits with status 0
