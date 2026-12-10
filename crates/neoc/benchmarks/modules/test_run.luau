@@ -35,11 +35,7 @@ t.test("registrations are the modules the paired matrix accounts for", function(
 		accounted[row.module] = true
 	end
 	local found = run.registrations()
-	local count = 0
-	for _ in found do
-		count += 1
-	end
-	t.assertEqual(count, 44)
+	t.assertTrue(found["@neoc/yaml"], "YAML is a registered built-in")
 	t.assertEqual(found, accounted)
 end)
 
