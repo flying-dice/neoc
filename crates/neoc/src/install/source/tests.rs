@@ -18,6 +18,116 @@ fn release_host(routes: BTreeMap<String, Vec<u8>>) -> (fixtures::Releases, Githu
     (server, github)
 }
 
+// Exercise the real entry without changing the current directory or environment of other unit tests.
+#[test]
+fn failed_dependency_graphs_leave_the_project_intact_and_can_be_retried() {
+    use std::{env, fs, process::Command};
+    const PHASE: &str = "NEOC_UNIT_INSTALL_PHASE";
+    if let Ok(phase) = env::var(PHASE) {
+        verify_install_phase(&phase);
+        return;
+    }
+    let project = tempfile::tempdir().unwrap();
+    fs::write(project.path().join("neoc.json"), r#"{"allow":[]}"#).unwrap();
+    let archive = |manifest: &str| {
+        fixtures::zip(&[("loom.config.luau", manifest), ("init.luau", "return 1")])
+    };
+    let root = archive(
+        "return {package={name='drawing', dependencies={pigment={sourceKind='github',source='https://github.com/team/pigment',rev='v1'}}}}",
+    );
+    let conflict = archive(
+        "return {package={name='pigment', dependencies={other={name='pigment',sourceKind='github',source='https://github.com/team/pigment',rev='v1'}}}}",
+    );
+    let mut routes = BTreeMap::from([
+        (
+            "/team/std/archive/v1.zip".into(),
+            fixtures::zip(&[("init.luau", "return 42")]),
+        ),
+        ("/team/drawing/archive/v1.zip".into(), root),
+        ("/team/conflict/archive/v1.zip".into(), conflict),
+    ]);
+    for phase in ["missing", "available"] {
+        if phase == "available" {
+            routes.insert(
+                "/team/pigment/archive/v1.zip".into(),
+                fixtures::zip(&[("init.luau", "return 'red'")]),
+            );
+        }
+        let host = fixtures::Releases::new(routes.clone());
+        let result = Command::new(env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .current_dir(project.path())
+            .env(PHASE, phase)
+            .env("NEOC_GITHUB_API_URL", host.url())
+            .env("NEOC_GITHUB_URL", host.url())
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}
+
+fn verify_install_phase(phase: &str) {
+    use crate::install::{Install, run};
+    use std::fs;
+
+    let install = |name: &str, target: Option<&str>| {
+        run(&Install {
+            name: name.into(),
+            target: target.map(str::to_owned),
+        })
+    };
+    let config =
+        || ["loom.config.luau", ".luaurc", "neoc.json"].map(|file| fs::read(file).unwrap());
+    if phase == "missing" {
+        assert_eq!(
+            install("team/std@v1", None).unwrap(),
+            "team/std@v1 as ./Packages/std@v1"
+        );
+    }
+    let original = config();
+    let refusals = if phase == "missing" {
+        vec![
+            ("team/drawing@v1", Some("unknown"), "unknown target"),
+            ("team/missing@v1", None, "/team/missing/archive/v1.zip"),
+            ("team/drawing@v1", None, "/team/pigment/archive/v1.zip"),
+        ]
+    } else {
+        vec![(
+            "team/conflict@v1",
+            None,
+            "multiple sources would install pigment@v1",
+        )]
+    };
+    for (request, target, expected) in refusals {
+        let error = install(request, target).unwrap_err();
+        assert!(error.contains(expected), "{error}");
+        assert_eq!(config(), original);
+        assert_eq!(fs::read_dir("Packages").unwrap().count(), 1);
+        assert_eq!(fs::read("Packages/std@v1/init.luau").unwrap(), b"return 42");
+    }
+    if phase == "available" {
+        assert_eq!(
+            install("team/drawing@v1", Some("linux_x64")).unwrap(),
+            "team/drawing@v1 as @drawing"
+        );
+        assert_eq!(
+            fs::read("Packages/pigment@v1/init.luau").unwrap(),
+            b"return 'red'"
+        );
+        let installed = config();
+        assert_eq!(
+            install("team/drawing@v1", None).unwrap(),
+            "team/drawing@v1 as @drawing"
+        );
+        assert_eq!(config(), installed);
+    }
+}
+
 #[test]
 fn a_source_pin_without_release_metadata_installs_its_src_entry_and_literal_dependencies() {
     let manifest = "return {package={name='tool',dependencies={alias={name='colour',source='https://github.com/team/colour',sourceKind='github',rev='one'}}}}";

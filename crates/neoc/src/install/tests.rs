@@ -175,3 +175,44 @@ fn shared_pins_reuse_the_staged_root_and_keep_the_authors_repository_spelling() 
     assert!(manifest.contains(original));
     assert_eq!(resolved.folders, [FOLDER]);
 }
+
+#[test]
+fn the_entry_budget_applies_to_the_combined_graph_before_it_is_committed() {
+    let root = tempfile::tempdir().unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    let package = |name: &str, files, children| source::Download {
+        name: name.into(),
+        source: source::Source {
+            repo: format!("team/{name}"),
+            rev: "v1".into(),
+        },
+        files,
+        entry: String::new(),
+        children,
+    };
+    // Both archives are individually within the entry limit.
+    let files = (0..neoc_package::MAX_ENTRIES)
+        .map(|n| (format!("item-{n}.luau"), b"return 1".to_vec()))
+        .collect();
+    let mut library = Some(package("palette", files, Vec::new()));
+    let child = source::Child {
+        name: "palette".into(),
+        alias: "palette".into(),
+        source: source::Source {
+            repo: "team/palette".into(),
+            rev: "v1".into(),
+        },
+    };
+    let direct = package(
+        "paint",
+        BTreeMap::from([("init.luau".into(), b"return 1".to_vec())]),
+        vec![child],
+    );
+    let error = Resolution::resolve(stage.path(), root.path(), direct, |_| {
+        Ok(library.take().expect("one lookup for the only dependency"))
+    })
+    .err()
+    .unwrap();
+    assert!(error.contains("dependency graph exceeds"), "{error}");
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+}
