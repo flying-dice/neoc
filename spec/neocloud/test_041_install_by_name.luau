@@ -176,6 +176,12 @@ return function(spec)
 		spec.eq(node:grants(app).granted, grants)
 		spec.eq(#node:get(`/api/apps/{app}/deployments`).data.revisions, 2)
 		spec.ok(node:wait_app(app, function(r) return r.status == 200 and r.text == served end), served)
+
+		local rolledBack = node:post(`/api/apps/{app}/rollback`, {revision = base})
+		spec.eq(rolledBack.status, 200, rolledBack.text)
+		local afterRollback = install(base, archive("after rollback"))
+		spec.eq(afterRollback.status, 201, afterRollback.text)
+		spec.eq(node:get("/api/apps").data.apps[app], afterRollback.data.revision)
 	end)
 
 	spec.test("the CLI and API install and serve a published Luau package", { story = STORY, ac = 3 }, function(t)

@@ -10,7 +10,7 @@ neocloud install FlipbookBatteries --app hello
 
 The CLI asks the node for its target, installs the dependency into your local project with `neoc install`, then runs `neoc build` and sends the sealed revision. Commit the generated dependency manifest and aliases with your source. Admission checks the archive before changing the live revision. Existing app grants carry over. A native library needs an explicit grant for its library name. [Package names and versions](neoc.md) · [Native grants](../native-modules/neocloud.md) · [Named native dependency check](log/2026-12-10-installing-a-dependency-from-app-source.md)
 
-If another operator deploys while the CLI prepares your dependency, the node returns HTTP 409 and keeps the winning revision and its grants. Reconcile your local project with the newly deployed source before rerunning the install. A custom HTTP client can request the same check by supplying `base_revision` on its sealed upload. [Concurrent dependency installs](log/2026-12-10-concurrent-dependency-installs.md)
+If the active revision at admission differs from the one the CLI read, the node returns HTTP 409 and keeps the winning revision and its grants. Reconcile your local project with the newly deployed source before rerunning the install. A custom HTTP client can request the same check by supplying `base_revision` on its sealed upload. [Concurrent dependency installs](log/2026-12-10-concurrent-dependency-installs.md)
 
 ## Install a published app
 
