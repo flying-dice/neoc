@@ -1,5 +1,6 @@
 # Draft plan: ../../../../plans/package-management-and-creation.md
 # The command line and the authenticated API give the same result.
+# It installs an app published as in neocloud feature 044.
 
 Feature: Install a catalogue app by name
   As an operator

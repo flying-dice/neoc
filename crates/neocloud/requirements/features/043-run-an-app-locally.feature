@@ -2,6 +2,7 @@
 
 Feature: Run an app locally
   As an app developer
-  I want to start a new app from the template, run it on my machine
+  I want neocloud init to create an app from the template
+  and neocloud run to start a local node with that app running
   and see each edit take effect when I save
   So that I can iterate quickly and keep the last working version serving after a broken save
