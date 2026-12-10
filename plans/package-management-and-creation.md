@@ -104,3 +104,17 @@ On Linux x64, the five package-management production files measured **1,099/1,24
 ### Public release qualification
 
 The candidate published version 0.1.0 from freshly scaffolded Luau and Rust libraries to public GitHub repositories. Retrying at the same source revision preserved both releases. The native release kept all seven asset IDs and digests. Clean consumers installed the public packages by name. On Linux x64 the native package refused a call without its grant and returned `hello, customer` once granted. [Tagged commits, asset hashes and hosted runs](../_docs/packages/log/2026-12-10-public-package-release-qualification.md)
+
+### Final package coverage
+
+On Linux x64, two independent LLVM runs each covered all 1,275 executable lines and 158 functions across the five package-management files at `f3309356`. Each run used fresh counters and the same source revision. The CLI and HTTP run reached 94.06% of regions and the unit run reached 94.00%. The project gates measure executable lines. [Measurements and reproduction procedure](https://github.com/flying-dice/neoc/pull/131#issuecomment-7588401448)
+
+| Production file | CLI and HTTP lines | Unit lines |
+| --- | ---: | ---: |
+| `neoc/src/github.rs` | 490/490 | 490/490 |
+| `neoc/src/install.rs` | 133/133 | 133/133 |
+| `neoc/src/install/project.rs` | 243/243 | 243/243 |
+| `neoc/src/install/source.rs` | 363/363 | 363/363 |
+| `neocloud/src/install.rs` | 46/46 | 46/46 |
+
+The public run passed 82 standalone scenarios, six additional Linux filesystem-failure scenarios, seven NeoCloud CLI/API cases and six Karate HTTP scenarios. The unit run passed 180 tests across the ordinary suites plus a separately invoked recovery test. The dedicated test made the operating system refuse the lock or individual filesystem operations and checked the resulting files. An editor-held file supplied the separate Windows rollback check. [Recovery cases](../crates/neoc/tests/qualification/040-install-filesystem-faults.feature) · [Restoring retained settings](../_docs/packages/log/2026-12-10-recover-after-filesystem-errors.md)
