@@ -241,7 +241,7 @@ fn project_obstacle(cli: &mut Cli, obstacle: String) {
     match obstacle.as_str() {
         "an invalid UTF-8 alias file" => fs::write(work.join(".luaurc"), [0xff]).unwrap(),
         "an oversized alias file" => {
-            fs::write(work.join(".luaurc"), vec![b' '; 256 * 1024 + 1]).unwrap()
+            fs::write(work.join(".luaurc"), vec![b' '; 256 * 1024 + 1]).unwrap();
         }
         "a directory at the lock path" => {
             let lock = work.join(".neoc-install.lock");
@@ -263,7 +263,7 @@ fn project_obstacle(cli: &mut Cli, obstacle: String) {
             }
         }
         "an alias pointing elsewhere" => {
-            fs::write(work.join(".luaurc"), r#"{"aliases":{"PAINT":"./mine"}}"#).unwrap()
+            fs::write(work.join(".luaurc"), r#"{"aliases":{"PAINT":"./mine"}}"#).unwrap();
         }
         "a different declared source" => {
             fs::create_dir_all(work.join("Packages/paint@my-pin")).unwrap();

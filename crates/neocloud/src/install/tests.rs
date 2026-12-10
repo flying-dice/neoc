@@ -137,3 +137,76 @@ esac
     fs::write(dir.join("mode"), "valid").unwrap();
     assert_eq!(prepare().unwrap(), b"sealed fixture");
 }
+#[cfg(unix)]
+#[tokio::test]
+async fn a_prepared_dependency_is_submitted_with_the_observed_base_and_sealed_bytes() {
+    use axum::{body::Bytes, extract::Query};
+    use std::{collections::BTreeMap, env, fs, os::unix::fs::PermissionsExt, process::Command};
+
+    // The child has its own executable selection and working directory, just like an invoking shell.
+    const CHILD: &str = "NEOCLOUD_TEST_INSTALL_CLIENT";
+    if env::var_os(CHILD).is_none() {
+        let project = tempfile::tempdir().unwrap();
+        let neoc = project.path().join("neoc");
+        fs::write(
+            &neoc,
+            r#"#!/bin/sh
+set -eu
+case "$1" in
+    install) test "$*" = "install --target linux_arm64 -- team/colour@v1" ;;
+    build)
+        test "$2 $3 $4" = "--target linux_arm64 --out"
+        printf 'sealed revision' > "$5/project.app.ntar" ;;
+    *) exit 2 ;;
+esac
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&neoc, fs::Permissions::from_mode(0o700)).unwrap();
+        let result = Command::new(env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
+            .env(CHILD, "1")
+            .env_remove("NEOC_BIN")
+            .env(
+                "PATH",
+                env::join_paths(
+                    std::iter::once(project.path().to_owned())
+                        .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
+                )
+                .unwrap(),
+            )
+            .current_dir(project.path())
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(String::from_utf8_lossy(&result.stdout).contains("revision-2"));
+        return;
+    }
+
+    let router = Router::new()
+        .route("/api/platform", get(|| async { Json(json!({"target":"linux_arm64"})) }))
+        .route("/api/apps", get(|| async { Json(json!({"apps":{"existing":"revision-1"}})) }))
+        .route(
+            "/api/installs",
+            post(|Query(query): Query<BTreeMap<String, String>>, bytes: Bytes| async move {
+                let expected = match query["app"].as_str() {
+                    "fresh" => "",
+                    "existing" => "revision-1",
+                    app => panic!("unexpected app {app}"),
+                };
+                assert_eq!(query["base_revision"], expected);
+                assert_eq!(query["name"], "team/colour@v1");
+                assert_eq!(bytes.as_ref(), b"sealed revision");
+                Json(json!({"revision":"revision-2"}))
+            }),
+        );
+    let client = node(router).await;
+    for app in ["fresh", "existing"] {
+        run(&client, "team/colour@v1", Some(app), None).await.unwrap();
+    }
+}

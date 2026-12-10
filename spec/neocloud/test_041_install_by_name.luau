@@ -113,6 +113,26 @@ local function dependency(spec, t, native)
 	spec.eq(node:get("/api/apps").data.apps[app], revision)
 	spec.eq(node:grants(app).granted, grants)
 	if not native then
+		local function install(id)
+			return proc.run({cli, "install", source, "--app", id, "--url", node.url, "--token", node.api_token}, {cwd = project, env = env})
+		end
+		local absent = install(unknown)
+		spec.ok(absent.code ~= 0 and string.find(absent.stderr, "404", 1, true) ~= nil, absent.stderr)
+		spec.eq(node:get("/api/apps").data.apps[unknown], nil)
+
+		-- A local build wrapper emits a checksum alongside the sealed app. The CLI must refuse ambiguous output.
+		local bin = t:tmp()
+		local checksum = bin .. "/neoc"
+		proc.write(checksum, "#!/bin/sh\nset -eu\n" .. proc.quote(neoc)
+			.. " \"$@\"\nif [ \"$1\" = build ]; then (cd \"$5\" && cksum ./*.app.ntar > checksums.txt); fi\n")
+		checked({"chmod", "+x", checksum})
+		env.NEOC_BIN = nil
+		env.PATH = bin .. ":" .. env.PATH
+		local ambiguous = install(app)
+		spec.ok(ambiguous.code ~= 0 and string.find(ambiguous.stderr, "one sealed app", 1, true) ~= nil, ambiguous.stderr)
+		spec.eq(node:get("/api/apps").data.apps[app], revision)
+		spec.eq(node:grants(app).granted, grants)
+
 		-- Pause the real CLI just before build so another operator can deploy while the CLI prepares its archive.
 		local control = t:tmp()
 		local ready, resume = control .. "/ready", control .. "/resume"
