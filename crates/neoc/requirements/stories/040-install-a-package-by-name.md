@@ -17,6 +17,8 @@ As a neoc developer, I want one command to install a Luau or native package by n
 - A fresh `neoc init --kind app` project acquires its missing editor dependency during install and then runs and seals. A development revision installs only the `tooling/neoc-types/types/` subtree at the scaffold's alias locations.
 - Projects with an existing `.config.luau` keep using it, including computed aliases. The installer extends the active configuration. A checked native artifact must export the module's expected `luaopen_` entry before installation.
 
+- Public installation works anonymously. When the caller provides `GH_TOKEN` or `GITHUB_TOKEN`, the release metadata request to the standard GitHub API uses it. The first nonempty value wins in that order. An API override, archive or asset download, and a redirect to another origin must receive no token.
+
 ## Source and install contract
 
 Use a public GitHub owner/repository, optionally followed by `@v1.2.3` or `@1.2.3`. Omitting the revision selects GitHub's latest release. A pinned source revision may also be a tag or commit without a release. The short names `FlipbookBatteries` and `hyper` select flipbook-labs/flipbook-batteries v0.9.0 and flying-dice/neoc-vnd-hyper v0.1.1 respectively. Unknown short names give the repository spelling to use.

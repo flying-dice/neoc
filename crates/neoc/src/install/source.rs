@@ -1,6 +1,6 @@
 //! GitHub's tagged source archives and the native-module-release asset contract.
 #[cfg(test)]
-mod tests;
+mod auth_tests;
 
 use super::{Files, component};
 use crate::manifest;
@@ -9,7 +9,10 @@ use neoc_package::{
     MAX_ARCHIVE, Package,
     ntar::{Target, looks_native, native_problem},
 };
-use reqwest::{StatusCode, blocking::Client};
+use reqwest::{
+    StatusCode,
+    blocking::{Client, RequestBuilder},
+};
 use serde::Deserialize;
 use std::{collections::BTreeMap, io::Read, time::Duration};
 
@@ -90,9 +93,41 @@ struct Asset {
     name: String,
 }
 
+/// Only requests built from the fixed public API base can carry an API credential.
+enum ReleaseApi {
+    Github(Option<String>),
+    Override(String),
+}
+
+impl ReleaseApi {
+    fn from_env(read: impl Fn(&str) -> Option<String>) -> Self {
+        if let Some(base) = read("NEOC_GITHUB_API_URL") {
+            return Self::Override(base);
+        }
+        let token = ["GH_TOKEN", "GITHUB_TOKEN"]
+            .iter()
+            .filter_map(|key| read(key))
+            .find(|value| !value.trim().is_empty());
+        Self::Github(token)
+    }
+
+    fn release(&self, client: &Client, repo: &str, selection: &str) -> RequestBuilder {
+        let (base, token) = match self {
+            Self::Github(token) => ("https://api.github.com", token.as_ref()),
+            Self::Override(base) => (base.as_str(), None),
+        };
+        let request = client.get(format!("{base}/repos/{repo}/releases/{selection}"));
+        // Request-scoped authorization. reqwest removes it when a redirect changes scheme, host or port.
+        match token {
+            Some(token) => request.bearer_auth(token),
+            None => request,
+        }
+    }
+}
+
 pub(super) struct Github {
     client: Client,
-    api: String,
+    api: ReleaseApi,
     web: String,
 }
 
@@ -105,15 +140,21 @@ impl Github {
             .map_err(|e| e.to_string())?;
         Ok(Self {
             client,
-            api: std::env::var("NEOC_GITHUB_API_URL")
-                .unwrap_or_else(|_| "https://api.github.com".into()),
+            api: ReleaseApi::from_env(|key| std::env::var(key).ok()),
             web: std::env::var("NEOC_GITHUB_URL").unwrap_or_else(|_| "https://github.com".into()),
         })
     }
 
-    fn get(&self, url: &str, limit: usize, allow_missing: bool) -> Result<Option<Vec<u8>>, String> {
+    fn get(
+        &self,
+        request: RequestBuilder,
+        limit: usize,
+        allow_missing: bool,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let request = request.build().map_err(|e| e.to_string())?;
+        let url = request.url().clone();
         let io = |e: reqwest::Error| format!("{url}: {e}");
-        let response = self.client.get(url).send().map_err(io)?;
+        let response = self.client.execute(request).map_err(io)?;
         if allow_missing && response.status() == StatusCode::NOT_FOUND {
             return Ok(None);
         }
@@ -130,7 +171,7 @@ impl Github {
     }
 
     fn bytes(&self, url: &str, limit: usize) -> Result<Vec<u8>, String> {
-        self.get(url, limit, false)?
+        self.get(self.client.get(url), limit, false)?
             .ok_or_else(|| format!("{url}: missing"))
     }
 
@@ -142,10 +183,13 @@ impl Github {
         target: Target,
     ) -> Result<Download, String> {
         let selection = requested.map_or_else(|| "latest".into(), |v| format!("tags/{v}"));
-        let url = format!("{}/repos/{repo}/releases/{selection}", self.api);
+        let request = self.api.release(&self.client, repo, &selection);
         let release = self
-            .get(&url, 2 << 20, requested.is_some())?
-            .map(|b| serde_json::from_slice::<Release>(&b).map_err(|e| format!("{url}: {e}")))
+            .get(request, 2 << 20, requested.is_some())?
+            .map(|b| {
+                serde_json::from_slice::<Release>(&b)
+                    .map_err(|e| format!("{repo} release {selection}: {e}"))
+            })
             .transpose()?;
         let rev = release
             .as_ref()
@@ -420,6 +464,9 @@ struct LuauPackage {
     #[serde(default)]
     dependencies: BTreeMap<String, Dependency>,
 }
+#[cfg(test)]
+mod tests;
+
 #[derive(Deserialize)]
 struct Native {
     name: String,

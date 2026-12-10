@@ -28,13 +28,20 @@ impl Releases {
                 let Some(path) = first.split_whitespace().nth(1) else {
                     break;
                 };
+                let mut credential = false;
                 for line in reader.lines() {
-                    if line.unwrap().is_empty() {
+                    let header = line.unwrap();
+                    if header.is_empty() {
                         break;
                     }
+                    credential |= header
+                        .split_once(':')
+                        .is_some_and(|(key, _)| key.eq_ignore_ascii_case("authorization"));
                 }
                 let body = routes.get(path);
-                let status = if body.is_some() {
+                let status = if credential {
+                    "403 Forbidden"
+                } else if body.is_some() {
                     "200 OK"
                 } else {
                     "404 Not Found"

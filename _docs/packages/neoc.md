@@ -18,6 +18,8 @@ For JSON `.luaurc` files, put the opening `{` and first double-quoted key before
 
 `neoc install` also fetches missing dependencies already declared in the project manifest. In a fresh `neoc init --kind app` project this includes the matching editor definitions. Release tags contain just the definitions. For development commits, the installer keeps their `tooling/neoc-types/types/` subtree at the paths your editor expects.
 
+For repeated installs, set `GH_TOKEN` or `GITHUB_TOKEN` to use GitHub's authenticated quota for public release metadata. `neoc` uses the first nonempty variable in that order. It sends the credential only to the standard `https://api.github.com` release endpoint. Source archives, release assets, API overrides and redirects to another origin receive no credential. With neither variable set, installation uses GitHub's anonymous quota. [Observed rate limit and request checks](log/2026-12-10-authenticate-release-lookups.md)
+
 ## Installation with Lute
 
 The following manual workflow works for existing Loom projects. Its example uses [neoc-rc](https://github.com/flying-dice/neoc-rc) at commit `7c95ac4`.

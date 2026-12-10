@@ -64,6 +64,15 @@ Feature: Install a package by name
     Then it exits with status 1
     And stderr says `native modules are not supported on Windows`
 
+  @ac-6
+  Scenario: Install from a release mirror that rejects any GitHub credential
+    Given the environment variable `GH_TOKEN` is `fixture-only`
+    And the environment variable `GITHUB_TOKEN` is `fixture-fallback`
+    And the paint release depends on pigment under the alias batteries
+    When I run neoc install example/paint
+    Then it exits with status 0
+    And the file `loom.config.luau` mentions `example/paint`
+
   @ac-1 @ac-3
   Scenario Outline: Seal and install with an existing JSON alias file starting with a comment
     Given the paint release depends on pigment under the alias batteries
