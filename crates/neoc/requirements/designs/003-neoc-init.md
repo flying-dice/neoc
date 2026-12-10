@@ -39,8 +39,8 @@ The question goes to stderr and is asked only when stdin is a terminal; it takes
 | Kind | Files | Then |
 |---|---|---|
 | `app` | `main.luau`, `greet.luau`, `greet.test.lua`, `neoc.json` (`{ "allow": [] }`), `.luaurc` (strict, aliases `neoc` and `lute` into the installed `neoc-types` package), `.vscode/settings.json`, `loom.config.luau` (the `neoc-types` dependency at this neoc's version), `README.md` | `neoc run main.luau` |
-| `luau-lib` | `<module>.luau`, `example.luau`, `<module>.test.lua`, `neoc.json` (`{ "allow": ["@neoc/test"] }`), `.luaurc`, `.vscode/settings.json`, `loom.config.luau`, `README.md` | `neoc run example.luau` |
-| `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (the module), `example.luau`, `README.md` | `cargo build --release`, then `neoc run example.luau` |
+| `luau-lib` | `init.luau`, `.gitignore`, `.gitattributes`, `<module>.luau`, `example.luau`, `<module>.test.lua`, `neoc.json` (`{ "allow": ["@neoc/test"] }`), `.luaurc`, `.vscode/settings.json`, `loom.config.luau`, `README.md` | `neoc run example.luau` |
+| `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (the module), `.luaurc`, `example.luau`, `README.md`, `bench/kit.toml`, `types/<module>.d.luau`, `.github/workflows/release.yml` | `cargo build --release`, then `neoc run example.luau` |
 | `app-rust` | `main.luau`, `neoc.json` (the module), `.cargo/config.toml`, `README.md`, and the crate in `rust/` (`Cargo.toml`, `src/lib.rs`, `.gitignore`) | `cargo build --release --manifest-path rust/Cargo.toml`, then `neoc run main.luau` or `neoc compile` |
 
 - The name is the folder's unless `--name` is given; a folder with no name (`/`) needs `--name`. A module's name is the name with `-` replaced by `_`.

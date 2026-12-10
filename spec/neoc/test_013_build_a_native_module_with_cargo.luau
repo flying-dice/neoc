@@ -8,7 +8,7 @@ local target = require("../harness/target")
 
 local STORY = { "neoc", "013" }
 
-local RUST_LIB = { "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", ".luaurc", "example.luau", "README.md" }
+local RUST_LIB = { ".github/workflows/release.yml", "bench/kit.toml", "types/fast_hash.d.luau", "Cargo.toml", "src/lib.rs", ".cargo/config.toml", ".gitignore", "neoc.json", ".luaurc", "example.luau", "README.md" }
 local APP_RUST = { "main.luau", "neoc.json", ".luaurc", ".cargo/config.toml", "README.md", "rust/Cargo.toml", "rust/src/lib.rs", "rust/.gitignore" }
 
 local function sorted(list: { string }): { string }
@@ -205,7 +205,7 @@ return function(spec)
 		spec.has(proc.read(root .. "/rust/Cargo.toml"), 'name = "duo"')
 	end)
 
-	spec.test("no neoc command runs cargo builds a library or edits a cargo lock", { story = STORY, ac = 8 }, function(t)
+	spec.test("local project commands leave the Cargo build and lockfile to the author", { story = STORY, ac = 8 }, function(t)
 		-- No `neoc` command runs cargo, builds a library or edits a `Cargo.lock`.
 		local sandbox = t.sandbox()
 		local fake = sandbox.root .. "/bin"

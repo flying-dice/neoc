@@ -24,6 +24,8 @@ As a product engineer or core engineer, I want `neoc init` to write a correct pr
 
 ## Notes
 
+The executable [starter spec](../../../../spec/neoc/test_012_start_a_project.luau) checks the exact file lists and selects both library kinds at a terminal by number and by name. The Luau library entry, export rules and native release inputs serve the [package author](041-author-a-package.md).
+
 The four kinds are recorded in [Offer four project kinds](../decisions/013-offer-four-project-kinds.md).
 
 ## Notes (decided)
