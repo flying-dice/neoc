@@ -1,26 +1,54 @@
 """Stories 015-019 as the console shows them: add from releases, the webhook and Sync now, auto-deploy or pick the version,
 a held release and its approval, changing the source (also 006 AC4: a held release can be previewed)."""
+import re
+
 import pytest
 from playwright.sync_api import expect
 
 
+def add_from(ui, kind):
+    """Open Add project at the top right of Projects and choose a release host: its form is the only one shown."""
+    ui.t("add-project").click()
+    ui.t("add-project-source-" + kind).click()
+    expect(ui.t("add-from-releases-form")).to_have_attribute("data-kind", kind)
+
 
 @pytest.mark.story("neocloud", "015", ac=1)
 def test_add_from_releases_takes_the_apps_name_host_repository_token_asset_and_auto_deploy(ui_source, catalog):
-    """Projects offers Add from releases: an app name, GitHub or GitLab, a host, the repository or its URL, an optional
-    token, an asset pattern and an auto-deploy switch."""
+    """Projects' Add project dialog offers GitHub Releases and GitLab Releases as separate choices. Each form takes an app
+    name, a host (empty means github.com or gitlab.com; a self-hosted GitHub or GitLab is given by its URL), the
+    repository or its URL, an optional token, an asset pattern and an explicit deployment policy, each field with a
+    visible label."""
     app = catalog.node.unique("added")
     catalog.publish(app, "v1.0.0")
     ui = ui_source.goto("#/")
-    expect(ui.t("add-from-releases-kind-github")).to_be_visible()
-    expect(ui.t("add-from-releases-kind-gitlab")).to_be_visible()
+    add_from(ui, "gitlab")
+    expect(ui.t("add-from-releases-host")).to_have_attribute("placeholder", re.compile("gitlab.com"))
+    expect(ui.t("add-from-releases-location")).to_have_attribute("placeholder", re.compile("group/project"))
+    ui.t("add-from-releases-back").click()
+    ui.t("add-project-source-github").click()
+    expect(ui.t("add-from-releases-form")).to_have_attribute("data-kind", "github")
+    expect(ui.t("add-from-releases-host")).to_have_attribute("placeholder", re.compile("github.com"))
+    for part, label in (("name", "App name"), ("host", "Host"), ("location", "Repository"), ("token", "Token"),
+                        ("asset", "Asset pattern"), ("auto-deploy", "Automatically")):
+        expect(ui.t("add-from-releases-" + part)).to_have_accessible_name(re.compile("^" + label))
+        expect(ui.t("add-from-releases-%s-label" % part)).to_be_visible()  # the label is on screen, not only announced
     ui.t("add-from-releases-name").fill(app)
-    ui.t("add-from-releases-kind-github").click()
-    ui.t("add-from-releases-host").fill(catalog.hosts.gh_origin)
+    ui.t("add-from-releases-host").fill(catalog.hosts.gh_origin)  # a self-hosted host, by its URL
     ui.t("add-from-releases-location").fill("acme/apps")
     ui.t("add-from-releases-token").fill(catalog.hosts.GH_TOKEN)
     ui.t("add-from-releases-asset").fill("%s-*.tar.gz" % app)
+    expect(ui.t("add-from-releases-auto-deploy")).not_to_be_checked()
+    expect(ui.t("add-from-releases-manual")).not_to_be_checked()
+    expect(ui.t("add-from-releases-submit")).to_be_disabled()
+    ui.t("add-from-releases-auto-deploy").check()
+    ui.t("add-from-releases-back").click()
+    ui.t("add-project-source-github").click()
+    expect(ui.t("add-from-releases-name")).to_have_value(app)
+    expect(ui.t("add-from-releases-location")).to_have_value("acme/apps")
     expect(ui.t("add-from-releases-auto-deploy")).to_be_checked()
+    expect(ui.t("add-from-releases-token")).to_have_value("")
+    ui.t("add-from-releases-token").fill(catalog.hosts.GH_TOKEN)
     ui.t("add-from-releases-submit").click()
     expect(ui.t("releases-page")).to_be_visible()  # the new app's Releases page opens
     expect(ui.t("source-location")).to_contain_text("acme/apps")
@@ -32,20 +60,40 @@ def test_add_from_releases_takes_the_apps_name_host_repository_token_asset_and_a
 
 
 @pytest.mark.story("neocloud", "015", ac=2)
+@pytest.mark.story("neocloud", "031", ac=5)
 def test_a_wrong_token_is_reported_before_anything_is_stored(ui_source, catalog):
-    """The host, repository and token are checked before anything is stored; a failure says which of them is wrong."""
+    """The host, repository and token are checked before anything is stored; a failure says which of them is wrong.
+    (031: a failed add keeps the form open with what was typed and the failure; opening the dialog again starts at the
+    choice, with no earlier failure or token.)"""
     app = catalog.node.unique("badtoken")
     catalog.publish(app, "v1.0.0")
     ui = ui_source.goto("#/")
+    add_from(ui, "github")
     ui.t("add-from-releases-name").fill(app)
     ui.t("add-from-releases-host").fill(catalog.hosts.gh_origin)
     ui.t("add-from-releases-location").fill("acme/apps")
     ui.t("add-from-releases-token").fill("not-the-token")
+    ui.t("add-from-releases-manual").check()
     ui.t("add-from-releases-submit").click()
     failure = ui.t("add-from-releases-form-failure")
     expect(failure).to_be_visible()
     expect(failure).to_contain_text("token")
     assert catalog.node.get("/api/apps/%s/source" % app).status == 404, "nothing was stored"
+    expect(ui.t("add-from-releases-form")).to_be_visible()  # still in the form, to correct and send again
+    expect(ui.t("add-from-releases-name")).to_have_value(app)
+    expect(ui.t("add-from-releases-location")).to_have_value("acme/apps")
+    expect(ui.t("add-from-releases-token")).to_have_value("not-the-token")
+    expect(ui.t("add-from-releases-submit")).to_be_enabled()
+    ui.page.keyboard.press("Escape")
+    expect(ui.t("add-project-dialog")).to_have_count(0)
+    ui.t("add-project").click()  # opened again: at the choice, nothing left over
+    expect(ui.t("add-project-choice")).to_be_visible()
+    expect(ui.t("add-from-releases-form-failure")).to_have_count(0)
+    ui.t("add-project-source-github").click()
+    expect(ui.t("add-from-releases-token")).to_have_value("")
+    expect(ui.t("add-from-releases-name")).to_have_value("")
+    expect(ui.t("add-from-releases-form-failure")).to_have_count(0)
+    ui.page.keyboard.press("Escape")
     ui.t("projects-search").fill(app)
     expect(ui.t("project-card-%s" % app)).to_have_count(0)
 

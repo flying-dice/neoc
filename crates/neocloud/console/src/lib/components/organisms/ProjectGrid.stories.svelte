@@ -1,14 +1,13 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import ProjectGrid from "./ProjectGrid.svelte";
-  import { kindViews, projectViews, templates } from "$lib/data/mocks/fixtures";
-  import type { NewSource } from "$lib/types";
+  import { projectViews } from "$lib/data/mocks/fixtures";
 
-  /** The project cards, with the two "add" forms after them (hidden while searching). */
+  /** The project cards, and only those: a loading, failed, empty or no-match state in their place. */
   const { Story } = defineMeta({
     title: "Organisms/ProjectGrid",
     component: ProjectGrid,
-    args: { query: "", templates, kinds: kindViews, creating: false, adding: false, oncreate: () => {}, onadd: async (_: NewSource) => true },
+    args: { query: "" },
   });
 </script>
 

@@ -7,6 +7,9 @@ import { useTask } from "./task.svelte";
 import { projectHref } from "$lib/links";
 import type { Cluster, NewSource, Project, SourceKind } from "$lib/types";
 
+/** The release hosts every node offers, shown while `/api/sources` loads so the Add project choice is never empty. */
+const defaultKinds: SourceKind[] = [{ kind: "github", title: "GitHub Releases" }, { kind: "gitlab", title: "GitLab Releases" }];
+
 /** The projects page: the cluster's nodes, the projects (searchable), and creating or adding one. */
 export function projectsData() {
   const cluster = poll<Cluster>(() => "/api/cluster", 3000, { nodes: "array" });
@@ -32,11 +35,16 @@ export function projectsData() {
     get shown() { return shown; },
     get error() { return projects.error; },
     get templates() { return templates.data?.templates ?? ["hello"]; },
-    get kinds() { return (kinds.data?.kinds ?? []).map(sourceKindView); },
+    get kinds() { return (kinds.data?.kinds ?? defaultKinds).map(sourceKindView); },
     get creating() { return creating.busy; },
     get createFailure() { return creating.failure; },
     get adding() { return adding.busy; },
     get addFailure() { return adding.failure; },
+    /** Forget the last try's failure: the Add project dialog opens, or goes back to its choice, without it. */
+    clearFailures() {
+      creating.clear();
+      adding.clear();
+    },
     async create(name: string, template: string) {
       const created = await creating.run(() => api(apiPath`/api/apps/${name}/init`, { method: "POST", json: { template } }));
       if (created) navigate(projectHref(name, "code"));

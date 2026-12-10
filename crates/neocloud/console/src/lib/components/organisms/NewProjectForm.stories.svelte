@@ -3,19 +3,20 @@
   import NewProjectForm from "./NewProjectForm.svelte";
   import { templates } from "$lib/data/mocks/fixtures";
 
-  /** The dashed "New project" card. */
+  /** The Add project dialog's form for a template: a name and a template. */
   const { Story } = defineMeta({
     title: "Organisms/NewProjectForm",
     component: NewProjectForm,
-    args: { templates, oncreate: () => {} },
+    args: { templates, oncreate: () => {}, onback: () => {}, oncancel: () => {} },
     render: narrow,
   });
+  type Args = Parameters<typeof NewProjectForm>[1];
 </script>
 
-{#snippet narrow(args: { templates: string[]; creating?: boolean; failure?: string; oncreate: (n: string, t: string) => void })}
-  <div class="w-96"><NewProjectForm {...args} /></div>
+{#snippet narrow(args: Args)}
+  <div class="w-[28rem]"><NewProjectForm {...args} /></div>
 {/snippet}
 
 <Story name="Default" />
 <Story name="Creating" args={{ creating: true }} />
-<Story name="Failed" args={{ failure: "project names are lowercase letters, digits and dashes" }} />
+<Story name="Failed" args={{ failure: "there is already an app called notes" }} />

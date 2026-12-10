@@ -20,7 +20,7 @@ Evidence from the code: (1) the one template is `hello`; test fixtures live with
 
 ## Notes
 
-The console's New project makes an app from a template on the node, and gives it the modules the template's code needs ([Grant a template's modules when it is created](../decisions/030-grant-a-templates-modules-when-it-is-created.md)).
+The console's Add project dialog, choosing From a template, makes an app from a template on the node, and gives it the modules the template's code needs ([Grant a template's modules when it is created](../decisions/030-grant-a-templates-modules-when-it-is-created.md)).
 
 ## Related
 

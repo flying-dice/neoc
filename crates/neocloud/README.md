@@ -461,8 +461,8 @@ archives for several apps (`my-app-1.2.0.tar.gz`, `hello-1.2.0.tar.gz`), so one 
 **In the dashboard**, everything about where an app comes from belongs to the app; the platform keeps no shared
 accounts and the node needs no configuration:
 
-1. **Projects → Add from releases:**
-   - an app name and the host: GitHub or GitLab, with an empty host for github.com or gitlab.com, or your own URL
+1. **Projects → Add project → GitHub Releases or GitLab Releases:**
+   - an app name and the host: empty for github.com or gitlab.com, or your own URL
      (GitHub Enterprise, self-managed GitLab);
    - the repository or project (a name or its URL);
    - a token for private ones (GitHub: read access to contents; GitLab: `read_api`, such as a project access token);

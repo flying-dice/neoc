@@ -4,20 +4,22 @@
   import { kindViews } from "$lib/data/mocks/fixtures";
   import type { NewSource } from "$lib/types";
 
-  /** The dashed "Add from releases" card. */
+  /** The Add project dialog's form for one release host (GitHub or GitLab, public or self-hosted). */
   const { Story } = defineMeta({
     title: "Organisms/AddFromReleasesForm",
     component: AddFromReleasesForm,
-    args: { kinds: kindViews, onadd: async (_: NewSource) => true },
+    args: { kind: kindViews[0], onadd: async (_: NewSource) => true, onback: () => {}, oncancel: () => {} },
     render: narrow,
   });
   type Args = Parameters<typeof AddFromReleasesForm>[1];
 </script>
 
 {#snippet narrow(args: Args)}
-  <div class="w-96"><AddFromReleasesForm {...args} /></div>
+  <div class="w-[28rem]"><AddFromReleasesForm {...args} /></div>
 {/snippet}
 
-<Story name="Default" />
+<Story name="GitHub Releases" />
+<Story name="GitLab Releases" args={{ kind: kindViews[1] }} />
 <Story name="Adding" args={{ adding: true }} />
 <Story name="Failed" args={{ failure: "401 from api.github.com: bad credentials" }} />
+<Story name="Without Back or Cancel" args={{ onback: undefined, oncancel: undefined }} />
