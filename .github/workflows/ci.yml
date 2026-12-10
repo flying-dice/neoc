@@ -354,6 +354,25 @@ jobs:
           }
           if (-not $symlinks) { exit 1 }
 
+      # Exercise the contributor walkthroughs last. Each example changes the runtime it builds.
+      - uses: actions/setup-java@v5
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neocloud == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build and grant the reference NeoCloud module
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neocloud == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git apply crates/neocloud/contributor-template/greeting.patch
+          crates/neocloud/features/run.sh crates/neocloud/contributor-template/greeting.feature
+      - name: Build and grant the reference neoc module
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neoc == 'true'
+        run: |
+          git apply crates/neoc/contributor-template/greeting.patch
+          cargo test -p neoc --test features -- --input "$PWD/crates/neoc/contributor-template/greeting.feature"
+
   # Story 034's sealed archive with a native library, on a real linux/arm64 host (A4): `neoc build` seals the app and the
   # fixture's `libhello_native.so`, and `neoc run` runs it from nothing but the archive. Only this one test, only when
   # `neoc` is affected. `cargo test -- --exact` passes silently when its filter matches nothing, so discovery is checked

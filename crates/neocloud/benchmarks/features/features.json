@@ -624,11 +624,6 @@
       "reason": "The end-to-end GitHub publish fixture follows the workflow and target decisions. The draft exercises command discovery separately.",
       "document": "plans/package-management-and-creation.md"
     },
-    "neoc/044/2": {
-      "kind": "documentation",
-      "reason": "The contributor walkthrough will build and load a reference module after the templates are added. The draft checks template discoverability.",
-      "document": "crates/neoc/requirements/stories/044-contribute-a-built-in-module.md"
-    },
     "neoc/028/1": {
       "kind": "external-release-assets",
       "reason": "The binaries, SHA256SUMS and neoc-module-abi.txt are assets of a tagged GitHub release, produced by .github/workflows/release.yml."

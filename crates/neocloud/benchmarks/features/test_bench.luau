@@ -151,7 +151,7 @@ t.test("neoc scenarios name the criteria they check", function()
 		ids[item.nodeid] = true
 		count += 1
 	end
-	for _, ref in { "neoc/001/1", "neoc/008/10", "neoc/021/5" } do
+	for _, ref in { "neoc/001/1", "neoc/008/10", "neoc/021/5", "neoc/044/2" } do
 		t.assertTrue(criteria[ref], ref)
 	end
 	local unique = 0

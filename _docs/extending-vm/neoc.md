@@ -1,5 +1,7 @@
 # Building a native module for neoc
 
+For a module that ships inside the runtime, use the [built-in module contribution template](../../crates/neoc/contributor-template/README.md). It includes the registration changes and an executable permission check.
+
 The end-to-end guide, from scaffold to release, is [writing, testing and shipping a native module](../native-modules/neoc.md). This page keeps the reference details.
 
 For helpers written in Luau, ship a Luau file and import it by its dotted name. When you need a native library, generate a Rust module with the neoc version that will load it. On Linux or macOS, starting in a directory where you want a new project:

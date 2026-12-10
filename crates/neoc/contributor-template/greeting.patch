@@ -1,0 +1,54 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -39,4 +39,5 @@
+ neoc-vm-lib-glob = { path = "crates/neoc-vm-lib/glob" }
+ neoc-vm-lib-hash = { path = "crates/neoc-vm-lib/hash" }
++neoc-vm-lib-greeting = { path = "crates/neoc-vm-lib/greeting" }
+ neoc-vm-lib-hex = { path = "crates/neoc-vm-lib/hex" }
+ neoc-vm-lib-hmac = { path = "crates/neoc-vm-lib/hmac" }
+--- a/crates/neoc-vm/Cargo.toml
++++ b/crates/neoc-vm/Cargo.toml
+@@ -28,4 +28,5 @@
+ neoc-vm-lib-glob = { workspace = true }
+ neoc-vm-lib-hash = { workspace = true }
++neoc-vm-lib-greeting = { workspace = true }
+ neoc-vm-lib-hex = { workspace = true }
+ neoc-vm-lib-hmac = { workspace = true }
+--- a/crates/neoc-vm/src/modules/mod.rs
++++ b/crates/neoc-vm/src/modules/mod.rs
+@@ -23,4 +23,5 @@
+     pub use neoc_vm_lib_glob as glob;
+     pub use neoc_vm_lib_hash as hash;
++    pub use neoc_vm_lib_greeting as greeting;
+     pub use neoc_vm_lib_hex as hex;
+     pub use neoc_vm_lib_hmac as hmac;
+--- /dev/null
++++ b/crates/neoc-vm-lib/greeting/Cargo.toml
+@@ -0,0 +1,15 @@
++[package]
++name = "neoc-vm-lib-greeting"
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++license.workspace = true
++repository.workspace = true
++publish = false
++
++[dependencies]
++mlua-ir.workspace = true
++mlua = { workspace = true, features = ["async", "send", "macros"] }
++
++[lints]
++workspace = true
+--- /dev/null
++++ b/crates/neoc-vm-lib/greeting/src/lib.rs
+@@ -0,0 +1,9 @@
++//! The reference built-in for a standalone script.
++
++#[mlua_ir::module("@neoc/greeting")]
++pub mod greeting {
++    /// Greet the caller.
++    pub fn hello() -> String {
++        "hello".to_owned()
++    }
++}

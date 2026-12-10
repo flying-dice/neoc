@@ -8,8 +8,8 @@ Use the **neoc** column when you run a Luau script yourself. Use **NeoCloud** wh
 | What performance has actually been measured? | [Warm module calls](performance/neoc.md) | [Service throughput and tail latency](performance/neocloud.md) |
 | What can I use when my code starts? | [Script environment](lua-vm-default-env/neoc.md) | [App environment](lua-vm-default-env/neocloud.md) |
 | Who decides what my code may load? | [Script permissions](permissions/neoc.md) | [App grants](permissions/neocloud.md) |
-| How do I write, test and ship a native module, start to finish? | [Native modules: scaffold to release](native-modules/neoc.md) | [Native modules on NeoCloud (none until the `.app.ntar`)](native-modules/neocloud.md) |
-| How do I add a capability to the VM? | [Building a native module](extending-vm/neoc.md) | [Native modules on NeoCloud: not yet](extending-vm/neocloud.md) |
+| How do I write, test and ship a native module, start to finish? | [Native modules: scaffold to release](native-modules/neoc.md) | [Native libraries in sealed apps](native-modules/neocloud.md) |
+| How do I add a capability to the VM? | [Extending neoc](extending-vm/neoc.md) | [Extending NeoCloud](extending-vm/neocloud.md) |
 | Will my Lute code run on neoc, and where does it differ? | [Running Lute code on neoc](lute-compat/neoc.md) | [Lute modules in an app (only `@lute/crypto` digests)](lute-compat/neocloud.md) |
 | How do I use or publish a Luau package? | [Packages](packages/neoc.md) | [Packages in an app](packages/neocloud.md) |
 | Which name or address should I pass to `require`? | [Module names and lookup](require-uri/neoc.md) | [Resource URIs](require-uri/neocloud.md) |

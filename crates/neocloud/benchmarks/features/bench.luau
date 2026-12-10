@@ -90,7 +90,12 @@ local SCHEMA = 1
 -- Gherkin features written next to a README, one runner per surface: neoc's on cucumber-rs, NeoCloud's (API and console) on
 -- Karate (crates/neocloud/features/run.sh)
 local GHERKIN = {
-	neoc = { REPO .. "/crates/neoc/features" },
+	-- Story neoc/044 owns the contributor walkthrough in both runtimes.
+	neoc = {
+		REPO .. "/crates/neoc/features",
+		REPO .. "/crates/neoc/contributor-template",
+		REPO .. "/crates/neocloud/contributor-template",
+	},
 	neocloud = { REPO .. "/crates/neocloud/console/features", REPO .. "/crates/neocloud/features" },
 }
 bench.LANES = LANES

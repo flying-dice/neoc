@@ -65,6 +65,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Install by name](stories/041-install-by-name.md)
 - [Develop and publish an app](stories/043-develop-and-publish-an-app.md)
 - [Contribute a built-in module](../../neoc/requirements/stories/044-contribute-a-built-in-module.md)
+- [Built-in module contribution template](../contributor-template/README.md)
 
 ## Designs
 

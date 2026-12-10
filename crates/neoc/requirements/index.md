@@ -72,6 +72,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 ### Built-in modules
 
 - [Contribute a built-in module](stories/044-contribute-a-built-in-module.md)
+- [Built-in module contribution template](../contributor-template/README.md)
 - [Read and write YAML](stories/039-read-and-write-yaml.md) (`@neoc/yaml`, a battery and not a native module; the NeoCloud catalog offers it too)
 
 

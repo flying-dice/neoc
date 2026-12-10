@@ -6,6 +6,8 @@ Feature: Contribute a built-in module
 
   Story: [044 Contribute a built-in module](../requirements/stories/044-contribute-a-built-in-module.md)
 
+  # Criterion 2 runs against each rebuilt runtime with its contributor-template/greeting.feature.
+
   @ac-1
   Scenario Outline: Find the module contribution template for my runtime
     Then the `<runtime>` requirements index links to a built-in module contribution template
