@@ -46,7 +46,22 @@ fn failed_dependency_graphs_leave_the_project_intact_and_can_be_retried() {
         ("/team/drawing/archive/v1.zip".into(), root),
         ("/team/conflict/archive/v1.zip".into(), conflict),
     ]);
-    for phase in ["missing", "available"] {
+    routes.extend(fixtures::incomplete());
+    routes.extend(fixtures::drawing_graph(
+        "too many files across its releases",
+    ));
+    #[cfg(unix)]
+    routes.insert(
+        "/example/ink/archive/v1.zip".into(),
+        fixtures::ink_with_sample(),
+    );
+    let phases = [
+        "missing",
+        "available",
+        #[cfg(unix)]
+        "limited",
+    ];
+    for phase in phases {
         if phase == "available" {
             routes.insert(
                 "/team/pigment/archive/v1.zip".into(),
@@ -54,7 +69,16 @@ fn failed_dependency_graphs_leave_the_project_intact_and_can_be_retried() {
             );
         }
         let host = fixtures::Releases::new(routes.clone());
-        let result = Command::new(env::current_exe().unwrap())
+        let executable = env::current_exe().unwrap();
+        let mut child = Command::new(&executable);
+        #[cfg(unix)]
+        if phase == "limited" {
+            child = Command::new("/bin/sh");
+            child
+                .args(["-c", fixtures::LIMIT_FILE_SIZE, "sh"])
+                .arg(executable);
+        }
+        let result = child
             .args(["--exact", std::thread::current().name().unwrap()])
             .current_dir(project.path())
             .env(PHASE, phase)
@@ -90,18 +114,33 @@ fn verify_install_phase(phase: &str) {
         );
     }
     let original = config();
+    if phase == "limited" {
+        let failure = install("example/ink@v1", None).unwrap_err();
+        assert!(failure.contains("samples/colours.txt"), "{failure}");
+        assert_eq!(config(), original);
+        assert!(!std::path::Path::new("Packages/ink@v1").exists());
+        return;
+    }
     let refusals = if phase == "missing" {
         vec![
             ("team/drawing@v1", Some("unknown"), "unknown target"),
+            ("team/tool@extra-separator", None, "invalid package path"),
             ("team/missing@v1", None, "/team/missing/archive/v1.zip"),
             ("team/drawing@v1", None, "/team/pigment/archive/v1.zip"),
         ]
     } else {
-        vec![(
-            "team/conflict@v1",
-            None,
-            "multiple sources would install pigment@v1",
-        )]
+        vec![
+            (
+                "team/conflict@v1",
+                None,
+                "multiple sources would install pigment@v1",
+            ),
+            (
+                "example/drawing@v1",
+                None,
+                "dependency graph exceeds the package limits",
+            ),
+        ]
     };
     for (request, target, expected) in refusals {
         let error = install(request, target).unwrap_err();
@@ -111,6 +150,13 @@ fn verify_install_phase(phase: &str) {
         assert_eq!(fs::read("Packages/std@v1/init.luau").unwrap(), b"return 42");
     }
     if phase == "available" {
+        // An editor can declare a package before the developer installs it. The direct request and
+        // the project's declaration refer to the same missing package and must share one download.
+        let old = fs::read_to_string("loom.config.luau").unwrap();
+        let declared = format!(
+            "local project=(function()\n{old}\nend)()\nproject.package.dependencies.drawing={{rev='v1',source='https://github.com/team/drawing',sourceKind='github'}}\nreturn project"
+        );
+        fs::write("loom.config.luau", &declared).unwrap();
         assert_eq!(
             install("team/drawing@v1", Some("linux_x64")).unwrap(),
             "team/drawing@v1 as @drawing"
@@ -119,6 +165,7 @@ fn verify_install_phase(phase: &str) {
             fs::read("Packages/pigment@v1/init.luau").unwrap(),
             b"return 'red'"
         );
+        assert_eq!(fs::read_to_string("loom.config.luau").unwrap(), declared);
         let installed = config();
         assert_eq!(
             install("team/drawing@v1", None).unwrap(),
@@ -162,25 +209,29 @@ fn a_source_pin_without_release_metadata_installs_its_src_entry_and_literal_depe
 fn a_prebuilt_dependency_is_installed_at_its_loom_name_with_the_native_library_entry() {
     let target = Target::LinuxX64;
     let triple = "x86_64-unknown-linux-gnu";
-    let module = objects::elf_with(
-        0x3e,
-        &["libc.so.6"],
-        Some(neoc_abi::ABI),
-        &["neoc_module_abi", "luaopen_colour"],
-    );
-    let archive = fixtures::native_archive("colour", triple, "so", module.clone());
-    let checksum = neoc_package::ntar::sha256_hex(&archive);
-    let (_server, host) = release_host(fixtures::native_routes(
-        "colour", triple, archive, &checksum,
-    ));
-    let pkg = host
-        .download("example/colour", Some("v1.2.3"), Some("drawing"), target)
-        .unwrap();
-    assert_eq!(pkg.name, "drawing");
-    assert_eq!(pkg.entry, "/native/linux_x64/colour");
-    assert_eq!(pkg.files["native/linux_x64/colour.so"], module);
-    assert!(pkg.files.contains_key("types/colour.d.luau"));
-    assert!(pkg.children.is_empty());
+    for (name, stem) in [("colour", "colour"), ("libcolour", "liblibcolour")] {
+        let module = objects::elf_with(
+            0x3e,
+            &["libc.so.6"],
+            Some(neoc_abi::ABI),
+            &["neoc_module_abi", &format!("luaopen_{name}")],
+        );
+        let archive = fixtures::native_archive(name, triple, "so", module.clone());
+        let checksum = neoc_package::ntar::sha256_hex(&archive);
+        let (_server, host) =
+            release_host(fixtures::native_routes(name, triple, archive, &checksum));
+        let repo = format!("example/{name}");
+        let direct = host.download(&repo, Some("v1.2.3"), None, target).unwrap();
+        assert_eq!(direct.name, name);
+        let pkg = host
+            .download(&repo, Some("v1.2.3"), Some("drawing"), target)
+            .unwrap();
+        assert_eq!(pkg.name, "drawing");
+        assert_eq!(pkg.entry, format!("/native/linux_x64/{stem}"));
+        assert_eq!(pkg.files[&format!("native/linux_x64/{stem}.so")], module);
+        assert!(pkg.files.contains_key(&format!("types/{name}.d.luau")));
+        assert!(pkg.children.is_empty());
+    }
 }
 
 #[test]
@@ -192,6 +243,12 @@ fn missing_releases_mismatched_tags_and_incomplete_source_downloads_name_the_fai
         (Some("v3"), "release tags/v3"),
         (Some("main"), "expected a source zip"),
         (Some("binary"), "publish a native release"),
+        (Some("corrupt"), "team/tool@corrupt"),
+        (Some("syntax"), "loom.config.luau"),
+        (Some("shape"), "loom.config.luau"),
+        (Some("local"), "unsupported source kind"),
+        (Some("other-host"), "needs a public GitHub source"),
+        (Some("invalid-alias"), "invalid repository, package name"),
     ] {
         let error = host
             .download("team/tool", pin, None, Target::LinuxX64)
@@ -228,6 +285,13 @@ fn loom_keeps_literal_revisions_and_distinguishes_a_local_alias_from_the_package
         name = 'colour', source = 'https://github.com/team/colour.git/', rev = '1.2.3', sourceKind = 'github'
     }}}}";
     let deps = project_dependencies(manifest).unwrap();
+    let error = project_dependencies("return { package = {version = '1.0.0'} }")
+        .err()
+        .unwrap();
+    assert!(
+        error.contains("loom.config.luau") && error.contains("missing field"),
+        "{error}"
+    );
     let [dep] = deps.as_slice() else {
         panic!("expected one declared dependency")
     };
@@ -301,5 +365,188 @@ fn native_selection_requires_one_archive_of_the_requested_version_and_its_own_ch
             .collect::<Vec<_>>();
         let error = host.native(source.clone(), &assets, target).err().unwrap();
         assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn release_metadata_and_published_files_must_describe_one_usable_native_library() {
+    for (defect, target, expected) in [
+        (
+            "only a health report",
+            Target::LinuxArm64,
+            "expected one native archive",
+        ),
+        (
+            "only a checksum",
+            Target::MacosArm64,
+            "expected one native archive",
+        ),
+        (
+            "no published checksum",
+            Target::LinuxX64,
+            "missing neoc-colour",
+        ),
+        (
+            "a stale checksum",
+            Target::LinuxX64,
+            "checksum does not match",
+        ),
+        (
+            "an oversized checksum",
+            Target::LinuxX64,
+            "download exceeds 4096 bytes",
+        ),
+        (
+            "another archive's digest",
+            Target::LinuxX64,
+            "expected one sha256 naming",
+        ),
+        (
+            "an uncompressed archive",
+            Target::LinuxX64,
+            "expected a gzip archive",
+        ),
+        ("a truncated archive", Target::LinuxX64, "tar.gz"),
+        ("an unreadable manifest", Target::LinuxX64, "manifest.json"),
+        (
+            "a stale release manifest",
+            Target::LinuxX64,
+            "contents disagree",
+        ),
+        (
+            "an absent library",
+            Target::LinuxX64,
+            "missing neoc-colour.so",
+        ),
+        (
+            "a text library",
+            Target::LinuxX64,
+            "binary is not a native library",
+        ),
+    ] {
+        let (_server, host) = release_host(fixtures::damaged_native(defect));
+        let error = host
+            .download("example/colour", Some("v1.2.3"), None, target)
+            .err()
+            .unwrap();
+        assert!(error.contains(expected), "{defect}: {error}");
+    }
+}
+
+#[test]
+fn interrupted_archive_transfers_identify_the_download_to_retry() {
+    let path = "/example/ink/archive/v1.zip".to_owned();
+    let server = fixtures::Releases::serve(
+        BTreeMap::from([(path.clone(), b"partial".to_vec())]),
+        Some(path.clone()),
+    );
+    let mut github = Github::new().unwrap();
+    github.api = ReleaseApi::Override(server.url());
+    github.web = server.url();
+    let error = github
+        .download("example/ink", Some("v1"), None, Target::LinuxX64)
+        .err()
+        .unwrap();
+    assert!(error.contains(&path), "{error}");
+    drop(server);
+    let error = github
+        .download("example/ink", None, None, Target::LinuxX64)
+        .err()
+        .unwrap();
+    assert!(
+        error.contains("/repos/example/ink/releases/latest"),
+        "{error}"
+    );
+}
+
+#[test]
+fn package_manifests_and_checksum_files_must_be_utf8() {
+    for (document, repo, rev) in [
+        ("a source manifest", "example/ink", "v1"),
+        ("a native checksum", "example/colour", "v1.2.3"),
+    ] {
+        let (_server, host) = release_host(fixtures::undecodable(document));
+        let error = host
+            .download(repo, Some(rev), None, Target::LinuxX64)
+            .err()
+            .unwrap();
+        assert!(error.contains("utf-8"), "{document}: {error}");
+    }
+}
+
+#[test]
+fn report_client_setup_or_request_construction_failures_before_network_io() {
+    use std::{env, process::Command};
+    const MODE: &str = "NEOC_UNIT_CLIENT_FAILURE";
+    if let Ok(mode) = env::var(MODE) {
+        let error = if mode == "request" {
+            Github::new()
+                .unwrap()
+                .download("example/ink", None, None, Target::LinuxX64)
+                .err()
+                .unwrap()
+        } else {
+            Github::new().err().unwrap()
+        };
+        assert!(error.contains("builder error"), "{error}");
+        return;
+    }
+    for mode in [
+        "request",
+        #[cfg(target_os = "linux")]
+        "client",
+    ] {
+        let exe = env::current_exe().unwrap();
+        let mut child = Command::new(&exe);
+        #[cfg(target_os = "linux")]
+        if mode == "client" {
+            child = Command::new("/bin/sh");
+            child
+                .args(["-c", fixtures::LIMIT_OPEN_FILES, "sh"])
+                .arg(exe);
+        }
+        let output = child
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env(MODE, mode)
+            .env_remove("NEOC_GITHUB_API_URL")
+            .env("GH_TOKEN", "fixture\nonly")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{mode}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn editor_dependencies_select_the_pinned_tree_for_both_release_and_development_scaffolds() {
+    let development = fixtures::zip(&[
+        ("README.md", "workspace root"),
+        ("tooling/neoc-types/types/neoc/task.d.luau", "return {}"),
+    ]);
+    let released = fixtures::zip(&[("neoc/task.d.luau", "return {}")]);
+    let (_server, host) = release_host(BTreeMap::from([
+        ("/flying-dice/neoc/archive/abc123.zip".into(), development),
+        ("/flying-dice/neoc/archive/types-v1.zip".into(), released),
+    ]));
+    for (rev, path) in [
+        ("abc123", "tooling/neoc-types/types/neoc/task.d.luau"),
+        ("types-v1", "neoc/task.d.luau"),
+    ] {
+        let package = host
+            .download(
+                "flying-dice/neoc",
+                Some(rev),
+                Some("neoc-types"),
+                Target::LinuxX64,
+            )
+            .unwrap();
+        assert_eq!(package.files.keys().collect::<Vec<_>>(), [path]);
     }
 }

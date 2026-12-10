@@ -14,14 +14,14 @@ const ALIASES: &str = ".luaurc";
 pub(super) fn optional_file(path: &Path) -> Result<Option<String>, String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Ok(m) if m.is_file() && m.len() <= 256 * 1024 => fs::read_to_string(path)
+        Ok(m) if m.is_file() && m.len() <= manifest::MAX_SOURCE as u64 => fs::read_to_string(path)
             .map(Some)
             .map_err(|e| format!("{}: {e}", path.display())),
         Ok(_) => Err(format!(
             "{}: expected a regular file of at most 256 KiB",
             path.display()
         )),
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
     }
 }
 
@@ -137,10 +137,19 @@ fn aliases(file: &str, old: Option<&str>, r: &Resolution) -> Result<String, Stri
         luau_settings(&updated, file)?;
         return Ok(updated);
     }
-    Ok(format!(
-        "{}\n",
-        serde_json::to_string_pretty(&rc).map_err(|e| e.to_string())?
-    ))
+    let pretty = format!("{rc:#}\n");
+    if pretty.len() <= manifest::MAX_SOURCE {
+        return Ok(pretty);
+    }
+    // A densely written configuration can fit on input but exceed the same limit when indented.
+    let compact = rc.to_string();
+    if compact.len() > manifest::MAX_SOURCE {
+        return Err(format!(
+            "{file}: adding package aliases would exceed {} KiB",
+            manifest::MAX_SOURCE / 1024
+        ));
+    }
+    Ok(compact)
 }
 
 /// Check paths without following a link in an already-installed tree. A retry can reuse byte-identical files.
@@ -192,13 +201,19 @@ fn lock(root: &Path) -> Result<File, String> {
         .write(true)
         .create(true)
         .truncate(false)
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    lock.lock().map_err(|e| e.to_string())?;
+        .open(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    lock.lock()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(lock)
 }
 
-pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), String> {
+pub(super) fn commit(
+    root: &Path,
+    staging: &mut tempfile::TempDir,
+    r: &Resolution,
+) -> Result<(), String> {
+    let stage = staging.path();
     let _lock = lock(root)?;
     let packages = root.join("Packages");
     if fs::symlink_metadata(&packages).is_ok_and(|m| !m.is_dir()) {
@@ -221,14 +236,15 @@ pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), St
         let dest = packages.join(folder);
         let from = stage.join(folder);
         match fs::symlink_metadata(&dest) {
-            Ok(_) if same_folder(&from, &dest).map_err(|e| e.to_string())? => {}
+            Ok(_)
+                if same_folder(&from, &dest).map_err(|e| format!("{}: {e}", dest.display()))? => {}
             Ok(_) => {
                 return Err(format!(
                     "Packages/{folder} already exists with different contents"
                 ));
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => moves.push((from, dest, None)),
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(format!("{}: {e}", dest.display())),
         }
     }
     for (file, text, old) in updates {
@@ -236,10 +252,10 @@ pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), St
             continue;
         }
         let new = stage.join(file);
-        fs::write(&new, text).map_err(|e| e.to_string())?;
+        fs::write(&new, text).map_err(|e| format!("writing the updated {file}: {e}"))?;
         let backup = if let Some(old) = old {
             let backup = stage.join(format!("{file}.original"));
-            fs::write(&backup, old).map_err(|e| e.to_string())?;
+            fs::write(&backup, old).map_err(|e| format!("backing up {file}: {e}"))?;
             Some(backup)
         } else {
             None
@@ -249,23 +265,33 @@ pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), St
     let created_packages = match fs::create_dir(&packages) {
         Ok(()) => true,
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => false,
-        Err(e) => return Err(e.to_string()),
+        Err(e) => return Err(format!("{}: {e}", packages.display())),
     };
     let mut committed: Vec<(PathBuf, PathBuf, Option<PathBuf>)> = Vec::new();
     for (from, to, backup) in moves {
         if let Err(e) = fs::rename(&from, &to) {
+            let mut errors = vec![format!("{}: {e}", to.display())];
             for (from, to, backup) in committed.into_iter().rev() {
-                match backup {
+                let restored = match backup {
                     Some(old) => fs::rename(old, &to),
                     None => fs::rename(&to, from),
+                };
+                if let Err(undo) = restored {
+                    errors.push(format!("restoring {}: {undo}", to.display()));
                 }
-                .map_err(|undo| format!("{e}; restoring {}: {undo}", to.display()))?;
             }
-            if created_packages {
-                fs::remove_dir(&packages)
-                    .map_err(|undo| format!("{e}; removing {}: {undo}", packages.display()))?;
+            if created_packages && let Err(undo) = fs::remove_dir(&packages) {
+                errors.push(format!("removing {}: {undo}", packages.display()));
             }
-            return Err(format!("{}: {e}", to.display()));
+            if errors.len() > 1 {
+                // The caller may still need an original settings file that failed to move back.
+                staging.disable_cleanup(true);
+                errors.push(format!(
+                    "recovery files retained in {}",
+                    staging.path().display()
+                ));
+            }
+            return Err(errors.join("; "));
         }
         committed.push((from, to, backup));
     }

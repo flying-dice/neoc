@@ -298,6 +298,16 @@ jobs:
           esac
           # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
           cargo test --no-fail-fast $ARGS
+      - name: Recover package installs after filesystem failures (story 040)
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neoc == 'true'
+        run: |
+          if ! command -v strace >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends strace
+          fi
+          cargo test -p neoc --test features -- --input "$PWD/crates/neoc/tests/qualification/040-install-filesystem-faults.feature"
+          cargo test -p neoc --bin neoc -- --ignored filesystem_faults_preserve_recoverable_data | tee "$RUNNER_TEMP/install-filesystem-faults.txt"
+          grep -q 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/install-filesystem-faults.txt"
       # Story 030's scoreboard: Lute v1.0.0's own test files run on the `neoc` built above (the selector puts `neoc` in
       # ARGS whenever `lute` is true). It fails when fewer pass than scripts/lute-tests.floor records, or when any file
       # fails (an expected gap that fails outside its list included); raise the floor with the count when more pass. Its

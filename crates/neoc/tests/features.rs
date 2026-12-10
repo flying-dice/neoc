@@ -389,6 +389,15 @@ fn a_file(cli: &mut Cli, path: String, step: &Step) {
     regex = r"^a (Luau|native) author shares, publishes twice and installs from a local GitHub fixture$"
 )]
 fn publish_install(cli: &mut Cli, kind: String) {
+    run_author_fixture(cli, &kind);
+}
+
+#[when("an author tries to publish incomplete commits and receives GitHub API errors")]
+fn publish_refusals(cli: &mut Cli) {
+    run_author_fixture(cli, "refusals");
+}
+
+fn run_author_fixture(cli: &mut Cli, kind: &str) {
     let python = if cfg!(windows) { "python" } else { "python3" };
     let mut command = Command::new(python);
     command

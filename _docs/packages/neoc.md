@@ -14,6 +14,10 @@ An existing Loom dependency can keep its GitHub clone URL spelling, including a 
 
 The short names `FlipbookBatteries` and `hyper` select FlipbookBatteries v0.9.0 and flying-dice/neoc-vnd-hyper v0.1.1. For other packages, use `owner/repository[@version]`. For a native package, pass `--target linux_x64`, `linux_arm64` or `macos_arm64` when sealing for a different platform. Installing grants nothing.
 
+Install keeps generated Loom manifests and alias settings within the 256 KiB limit used on the next install. It can write compact JSON to preserve a large alias file. If adding the dependency would exceed the limit, the original project stays usable. [Configuration size on reinstall](log/2026-12-10-retry-large-project-configurations.md)
+
+If the filesystem denies a write during installation, correct access to the path named in the error and retry. If the filesystem also prevents rollback, the error lists every failed restore and the recovery directory. Compare any affected settings with the retained `<filename>.original` file before retrying. [Recover an interrupted package install](log/2026-12-10-recover-after-filesystem-errors.md)
+
 When a project already uses `.config.luau` for its Luau settings, installation adds the new aliases to that active configuration so its existing aliases continue to resolve.
 
 For JSON `.luaurc` files, put the opening `{` and first double-quoted key before any comment so `neoc run` recognizes JSON. `neoc build` accepts leading `//` and `/* … */` comments and carries the original file bytes. When `neoc install` adds aliases to such a file, it writes JSON that `neoc run` can read.
@@ -171,6 +175,8 @@ Lute grants nothing; neoc asks for each capability ([script permissions](../perm
 Run `neoc build` from the app directory. The archive in `dist/` contains its installed Luau source and checked native libraries for the selected target. The sealer reads local inputs and the published app runs offline. [App archives and native packages](../../crates/neoc/requirements/designs/009-app-archives-and-native-packages.md)
 
 ## Share a library on GitHub
+
+The public Luau fixture installs with `neoc install flying-dice/neoc-qualification-luau@v0.1.0`. Its tagged source exposes the library as `@greeting`. [Hosted publishing and clean installation](log/2026-12-10-public-package-release-qualification.md)
 
 Start with `neoc init greeting --kind luau-lib`, then run the example in the new directory. Review the files and commit them in a Git repository rooted there. The scaffold includes a loadable archive entry and keeps its development aliases out of Git source archives. Authenticate the GitHub CLI with `gh auth login` and configure Git for HTTPS pushes with `gh auth setup-git` or use an existing GitHub SSH origin.
 

@@ -104,6 +104,8 @@ The skill for module authors, [neoc-module-dev](https://github.com/flying-dice/n
 
 ## Publish a version from the shared Git revision
 
+The public greeting fixture ships checked archives for Linux x64, Linux ARM64 and macOS ARM64. Install it with `neoc install flying-dice/neoc-qualification-native@v0.1.0` and grant `greeting` to load it. [Hosted release checks and archive digests](../packages/log/2026-12-10-public-package-release-qualification.md)
+
 A fresh `rust-lib` scaffold includes `bench/kit.toml`, its type declaration and a release workflow. The [public module template](https://github.com/flying-dice/neoc-module-template) supplies the fuller module kit layout, benchmark checks and specs. Both publish the library, declarations and manifest in checksummed per-target archives.
 
 1. Set the module version in `Cargo.toml` and run `cargo build --release`. Review and commit the source, `Cargo.lock`, declarations and release workflow in the module's own Git repository.

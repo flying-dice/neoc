@@ -58,6 +58,10 @@ The sprint keeps the Alpha capability list frozen. It covers failures in the wor
 
 **Desktop verification.** Production candidate `68ea9936` passed 288 of 288 checks on two fresh databases, 144 per instance. The frozen run `sprint-final-68ea9936` found no difference between instance outcomes. The report includes input digests, distinct PostgreSQL system identifiers, grants, restarts and per-app outcomes. The Windows services probe used EventLog and RemoteRegistry. [Reproduction commands](../spec/neocloud/alpha-desktop/README.md)
 
+**Package publishing.** A package author published a Luau library and a Rust native library from clean tagged commits using the CLI. Repeating the command preserved both releases and all seven native asset IDs. A fresh Linux x64 consumer installed the native package by name, observed the grant refusal and received `hello, customer` after granting access. The native release workflow exercised the library on all three supported targets. [Public releases and consumer checks](../_docs/packages/log/2026-12-10-public-package-release-qualification.md)
+
+**Benchmark inventory.** The performance workflows had failed because the YAML module had no workload. The new case encodes a mapping with sorted keys and checks the result. The inventory records why OpenResty's YAML output is unsuitable for a direct comparison. Both workflows and the full four-platform CI run passed on the Alpha release commit. [Library and feature performance](https://github.com/flying-dice/neoc/actions/runs/48555607584) · [NeoCloud performance](https://github.com/flying-dice/neoc/actions/runs/48555607582) · [Full CI](https://github.com/flying-dice/neoc/actions/runs/48555676767)
+
 ## Beta — redesign and improve the UIs
 
 - [ ] **Capture the starting screens and tasks.** Take screenshots of the desktop, each app’s main workflow and the operator console at desktop and phone widths. Walk the Alpha tasks in the browser. Record concrete problems with navigation, layout, legibility and feedback and use them to prioritize the redesign.

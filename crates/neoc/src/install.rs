@@ -151,11 +151,12 @@ pub fn run(args: &Install) -> Result<String, String> {
         Some(t) => Target::parse(t).ok_or_else(|| format!("unknown target '{t}'"))?,
         None => Target::current().ok_or("unsupported install target")?,
     };
-    let root = std::env::current_dir().map_err(|e| e.to_string())?;
-    let staging = tempfile::Builder::new()
+    let root = std::env::current_dir()
+        .map_err(|e| format!("locating the current project directory: {e}"))?;
+    let mut staging = tempfile::Builder::new()
         .prefix(".neoc-install-")
         .tempdir_in(&root)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("creating install staging in {}: {e}", root.display()))?;
     let (repo, rev) = source::requested(&args.name)?;
     let github = Github::new()?;
     let first = github.download(&repo, rev.as_deref(), None, target)?;
@@ -167,7 +168,7 @@ pub fn run(args: &Install) -> Result<String, String> {
             target,
         )
     })?;
-    project::commit(&root, staging.path(), &result)?;
+    project::commit(&root, &mut staging, &result)?;
     let name = if result.aliases.contains_key(&result.root) {
         format!("@{}", result.root)
     } else {

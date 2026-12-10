@@ -5,11 +5,16 @@ use std::{collections::BTreeMap, fs};
 
 #[path = "package_releases.rs"]
 mod fixtures;
+#[path = "package_source.rs"]
+mod source;
 pub(super) use fixtures::Releases;
 use fixtures::{native_archive, native_routes, zip};
 
 fn serve(cli: &mut Cli, routes: BTreeMap<String, Vec<u8>>) {
-    let server = Releases::new(routes);
+    configure_host(cli, Releases::new(routes));
+}
+
+fn configure_host(cli: &mut Cli, server: Releases) {
     let url = server.url();
     cli.env.push(("NEOC_GITHUB_API_URL".into(), url.clone()));
     cli.env.push(("NEOC_GITHUB_URL".into(), url));
@@ -55,27 +60,28 @@ fn alias_permissions(cli: &mut Cli, access: String) {
 
 #[given("the paint release depends on pigment under the alias batteries")]
 fn paint_release(cli: &mut Cli) {
+    serve(cli, paint_routes());
+}
+
+fn paint_routes() -> BTreeMap<String, Vec<u8>> {
     let upstream = r#"return {package={name="paint", dependencies={batteries={rev="one",name="pigment",sourceKind="github",source="https://github.com/example/pigment"}}}}"#;
-    serve(
-        cli,
-        BTreeMap::from([
-            (
-                "/repos/example/paint/releases/latest".into(),
-                br#"{"tag_name":"v1.2.3","assets":[]}"#.to_vec(),
-            ),
-            (
-                "/example/paint/archive/v1.2.3.zip".into(),
-                zip(&[
-                    ("loom.config.luau", upstream),
-                    ("src/init.luau", "return require('@batteries')"),
-                ]),
-            ),
-            (
-                "/example/pigment/archive/one.zip".into(),
-                zip(&[("init.luau", "return 'ultramarine'")]),
-            ),
-        ]),
-    );
+    BTreeMap::from([
+        (
+            "/repos/example/paint/releases/latest".into(),
+            br#"{"tag_name":"v1.2.3","assets":[]}"#.to_vec(),
+        ),
+        (
+            "/example/paint/archive/v1.2.3.zip".into(),
+            zip(&[
+                ("loom.config.luau", upstream),
+                ("src/init.luau", "return require('@batteries')"),
+            ]),
+        ),
+        (
+            "/example/pigment/archive/one.zip".into(),
+            zip(&[("init.luau", "return 'ultramarine'")]),
+        ),
+    ])
 }
 
 #[given("the package host has incomplete releases")]
@@ -226,4 +232,291 @@ fn greeting_release(cli: &mut Cli) {
         ]),
     );
     serve(cli, routes);
+}
+#[given(regex = r"^a native release with (.+)$")]
+fn damaged_native(cli: &mut Cli, defect: String) {
+    serve(cli, fixtures::damaged_native(&defect));
+}
+#[given(regex = r"^the project contains (.+)$")]
+fn project_obstacle(cli: &mut Cli, obstacle: String) {
+    let work = cli.work();
+    let pigment = work.join("Packages/pigment@one");
+    match obstacle.as_str() {
+        "an invalid UTF-8 alias file" => fs::write(work.join(".luaurc"), [0xff]).unwrap(),
+        "an oversized alias file" => {
+            fs::write(work.join(".luaurc"), vec![b' '; 256 * 1024 + 1]).unwrap();
+        }
+        "a directory at the lock path" => {
+            let lock = work.join(".neoc-install.lock");
+            fs::create_dir(&lock).unwrap();
+            fs::write(lock.join("mine"), "my file").unwrap();
+        }
+        "a file at the Packages path" => fs::write(work.join("Packages"), "my file").unwrap(),
+        "a file at the dependency path" => {
+            fs::create_dir(work.join("Packages")).unwrap();
+            fs::write(pigment, "my file").unwrap();
+        }
+        "an extra installed source file" | "a renamed installed entry" => {
+            fs::create_dir_all(&pigment).unwrap();
+            if obstacle == "an extra installed source file" {
+                fs::write(pigment.join("init.luau"), "return 'ultramarine'").unwrap();
+                fs::write(pigment.join("extra.luau"), "return 42").unwrap();
+            } else {
+                fs::write(pigment.join("renamed.luau"), "return 'ultramarine'").unwrap();
+            }
+        }
+        "an alias pointing elsewhere" => {
+            fs::write(work.join(".luaurc"), r#"{"aliases":{"PAINT":"./mine"}}"#).unwrap();
+        }
+        "a different installed dependency name" => {
+            fs::create_dir_all(work.join("Packages/other@v1.2.3")).unwrap();
+            fs::write(work.join("loom.config.luau"),
+                "return {package={name='app',dependencies={paint={name='other',rev='v1.2.3',source='https://github.com/example/paint',sourceKind='github'}}}}").unwrap();
+        }
+        "a different declared source" => {
+            fs::create_dir_all(work.join("Packages/paint@my-pin")).unwrap();
+            fs::write(work.join("loom.config.luau"),
+                "return {package={name='app',dependencies={paint={rev='my-pin',source='https://github.com/other/paint',sourceKind='github'}}}}").unwrap();
+        }
+        other => panic!("unknown project fixture: {other}"),
+    }
+}
+#[given("a source release named std")]
+fn std_release(cli: &mut Cli) {
+    serve(
+        cli,
+        BTreeMap::from([(
+            "/example/std/archive/v1.zip".into(),
+            zip(&[("init.luau", "return 'installed'")]),
+        )]),
+    );
+}
+
+#[given(regex = r"^a drawing package with (.+)$")]
+fn drawing_graph(cli: &mut Cli, problem: String) {
+    serve(cli, fixtures::drawing_graph(&problem));
+}
+#[given("a pinned source archive transfer is interrupted")]
+fn interrupted_download(cli: &mut Cli) {
+    let path = "/example/tool/archive/v1.zip".to_owned();
+    let server = Releases::serve(
+        BTreeMap::from([(path.clone(), b"partial".to_vec())]),
+        Some(path),
+    );
+    configure_host(cli, server);
+}
+
+#[given("a release for the native module libcolour")]
+fn libcolour_release(cli: &mut Cli) {
+    let name = "libcolour";
+    let triple = "x86_64-unknown-linux-gnu";
+    let library = objects::elf_with(
+        0x3e,
+        &["libc.so.6"],
+        Some(neoc_abi::ABI),
+        &["neoc_module_abi", "luaopen_libcolour"],
+    );
+    let archive = native_archive(name, triple, "so", library);
+    let digest = neoc_package::ntar::sha256_hex(&archive);
+    serve(cli, native_routes(name, triple, archive, &digest));
+}
+#[cfg(unix)]
+#[given("the ink release contains a large colour sample")]
+fn ink_sample(cli: &mut Cli) {
+    serve(
+        cli,
+        BTreeMap::from([(
+            "/example/ink/archive/v1.zip".into(),
+            fixtures::ink_with_sample(),
+        )]),
+    );
+}
+
+#[cfg(unix)]
+#[when("I install ink under the shell's file size limit")]
+fn install_under_limit(cli: &mut Cli) {
+    cli.run_path(
+        "/bin/sh".into(),
+        &[
+            "-c".into(),
+            fixtures::LIMIT_FILE_SIZE.into(),
+            "sh".into(),
+            super::neoc_binary().display().to_string(),
+            "install".into(),
+            "example/ink@v1".into(),
+        ],
+    );
+}
+#[path = "package_project.rs"]
+mod project_fixture;
+
+#[given(regex = r"^a JSON alias file nearly fills (220|256) KiB$")]
+fn crowded_aliases(cli: &mut Cli, kib: usize) {
+    fs::write(
+        cli.work().join(".luaurc"),
+        project_fixture::crowded_aliases(kib),
+    )
+    .unwrap();
+}
+
+#[given(regex = r"^a Loom manifest is (255|256) KiB$")]
+fn long_manifest(cli: &mut Cli, kib: usize) {
+    fs::write(
+        cli.work().join("loom.config.luau"),
+        project_fixture::long_manifest(kib),
+    )
+    .unwrap();
+}
+#[cfg(unix)]
+#[given("a Unix project with a local source file")]
+fn owner_project(cli: &mut Cli) {
+    cli.root = project_fixture::unix::project();
+    fs::write(cli.work().join("main.luau"), "return 42").unwrap();
+    record(cli, "main.luau".into());
+}
+
+#[cfg(unix)]
+fn install_as_owner(cli: &mut Cli) {
+    let mut cmd = project_fixture::unix::command(cli.root.path(), &super::neoc_binary());
+    cmd.args(["install", "example/paint"])
+        .envs(cli.env.iter().cloned());
+    let out = super::output_within(&mut cmd, None, cli.deadline).unwrap();
+    cli.run = Some(super::Run {
+        status: out.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    });
+}
+
+#[cfg(unix)]
+#[when(regex = r"^the project owner installs paint with (.+)$")]
+fn restricted_install(cli: &mut Cli, obstacle: String) {
+    let _restricted = if obstacle == "an unreadable installed dependency" {
+        project_fixture::unix::unreadable_package(
+            &cli.work(),
+            "pigment@one",
+            "init.luau",
+            "return 'ultramarine'",
+        )
+    } else {
+        project_fixture::unix::restrict(&cli.work(), &obstacle)
+    };
+    install_as_owner(cli);
+}
+
+#[cfg(unix)]
+#[when("the project owner retries with write access")]
+fn retry_as_owner(cli: &mut Cli) {
+    install_as_owner(cli);
+}
+#[cfg(unix)]
+#[when(regex = r"^the owner installs paint and the filesystem starts (.+) during the download$")]
+fn interrupted_permissions(cli: &mut Cli, obstacle: String) {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    let project = cli.work();
+    project_fixture::unix::prepare_download(&project, &obstacle);
+    let pending = AtomicBool::new(true);
+    let restricted = Arc::new(Mutex::new(None));
+    let guard = Arc::clone(&restricted);
+    let server = Releases::before_response(paint_routes(), None, move |path| {
+        if path == "/example/paint/archive/v1.2.3.zip" && pending.swap(false, Ordering::SeqCst) {
+            *guard.lock().unwrap() = Some(project_fixture::unix::restrict(&project, &obstacle));
+        }
+    });
+    configure_host(cli, server);
+    install_as_owner(cli);
+    drop(
+        restricted
+            .lock()
+            .unwrap()
+            .take()
+            .expect("the fixture served the release"),
+    );
+    let owner_note = cli.work().join("Packages/owner-note.txt");
+    if cli.work().join("Packages").exists() {
+        assert_eq!(fs::read_to_string(owner_note).unwrap(), "kept");
+    }
+}
+
+#[cfg(unix)]
+#[when("I invoke neoc install from a retired working directory")]
+fn retired_working_directory(cli: &mut Cli) {
+    cli.run_path(
+        "/bin/sh".into(),
+        &[
+            "-c".into(),
+            r#"mkdir retired && cd retired && rmdir ../retired && exec "$@""#.into(),
+            "sh".into(),
+            super::neoc_binary().display().to_string(),
+            "install".into(),
+            "example/paint".into(),
+        ],
+    );
+}
+#[cfg(unix)]
+#[given("a JSON alias file contains 220 KiB of whitespace")]
+fn padded_aliases(cli: &mut Cli) {
+    fs::write(
+        cli.work().join(".luaurc"),
+        project_fixture::padded_aliases(),
+    )
+    .unwrap();
+}
+
+#[cfg(unix)]
+#[when("I install paint with a per-file limit of 192 KiB")]
+fn install_with_config_limit(cli: &mut Cli) {
+    cli.run_path(
+        "python3".into(),
+        &project_fixture::limit_args(&super::neoc_binary(), &["install", "example/paint"]),
+    );
+}
+#[cfg(target_os = "linux")]
+#[path = "install_faults.rs"]
+mod faults;
+
+#[cfg(target_os = "linux")]
+#[given("an existing consumer project before a filesystem fault")]
+fn consumer_before_fault(cli: &mut Cli) {
+    faults::setup(&cli.work());
+}
+
+#[cfg(target_os = "linux")]
+#[when(regex = r"^the owner installs paint and Linux reports (.+)$")]
+fn install_with_fault(cli: &mut Cli, fault: String) {
+    assert!(faults::CASES.contains(&fault.as_str()));
+    let mut args = faults::command(&fault);
+    args.extend([
+        super::neoc_binary().display().to_string(),
+        "install".into(),
+        "example/paint".into(),
+    ]);
+    cli.run_path("strace".into(), &args);
+}
+
+#[cfg(target_os = "linux")]
+#[then(regex = r"^the filesystem outcome after (.+) preserves recoverable data$")]
+fn recovery_state(cli: &mut Cli, fault: String) {
+    faults::verify(&cli.work(), &fault, &cli.last().stderr);
+}
+
+#[cfg(target_os = "linux")]
+#[when("I restore the original manifest from the recovery directory named in the error")]
+fn recover_manifest(cli: &mut Cli) {
+    let (_, path) = cli
+        .last()
+        .stderr
+        .rsplit_once("recovery files retained in ")
+        .expect("a directory named in the error");
+    let recovery = std::path::Path::new(path.trim_end());
+    assert_eq!(recovery.parent().unwrap(), cli.work());
+    fs::copy(
+        recovery.join("loom.config.luau.original"),
+        cli.work().join("loom.config.luau"),
+    )
+    .unwrap();
 }

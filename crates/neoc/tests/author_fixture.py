@@ -21,8 +21,8 @@ TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-app
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def run(*args, cwd=None, expect=True):
-    p = subprocess.run(args, cwd=cwd, capture_output=True)
+def run(*args, cwd=None, expect=True, env=None):
+    p = subprocess.run(args, cwd=cwd, env=env, capture_output=True)
     if (p.returncode == 0) != expect:
         raise AssertionError(f"{args}: {p.returncode}\n{p.stdout.decode(errors='replace')}\n{p.stderr.decode(errors='replace')}")
     return p.stdout if expect else p.stderr
@@ -89,7 +89,15 @@ def gh(args):
     root = Path(os.environ["AUTHOR_FIXTURE"])
     bare = root / "github.git"
     release = root / ("release.json" if TAG == "v0.1.0" else f"{TAG}.json")
-    if args == ["repo", "create", REPO, "--public"]:
+    # Protocol failure tests replace just one response; all Git refs still belong to the bare repository.
+    override = root / "api-response.json"
+    if args[:3] == ["api", "--hostname", "github.com"] and override.is_file():
+        response = json.loads(override.read_text())
+        if args[3] == response["route"]:
+            sys.stdout.buffer.write(bytes(response["body"]))
+            sys.stderr.write(response.get("stderr", ""))
+            sys.exit(response["status"])
+    if args[:3] == ["repo", "create", REPO] and args[3:] in (["--public"], ["--private"]):
         run("git", "init", "--bare", "--initial-branch=main", bare)
     elif args[:3] == ["api", "--hostname", "github.com"]:
         route = args[3]
@@ -112,8 +120,9 @@ def gh(args):
                 return
             head = git(bare, "rev-parse", f"refs/tags/{TAG}").decode().strip()
             assert route.endswith(head)
+            completed = release.exists() and not (root / "still-running").exists()
             print(json.dumps(dict(workflow_runs=[dict(id=12, head_sha=head, head_branch=TAG, event="push",
-                                                      status="completed" if release.exists() else "queued",
+                                                      status="completed" if completed else "queued",
                                                       conclusion="failure" if (root / "failed-run").exists() else "success")])))
         elif route == f"repos/{REPO}/actions/runs/12":
             if (root / "in-progress").is_file():
@@ -184,7 +193,7 @@ def shim(root, neoc):
     os.environ["PATH"] = os.pathsep.join((str(folder), os.environ["PATH"]))
 
 
-def journey(root, neoc, kind):
+def prepare_git_host(root, neoc):
     os.environ.update(AUTHOR_FIXTURE=str(root), GIT_CONFIG_NOSYSTEM="1",
                       GIT_CONFIG_GLOBAL=str(root / "gitconfig"), GIT_TERMINAL_PROMPT="0")
     for name in list(os.environ):
@@ -196,6 +205,71 @@ def journey(root, neoc, kind):
     run("git", "config", "--global", "protocol.allow", "never")
     run("git", "config", "--global", "protocol.file.allow", "always")
     run("git", "config", "--global", f"url.{bare.as_posix()}.insteadOf", f"https://github.com/{REPO}.git")
+    return bare
+
+
+def refusals(root, neoc):
+    bare = prepare_git_host(root, neoc)
+    project = root / "incomplete"
+    project.mkdir()
+    git(project, "init", "-b", "main")
+    git(project, "config", "user.name", "Package author")
+    git(project, "config", "user.email", "author@example.invalid")
+    (project / "loom.config.luau").write_text("return {package={name='greeting',version='0.1.0'}}")
+    git(project, "add", ".")
+    git(project, "commit", "-m", "Prepare manifest")
+    def refuse(args, message, folder=project):
+        output = run(neoc, "github", *args, cwd=folder, expect=False)
+        assert message.encode() in output, output
+    refuse(["share"], "choose --repo")
+    unavailable = run(neoc, "github", "share", cwd=project, expect=False,
+                      env=os.environ | {"PATH": str(root / "empty-path")})
+    assert b"cannot start git" in unavailable, unavailable
+    git(project, "update-ref", "refs/reviews/current", "HEAD")
+    git(project, "symbolic-ref", "HEAD", "refs/reviews/current")
+    refuse(["share", "--repo", REPO], "check out the branch")
+    git(project, "symbolic-ref", "HEAD", "refs/heads/main")
+    refuse(["share", "--repo", "example/"], "OWNER/REPO")
+    nested = project / "lib"
+    nested.mkdir()
+    refuse(["share", "--repo", REPO], "repository root", nested)
+    share = ["share", "--repo", REPO]
+    refuse(share, "repository unavailable")
+    reply = root / "api-response.json"
+    for data, status, message in [(b"not json", 0, "invalid JSON"), (b"", 1, "repository access")]:
+        reply.write_text(json.dumps(dict(route=f"repos/{REPO}", body=list(data), status=status)))
+        refuse(share, message)
+    reply.unlink()
+    run(neoc, "github", *share, "--create", "private", cwd=project)
+    head = git(bare, "rev-parse", "main")
+    refuse(["share", "--repo", "example/other"], "differs from origin")
+    refuse(["publish", "0.1.0+local"], "build metadata")
+    refuse(["publish", "0.1.0"], "commit an init")
+    (project / "init.luau").write_text("return {}")
+    git(project, "add", ".")
+    git(project, "commit", "-m", "Add package entry")
+    for metadata, message in [({"tag_name": TAG, "draft": True}, "draft"),
+                              ({"tag_name": "v9.0.0", "draft": False}, "not been published")]:
+        reply.write_text(json.dumps(dict(route=f"repos/{REPO}/releases/tags/{TAG}",
+                                         body=list(json.dumps(metadata).encode()), status=0)))
+        refuse(["publish", "0.1.0"], message)
+    reply.unlink()
+    (project / "Cargo.toml").write_text("[package]\nversion='0.1.0'\n")
+    (project / "bench").mkdir()
+    (project / "bench/kit.toml").write_text("[module]\n")
+    git(project, "add", ".")
+    git(project, "commit", "-m", "Prepare incomplete native metadata")
+    refuse(["publish", "0.1.0"], "module.name")
+    (project / "Cargo.toml").write_text("[package]\n")
+    git(project, "commit", "-am", "Remove the native version")
+    refuse(["publish", "0.1.0"], "Cargo.toml needs package.version")
+    assert git(bare, "rev-parse", "main") == head
+    assert not git(bare, "tag", "--list")
+    print("the shared branch and release tags were preserved")
+
+
+def journey(root, neoc, kind):
+    bare = prepare_git_host(root, neoc)
     project = root / "greeting"
     native = kind == "native"
     run(neoc, "init", project, "--kind", "rust-lib" if native else "luau-lib")
@@ -259,6 +333,11 @@ def journey(root, neoc, kind):
     assert (root / "draft").read_text() == "author's unreleased notes" and not (root / "release.json").exists()
     assert not git(bare, "tag", "--list"), "draft refusal must leave remote tags untouched"
     (root / "draft").unlink()
+    reply = root / "api-response.json"
+    reply.write_text(json.dumps(dict(route=f"repos/{REPO}/releases?per_page=100", body=[255], status=0)))
+    assert b"invalid UTF-8" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+    assert not git(bare, "tag", "--list")
+    reply.unlink()
     print("draft and Git refs preserved")
     run(neoc, "github", "publish", TAG[1:], cwd=project)
     release = (root / "release.json").read_bytes()
@@ -269,10 +348,46 @@ def journey(root, neoc, kind):
         assert b"checksum" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
         (root / "release.json").write_bytes(release)
         print("detected a changed release after a successful workflow")
+        # A checksum asset must itself still match the bytes and MIME type recorded by GitHub.
+        checksum = root / "runner/dist" / damaged["assets"][1]["name"]
+        original = checksum.read_bytes()
+        checksum.write_bytes(original + b"changed")
+        assert b"verify release asset" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        # Even if GitHub's digest agrees with the downloaded bytes, a checksum must be UTF-8 text.
+        malformed = b"\xff"
+        checksum.write_bytes(malformed)
+        metadata = json.loads(release)
+        metadata["assets"][1].update(size=len(malformed), digest="sha256:" + hashlib.sha256(malformed).hexdigest())
+        (root / "release.json").write_text(json.dumps(metadata))
+        assert b"invalid UTF-8 in release asset" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        (root / "release.json").write_bytes(release)
+        checksum.write_bytes(original)
+        wrong_type = json.loads(release)
+        wrong_type["assets"][-1]["content_type"] = "text/plain"
+        (root / "release.json").write_text(json.dumps(wrong_type))
+        assert b"application/json" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        (root / "release.json").write_bytes(release)
+        (root / "still-running").touch()
+        reply = root / "api-response.json"
+        reply.write_text(json.dumps(dict(route=f"repos/{REPO}/actions/runs/12", body=list(b"{}"), status=0)))
+        assert b"without a status" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        reply.unlink()
+        (root / "still-running").unlink()
         (root / "failed-run").touch()
         assert b"release run 12 failed" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
         (root / "failed-run").unlink()
+        # Older workflow versions emitted archive/checksum pairs without a health record.
+        legacy = json.loads(release)
+        legacy["assets"] = [a for a in legacy["assets"] if a["name"] != "neoc-health-v1.json"]
+        (root / "release.json").write_text(json.dumps(legacy))
+        run(neoc, "github", "publish", TAG[1:], cwd=project)
         (root / "history-removed").touch()
+        error = run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        assert b"missing uploaded asset neoc-health-v1.json" in error, error
+        assert json.loads((root / "release.json").read_bytes()) == legacy
+        assert git(bare, "rev-parse", TAG) == head
+        (root / "release.json").write_bytes(release)
+        print("verified a legacy release with retained workflow evidence")
     run(neoc, "github", "publish", TAG[1:], cwd=project)
     assert release == (root / "release.json").read_bytes()
     assert git(bare, "rev-parse", TAG) == head
@@ -331,6 +446,26 @@ def journey(root, neoc, kind):
         assert b"update" in error and b"prerelease" in error, error
         assert not git(bare, "tag", "--list", f"v{beta}")
         print("kept the beta tag off a stable-only workflow")
+        workflow.write_text("jobs: [unterminated")
+        git(project, "commit", "-am", "Commit an invalid release workflow")
+        run(neoc, "github", "share", cwd=project)
+        error = run(neoc, "github", "publish", beta, cwd=project, expect=False)
+        assert b"could not read jobs" in error and not git(bare, "tag", "--list", f"v{beta}"), error
+        # GitHub creates no push run for this caller. Only uses of the official workflow
+        # can impose its old prerelease restriction, even alongside a malformed job reference.
+        workflow.write_text("on: workflow_dispatch\njobs:\n"
+                            "  local:\n    uses: ./.github/workflows/quality.yml\n"
+                            "  misplaced_action:\n    uses: actions/checkout@v4\n"
+                            "  build:\n    uses: example/other/.github/workflows/build.yml@v0.3.3\n"
+                            "  release:\n    uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.4.0\n")
+        git(project, "commit", "-am", "Prepare candidate without an automatic release run")
+        run(neoc, "github", "share", cwd=project)
+        error = run(neoc, "github", "publish", beta, cwd=project, expect=False)
+        assert f"no release.yml run found for v{beta}".encode() in error, error
+        assert git(bare, "rev-parse", f"v{beta}") == git(project, "rev-parse", "HEAD")
+        assert not (root / f"v{beta}.json").exists()
+        assert (root / "release.json").read_bytes() == release and git(bare, "rev-parse", TAG) == head
+        print("reported the missing tag workflow without publishing a release")
     if not native:
         beta = "0.2.0-beta.1"
         config = project / "loom.config.luau"
@@ -353,5 +488,7 @@ def journey(root, neoc, kind):
 if __name__ == "__main__":
     if sys.argv[1] == "gh":
         gh(sys.argv[2:])
+    elif sys.argv[1] == "refusals":
+        refusals(Path.cwd(), Path(sys.argv[2]).resolve())
     else:
         journey(Path.cwd(), Path(sys.argv[2]).resolve(), sys.argv[1])

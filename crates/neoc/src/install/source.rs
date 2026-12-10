@@ -10,8 +10,8 @@ use neoc_package::{
     ntar::{Target, looks_native, native_problem},
 };
 use reqwest::{
-    StatusCode,
-    blocking::{Client, RequestBuilder},
+    StatusCode, Url,
+    blocking::{Client, RequestBuilder, Response},
 };
 use serde::Deserialize;
 use std::{collections::BTreeMap, io::Read, time::Duration};
@@ -149,6 +149,29 @@ pub(super) struct Github {
     web: String,
 }
 
+struct DownloadResponse {
+    url: Url,
+    response: Response,
+}
+
+impl DownloadResponse {
+    fn bytes(self, limit: usize) -> Result<Vec<u8>, String> {
+        let Self { url, response } = self;
+        let response = response
+            .error_for_status()
+            .map_err(|e| format!("{url}: {e}"))?;
+        let mut bytes = Vec::new();
+        response
+            .take(limit as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("{url}: {e}"))?;
+        if bytes.len() > limit {
+            return Err(format!("{url}: download exceeds {limit} bytes"));
+        }
+        Ok(bytes)
+    }
+}
+
 impl Github {
     pub fn new() -> Result<Self, String> {
         let client = Client::builder()
@@ -163,34 +186,18 @@ impl Github {
         })
     }
 
-    fn get(
-        &self,
-        request: RequestBuilder,
-        limit: usize,
-        allow_missing: bool,
-    ) -> Result<Option<Vec<u8>>, String> {
+    fn get(&self, request: RequestBuilder) -> Result<DownloadResponse, String> {
         let request = request.build().map_err(|e| e.to_string())?;
         let url = request.url().clone();
-        let io = |e: reqwest::Error| format!("{url}: {e}");
-        let response = self.client.execute(request).map_err(io)?;
-        if allow_missing && response.status() == StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        let response = response.error_for_status().map_err(io)?;
-        let mut bytes = Vec::new();
-        response
-            .take(limit as u64 + 1)
-            .read_to_end(&mut bytes)
+        let response = self
+            .client
+            .execute(request)
             .map_err(|e| format!("{url}: {e}"))?;
-        if bytes.len() > limit {
-            return Err(format!("{url}: download exceeds {limit} bytes"));
-        }
-        Ok(Some(bytes))
+        Ok(DownloadResponse { url, response })
     }
 
     fn bytes(&self, url: &str, limit: usize) -> Result<Vec<u8>, String> {
-        self.get(self.client.get(url), limit, false)?
-            .ok_or_else(|| format!("{url}: missing"))
+        self.get(self.client.get(url))?.bytes(limit)
     }
 
     pub fn download(
@@ -202,19 +209,19 @@ impl Github {
     ) -> Result<Download, String> {
         let selection = requested.map_or_else(|| "latest".into(), |v| format!("tags/{v}"));
         let request = self.api.release(&self.client, repo, &selection);
-        let release = self
-            .get(request, 2 << 20, requested.is_some())?
-            .map(|b| {
-                serde_json::from_slice::<Release>(&b)
-                    .map_err(|e| format!("{repo} release {selection}: {e}"))
-            })
-            .transpose()?;
-        let rev = release
-            .as_ref()
-            .map(|r| r.tag_name.as_str())
-            .or(requested)
-            .ok_or_else(|| format!("{repo}: no published release"))?;
-        component(rev)?;
+        let response = self.get(request)?;
+        // A pinned source ref may exist without a GitHub Release. Latest and asset requests require HTTP success.
+        let (rev, assets) = if let Some(pin) =
+            requested.filter(|_| response.response.status() == StatusCode::NOT_FOUND)
+        {
+            (pin.to_owned(), Vec::new())
+        } else {
+            let bytes = response.bytes(2 << 20)?;
+            let release: Release = serde_json::from_slice(&bytes)
+                .map_err(|e| format!("{repo} release {selection}: {e}"))?;
+            (release.tag_name, release.assets)
+        };
+        component(&rev)?;
         if requested.is_some_and(|want| want != rev) {
             return Err(format!(
                 "{repo}: requested {requested:?}, release names {rev}"
@@ -222,17 +229,15 @@ impl Github {
         }
         let source = Source {
             repo: repo.to_owned(),
-            rev: rev.to_owned(),
+            rev,
         };
-        if let Some(r) = &release
-            && r.assets.iter().any(|a| {
-                a.name.starts_with("neoc-")
-                    && (a.name.ends_with(".tar.gz")
-                        || a.name.ends_with(".tar.gz.sha256")
-                        || a.name == "neoc-health-v1.json")
-            })
-        {
-            let mut package = self.native(source, &r.assets, target)?;
+        if assets.iter().any(|a| {
+            a.name.starts_with("neoc-")
+                && (a.name.ends_with(".tar.gz")
+                    || a.name.ends_with(".tar.gz.sha256")
+                    || a.name == "neoc-health-v1.json")
+        }) {
+            let mut package = self.native(source, &assets, target)?;
             if let Some(name) = loom_name {
                 name.clone_into(&mut package.name);
             }

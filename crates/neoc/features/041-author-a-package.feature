@@ -32,6 +32,12 @@ Feature: Author a package
       | publish |
 
   @ac-3 @ac-4 @ac-5
+  Scenario: Refuse an incomplete package or an unavailable GitHub repository before publishing
+    When an author tries to publish incomplete commits and receives GitHub API errors
+    Then it exits with status 0
+    And stdout contains `the shared branch and release tags were preserved`
+
+  @ac-3 @ac-4 @ac-5
   Scenario: A customer installs a published Luau version from the author's Git revision
     When a Luau author shares, publishes twice and installs from a local GitHub fixture
     Then it exits with status 0
@@ -45,5 +51,7 @@ Feature: Author a package
     Then it exits with status 0
     And stdout contains `draft and Git refs preserved`
     And stdout contains `detected a changed release after a successful workflow`
+    And stdout contains `verified a legacy release with retained workflow evidence`
+    And stdout contains `reported the missing tag workflow without publishing a release`
     And stdout contains `kept the beta tag off a stable-only workflow`
     And stdout contains `hello, customer`

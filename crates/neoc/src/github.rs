@@ -301,6 +301,7 @@ fn native_workflow(
     head: &str,
     tag: &str,
     tag_state: TagState,
+    discovery_timeout: Duration,
 ) -> Result<ReleaseEvidence, String> {
     let path =
         format!("repos/{repo}/actions/workflows/release.yml/runs?event=push&head_sha={head}");
@@ -339,7 +340,7 @@ fn native_workflow(
         {
             return Ok(ReleaseEvidence::PublishedAssets);
         }
-        if started.elapsed() >= Duration::from_secs(90) {
+        if started.elapsed() >= discovery_timeout {
             return Err(format!(
                 "no release.yml run found for {tag}; check GitHub Actions and retry"
             ));
@@ -588,7 +589,16 @@ fn publish(project: &Project, version: &semver::Version) -> Result<(), String> {
     }
     let tag_state = share_tag(project, url, &tag)?;
     let native = if let Package::Native(name) = &package {
-        Some((name, native_workflow(repo, &project.head, &tag, tag_state)?))
+        Some((
+            name,
+            native_workflow(
+                repo,
+                &project.head,
+                &tag,
+                tag_state,
+                Duration::from_secs(90),
+            )?,
+        ))
     } else {
         None
     };
