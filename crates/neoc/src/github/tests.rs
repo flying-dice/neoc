@@ -5,6 +5,37 @@ use serde_json::json;
 use std::{env, fs, process::Command};
 
 #[test]
+fn only_an_old_official_native_publisher_blocks_a_new_prerelease_tag() {
+    let caller = "flying-dice/neoc/.github/workflows/native-module-release.yml";
+    for (workflow, allowed) in [
+        (format!("{caller}@v0.3.3"), false),
+        (format!("{caller}@v0.2.0"), false),
+        (
+            format!("{caller}@907b9606755a40cc1fb6bf916aaf6c848eeb8ac5"),
+            false,
+        ),
+        (format!("{caller}@v0.4.0"), true),
+        (
+            format!("{caller}@3744090724425767088055948e449e6ecab194ea"),
+            true,
+        ),
+        (
+            "owner/custom/.github/workflows/native-module-release.yml@v0.3.3".into(),
+            true,
+        ),
+    ] {
+        let yaml = format!(
+            "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps: []\n  publish:\n    uses: '{workflow}'\n"
+        );
+        assert_eq!(
+            super::check_prerelease_workflow(&yaml).is_ok(),
+            allowed,
+            "{workflow}"
+        );
+    }
+}
+
+#[test]
 fn committed_package_contents_and_remote_tags_are_checked_in_a_git_repository() {
     // Git's current repository is process-global. Run these internals in a child of the unit
     // test binary so concurrently running tests keep their own working directory and environment.
@@ -268,9 +299,10 @@ fn every_available_health_record_must_identify_the_actual_release() {
             );
         }
     }
-    assets.push(json!({"name":"neoc-health-v1.json","size":40,"state":"uploaded"}));
+    assets.push(json!({"name":"neoc-health-v1.json","size":40,"state":"uploaded","content_type":"application/json"}));
     let release = json!({"assets":assets});
     let health = json!({"schema":1,"repository":"OWNER/colour","version":"v1.2.3","commit":head,
+                        "neoc":"0.2.1","abi":"neoc-module/1 luau/700 mlua/0.11.0",
                         "release_run_id":14,"release_run_attempt":2,"packages":packages});
     let verify = |evidence, health: &serde_json::Value| {
         verify_native_release(
@@ -300,6 +332,13 @@ fn every_available_health_record_must_identify_the_actual_release() {
             ("repository", json!("another/colour")),
             ("version", json!("v1.2.4")),
             ("commit", json!("another commit")),
+            ("neoc", json!(null)),
+            ("neoc", json!("unknown")),
+            ("neoc", json!("0.2.1+build")),
+            ("abi", json!(null)),
+            ("abi", json!("")),
+            ("abi", json!("bad\nabi")),
+            ("abi", json!("a".repeat(201))),
             ("release_run_id", json!(0)),
             ("release_run_attempt", json!(null)),
             ("packages", json!([packages[0], packages[0], packages[1]])),

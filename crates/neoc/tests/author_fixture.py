@@ -9,6 +9,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import textwrap
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -66,6 +67,7 @@ def native_release(root, bare):
     packages = []
     def asset(name, data):
         metadata.append(dict(name=name, id=len(metadata)+1, state="uploaded", size=len(data),
+                             content_type="application/json" if name.endswith(".json") else "application/octet-stream",
                              digest="sha256:" + hashlib.sha256(data).hexdigest()))
         (real / name).write_bytes(data)
     for platform_target in TARGETS:
@@ -74,7 +76,10 @@ def native_release(root, bare):
         asset(archive, data)
         asset(archive + ".sha256", f"{hashlib.sha256(data).hexdigest()}  {archive}\n".encode())
         packages.append(dict(target=platform_target, archive=archive, checksum=archive + ".sha256"))
+    with tarfile.open(real / f"neoc-greeting-{TAG[1:]}-{target}.tar.gz") as package:
+        manifest = json.load(package.extractfile("manifest.json"))
     health = dict(schema=1, repository=REPO, version=TAG, commit=git(bare, "rev-parse", TAG).decode().strip(),
+                  neoc=manifest["neoc"], abi=manifest["abi"], spec=False, ci=None,
                   release_run_id=12, release_run_attempt=1, packages=packages)
     asset("neoc-health-v1.json", json.dumps(health).encode())
     return metadata
@@ -278,11 +283,18 @@ def journey(root, neoc, kind):
         assert b"checksum" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
         path = root / "runner/dist/neoc-health-v1.json"
         health = path.read_bytes()
-        path.write_bytes(health.replace(head.strip(), b"0" * 40))
-        damaged = json.loads(release)
-        damaged["assets"][-1]["digest"] = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-        (root / "release.json").write_text(json.dumps(damaged))
-        assert b"health" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        for field in ("commit", "neoc", "abi"):
+            broken = json.loads(health)
+            if field == "commit":
+                broken[field] = "0" * 40
+            else:
+                del broken[field]
+            data = json.dumps(broken).encode()
+            path.write_bytes(data)
+            damaged = json.loads(release)
+            damaged["assets"][-1].update(size=len(data), digest="sha256:" + hashlib.sha256(data).hexdigest())
+            (root / "release.json").write_text(json.dumps(damaged))
+            assert b"health" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
         path.write_bytes(health)
         damaged = json.loads(release)
         damaged["assets"][0]["state"] = "new"
@@ -306,6 +318,19 @@ def journey(root, neoc, kind):
     result = run(*args, "main.luau", cwd=consumer).decode().strip()
     assert result == "hello, customer", result
     print(result)
+    if native:
+        beta = "0.2.0-beta.1"
+        cargo = project / "Cargo.toml"
+        cargo.write_text(cargo.read_text().replace('version = "0.1.0"', f'version = "{beta}"'))
+        workflow = project / ".github/workflows/release.yml"
+        workflow.write_text("on: push\njobs:\n  release:\n    uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.3.3\n")
+        git(project, "commit", "-am", "Prepare candidate on the legacy workflow")
+        run(neoc, "github", "share", cwd=project)
+        os.environ["AUTHOR_RELEASE_TAG"] = f"v{beta}"
+        error = run(neoc, "github", "publish", beta, cwd=project, expect=False)
+        assert b"update" in error and b"prerelease" in error, error
+        assert not git(bare, "tag", "--list", f"v{beta}")
+        print("kept the beta tag off a stable-only workflow")
     if not native:
         beta = "0.2.0-beta.1"
         config = project / "loom.config.luau"

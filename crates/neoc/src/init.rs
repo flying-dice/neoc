@@ -395,9 +395,18 @@ fn run_with_pin(args: &Init, tag: &str, revision: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The release workflow and the runtime it uses must come from the same SDK pin.
-const MISSING_PIN: &str = "this neoc build has no Git revision or release tag for the native SDK; use a released neoc or rebuild it with NEOC_GIT_REV set to its full source commit";
+fn check_source_commit(revision: &str) -> Result<(), String> {
+    if revision.len() == 40
+        && revision
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Ok(());
+    }
+    Err("this neoc build needs a full Git commit for the native SDK; use a released neoc or rebuild it with NEOC_GIT_REV set to the 40 lowercase hexadecimal characters of its source commit".into())
+}
 
+/// The release workflow and the runtime it uses must come from the same SDK pin.
 fn workflow_pin<'a>(
     release: &'a str,
     revision: &str,
@@ -410,9 +419,7 @@ fn workflow_pin<'a>(
             String::new(),
         ));
     }
-    if revision.is_empty() {
-        return Err(MISSING_PIN.into());
-    }
+    check_source_commit(revision)?;
     Ok((
         revision.to_owned(),
         version,
@@ -474,12 +481,11 @@ fn types_pin(tag: &str, rev: &str, version: &str) -> (String, String) {
 /// scaffold builds), else the commit it was built from (a development build: that commit must be on GitHub for a
 /// fresh scaffold to build).
 fn git_dependency(repository: &str, tag: &str, rev: &str) -> Result<String, String> {
-    if !tag.is_empty() {
-        Ok(format!("git = {repository:?}, tag = {tag:?}"))
-    } else if !rev.is_empty() {
+    if tag.is_empty() {
+        check_source_commit(rev)?;
         Ok(format!("git = {repository:?}, rev = {rev:?}"))
     } else {
-        Err(MISSING_PIN.into())
+        Ok(format!("git = {repository:?}, tag = {tag:?}"))
     }
 }
 
@@ -646,8 +652,12 @@ mod tests {
             .and_then(|rest| rest.strip_suffix('"'))
             .expect(&inside);
         assert_eq!(path, "../../../../crates/neoc-module", "{inside}");
-        let outside =
-            neoc_module_dependency(&std::env::temp_dir().join("a-project"), "", "abc123").unwrap();
+        let outside = neoc_module_dependency(
+            &std::env::temp_dir().join("a-project"),
+            "",
+            &"ab".repeat(20),
+        )
+        .unwrap();
         assert!(
             outside.starts_with("git = \"") && !outside.contains("path"),
             "{outside}"
@@ -656,16 +666,17 @@ mod tests {
 
     #[test]
     fn a_release_workflow_uses_the_same_tag_or_immutable_revision_as_its_sdk() {
+        let revision = "ab".repeat(20);
         assert_eq!(
             workflow_pin("v1.2.3", "abc", "0.3.0").unwrap(),
             ("v1.2.3".into(), "1.2.3", String::new())
         );
         assert_eq!(
-            workflow_pin("", "abc", "0.3.0").unwrap(),
+            workflow_pin("", &revision, "0.3.0").unwrap(),
             (
-                "abc".into(),
+                revision.clone(),
                 "0.3.0",
-                "      source-revision: \"abc\"\n".into()
+                format!("      source-revision: \"{revision}\"\n")
             )
         );
         assert!(workflow_pin("", "", "0.3.0").is_err());
@@ -680,21 +691,37 @@ mod tests {
             kind: Some(Kind::RustLib),
             name: None,
         };
-        let diagnostic = run_with_pin(&args, "", "").unwrap_err();
-        assert!(diagnostic.contains("NEOC_GIT_REV"), "{diagnostic}");
-        assert!(!dst.exists());
+        for revision in [
+            "",
+            "abc",
+            "refs/heads/main",
+            &"AB".repeat(20),
+            &"z0".repeat(20),
+        ] {
+            let diagnostic = run_with_pin(&args, "", revision).unwrap_err();
+            assert!(diagnostic.contains("NEOC_GIT_REV"), "{diagnostic}");
+            assert!(!dst.exists());
+        }
+        let revision = "ab".repeat(20);
+        run_with_pin(&args, "", &revision).unwrap();
+        assert!(
+            std::fs::read_to_string(dst.join(".github/workflows/release.yml"))
+                .unwrap()
+                .contains(&format!("@{revision}"))
+        );
     }
 
     #[test]
     fn a_release_pins_its_tag_and_a_development_build_its_commit() {
         let repository = "https://github.com/flying-dice/neoc";
+        let revision = "ab".repeat(20);
         assert_eq!(
             git_dependency(repository, "v0.3.0", "abc123").unwrap(),
             format!("git = {repository:?}, tag = \"v0.3.0\"")
         );
         assert_eq!(
-            git_dependency(repository, "", "abc123").unwrap(),
-            format!("git = {repository:?}, rev = \"abc123\"")
+            git_dependency(repository, "", &revision).unwrap(),
+            format!("git = {repository:?}, rev = {revision:?}")
         );
         assert!(git_dependency(repository, "", "").is_err());
     }

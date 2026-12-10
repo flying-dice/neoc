@@ -440,13 +440,31 @@ fn verify_native_release(
     let health_name = "neoc-health-v1.json";
     let carries_health = assets.iter().any(|asset| asset["name"] == health_name);
     if carries_health || matches!(evidence, ReleaseEvidence::PublishedAssets) {
-        let text = read_asset(uploaded(release, health_name)?, 1 << 20)?;
+        let asset = uploaded(release, health_name)?;
+        if asset["content_type"] != "application/json" {
+            return Err("the release health record must be an application/json asset".into());
+        }
+        let text = read_asset(asset, 1 << 20)?;
         let health: serde_json::Value =
             serde_json::from_str(&text).map_err(|_| "invalid release health record")?;
         let matches = health["packages"].as_array().is_some_and(|entries| {
             entries.len() == packages.len()
                 && packages.iter().all(|package| entries.contains(package))
         });
+        let sdk = health["neoc"]
+            .as_str()
+            .and_then(|v| semver::Version::parse(v).ok());
+        let abi = health["abi"].as_str().unwrap_or_default();
+        if sdk.is_none_or(|v| !v.build.is_empty())
+            || abi.trim().is_empty()
+            || abi.len() > 200
+            || !abi.bytes().all(|b| (b' '..=b'~').contains(&b))
+        {
+            return Err(
+                "release health record needs the published neoc version and a printable native ABI"
+                    .into(),
+            );
+        }
         if health["schema"] != 1
             || !health["repository"]
                 .as_str()
@@ -505,6 +523,50 @@ fn check_published(release: &serde_json::Value, tag: &str, prerelease: bool) -> 
     Ok(())
 }
 
+/// These released revisions of the official native publisher always create a stable release,
+/// including when the module version is a prerelease. Reusable workflows can be pinned by tag or SHA.
+fn check_prerelease_workflow(text: &str) -> Result<(), String> {
+    #[derive(Deserialize)]
+    struct Workflow {
+        jobs: std::collections::BTreeMap<String, Job>,
+    }
+    #[derive(Deserialize)]
+    struct Job {
+        uses: Option<String>,
+    }
+    let workflow: Workflow = serde_saphyr::from_str(text)
+        .map_err(|e| format!("could not read jobs in .github/workflows/release.yml: {e}"))?;
+    for called in workflow.jobs.values().filter_map(|job| job.uses.as_deref()) {
+        let Some((path, pin)) = called.split_once('@') else {
+            continue;
+        };
+        let Some((repo, file)) = path.split_once("/.github/workflows/") else {
+            continue;
+        };
+        if !repo.eq_ignore_ascii_case("flying-dice/neoc") || file != "native-module-release.yml" {
+            continue;
+        }
+        let old_tag = pin
+            .strip_prefix('v')
+            .and_then(|v| semver::Version::parse(v).ok())
+            .is_some_and(|version| version <= semver::Version::new(0, 3, 3));
+        let old_commit = matches!(
+            pin,
+            "9d6310380b2e803d9702660e4067aa0ce5fe9e76"
+                | "339b1a2b1f1ca09799116871e52fe4682b749ca3"
+                | "728e9b22f6daee5bc7d31bb6bd11f04f42882e06"
+                | "60458dc40d7d7469210383cd7d318b45f1cd4f32"
+                | "907b9606755a40cc1fb6bf916aaf6c848eeb8ac5"
+        );
+        if old_tag || old_commit {
+            return Err(format!(
+                "update the native release workflow and matching SDK before publishing a prerelease: {called} creates stable releases"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn publish(project: &Project, version: &semver::Version) -> Result<(), String> {
     let package = package(&project.head, version)?;
     let (repo, url) = project
@@ -520,6 +582,9 @@ fn publish(project: &Project, version: &semver::Version) -> Result<(), String> {
     } else {
         // A draft may name an uncreated tag. Pushing it would run the author's workflows.
         refuse_draft(repo, &tag)?;
+        if prerelease && matches!(package, Package::Native(_)) {
+            check_prerelease_workflow(&tracked(&project.head, ".github/workflows/release.yml")?)?;
+        }
     }
     let tag_state = share_tag(project, url, &tag)?;
     let native = if let Package::Native(name) = &package {

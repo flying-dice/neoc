@@ -45,4 +45,5 @@ Feature: Author a package
     Then it exits with status 0
     And stdout contains `draft and Git refs preserved`
     And stdout contains `detected a changed release after a successful workflow`
+    And stdout contains `kept the beta tag off a stable-only workflow`
     And stdout contains `hello, customer`

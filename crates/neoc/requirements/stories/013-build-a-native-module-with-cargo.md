@@ -24,7 +24,7 @@ As a core engineer, I want the files `neoc init` writes to build with plain carg
 
 ## Notes
 
-A source-export build without a release tag or Git revision cannot identify the SDK and workflow to publish. It refuses a standalone native package before writing files and explains how to supply the source commit when building neoc. A local app can still use its checkout's SDK by relative path.
+A source-export build without a release tag or full 40-character lowercase hexadecimal Git commit cannot identify the SDK and workflow to publish. It refuses a standalone native package before writing files and explains how to supply the source commit when building neoc. A local app can still use its checkout's SDK by relative path.
 
 The user wanted a project that follows `dcs-studio`'s `rust-dll` template: one name, comments that explain footguns. The `.gitignore` of `app-rust` is in `rust/`.
 

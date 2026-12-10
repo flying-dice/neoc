@@ -115,6 +115,8 @@ If GitHub has removed the release run history, rerun the publish command at the 
 
 For a native beta, set the crate version to a SemVer prerelease such as `0.2.0-beta.1`. The release workflow marks that version as a GitHub prerelease. Every publish checks the uploaded archives against their checksums, including retries after a successful Actions run. [Release discovery and retry checks](../packages/log/2026-12-10-prerelease-discovery.md)
 
+If your module uses the official workflow from v0.3.3 or earlier, update the publisher and its matching SDK before sharing a new beta. Those workflow versions create stable GitHub Releases for all tags. [v0.3.3 publisher](https://github.com/flying-dice/neoc/blob/v0.3.3/.github/workflows/native-module-release.yml)
+
 A released neoc pins its SDK and workflow to its release. A bare scaffold made with a development build pins both to its exact commit. That commit must be available in the upstream repository before the runners can build the matching runtime. For a scaffold created inside the neoc checkout, change the relative SDK dependency to the matching Git pin and regenerate Cargo.lock before sharing it.
 
 When building neoc from a source export, set `NEOC_GIT_REV` to the full commit that supplied the source. A build without this revision or a release tag cannot generate a publishable native scaffold.
