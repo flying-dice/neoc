@@ -58,7 +58,7 @@ local function dependency(spec, t, native)
 	local version = string.match(checked({neoc, "--version"}), "[%d%.]+")
 	local fixture = {"python3", proc.repo .. "/spec/neocloud/fixtures/package_release.py", host, name, version}
 	if native then
-		local library = nativeFixture.buildMultiLibrary(t:tmp(), nativeFixture.abiString(neoc))
+		local library = nativeFixture.buildMultiLibrary(t:tmp(), checked({neoc, "module", "abi"}))
 		assert(library, "a C compiler is required for the published native package fixture")
 		table.insert(fixture, library)
 		table.insert(fixture, checked({neoc, "module", "check", library, "--name", name}))
