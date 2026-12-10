@@ -47,6 +47,9 @@ fn failed_dependency_graphs_leave_the_project_intact_and_can_be_retried() {
         ("/team/conflict/archive/v1.zip".into(), conflict),
     ]);
     routes.extend(fixtures::incomplete());
+    routes.extend(fixtures::drawing_graph(
+        "too many files across its releases",
+    ));
     #[cfg(unix)]
     routes.insert(
         "/example/ink/archive/v1.zip".into(),
@@ -126,11 +129,18 @@ fn verify_install_phase(phase: &str) {
             ("team/drawing@v1", None, "/team/pigment/archive/v1.zip"),
         ]
     } else {
-        vec![(
-            "team/conflict@v1",
-            None,
-            "multiple sources would install pigment@v1",
-        )]
+        vec![
+            (
+                "team/conflict@v1",
+                None,
+                "multiple sources would install pigment@v1",
+            ),
+            (
+                "example/drawing@v1",
+                None,
+                "dependency graph exceeds the package limits",
+            ),
+        ]
     };
     for (request, target, expected) in refusals {
         let error = install(request, target).unwrap_err();
@@ -140,6 +150,13 @@ fn verify_install_phase(phase: &str) {
         assert_eq!(fs::read("Packages/std@v1/init.luau").unwrap(), b"return 42");
     }
     if phase == "available" {
+        // An editor can declare a package before the developer installs it. The direct request and
+        // the project's declaration refer to the same missing package and must share one download.
+        let old = fs::read_to_string("loom.config.luau").unwrap();
+        let declared = format!(
+            "local project=(function()\n{old}\nend)()\nproject.package.dependencies.drawing={{rev='v1',source='https://github.com/team/drawing',sourceKind='github'}}\nreturn project"
+        );
+        fs::write("loom.config.luau", &declared).unwrap();
         assert_eq!(
             install("team/drawing@v1", Some("linux_x64")).unwrap(),
             "team/drawing@v1 as @drawing"
@@ -148,6 +165,7 @@ fn verify_install_phase(phase: &str) {
             fs::read("Packages/pigment@v1/init.luau").unwrap(),
             b"return 'red'"
         );
+        assert_eq!(fs::read_to_string("loom.config.luau").unwrap(), declared);
         let installed = config();
         assert_eq!(
             install("team/drawing@v1", None).unwrap(),

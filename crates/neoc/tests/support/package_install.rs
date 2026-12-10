@@ -294,42 +294,7 @@ fn std_release(cli: &mut Cli) {
 
 #[given(regex = r"^a drawing package with (.+)$")]
 fn drawing_graph(cli: &mut Cli, problem: String) {
-    let pigment =
-        "name='pigment',sourceKind='github',source='https://github.com/example/pigment',rev='v1'";
-    let deps = match problem.as_str() {
-        "two sources sharing one install folder" => format!(
-            "first={{{pigment}}}, second={{{}}}",
-            pigment.replace("example/pigment", "other/pigment")
-        ),
-        "a dependency shadowing its root alias" => format!("Drawing={{{pigment}}}"),
-        "too many files across its releases" => format!("pigment={{{pigment}}}"),
-        other => panic!("unknown graph fixture: {other}"),
-    };
-    let drawing = format!("return {{package={{name='drawing',dependencies={{{deps}}}}}}}");
-    let mut routes = BTreeMap::from([
-        (
-            "/example/drawing/archive/v1.zip".into(),
-            zip(&[("loom.config.luau", &drawing), ("init.luau", "return {}")]),
-        ),
-        (
-            "/other/pigment/archive/v1.zip".into(),
-            zip(&[("init.luau", "return 'blue'")]),
-        ),
-    ]);
-    let pigment = if problem == "too many files across its releases" {
-        let names = (0..neoc_package::MAX_ENTRIES - 1)
-            .map(|n| format!("colour{n}.luau"))
-            .collect::<Vec<_>>();
-        let files = names
-            .iter()
-            .map(|name| (name.as_str(), "return {}"))
-            .collect::<Vec<_>>();
-        zip(&files)
-    } else {
-        zip(&[("init.luau", "return 'red'")])
-    };
-    routes.insert("/example/pigment/archive/v1.zip".into(), pigment);
-    serve(cli, routes);
+    serve(cli, fixtures::drawing_graph(&problem));
 }
 #[given("a pinned source archive transfer is interrupted")]
 fn interrupted_download(cli: &mut Cli) {

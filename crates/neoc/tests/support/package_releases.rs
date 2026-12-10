@@ -301,3 +301,42 @@ pub(crate) fn ink_with_sample() -> Vec<u8> {
 
 #[cfg(unix)]
 pub(crate) const LIMIT_FILE_SIZE: &str = "trap '' XFSZ; ulimit -f 2048 || exit 2; exec \"$@\"";
+
+pub(crate) fn drawing_graph(problem: &str) -> BTreeMap<String, Vec<u8>> {
+    let pigment =
+        "name='pigment',sourceKind='github',source='https://github.com/example/pigment',rev='v1'";
+    let deps = match problem {
+        "two sources sharing one install folder" => format!(
+            "first={{{pigment}}}, second={{{}}}",
+            pigment.replace("example/pigment", "other/pigment")
+        ),
+        "a dependency shadowing its root alias" => format!("Drawing={{{pigment}}}"),
+        "too many files across its releases" => format!("pigment={{{pigment}}}"),
+        other => panic!("unknown graph fixture: {other}"),
+    };
+    let drawing = format!("return {{package={{name='drawing',dependencies={{{deps}}}}}}}");
+    let mut routes = BTreeMap::from([
+        (
+            "/example/drawing/archive/v1.zip".into(),
+            zip(&[("loom.config.luau", &drawing), ("init.luau", "return {}")]),
+        ),
+        (
+            "/other/pigment/archive/v1.zip".into(),
+            zip(&[("init.luau", "return 'blue'")]),
+        ),
+    ]);
+    let pigment = if problem == "too many files across its releases" {
+        let names = (0..neoc_package::MAX_ENTRIES - 1)
+            .map(|n| format!("colour{n}.luau"))
+            .collect::<Vec<_>>();
+        let files = names
+            .iter()
+            .map(|name| (name.as_str(), "return {}"))
+            .collect::<Vec<_>>();
+        zip(&files)
+    } else {
+        zip(&[("init.luau", "return 'red'")])
+    };
+    routes.insert("/example/pigment/archive/v1.zip".into(), pigment);
+    routes
+}
