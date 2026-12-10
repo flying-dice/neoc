@@ -36,7 +36,7 @@ At the root of the initialized project, review and commit the source with Git. R
 
 ## Verification
 
-The author scenarios drive a local bare Git repository and GitHub command stand-in. The native scenario builds the tagged Cargo source and executes the release workflow's packaging and grant checks on the host. It represents the other runners through their release metadata. Linux x64 verified the fresh Luau and native packages through the author and installer binaries, including a denied native load before granting it. Windows verified the command help and generated files. Hosted publication of the new bare scaffold and its Linux arm64 and macOS arm64 binaries awaits the corresponding GitHub runners.
+The author scenarios drive a local bare Git repository and GitHub command stand-in. The native scenario builds the tagged Cargo source and exercises packaging and grants on the host. Windows verified the command help and generated files. Candidate `c44d4f64` also shared both fresh scaffolds to public repositories and published and retried their v0.1.0 releases. The hosted workflow checked native loading and grants on Linux x64, Linux ARM64 and macOS ARM64. Fresh consumers installed every target, and both package kinds returned the expected greeting on Linux x64. [Public releases, run and digests](../../../../_docs/packages/log/2026-12-10-public-package-release-qualification.md)
 
 ## Related
 

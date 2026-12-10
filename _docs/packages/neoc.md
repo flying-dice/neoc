@@ -172,6 +172,8 @@ Run `neoc build` from the app directory. The archive in `dist/` contains its ins
 
 ## Share a library on GitHub
 
+The public Luau fixture installs with `neoc install flying-dice/neoc-qualification-luau@v0.1.0`. Its tagged source exposes the library as `@greeting`. [Hosted publishing and clean installation](log/2026-12-10-public-package-release-qualification.md)
+
 Start with `neoc init greeting --kind luau-lib`, then run the example in the new directory. Review the files and commit them in a Git repository rooted there. The scaffold includes a loadable archive entry and keeps its development aliases out of Git source archives. Authenticate the GitHub CLI with `gh auth login` and configure Git for HTTPS pushes with `gh auth setup-git` or use an existing GitHub SSH origin.
 
 ```sh
