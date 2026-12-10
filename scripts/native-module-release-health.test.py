@@ -664,16 +664,31 @@ class Wiring(unittest.TestCase):
         self.assertTrue(all(set(t) == {"target", "runner", "ext"} for t in matrix["include"]))
         self.assertEqual({t["target"]: t["ext"] for t in matrix["include"]}, {t: "dylib" if "apple" in t else "so" for t in declared})
 
-        # A bare development scaffold names the same source revision in its SDK lock and workflow.
-        (tmp / "bench" / "Cargo.lock").write_text(
+    @unittest.skipUnless(importlib.util.find_spec("tomllib"), "the hosted runner uses Python 3.11+")
+    def test_bare_scaffolds_pin_the_sdk_and_release_runner_to_the_same_revision(self):
+        tmp = Path(tempfile.mkdtemp(prefix="release-dev-sdk-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "bench").mkdir()
+        (tmp / "types").mkdir()
+        (tmp / "src").mkdir()
+        (tmp / "src" / "lib.rs").touch()
+        (tmp / "types" / f"{NAME}.d.luau").touch()
+        (tmp / "bench" / "kit.toml").write_text(f'[module]\nname = "{NAME}"\npath = ".."\n')
+        (tmp / "Cargo.toml").write_text(f'[package]\nname = "{NAME}"\nversion = "{VERSION}"\n')
+        (tmp / "Cargo.lock").write_text(
             f'[[package]]\nname = "neoc-module"\nversion = "{NEOC}"\n'
             f'source = "git+https://github.com/flying-dice/neoc?rev={SHA}#{SHA}"\n'
         )
-        script = step("Resolve the NeoC release and the module", "pins")["run"]
+        out = tmp / "output"
+        env = dict(os.environ, GITHUB_OUTPUT=str(out), GITHUB_REF_TYPE="tag", GITHUB_REF_NAME=TAG,
+                   NEOC=NEOC, CONFIG="bench/kit.toml", TYPES="", KIT_IMAGE="ghcr.io/flying-dice/neoc-module-kit")
+        # Run the workflow's Python body directly so Windows workers can exercise the input checks too.
+        run = step("Resolve the NeoC release and the module", "pins")["run"]
+        script = run.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
         for revision, strict, success in [(SHA, "false", True), ("edge", "false", False),
                                            ("b" * 40, "false", False), (SHA, "true", False)]:
             with self.subTest(revision=revision, strict=strict):
-                done = subprocess.run([BASH, "-e", "-c", script], cwd=tmp,
+                done = subprocess.run([sys.executable, "-I", "-c", script], cwd=tmp,
                                       env=dict(env, SOURCE_REVISION=revision, KIT_STRICT=strict),
                                       capture_output=True, text=True, timeout=60)
                 self.assertEqual(done.returncode == 0, success, done.stdout + done.stderr)

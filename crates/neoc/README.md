@@ -44,9 +44,7 @@ never overwrites a file. The name is the folder's unless `--name` says otherwise
 
 A Luau library exposes `init.luau` as its source archive entry. Once your library passes its example, commit the source and run `neoc github share --repo OWNER/REPO` and `neoc github publish 0.1.0`. Add `--create public` to share a new repository for named installation. [Publishing a Luau package](../../_docs/packages/neoc.md#share-a-library-on-github) · [Publishing a native package](../../_docs/native-modules/neoc.md#publish-a-version-from-the-shared-git-revision)
 
-
-**neoc is not a Rust toolchain.** `neoc init` writes the files so that cargo works, and nothing more; it never runs
-cargo, and neither does any other command. The Rust kinds follow `dcs-studio`'s `rust-dll` template:
+**Building with Cargo.** `neoc init` writes the crate. Build locally with Cargo, or use the native GitHub publish action to build on the release runners. The Rust kinds follow `dcs-studio`'s `rust-dll` template:
 
 - One identifier is the package name, the `[lib]` name and the Lua module name (hyphens in the folder become `_`). It
   must be valid in Rust and in Luau: a leading digit, a keyword of either language, or a name the crate would collide with

@@ -25,7 +25,7 @@ wrote 8 files in my-app:
 run `lute pkg install` in my-app to install the type definitions your editor reads (neoc-types v0.4.0, as loom.config.luau says)
 
 $ neoc init fast-hash --kind rust-lib
-wrote 7 files in fast-hash:
+wrote 11 files in fast-hash:
   ...
 
 $ neoc init fresh < /dev/null

@@ -190,7 +190,8 @@ def journey(root, neoc, kind):
     run(neoc, "github", "share", cwd=project)
     head = git(project, "rev-parse", "HEAD")
     assert git(bare, "rev-parse", "main") == head
-    assert b"manifest version" in run(neoc, "github", "publish", "0.2.0", cwd=project, expect=False)
+    mismatch = run(neoc, "github", "publish", "0.2.0", cwd=project, expect=False)
+    assert b"manifest version" in mismatch, mismatch
     assert not git(bare, "tag", "--list")
     run(neoc, "github", "publish", TAG[1:], cwd=project)
     release = (root / "release.json").read_bytes()

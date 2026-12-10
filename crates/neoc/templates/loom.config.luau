@@ -4,7 +4,7 @@
 -- paths to the new version, Packages/neoc-types@types-v<version>/.
 -- A library marks this manifest export-subst. Git fills in the commit in source archives, so consumers
 -- get its runtime dependencies and the editor definitions stay with the author.
-local authorCheckout = string.sub("$Format:%H$", 1, 1) == "$"
+local authorCheckout = "$Format:%H$" == "$" .. "Format:%H$"
 return {
 	package = {
 		name = "{{name}}",
