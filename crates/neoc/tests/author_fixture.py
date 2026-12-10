@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 REPO = "example/greeting"
-TAG = "v0.1.0"
+TAG = os.environ.get("AUTHOR_RELEASE_TAG", "v0.1.0")
 TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin")
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -83,7 +83,7 @@ def native_release(root, bare):
 def gh(args):
     root = Path(os.environ["AUTHOR_FIXTURE"])
     bare = root / "github.git"
-    release = root / "release.json"
+    release = root / ("release.json" if TAG == "v0.1.0" else f"{TAG}.json")
     if args == ["repo", "create", REPO, "--public"]:
         run("git", "init", "--bare", "--initial-branch=main", bare)
     elif args[:3] == ["api", "--hostname", "github.com"]:
@@ -113,7 +113,7 @@ def gh(args):
         elif route == f"repos/{REPO}/actions/runs/12":
             if (root / "in-progress").is_file():
                 assets = native_release(root, bare)
-                release.write_text(json.dumps(dict(tag_name=TAG, draft=False, assets=assets)))
+                release.write_text(json.dumps(dict(tag_name=TAG, draft=False, prerelease="-" in TAG, assets=assets)))
                 print(json.dumps(dict(status="completed", conclusion="success")))
             else:
                 (root / "in-progress").touch()
@@ -124,7 +124,9 @@ def gh(args):
     elif args[:3] == ["release", "create", TAG]:
         assert not release.exists() and "--verify-tag" in args and args[args.index("--repo")+1] == REPO
         git(bare, "rev-parse", "--verify", f"refs/tags/{TAG}")
-        release.write_text(json.dumps(dict(tag_name=TAG, draft=False, assets=[])))
+        prerelease = "--prerelease" in args
+        assert prerelease == ("-" in TAG), args
+        release.write_text(json.dumps(dict(tag_name=TAG, draft=False, prerelease=prerelease, assets=[])))
     else:
         raise AssertionError(f"unexpected gh call {args}")
 
@@ -223,18 +225,45 @@ def journey(root, neoc, kind):
     run(neoc, "github", "share", cwd=project)
     head = git(project, "rev-parse", "HEAD")
     assert git(bare, "rev-parse", "main") == head
+    # Refusals must leave the author's checkout, index, remote branch and tags as they were.
+    tracked = project / "README.md"
+    readme = tracked.read_bytes()
+    tracked.write_bytes(readme + b"\nwork in progress\n")
+    for staged in (False, True):
+        if staged:
+            git(project, "add", "README.md")
+        before = git(project, "status", "--porcelain")
+        assert b"clean" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        assert git(project, "status", "--porcelain") == before
+    tracked.write_bytes(readme)
+    git(project, "add", "README.md")
+    git(project, "switch", "--detach")
+    run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+    git(project, "switch", "main")
+    git(project, "switch", "-c", "unshared")
+    git(project, "commit", "--allow-empty", "-m", "Unshared revision")
+    assert b"share this commit" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+    git(project, "switch", "main")
+    assert git(bare, "rev-parse", "main") == head and not git(bare, "tag", "--list")
     mismatch = run(neoc, "github", "publish", "0.2.0", cwd=project, expect=False)
     assert b"manifest version" in mismatch, mismatch
     assert not git(bare, "tag", "--list")
-    if not native:
-        (root / "draft").write_text("author's unreleased notes")
-        refused = run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
-        assert b"inspect the existing draft" in refused, refused
-        assert (root / "draft").read_text() == "author's unreleased notes" and not (root / "release.json").exists()
-        (root / "draft").unlink()
+    (root / "draft").write_text("author's unreleased notes")
+    refused = run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+    assert b"inspect the existing draft" in refused, refused
+    assert (root / "draft").read_text() == "author's unreleased notes" and not (root / "release.json").exists()
+    assert not git(bare, "tag", "--list"), "draft refusal must leave remote tags untouched"
+    (root / "draft").unlink()
+    print("draft and Git refs preserved")
     run(neoc, "github", "publish", TAG[1:], cwd=project)
     release = (root / "release.json").read_bytes()
     if native:
+        damaged = json.loads(release)
+        damaged["assets"][0]["digest"] = "sha256:" + "0" * 64
+        (root / "release.json").write_text(json.dumps(damaged))
+        assert b"checksum" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        (root / "release.json").write_bytes(release)
+        print("detected a changed release after a successful workflow")
         (root / "failed-run").touch()
         assert b"release run 12 failed" in run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
         (root / "failed-run").unlink()
@@ -277,6 +306,23 @@ def journey(root, neoc, kind):
     result = run(*args, "main.luau", cwd=consumer).decode().strip()
     assert result == "hello, customer", result
     print(result)
+    if not native:
+        beta = "0.2.0-beta.1"
+        config = project / "loom.config.luau"
+        config.write_text(config.read_text().replace('version = "0.1.0"', f'version = "{beta}"'))
+        git(project, "commit", "-am", "Prepare prerelease")
+        run(neoc, "github", "share", cwd=project)
+        os.environ["AUTHOR_RELEASE_TAG"] = f"v{beta}"
+        run(neoc, "github", "publish", beta, cwd=project)
+        run(neoc, "github", "publish", beta, cwd=project)
+        beta_file = root / f"v{beta}.json"
+        metadata = json.loads(beta_file.read_text())
+        assert metadata["prerelease"] and (root / "release.json").read_bytes() == release
+        metadata["prerelease"] = False
+        beta_file.write_text(json.dumps(metadata))
+        assert b"prerelease" in run(neoc, "github", "publish", beta, cwd=project, expect=False)
+        assert json.loads(beta_file.read_text()) == metadata
+        print("published the beta as a prerelease")
 
 
 if __name__ == "__main__":

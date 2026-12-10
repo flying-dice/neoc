@@ -320,6 +320,10 @@ fn pick_kind(input: &mut impl BufRead, output: &mut impl Write) -> Result<Kind, 
 /// The kind is missing and there is no terminal to ask at, the name cannot be a module's, a file exists, or a file
 /// cannot be written.
 pub fn run(args: &Init) -> Result<(), String> {
+    run_with_pin(args, env!("NEOC_RELEASE_TAG"), env!("NEOC_GIT_REV"))
+}
+
+fn run_with_pin(args: &Init, tag: &str, revision: &str) -> Result<(), String> {
     let kind = match args.kind {
         Some(kind) => kind,
         None if std::io::stdin().is_terminal() => {
@@ -340,17 +344,17 @@ pub fn run(args: &Init) -> Result<(), String> {
         Some("") | None => String::new(),
         Some(dir) => format!("{dir}/"),
     };
-    let dependency = neoc_module_dependency(&args.dir.join(&crate_dir));
-    let (types_rev, types_dir) = types_pin(
-        env!("NEOC_RELEASE_TAG"),
-        env!("NEOC_GIT_REV"),
-        env!("CARGO_PKG_VERSION"),
-    );
-    let (runtime_ref, runtime, source_pin) = workflow_pin(
-        env!("NEOC_RELEASE_TAG"),
-        env!("NEOC_GIT_REV"),
-        env!("CARGO_PKG_VERSION"),
-    );
+    let dependency = if kind.crate_dir().is_some() {
+        neoc_module_dependency(&args.dir.join(&crate_dir), tag, revision)?
+    } else {
+        String::new()
+    };
+    let (types_rev, types_dir) = types_pin(tag, revision, env!("CARGO_PKG_VERSION"));
+    let (runtime_ref, runtime, source_pin) = if kind == Kind::RustLib {
+        workflow_pin(tag, revision, env!("CARGO_PKG_VERSION"))?
+    } else {
+        Default::default()
+    };
     let vars = [
         ("name", name.as_str()),
         ("module", module.as_str()),
@@ -374,7 +378,7 @@ pub fn run(args: &Init) -> Result<(), String> {
              as loom.config.luau says)",
             args.dir.display()
         );
-        if env!("NEOC_RELEASE_TAG").is_empty() && !env!("NEOC_GIT_REV").is_empty() {
+        if tag.is_empty() && !revision.is_empty() {
             println!(
                 "note: this neoc is a development build, so neoc-types is pinned to its commit {types_rev}. Push that \
                  commit to the repository first: until it is there, `lute pkg install` cannot fetch it. A release \
@@ -392,26 +396,28 @@ pub fn run(args: &Init) -> Result<(), String> {
 }
 
 /// The release workflow and the runtime it uses must come from the same SDK pin.
+const MISSING_PIN: &str = "this neoc build has no Git revision or release tag for the native SDK; use a released neoc or rebuild it with NEOC_GIT_REV set to its full source commit";
+
 fn workflow_pin<'a>(
     release: &'a str,
     revision: &str,
     version: &'a str,
-) -> (String, &'a str, String) {
+) -> Result<(String, &'a str, String), String> {
     if !release.is_empty() {
-        return (
+        return Ok((
             release.to_owned(),
             release.trim_start_matches('v'),
             String::new(),
-        );
+        ));
     }
     if revision.is_empty() {
-        return (format!("v{version}"), version, String::new());
+        return Err(MISSING_PIN.into());
     }
-    (
+    Ok((
         revision.to_owned(),
         version,
         format!("      source-revision: \"{revision}\"\n"),
-    )
+    ))
 }
 
 /// The dependency line (`path = ...`, `git = ..., tag = ...` or `git = ..., rev = ...`) for the `neoc-module` crate of a
@@ -419,7 +425,7 @@ fn workflow_pin<'a>(
 /// from, so the project follows the checkout; anywhere else, the repository at the release tag this `neoc` was built
 /// for (`NEOC_RELEASE_TAG`, which the release workflow sets), else at the revision it was built from, so a module is
 /// built against the neoc that scaffolded it.
-fn neoc_module_dependency(crate_dir: &Path) -> String {
+fn neoc_module_dependency(crate_dir: &Path, tag: &str, revision: &str) -> Result<String, String> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
@@ -438,13 +444,9 @@ fn neoc_module_dependency(crate_dir: &Path) -> String {
             .components()
             .map(|part| part.as_os_str().to_string_lossy())
             .collect();
-        return format!("path = {:?}", path.join("/"));
+        return Ok(format!("path = {:?}", path.join("/")));
     }
-    git_dependency(
-        env!("CARGO_PKG_REPOSITORY"),
-        env!("NEOC_RELEASE_TAG"),
-        env!("NEOC_GIT_REV"),
-    )
+    git_dependency(env!("CARGO_PKG_REPOSITORY"), tag, revision)
 }
 
 /// The revision of the `neoc-types` package that matches this neoc, and the folder of the project that holds its
@@ -470,14 +472,14 @@ fn types_pin(tag: &str, rev: &str, version: &str) -> (String, String) {
 
 /// The git dependency a build of neoc outside the checkout pins: its release tag (`v0.3.0`, published, so a fresh
 /// scaffold builds), else the commit it was built from (a development build: that commit must be on GitHub for a
-/// fresh scaffold to build), else the repository's default branch.
-fn git_dependency(repository: &str, tag: &str, rev: &str) -> String {
+/// fresh scaffold to build).
+fn git_dependency(repository: &str, tag: &str, rev: &str) -> Result<String, String> {
     if !tag.is_empty() {
-        format!("git = {repository:?}, tag = {tag:?}")
+        Ok(format!("git = {repository:?}, tag = {tag:?}"))
     } else if !rev.is_empty() {
-        format!("git = {repository:?}, rev = {rev:?}")
+        Ok(format!("git = {repository:?}, rev = {rev:?}"))
     } else {
-        format!("git = {repository:?}")
+        Err(MISSING_PIN.into())
     }
 }
 
@@ -633,13 +635,19 @@ mod tests {
     fn the_module_dependency_is_a_relative_path_inside_the_checkout_and_the_pinned_git_revision_outside()
      {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let inside = neoc_module_dependency(&root.join("target/init-tests/not-there-yet/my-crate"));
+        let inside = neoc_module_dependency(
+            &root.join("target/init-tests/not-there-yet/my-crate"),
+            "",
+            "",
+        )
+        .unwrap();
         let path = inside
             .strip_prefix("path = \"")
             .and_then(|rest| rest.strip_suffix('"'))
             .expect(&inside);
         assert_eq!(path, "../../../../crates/neoc-module", "{inside}");
-        let outside = neoc_module_dependency(&std::env::temp_dir().join("a-project"));
+        let outside =
+            neoc_module_dependency(&std::env::temp_dir().join("a-project"), "", "abc123").unwrap();
         assert!(
             outside.starts_with("git = \"") && !outside.contains("path"),
             "{outside}"
@@ -649,38 +657,46 @@ mod tests {
     #[test]
     fn a_release_workflow_uses_the_same_tag_or_immutable_revision_as_its_sdk() {
         assert_eq!(
-            workflow_pin("v1.2.3", "abc", "0.3.0"),
+            workflow_pin("v1.2.3", "abc", "0.3.0").unwrap(),
             ("v1.2.3".into(), "1.2.3", String::new())
         );
         assert_eq!(
-            workflow_pin("", "abc", "0.3.0"),
+            workflow_pin("", "abc", "0.3.0").unwrap(),
             (
                 "abc".into(),
                 "0.3.0",
                 "      source-revision: \"abc\"\n".into()
             )
         );
-        assert_eq!(
-            workflow_pin("", "", "0.3.0"),
-            ("v0.3.0".into(), "0.3.0", String::new())
-        );
+        assert!(workflow_pin("", "", "0.3.0").is_err());
+    }
+
+    #[test]
+    fn missing_provenance_leaves_the_destination_untouched_and_explains_the_fix() {
+        let directory = tempfile::tempdir().unwrap();
+        let dst = directory.path().join("greeting");
+        let args = Init {
+            dir: dst.clone(),
+            kind: Some(Kind::RustLib),
+            name: None,
+        };
+        let diagnostic = run_with_pin(&args, "", "").unwrap_err();
+        assert!(diagnostic.contains("NEOC_GIT_REV"), "{diagnostic}");
+        assert!(!dst.exists());
     }
 
     #[test]
     fn a_release_pins_its_tag_and_a_development_build_its_commit() {
         let repository = "https://github.com/flying-dice/neoc";
         assert_eq!(
-            git_dependency(repository, "v0.3.0", "abc123"),
+            git_dependency(repository, "v0.3.0", "abc123").unwrap(),
             format!("git = {repository:?}, tag = \"v0.3.0\"")
         );
         assert_eq!(
-            git_dependency(repository, "", "abc123"),
+            git_dependency(repository, "", "abc123").unwrap(),
             format!("git = {repository:?}, rev = \"abc123\"")
         );
-        assert_eq!(
-            git_dependency(repository, "", ""),
-            format!("git = {repository:?}")
-        );
+        assert!(git_dependency(repository, "", "").is_err());
     }
 
     #[test]

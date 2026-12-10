@@ -578,6 +578,7 @@ jobs:
           repo, tag, neoc, health = e["GITHUB_REPOSITORY"], e["GITHUB_REF_NAME"], e["NEOC"], e["HEALTH"]
           if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo) or not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
               fail("the repository or tag is not in the shape this publisher accepts")
+          prerelease = "-" in tag
           def gh(*args, check=True):
               done = subprocess.run(["gh", *args], capture_output=True, timeout=600)
               if check and done.returncode != 0:
@@ -602,7 +603,8 @@ jobs:
               drafts = gh("api", f"repos/{repo}/releases?per_page=100", "--paginate", "--jq", ".[] | select(.draft) | .tag_name")
               if tag in drafts.stdout.decode().splitlines():
                   fail(draft_message)
-              gh("release", "create", tag, *local.values(), health, "--verify-tag", "--generate-notes", "--repo", repo,
+              flags = ["--prerelease"] if prerelease else []
+              gh("release", "create", tag, *local.values(), health, *flags, "--verify-tag", "--generate-notes", "--repo", repo,
                  "--notes", f"Built for and checked with neoc {neoc}. Each archive's manifest.json names the module ABI; neoc-health-v1.json lists the packages and the CI snapshot of this commit.")
               print(f"created the release of {tag}")
               sys.exit(0)
@@ -611,6 +613,8 @@ jobs:
               fail(draft_message)
           if release.get("tag_name") != tag:
               fail(f"the release found for {tag} is tagged {release.get('tag_name')!r}")
+          if release.get("prerelease") is not prerelease:
+              fail(f"the existing release's prerelease setting disagrees with {tag}; inspect it on GitHub")
           present = {a["name"]: a for a in release.get("assets", []) if isinstance(a, dict) and isinstance(a.get("name"), str)}
           # An existing neoc-health-v1.json is trusted only when it is the published contract of these packages: uploaded, JSON,
           # bounded, parsing, and equal to this run's on the stable fields (the release run's id and attempt differ on a retry).

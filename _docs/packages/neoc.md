@@ -176,3 +176,5 @@ neoc github publish 0.1.0
 ```
 
 Sharing pushes the committed branch. Omit `--create public` for an existing repository. Use `--create private` for private source sharing. Named installation currently reads public releases. Publishing checks the requested version against `package.version` in `loom.config.luau` and tags the shared revision. To retry an interrupted publish, run the same command at the same commit. Once released, a consumer can run `neoc install OWNER/greeting@v0.1.0` and call `require("@greeting").greet("world")`. [Author workflow](../../crates/neoc/requirements/stories/041-author-a-package.md) · [Publishing evidence](log/2026-12-10-publish-from-a-shared-commit.md)
+
+To offer an early release, set the package version to `0.2.0-beta.1`, commit and share the change, then run `neoc github publish 0.2.0-beta.1`. Testers can install `OWNER/greeting@v0.2.0-beta.1`. Installs without a version keep using GitHub's latest stable release. If you already prepared a draft for that version, inspect it on GitHub before retrying. [Release discovery and retry checks](log/2026-12-10-prerelease-discovery.md)

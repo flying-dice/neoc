@@ -35,10 +35,14 @@ Feature: Author a package
   Scenario: A customer installs a published Luau version from the author's Git revision
     When a Luau author shares, publishes twice and installs from a local GitHub fixture
     Then it exits with status 0
+    And stdout contains `draft and Git refs preserved`
+    And stdout contains `published the beta as a prerelease`
     And stdout contains `hello, customer`
 
-  @ac-3 @ac-6 @slow @unix
+  @ac-3 @ac-6 @ac-035-4 @ac-035-6 @slow @unix
   Scenario: A customer installs and grants the library built from a published native revision
     When a native author shares, publishes twice and installs from a local GitHub fixture
     Then it exits with status 0
+    And stdout contains `draft and Git refs preserved`
+    And stdout contains `detected a changed release after a successful workflow`
     And stdout contains `hello, customer`

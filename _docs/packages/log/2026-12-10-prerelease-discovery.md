@@ -1,0 +1,5 @@
+# Keep prereleases out of stable package discovery
+
+GitHub uses the release's prerelease setting to exclude betas from its latest-release endpoint. A tag such as `v0.2.0-beta.1` needs that setting when the release is created. The author CLI and the native release workflow derive it from the package version. A retry reports an existing release with a conflicting setting and preserves its metadata. [GitHub latest-release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) · [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create)
+
+The author acceptance check publishes a stable Luau package and a beta through the CLI, retries the beta and checks both release records. The native workflow test captures the release creation arguments and checks that a conflicting existing release receives no uploads or edits. [Author acceptance](../../../crates/neoc/tests/author_fixture.py) · [Native release workflow checks](../../../scripts/native-module-release-health.test.py)
