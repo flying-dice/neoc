@@ -5,6 +5,8 @@ use std::{collections::BTreeMap, fs};
 
 #[path = "package_releases.rs"]
 mod fixtures;
+#[path = "package_source.rs"]
+mod source;
 pub(super) use fixtures::Releases;
 use fixtures::{native_archive, native_routes, zip};
 

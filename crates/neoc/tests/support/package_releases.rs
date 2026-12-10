@@ -76,6 +76,10 @@ impl Drop for Releases {
 }
 
 pub(crate) fn zip(files: &[(&str, &str)]) -> Vec<u8> {
+    zip_contents(files)
+}
+
+fn zip_contents(files: &[(&str, impl AsRef<[u8]>)]) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, text) in files {
         writer
@@ -84,7 +88,7 @@ pub(crate) fn zip(files: &[(&str, &str)]) -> Vec<u8> {
                 zip::write::SimpleFileOptions::default(),
             )
             .unwrap();
-        writer.write_all(text.as_bytes()).unwrap();
+        writer.write_all(text.as_ref()).unwrap();
     }
     writer.finish().unwrap().into_inner()
 }
@@ -185,6 +189,28 @@ pub(crate) fn incomplete() -> BTreeMap<String, Vec<u8>> {
     }
     routes
 }
+
+pub(crate) fn undecodable(document: &str) -> BTreeMap<String, Vec<u8>> {
+    match document {
+        "a source manifest" => BTreeMap::from([(
+            "/example/ink/archive/v1.zip".into(),
+            zip_contents(&[("loom.config.luau", [0xff])]),
+        )]),
+        "a native checksum" => {
+            let triple = "x86_64-unknown-linux-gnu";
+            let mut routes = native_routes("colour", triple, Vec::new(), "");
+            let sum = format!(
+                "/example/colour/releases/download/v1.2.3/neoc-colour-1.2.3-{triple}.tar.gz.sha256"
+            );
+            routes.insert(sum, vec![0xff]);
+            routes
+        }
+        _ => panic!("unknown release document: {document}"),
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) const LIMIT_OPEN_FILES: &str = "ulimit -n 4 || exit 2; exec \"$@\"";
 pub(crate) fn damaged_native(defect: &str) -> BTreeMap<String, Vec<u8>> {
     const TRIPLE: &str = "x86_64-unknown-linux-gnu";
     const BASE: &str = "neoc-colour-1.2.3-x86_64-unknown-linux-gnu.tar.gz";

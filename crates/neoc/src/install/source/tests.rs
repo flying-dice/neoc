@@ -203,6 +203,8 @@ fn a_prebuilt_dependency_is_installed_at_its_loom_name_with_the_native_library_e
         let (_server, host) =
             release_host(fixtures::native_routes(name, triple, archive, &checksum));
         let repo = format!("example/{name}");
+        let direct = host.download(&repo, Some("v1.2.3"), None, target).unwrap();
+        assert_eq!(direct.name, name);
         let pkg = host
             .download(&repo, Some("v1.2.3"), Some("drawing"), target)
             .unwrap();
@@ -265,6 +267,13 @@ fn loom_keeps_literal_revisions_and_distinguishes_a_local_alias_from_the_package
         name = 'colour', source = 'https://github.com/team/colour.git/', rev = '1.2.3', sourceKind = 'github'
     }}}}";
     let deps = project_dependencies(manifest).unwrap();
+    let error = project_dependencies("return { package = {version = '1.0.0'} }")
+        .err()
+        .unwrap();
+    assert!(
+        error.contains("loom.config.luau") && error.contains("missing field"),
+        "{error}"
+    );
     let [dep] = deps.as_slice() else {
         panic!("expected one declared dependency")
     };
@@ -421,6 +430,80 @@ fn interrupted_archive_transfers_identify_the_download_to_retry() {
         .err()
         .unwrap();
     assert!(error.contains(&path), "{error}");
+    drop(server);
+    let error = github
+        .download("example/ink", None, None, Target::LinuxX64)
+        .err()
+        .unwrap();
+    assert!(
+        error.contains("/repos/example/ink/releases/latest"),
+        "{error}"
+    );
+}
+
+#[test]
+fn package_manifests_and_checksum_files_must_be_utf8() {
+    for (document, repo, rev) in [
+        ("a source manifest", "example/ink", "v1"),
+        ("a native checksum", "example/colour", "v1.2.3"),
+    ] {
+        let (_server, host) = release_host(fixtures::undecodable(document));
+        let error = host
+            .download(repo, Some(rev), None, Target::LinuxX64)
+            .err()
+            .unwrap();
+        assert!(error.contains("utf-8"), "{document}: {error}");
+    }
+}
+
+#[test]
+fn report_client_setup_or_request_construction_failures_before_network_io() {
+    use std::{env, process::Command};
+    const MODE: &str = "NEOC_UNIT_CLIENT_FAILURE";
+    if let Ok(mode) = env::var(MODE) {
+        let error = if mode == "request" {
+            Github::new()
+                .unwrap()
+                .download("example/ink", None, None, Target::LinuxX64)
+                .err()
+                .unwrap()
+        } else {
+            Github::new().err().unwrap()
+        };
+        assert!(error.contains("builder error"), "{error}");
+        return;
+    }
+    for mode in [
+        "request",
+        #[cfg(target_os = "linux")]
+        "client",
+    ] {
+        let exe = env::current_exe().unwrap();
+        let mut child = Command::new(&exe);
+        #[cfg(target_os = "linux")]
+        if mode == "client" {
+            child = Command::new("/bin/sh");
+            child
+                .args(["-c", fixtures::LIMIT_OPEN_FILES, "sh"])
+                .arg(exe);
+        }
+        let output = child
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env(MODE, mode)
+            .env_remove("NEOC_GITHUB_API_URL")
+            .env("GH_TOKEN", "fixture\nonly")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{mode}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 #[test]
