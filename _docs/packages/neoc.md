@@ -28,7 +28,7 @@ For repeated installs, set `GH_TOKEN` or `GITHUB_TOKEN` to use GitHub's authenti
 
 ### Windows x86-64
 
-The published v0.3.3 `neoc-x86_64-pc-windows-gnu.exe` requires MinGW's `libstdc++-6.dll` and fails to start on a stock Windows installation. For a stock-machine install, use a release whose Windows build passes the PE import check and whose `smoke:windows-x86_64` job runs the staged executable. The corrected linkage passed a release dry run. The v0.4.0-alpha.1 build passed its import audit, but its Windows test launcher failed before publication. [Windows release evidence](log/2026-12-10-windows-release-runtime.md)
+On stock Windows x86-64, download `neoc-x86_64-pc-windows-gnu.exe` and `SHA256SUMS` from the explicitly selected `v0.4.0-alpha.2` prerelease. From the download directory, run `Get-FileHash -Algorithm SHA256 .\neoc-x86_64-pc-windows-gnu.exe` and compare the result with the entry for this executable in `SHA256SUMS`. This build runs pure-Luau packages with only Windows system directories on PATH. The stable v0.3.3 download still requires MinGW's `libstdc++-6.dll`. [Alpha.2 release](https://github.com/flying-dice/neoc/releases/tag/v0.4.0-alpha.2) · [Published binary checks](log/2026-12-10-alpha2-published-platforms.md)
 
 ## Installation with Lute
 
