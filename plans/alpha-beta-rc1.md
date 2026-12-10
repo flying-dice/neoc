@@ -45,6 +45,15 @@ Start A1, A2 and A5 in parallel. A3 uses the package workflow from A2. A4 and A5
 
 **Alpha exit.** Reproduce A1–A7 on a second clean instance using versioned inputs, without the existing database or local deployment copies. Save the commands, versions, grants, digests and per-app outcomes. Freeze the capability list before starting Beta. For the paired upstream suite, the three accepted neoc case exceptions are `LuauTypeofModuleSuite.typeofModuleReturnsTable`, `LuauTypeofModuleSuite.typeofModuleReturnsTypepackWithMultipleValues` and `LuauTypeofModuleSuite.typeofModuleReturnsTypepackWithVariadicTail`. The reference runtime should pass all cases. The hosted Windows runner passed the symlink case ([Windows job](https://github.com/flying-dice/neoc/actions/runs/48184900312/job/147898112647)). [Exceptions](../scripts/lute-tests.gaps.json)
 
+## Improvement sprint before Beta
+
+The sprint keeps the Alpha capability list frozen. It covers failures in the workflows Beta will expose for installing dependencies, publishing packages and operating the desktop. [Package requirements and acceptance evidence](package-management-and-creation.md#implementation-evidence)
+
+- Exercise two installers updating the same app and a rollback to the expected revision. The node must preserve the active revision and grants on a conflict. [CLI and node spec](../spec/neocloud/test_041_install_by_name.luau)
+- Install an existing Loom pin and a transitive native dependency, retry after a failed install, and exercise publication retries and prereleases. [Package install scenarios](../crates/neoc/features/040-install-a-package-by-name.feature) · [Package author scenarios](../crates/neoc/features/041-author-a-package.feature)
+- Repeat the frozen desktop workload on two fresh databases. The Windows service probe must observe an installed service that is actually stopped and verify its state again after restart. [Desktop check](../spec/neocloud/alpha-desktop/README.md)
+- Validate the acceptance inventory in CI. Record criteria exercised in separate suites, release-only checks and deferred behavior explicitly. [Inventory](../crates/neocloud/benchmarks/features/README.md)
+
 ## Beta — redesign and improve the UIs
 
 - [ ] **Capture the starting screens and tasks.** Take screenshots of the desktop, each app’s main workflow and the operator console at desktop and phone widths. Walk the Alpha tasks in the browser. Record concrete problems with navigation, layout, legibility and feedback and use them to prioritize the redesign.
