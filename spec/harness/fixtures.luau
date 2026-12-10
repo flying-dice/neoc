@@ -11,7 +11,7 @@
 --   t.multi_library    a C native module with several luaopen_ entries (skips without a C compiler)
 --   t.panic_library    the fixture crate with a `boom()` that panics
 --   t.example_libs     the Rust examples' libraries, { library -> path }
---   t.neoc_abi         the ABI string this neoc expects, read from the binary itself
+--   t.neoc_abi         the ABI string reported by this neoc's module command
 --   t.checkout_dir     a scratch folder inside this checkout (spec/.scratch/<test>), removed afterwards
 --
 -- Session fixtures are made on first use and shared by every test of the run.
@@ -79,7 +79,9 @@ local ctorLibrary = spec.session(function()
 end)
 
 local neocAbi = spec.session(function()
-	return native.abiString(neocBinary())
+	local result = proc.run({ neocBin(), "module", "abi" }, { cwd = sessionDir("neoc-abi") })
+	assert(result.code == 0, result.stderr)
+	return (string.gsub(result.stdout, "%s+$", ""))
 end)
 
 local multiLibrary = spec.session(function()
