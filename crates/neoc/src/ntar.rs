@@ -256,7 +256,7 @@ fn gather(
 }
 
 /// Converts Luau's quoted JSON strings, comments and trailing commas to standard JSON.
-pub(crate) fn relaxed_json(text: &str) -> String {
+fn relaxed_json(text: &str) -> String {
     let (mut out, mut chars) = (String::with_capacity(text.len()), text.chars().peekable());
     let mut quote = None;
     while let Some(c) = chars.next() {
@@ -362,6 +362,20 @@ fn inside(path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// Identify the JSON form after removing comments, including comments before the opening brace.
+pub(crate) fn json_settings(file: &str, source: &str) -> Result<Option<serde_json::Value>, String> {
+    if file != ".luaurc" {
+        return Ok(None);
+    }
+    let json = relaxed_json(source);
+    if !json.trim_start().starts_with('{') {
+        return Ok(None);
+    }
+    serde_json::from_str(&json)
+        .map(Some)
+        .map_err(|e| format!("{file} is not valid JSON: {e}"))
+}
+
 /// The aliases of the app's `.luaurc` each lead to something the app carries.
 fn check_aliases(
     files: &BTreeMap<String, Vec<u8>>,
@@ -371,11 +385,9 @@ fn check_aliases(
         return Ok(());
     };
     let text = String::from_utf8_lossy(text);
-    let rc: serde_json::Value = if text.trim_start().starts_with('{') {
-        serde_json::from_str(&relaxed_json(&text))
-            .map_err(|e| format!(".luaurc is not valid JSON: {e}"))?
-    } else {
-        crate::install::luau_settings(&text, ".luaurc")?
+    let rc = match json_settings(".luaurc", &text)? {
+        Some(json) => json,
+        None => crate::install::luau_settings(&text, ".luaurc")?,
     };
     let Some(aliases) = rc.get("aliases").and_then(serde_json::Value::as_object) else {
         return Ok(());

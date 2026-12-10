@@ -14,6 +14,8 @@ The short names `FlipbookBatteries` and `hyper` select FlipbookBatteries v0.9.0 
 
 When a project already uses `.config.luau` for its Luau settings, installation adds the new aliases to that active configuration so its existing aliases continue to resolve.
 
+For JSON `.luaurc` files, put the opening `{` and first double-quoted key before any comment so `neoc run` recognizes JSON. `neoc build` accepts leading `//` and `/* … */` comments and carries the original file bytes. When `neoc install` adds aliases to such a file, it writes JSON that `neoc run` can read.
+
 `neoc install` also fetches missing dependencies already declared in the project manifest. In a fresh `neoc init --kind app` project this includes the matching editor definitions. Release tags contain just the definitions. For development commits, the installer keeps their `tooling/neoc-types/types/` subtree at the paths your editor expects.
 
 ## Installation with Lute

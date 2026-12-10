@@ -64,6 +64,39 @@ Feature: Install a package by name
     Then it exits with status 1
     And stderr says `native modules are not supported on Windows`
 
+  @ac-1 @ac-3
+  Scenario Outline: Seal and install with an existing JSON alias file starting with a comment
+    Given the paint release depends on pigment under the alias batteries
+    And a file `main.luau` containing:
+      """
+      print(require("@local-code") .. " " .. require("@paint"))
+      """
+    And a file `local-code.luau` containing:
+      """
+      return "original"
+      """
+    When I run neoc install example/paint
+    Then it exits with status 0
+    Given a file `.luaurc` containing:
+      """
+      <comment>
+      { "aliases": { "local-code": "./local-code" } }
+      """
+    And I record the file `.luaurc`
+    When I run neoc build
+    Then it exits with status 0
+    And the file `.luaurc` matches its recorded bytes
+    When I run neoc install example/paint
+    Then it exits with status 0
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `original ultramarine`
+
+    Examples:
+      | comment               |
+      | // Project aliases    |
+      | /* Project aliases */ |
+
   @ac-3 @ac-5
   Scenario: Keep computed aliases and run the installed dependency offline, including from its sealed archive
     Given the paint release depends on pigment under the alias batteries

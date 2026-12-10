@@ -1,6 +1,6 @@
 //! Commit verified package directories and configuration under a project-local installer lock.
 use super::Resolution;
-use crate::{manifest, ntar::relaxed_json};
+use crate::{manifest, ntar::json_settings};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File, OpenOptions},
@@ -97,11 +97,9 @@ pub(crate) fn luau_settings(source: &str, file: &str) -> Result<Value, String> {
 
 fn aliases(file: &str, old: Option<&str>, r: &Resolution) -> Result<String, String> {
     let original = old.unwrap_or("{}");
-    let luau = file == ".config.luau" || !original.trim_start().starts_with('{');
-    let mut rc: Value = if luau {
-        luau_settings(original, file)?
-    } else {
-        serde_json::from_str(&relaxed_json(original)).map_err(|e| format!("{file}: {e}"))?
+    let (mut rc, luau) = match json_settings(file, original)? {
+        Some(json) => (json, false),
+        None => (luau_settings(original, file)?, true),
     };
     let map = rc
         .as_object_mut()
