@@ -24,7 +24,7 @@ The accepted controls use RapidJSON for selective projection, PGMQ for the Postg
 | Single scheduled callback | `ngx.timer.at`, with the same UTC minute and shared PostgreSQL timestamp | Both invoke one callback at a given UTC minute and leave one committed row. The OpenResty fixture schedules the minute directly. NeoCloud interprets a manifest cron expression and claims the occurrence across nodes. [OpenResty timer API](https://github.com/openresty/lua-nginx-module#ngxtimerat) |
 | Ten warm apps | Dedicated LuaJIT worker pools, NGINX ingress, bundled `resty.sha256` for CPU and `lua-resty-http` for delayed I/O | Both check the hash or delayed upstream response and measure the effect on foreground requests. Process isolation and the ingress proxy hop differ from NeoCloud's in-process VM pools. [SHA-256 API](https://github.com/openresty/lua-resty-string/blob/master/lib/resty/sha256.lua) · [Fixture](../../crates/neocloud/benchmarks/openresty/neighbors/README.md) |
 
-The feature inventory maps each timed subset to product acceptance criteria and identifies the remaining checks. [Story coverage](../../crates/neocloud/benchmarks/features/references/coverage.csv) · [Comparison definitions](../../crates/neocloud/benchmarks/features/features.json)
+The CI lint job publishes an up-to-date `feature-inventory` artifact. Its CSV lists the collected scenarios for each criterion and links the repository evidence for checks performed elsewhere. The committed timing snapshot belongs to its recorded calibration. [Inventory and validation](../../crates/neocloud/benchmarks/features/README.md) · [Timing snapshot](../../crates/neocloud/benchmarks/features/references/coverage.csv)
 
 ## Four-app HTTP service
 
