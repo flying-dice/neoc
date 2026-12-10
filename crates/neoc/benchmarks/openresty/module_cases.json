@@ -1454,6 +1454,24 @@
         "limits": "Checks an unfired shutdown flag once on a running worker. OpenResty exposes the NGINX worker's exiting state directly, while neoc polls a previously acquired shutdown signal. Acquisition, shutdown delivery, and host permissions are outside the workload.",
         "timed": true
       }
+    },
+    {
+      "id": "@neoc/yaml/encode-sorted-config",
+      "module": "@neoc/yaml",
+      "neoc": {
+        "fixture": "../modules/cases/lib-yaml.luau",
+        "case": "encode-sorted-config",
+        "grants": []
+      },
+      "comparator": {
+        "provider": "LYAML 6.2.10",
+        "api": "lyaml.dump",
+        "source": "https://github.com/gvvaughan/lyaml/blob/v6.2.10/lib/lyaml/init.lua",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Encodes a configuration mapping and checks its sorted keys and exact bytes. LYAML traverses mappings with pairs and does not guarantee sorted keys.",
+        "timed": false
+      }
     }
   ],
   "gaps": []
