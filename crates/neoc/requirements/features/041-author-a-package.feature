@@ -2,5 +2,6 @@
 
 Feature: Author a package
   As a package author
-  I want neoc init to ask whether my package is Luau or native, then generate the Rust Cargo project for a native one, with a public template that follows the documented native module contract
-  So that I can build and release a package that others install by name
+  I want to start a Luau or Rust/Cargo package with neoc init, with a public template for external native packages,
+  then use neoc github commands to share the source and publish an installable version
+  So that I can release a package others install by name using the same package format across hosts
