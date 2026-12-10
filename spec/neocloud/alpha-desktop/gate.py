@@ -681,8 +681,6 @@ class Instance:
             else:
                 self.row("services", "systemd-status", "fail", f"{type(e).__name__}: {e}")
 
-    SCM_NAMES = ("EventLog", "wuauserv", "a7-no-such-service")
-
     def scm_status(self, label):
         """Services through the app, from the Windows SCM: every record equals an independent sc.exe read taken now."""
         st = self.state["host"]
@@ -691,16 +689,17 @@ class Instance:
         expect(s == 200 and b.get("manager") == {"kind": "windows-scm", "available": True, "reason": None},
                f"{label}: Services answers from the Windows SCM", [s, b])
         recs = {u["unit"]: u for u in b["services"]}
-        expect(sorted(recs) == sorted(self.SCM_NAMES), f"{label}: one record per approved name", sorted(recs))
+        stopped = run.scm_stopped
+        expect(sorted(recs) == sorted(("EventLog", stopped, "a7-no-such-service")), f"{label}: one record per approved name", sorted(recs))
         out = []
-        for name in ("EventLog", "wuauserv"):
+        for name in ("EventLog", stopped):
             ind, u = H.sc_read(name), recs[name]
             expect(ind and u["ok"] and (u["active"], u["sub"]) == H.SC_STATES[ind["state"]]
                    and u["enabled"] == H.SC_START[ind["start"]] and u["main_pid"] == ind["pid"],
                    f"{label}: {name} equals the independent sc.exe read", [u, ind])
             out.append(f"{name} {u['active']}/{u['sub']} start {u['enabled']} pid {u['main_pid']} (sc.exe state {ind['state']} pid {ind['pid']})")
         expect(recs["EventLog"]["sub"] == "running" and recs["EventLog"]["main_pid"] > 0, f"{label}: EventLog is running", recs["EventLog"])
-        expect(recs["wuauserv"]["sub"] == "stopped", f"{label}: wuauserv is stopped", recs["wuauserv"])
+        expect(recs[stopped]["sub"] == "stopped", f"{label}: {stopped} is stopped", recs[stopped])
         missing = recs["a7-no-such-service"]
         expect(missing["ok"] is False and missing["load"] == "not-found", f"{label}: the missing name is its own failure", missing)
         s, other = run.req("services", "GET", "/api/services/Dnscache")

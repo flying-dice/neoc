@@ -43,6 +43,8 @@ Exit 0: every planned row passed in every instance and the instances agree on ar
 outcomes. Exit 1: a row failed or errored, or the instances differ. Exit 2: nothing failed but at least one row is blocked.
 A port that another process holds is waited for (`--port-wait`) and then refused, never taken over.
 
+The Windows service check selects an installed, stopped service from a short list by querying the Service Control Manager before granting the fixture access. It checks that service alongside EventLog and a missing name, and reads the same three names again after restart. If the host supplies no stopped control, the report records the operation as blocked.
+
 ## Limits that are the gate's own
 
 - The credential scan covers what the node and the providers return and log, not the node's Postgres files.

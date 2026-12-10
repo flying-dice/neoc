@@ -234,6 +234,16 @@ def sc_read(name):
     return {"state": state, "pid": pid, "start": start}
 
 
+def stopped_scm_service():
+    """Choose a real stopped control without changing the host's services."""
+    candidates = ("RemoteRegistry", "RetailDemo", "Fax", "wuauserv")
+    for name in candidates:
+        status = sc_read(name)
+        if status and status["state"] == 1:
+            return name
+    raise Blocked("no installed, stopped SCM control among " + ", ".join(candidates))
+
+
 def alive(pid):
     try:
         raw = open(f"/proc/{pid}/stat", "rb").read().decode()
@@ -816,30 +826,33 @@ class Run:
     def services_scm(self):
         """Approved service status from the Windows Service Control Manager of this machine, through a scoped, read-only
         provider (WSL interop, `Get-CimInstance Win32_Service`), compared with an independent `sc.exe` read, before and after."""
-        sc = Provider(self.scratch, "scm", services={"manager": "windows-scm", "allow": ["EventLog", "wuauserv", "a7-no-such-service"]}, fixtures=[])
+        try:
+            stopped = stopped_scm_service()
+            names = {n: sc_read(n) for n in ("EventLog", stopped, "a7-no-such-service")}
+        except (OSError, AttributeError, subprocess.TimeoutExpired) as e:
+            raise Blocked(f"Windows interop is not usable from this WSL ({type(e).__name__}: {e})")
+        expect(names["EventLog"] and names[stopped] and names["a7-no-such-service"] is None,
+               "the independent read finds the real services and not the fake", names)
+        self.scm_stopped = stopped
+        sc = Provider(self.scratch, "scm", services={"manager": "windows-scm", "allow": list(names)}, fixtures=[])
         self.extra_providers.append(sc)
         self.logs.append(sc.log_path)
         self.secrets_seen.append(sc.token)
-        try:
-            names = {n: sc_read(n) for n in ("EventLog", "wuauserv", "a7-no-such-service")}
-        except (OSError, AttributeError, subprocess.TimeoutExpired) as e:
-            raise Blocked(f"Windows interop is not usable from this WSL ({type(e).__name__}: {e})")
-        expect(names["EventLog"] and names["wuauserv"] and names["a7-no-such-service"] is None, "the independent read finds the real services and not the fake", names)
         self.configure("services", sc.url, sc.token, lambda s, b: s == 200 and b.get("manager", {}).get("kind") == "windows-scm", "scm")
         try:
             out = []
             s, b = self.req("services", "GET", "/api/services")
             expect(s == 200 and b["manager"] == {"kind": "windows-scm", "available": True, "reason": None}, "SCM manager answers", [s, b])
             recs = {u["unit"]: u for u in b["services"]}
-            expect(sorted(recs) == sorted(["EventLog", "wuauserv", "a7-no-such-service"]), "one record per approved name, failures included", sorted(recs))
-            for name in ("EventLog", "wuauserv"):
+            expect(sorted(recs) == sorted(names), "one record per approved name, failures included", sorted(recs))
+            for name in ("EventLog", stopped):
                 u, ind = recs[name], names[name]
                 self.check_unit_record(u, True)
                 expect((u["active"], u["sub"]) == SC_STATES[ind["state"]], f"{name}: active/sub equal the independent sc.exe state {ind['state']}", [u, ind])
                 expect(u["enabled"] == SC_START[ind["start"]] and u["main_pid"] == ind["pid"], f"{name}: start mode and PID equal sc.exe", [u, ind])
                 out.append(f"{name}: {u['load']}/{u['active']}/{u['sub']}, start {u['enabled']}, pid {u['main_pid']} (sc.exe: state {ind['state']}, pid {ind['pid']})")
             expect(recs["EventLog"]["sub"] == "running" and recs["EventLog"]["main_pid"] > 0, "EventLog is running with a real PID", recs["EventLog"])
-            expect(recs["wuauserv"]["sub"] == "stopped", "wuauserv is stopped (a real stopped service, not an absent one)", recs["wuauserv"])
+            expect(recs[stopped]["sub"] == "stopped", f"{stopped} is an installed, stopped service", recs[stopped])
             missing = recs["a7-no-such-service"]
             self.check_unit_record(missing, False)
             expect(missing["load"] == "not-found" and b["failed"] == 1, "the missing name is its own failure; the others still answer", [missing, b["failed"]])
@@ -850,7 +863,7 @@ class Run:
             expect(s == 200 and one["ok"] is False and one["load"] == "not-found", "single-unit failure is exposed", [s, one])
             s, b2 = self.req("services", "GET", "/api/services/Dnscache")
             expect(s == 403 and b2["error"] == "service-not-approved", "an unapproved real service name is refused", [s, b2])
-            for method, path in (("POST", "/api/services/EventLog/stop"), ("POST", "/api/services/wuauserv/start"), ("PUT", "/api/services/wuauserv"), ("DELETE", "/api/services/EventLog")):
+            for method, path in (("POST", "/api/services/EventLog/stop"), ("POST", f"/api/services/{stopped}/start"), ("PUT", f"/api/services/{stopped}"), ("DELETE", "/api/services/EventLog")):
                 s, b3 = self.req("services", method, path, {} if method != "DELETE" else None)
                 expect(s == 404, f"{method} {path} does not exist", [s, b3])
             out.append("GET one real unit 200; one missing unit 200 ok=false; Dnscache (a real service, not approved) 403; start/stop/put/delete 404")
