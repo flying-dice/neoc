@@ -68,10 +68,12 @@ struct Resolution {
 }
 
 impl Resolution {
-    fn resolve(dir: &Path, project: &Path, name: &str, target: Target) -> Result<Self, String> {
-        let (repo, rev) = source::requested(name)?;
-        let github = Github::new()?;
-        let first = github.download(&repo, rev.as_deref(), None, target)?;
+    fn resolve(
+        dir: &Path,
+        project: &Path,
+        first: source::Download,
+        mut download: impl FnMut(&source::Child) -> Result<source::Download, String>,
+    ) -> Result<Self, String> {
         let mut resolved = Self {
             root: first.name.clone(),
             source: first.source.clone(),
@@ -106,22 +108,17 @@ impl Resolution {
                 return Err("the dependency graph exceeds the package limits".into());
             }
             store(&dir.join(&folder), &d.files)?;
-            fetched.insert((d.source, d.name), location);
+            fetched.insert(d.source.package_key(&d.name), location);
             resolved.folders.push(folder);
             pending.extend(d.children);
             while let Some(child) = pending.pop_front() {
-                let key = (child.source.clone(), child.name.clone());
+                let key = child.source.package_key(&child.name);
                 if let Some(location) = fetched.get(&key) {
                     add_alias(&mut resolved.aliases, &child.alias, location)?;
                     continue;
                 }
-                let download = github.download(
-                    &child.source.repo,
-                    Some(&child.source.rev),
-                    Some(&child.name),
-                    target,
-                )?;
-                next = Some((child.alias, download));
+                let package = download(&child)?;
+                next = Some((child.alias, package));
                 break;
             }
         }
@@ -159,7 +156,17 @@ pub fn run(args: &Install) -> Result<String, String> {
         .prefix(".neoc-install-")
         .tempdir_in(&root)
         .map_err(|e| e.to_string())?;
-    let result = Resolution::resolve(staging.path(), &root, &args.name, target)?;
+    let (repo, rev) = source::requested(&args.name)?;
+    let github = Github::new()?;
+    let first = github.download(&repo, rev.as_deref(), None, target)?;
+    let result = Resolution::resolve(staging.path(), &root, first, |child| {
+        github.download(
+            &child.source.repo,
+            Some(&child.source.rev),
+            Some(&child.name),
+            target,
+        )
+    })?;
     project::commit(&root, staging.path(), &result)?;
     let name = if result.aliases.contains_key(&result.root) {
         format!("@{}", result.root)

@@ -131,10 +131,47 @@ fn a_failed_second_move_restores_the_first_staged_package() {
     let error = project::commit(root.path(), staged.path(), &packages).unwrap_err();
     assert!(error.contains("missing@v2"));
     assert!(staged.path().join(FOLDER).join("src/init.luau").is_file());
-    assert!(!root.path().join("Packages").join(FOLDER).exists());
+    assert!(!root.path().join("Packages").exists());
     assert_eq!(
         fs::read_to_string(root.path().join("loom.config.luau")).unwrap(),
         PROJECT
     );
     assert!(!root.path().join(".luaurc").exists());
+}
+
+#[test]
+fn a_preexisting_packages_directory_survives_rollback() {
+    let root = tempfile::tempdir().unwrap();
+    let staged = tempfile::tempdir().unwrap();
+    let packages = root.path().join("Packages");
+    fs::create_dir(&packages).unwrap();
+    let mut graph = resolution();
+    graph.folders.push("missing@v2".into());
+    stage_package(staged.path());
+    assert!(project::commit(root.path(), staged.path(), &graph).is_err());
+    assert_eq!(fs::read_dir(packages).unwrap().count(), 0);
+    assert!(staged.path().join(FOLDER).is_dir());
+}
+
+#[test]
+fn shared_pins_reuse_the_staged_root_and_keep_the_authors_repository_spelling() {
+    let project = tempfile::tempdir().unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    let original = "return {package={name='app', dependencies={colour={sourceKind='github',source='https://github.com/Team/Colour.git/',rev='v1'}}}}";
+    fs::write(project.path().join("loom.config.luau"), original).unwrap();
+    let package = source::Download {
+        name: "colour".into(),
+        source: resolution().source,
+        files: BTreeMap::from([("init.luau".into(), b"return true".to_vec())]),
+        entry: String::new(),
+        children: Vec::new(),
+    };
+    let resolved = Resolution::resolve(stage.path(), project.path(), package, |_| {
+        Err("unexpected second download of the same package".into())
+    })
+    .unwrap();
+    project::commit(project.path(), stage.path(), &resolved).unwrap();
+    let manifest = fs::read_to_string(project.path().join("loom.config.luau")).unwrap();
+    assert!(manifest.contains(original));
+    assert_eq!(resolved.folders, [FOLDER]);
 }

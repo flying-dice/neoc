@@ -54,7 +54,10 @@ fn loom(old: Option<&str>, root: &Path, r: &Resolution) -> Result<String, String
             .as_object()
             .ok_or("package.dependencies must be a table")?;
         if let Some(existing) = deps.get(name) {
-            if existing["source"] != url
+            if !existing["source"]
+                .as_str()
+                .and_then(super::source::repository_from_url)
+                .is_some_and(|repo| repo.eq_ignore_ascii_case(&r.source.repo))
                 || existing["rev"] != rev.as_str()
                 || existing["sourceKind"] != "github"
                 || existing.get("name").is_some_and(|n| n != name)
@@ -243,7 +246,11 @@ pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), St
         };
         moves.push((new, root.join(file), backup));
     }
-    fs::create_dir_all(&packages).map_err(|e| e.to_string())?;
+    let created_packages = match fs::create_dir(&packages) {
+        Ok(()) => true,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => false,
+        Err(e) => return Err(e.to_string()),
+    };
     let mut committed: Vec<(PathBuf, PathBuf, Option<PathBuf>)> = Vec::new();
     for (from, to, backup) in moves {
         if let Err(e) = fs::rename(&from, &to) {
@@ -253,6 +260,10 @@ pub(super) fn commit(root: &Path, stage: &Path, r: &Resolution) -> Result<(), St
                     None => fs::rename(&to, from),
                 }
                 .map_err(|undo| format!("{e}; restoring {}: {undo}", to.display()))?;
+            }
+            if created_packages {
+                fs::remove_dir(&packages)
+                    .map_err(|undo| format!("{e}; removing {}: {undo}", packages.display()))?;
             }
             return Err(format!("{}: {e}", to.display()));
         }

@@ -22,6 +22,24 @@ pub(super) struct Source {
     pub rev: String,
 }
 
+impl Source {
+    // GitHub repository names are case-insensitive. Loom package names and pinned refs are literal.
+    pub(super) fn package_key(&self, name: &str) -> (String, String, String) {
+        (
+            self.repo.to_ascii_lowercase(),
+            self.rev.clone(),
+            name.to_owned(),
+        )
+    }
+}
+
+pub(super) fn repository_from_url(url: &str) -> Option<&str> {
+    let repo = url
+        .strip_prefix("https://github.com/")?
+        .trim_end_matches('/');
+    Some(repo.strip_suffix(".git").unwrap_or(repo))
+}
+
 fn repository(value: &str) -> Result<String, String> {
     let (owner, repo) = value
         .split_once('/')
@@ -433,11 +451,9 @@ fn children(name: &str, dependencies: BTreeMap<String, Dependency>) -> Result<Ve
                 spec.kind
             ));
         }
-        let url = spec
-            .source
-            .strip_prefix("https://github.com/")
+        let url = repository_from_url(&spec.source)
             .ok_or_else(|| format!("{name}: dependency {alias} needs a public GitHub source"))?;
-        let repo = repository(url.trim_end_matches('/').trim_end_matches(".git"))?;
+        let repo = repository(url)?;
         component(&alias)?;
         component(&spec.rev)?;
         let installed = spec.name.unwrap_or_else(|| alias.clone());

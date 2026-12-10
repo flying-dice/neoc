@@ -1,91 +1,16 @@
 //! Published release fixtures for story 040. Each product operation uses the feature runner's CLI.
 use super::Cli;
 use cucumber::{given, then, when};
-use std::{
-    collections::BTreeMap,
-    fs,
-    io::{BufRead, BufReader, Cursor, Write},
-    net::{TcpListener, TcpStream},
-    thread::JoinHandle,
-};
+use std::{collections::BTreeMap, fs};
 
-#[derive(Debug)]
-pub(super) struct Releases {
-    address: String,
-    server: Option<JoinHandle<()>>,
-}
-
-impl Releases {
-    fn new(routes: BTreeMap<String, Vec<u8>>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = listener.local_addr().unwrap().to_string();
-        let server = std::thread::spawn(move || {
-            for socket in listener.incoming() {
-                let mut socket = socket.unwrap();
-                let mut reader = BufReader::new(socket.try_clone().unwrap());
-                let mut first = String::new();
-                reader.read_line(&mut first).unwrap();
-                let Some(path) = first.split_whitespace().nth(1) else {
-                    break;
-                };
-                let mut credential = false;
-                for line in reader.lines() {
-                    let header = line.unwrap();
-                    if header.is_empty() {
-                        break;
-                    }
-                    credential |= header
-                        .split_once(':')
-                        .is_some_and(|(key, _)| key.eq_ignore_ascii_case("authorization"));
-                }
-                let body = routes.get(path);
-                let status = if credential {
-                    "403 Forbidden"
-                } else if body.is_some() {
-                    "200 OK"
-                } else {
-                    "404 Not Found"
-                };
-                let body = body.map_or(&[][..], Vec::as_slice);
-                write!(
-                    socket,
-                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                )
-                .unwrap();
-                socket.write_all(body).unwrap();
-            }
-        });
-        Self {
-            address,
-            server: Some(server),
-        }
-    }
-}
-impl Drop for Releases {
-    fn drop(&mut self) {
-        drop(TcpStream::connect(&self.address).unwrap());
-        self.server.take().unwrap().join().unwrap();
-    }
-}
-
-fn zip(files: &[(&str, &str)]) -> Vec<u8> {
-    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, text) in files {
-        writer
-            .start_file(
-                format!("published/{name}"),
-                zip::write::SimpleFileOptions::default(),
-            )
-            .unwrap();
-        writer.write_all(text.as_bytes()).unwrap();
-    }
-    writer.finish().unwrap().into_inner()
-}
+#[path = "package_releases.rs"]
+mod fixtures;
+pub(super) use fixtures::Releases;
+use fixtures::{native_archive, native_routes, zip};
 
 fn serve(cli: &mut Cli, routes: BTreeMap<String, Vec<u8>>) {
     let server = Releases::new(routes);
-    let url = format!("http://{}", server.address);
+    let url = server.url();
     cli.env.push(("NEOC_GITHUB_API_URL".into(), url.clone()));
     cli.env.push(("NEOC_GITHUB_URL".into(), url));
     cli.env.push((
@@ -119,6 +44,15 @@ fn matches_record(cli: &mut Cli, file: String) {
     );
 }
 
+#[cfg(windows)]
+#[given(regex = r"^the alias file is (read-only|writable)$")]
+fn alias_permissions(cli: &mut Cli, access: String) {
+    let path = cli.work().join(".luaurc");
+    let mut permissions = fs::metadata(&path).unwrap().permissions();
+    permissions.set_readonly(access == "read-only");
+    fs::set_permissions(path, permissions).unwrap();
+}
+
 #[given("the paint release depends on pigment under the alias batteries")]
 fn paint_release(cli: &mut Cli) {
     let upstream = r#"return {package={name="paint", dependencies={batteries={rev="one",name="pigment",sourceKind="github",source="https://github.com/example/pigment"}}}}"#;
@@ -142,6 +76,11 @@ fn paint_release(cli: &mut Cli) {
             ),
         ]),
     );
+}
+
+#[given("the package host has incomplete releases")]
+fn incomplete_releases(cli: &mut Cli) {
+    serve(cli, fixtures::incomplete());
 }
 
 #[when("I execute the sealed app from dist")]
@@ -240,24 +179,7 @@ fn wrong_entry() -> Vec<u8> {
         Some(neoc_abi::ABI),
         &["neoc_module_abi", "luaopen_wrong"],
     );
-    let manifest = serde_json::json!({"name":"colour","version":"1.2.3","target":"x86_64-unknown-linux-gnu","abi":neoc_abi::ABI,"library":"neoc-colour.so","types":"types/colour.d.luau"});
-    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
-        Vec::new(),
-        flate2::Compression::fast(),
-    ));
-    for (path, data) in [
-        ("neoc-colour.so", module),
-        ("manifest.json", manifest.to_string().into_bytes()),
-        ("types/colour.d.luau", b"return {}".to_vec()),
-    ] {
-        let mut header = tar::Header::new_gnu();
-        header.set_size(data.len() as u64);
-        header.set_mode(0o644);
-        header.set_cksum();
-        tar.append_data(&mut header, path, data.as_slice()).unwrap();
-    }
-
-    tar.into_inner().unwrap().finish().unwrap()
+    native_archive("colour", "x86_64-unknown-linux-gnu", "so", module)
 }
 
 #[given(
@@ -271,21 +193,37 @@ fn colour_release(cli: &mut Cli, fixture: String) {
         let digest = neoc_package::ntar::sha256_hex(&bytes);
         (bytes, digest)
     };
-    let archive = "neoc-colour-1.2.3-x86_64-unknown-linux-gnu.tar.gz";
-    let release = serde_json::json!({"tag_name":"v1.2.3","assets":[{"name":archive},{"name":format!("{archive}.sha256")}]});
-    let base = "/example/colour/releases/download/v1.2.3";
     serve(
         cli,
-        BTreeMap::from([
-            (
-                "/repos/example/colour/releases/tags/v1.2.3".into(),
-                release.to_string().into_bytes(),
-            ),
-            (
-                format!("{base}/{archive}.sha256"),
-                format!("{checksum}  {archive}\n").into_bytes(),
-            ),
-            (format!("{base}/{archive}"), bytes),
+        native_routes("colour", "x86_64-unknown-linux-gnu", bytes, &checksum),
+    );
+}
+
+#[cfg(unix)]
+#[given("the Luau greeting release depends on a native greetings library")]
+fn greeting_release(cli: &mut Cli) {
+    let triple = if cfg!(target_os = "macos") {
+        "aarch64-apple-darwin"
+    } else if cfg!(target_arch = "aarch64") {
+        "aarch64-unknown-linux-gnu"
+    } else {
+        "x86_64-unknown-linux-gnu"
+    };
+    let module = super::native_fixture("");
+    let bytes = native_archive(
+        "hello_native",
+        triple,
+        module.extension().unwrap().to_str().unwrap(),
+        fs::read(&module).unwrap(),
+    );
+    let checksum = neoc_package::ntar::sha256_hex(&bytes);
+    let mut routes = native_routes("hello_native", triple, bytes, &checksum);
+    routes.insert(
+        "/example/greeting/archive/v1.zip".into(),
+        zip(&[
+            ("loom.config.luau", "return { package = { name = 'greeting', dependencies = { greetings = { name = 'hello_native', sourceKind = 'github', source = 'https://github.com/example/hello_native', rev = 'v1.2.3' } } } }"),
+            ("init.luau", "return require('@greetings').greet"),
         ]),
     );
+    serve(cli, routes);
 }

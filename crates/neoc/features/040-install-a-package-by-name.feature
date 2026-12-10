@@ -58,6 +58,23 @@ Feature: Install a package by name
     When I run neoc build
     Then it exits with status 0
 
+  @ac-1 @ac-2 @ac-035-7 @unix
+  Scenario: Install a Luau greeting package that declares a separate native dependency
+    Given the Luau greeting release depends on a native greetings library
+    And a file `main.luau` containing:
+      """
+      print(require("@greeting")("world"))
+      """
+    When I run neoc install example/greeting@v1
+    Then it exits with status 0
+    When the package release host goes offline
+    And I run neoc run --no-prompt main.luau
+    Then it exits with status 1
+    And stderr says `permission denied`
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 0
+    And stdout is `hello, world`
+
   @ac-2 @windows
   Scenario: A Windows project refuses native releases
     When I run neoc install hyper
@@ -72,6 +89,115 @@ Feature: Install a package by name
     When I run neoc install example/paint
     Then it exits with status 0
     And the file `loom.config.luau` mentions `example/paint`
+
+  @ac-1 @ac-3
+  Scenario: Reuse a Loom dependency whose GitHub URL uses the Git clone spelling
+    Given the paint release depends on pigment under the alias batteries
+    And a file `loom.config.luau` containing:
+      """
+      return {package={name="app", version="0.1.0", dependencies={paint={sourceKind="github", source="https://github.com/Example/Paint.git/",rev="v1.2.3"}}}}
+      """
+    And a file `main.luau` containing:
+      """
+      print(require("@paint"))
+      """
+    When I run neoc install example/paint
+    Then it exits with status 0
+    And the file `loom.config.luau` mentions `https://github.com/Example/Paint.git/`
+    Given I record the file `loom.config.luau`
+    And I record the file `.luaurc`
+    When I run neoc install example/paint
+    Then it exits with status 0
+    And the file `loom.config.luau` matches its recorded bytes
+    And the file `.luaurc` matches its recorded bytes
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `ultramarine`
+
+  @ac-3 @windows
+  Scenario: Undo a partial install when the last configuration file is read-only
+    Given the paint release depends on pigment under the alias batteries
+    And a file `loom.config.luau` containing:
+      """
+      return {package={name="app",version="0.1.0"}}
+      """
+    And a file `.luaurc` containing:
+      """
+      {"aliases":{"ours":"./value"}}
+      """
+    And a file `value.luau` containing:
+      """
+      return "still available"
+      """
+    And a file `main.luau` containing:
+      """
+      print(require("@ours"))
+      """
+    And I record the file `loom.config.luau`
+    And I record the file `.luaurc`
+    And the alias file is read-only
+    When I run neoc install example/paint
+    Then it exits with status 1
+    And stderr says `.luaurc`
+    And the file `loom.config.luau` matches its recorded bytes
+    And the file `.luaurc` matches its recorded bytes
+    And the file `Packages` does not exist
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `still available`
+    Given the alias file is writable
+    When I run neoc install example/paint
+    Then it exits with status 0
+
+  @ac-3
+  Scenario: A retry refuses to overwrite a local change to a shared dependency
+    Given the paint release depends on pigment under the alias batteries
+    And a file `main.luau` containing:
+      """
+      print(require("@paint"))
+      """
+    When I run neoc install example/paint
+    Then it exits with status 0
+    Given I record the file `loom.config.luau`
+    And I record the file `.luaurc`
+    And a file `Packages/pigment@one/init.luau` containing:
+      """
+      return "local paint"
+      """
+    When I run neoc install example/paint
+    Then it exits with status 1
+    And stderr says `Packages/pigment@one already exists with different contents`
+    And the file `loom.config.luau` matches its recorded bytes
+    And the file `.luaurc` matches its recorded bytes
+    When the package release host goes offline
+    And I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `local paint`
+
+  @ac-3
+  Scenario Outline: A failed lookup leaves the existing app usable
+    Given the package host has incomplete releases
+    And a file `main.luau` containing:
+      """
+      print("working")
+      """
+    When I run neoc install <package>
+    Then it exits with status 1
+    And stderr says `<diagnostic>`
+    And the file `Packages` does not exist
+    And the file `loom.config.luau` does not exist
+    And the file `.luaurc` does not exist
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `working`
+
+    Examples:
+      | package           | diagnostic               |
+      | team/tool         | 404                      |
+      | team/tool@v1      | release names v2         |
+      | team/tool@v3      | release tags/v3          |
+      | team/tool@main    | expected a source zip    |
+      | team/tool@binary  | publish a native release |
 
   @ac-1 @ac-3
   Scenario Outline: Seal and install with an existing JSON alias file starting with a comment
