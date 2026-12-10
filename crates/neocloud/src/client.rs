@@ -45,11 +45,17 @@ impl Client {
         self.execute(request).await
     }
 
-    pub async fn install_package(&self, app: &str, name: &str, bytes: Vec<u8>) -> anyhow::Result<Value> {
+    pub async fn install_package(
+        &self,
+        app: &str,
+        name: &str,
+        base: &str,
+        bytes: Vec<u8>,
+    ) -> anyhow::Result<Value> {
         let request = self
             .http
             .post(format!("{}/api/installs", self.base))
-            .query(&[("app", app), ("name", name)])
+            .query(&[("app", app), ("name", name), ("base_revision", base)])
             .header("content-type", "application/vnd.neoc.app+ntar")
             .body(bytes);
         self.execute(request).await

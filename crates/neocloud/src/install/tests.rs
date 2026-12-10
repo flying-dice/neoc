@@ -50,6 +50,44 @@ async fn configured_app_failures_return_the_nodes_reason_and_status() {
     assert!(error.to_string().contains("release is unavailable (404"));
 }
 
+#[tokio::test]
+async fn an_unreadable_revision_listing_never_becomes_an_unconditional_install() {
+    let dir = tempfile::tempdir().unwrap();
+    for listing in [json!({}), json!({"apps":{"paint":49}})] {
+        let client = node(
+            Router::new()
+                .route("/api/platform", get(|| async { Json(json!({"target":"linux_x64"})) }))
+                .route("/api/apps", get(move || async move { Json(listing) })),
+        )
+        .await;
+        let failure = run(&client, "colour", Some("paint"), Some(dir.path())).await.unwrap_err();
+        assert!(failure.to_string().contains("revision"));
+    }
+}
+
+#[tokio::test]
+async fn the_client_sends_the_base_even_when_the_app_has_no_live_revision() {
+    use axum::{body::Bytes, extract::Query};
+    use std::collections::BTreeMap;
+
+    for base in ["", "first"] {
+        let client = node(Router::new().route(
+            "/api/installs",
+            post(move |Query(query): Query<BTreeMap<String, String>>, bytes: Bytes| async move {
+                assert_eq!(query["base_revision"], base);
+                assert_eq!(query["app"], "paint");
+                assert_eq!(query["name"], "team/colour@v1");
+                assert_eq!(bytes.as_ref(), b"archive");
+                (StatusCode::CONFLICT, Json(json!({"error":"live revision changed"})))
+            }),
+        ))
+        .await;
+        let failure =
+            client.install_package("paint", "team/colour@v1", base, b"archive".to_vec()).await.unwrap_err();
+        assert!(failure.to_string().contains("live revision changed (409"));
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn only_one_successfully_built_archive_is_returned_for_admission() {

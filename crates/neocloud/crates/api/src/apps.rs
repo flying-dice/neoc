@@ -39,6 +39,7 @@ struct InstallName {
 pub struct InstallQuery {
     app: Option<String>,
     name: Option<String>,
+    base_revision: Option<String>,
 }
 
 /// Install a configured catalogue release, or admit a dependency revision sealed by the caller.
@@ -65,7 +66,7 @@ pub async fn install(
             .ok_or_else(|| ApiError::bad_request("supply the resolved package name with ?name="))?;
         let options = neocloud_runtime::NtarDeploy {
             label: Some(format!("install {name}")),
-            existing_only: true,
+            target: neocloud_store::ArtifactTarget::Existing { base_revision: query.base_revision },
             ..Default::default()
         };
         let installed = neocloud_runtime::deploy_ntar(&runtime, &app, body.to_vec(), options).await?;
@@ -76,6 +77,9 @@ pub async fn install(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "send a JSON app name or a sealed application/vnd.neoc.app+ntar",
         ));
+    }
+    if query.base_revision.is_some() {
+        return Err(ApiError::bad_request("base_revision applies only to a sealed dependency install"));
     }
     if query.app.is_some() || query.name.is_some() {
         return Err(ApiError::bad_request("send the catalogue name in the JSON body"));

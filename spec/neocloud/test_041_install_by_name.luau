@@ -112,9 +112,72 @@ local function dependency(spec, t, native)
 	spec.ok(fail.code ~= 0, fail.stdout)
 	spec.eq(node:get("/api/apps").data.apps[app], revision)
 	spec.eq(node:grants(app).granted, grants)
+	if not native then
+		-- Pause the real CLI just before build so another operator can deploy while the CLI prepares its archive.
+		local control = t:tmp()
+		local ready, resume = control .. "/ready", control .. "/resume"
+		local pause = control .. "/neoc"
+		proc.write(pause, "#!/bin/sh\nif [ \"$1\" = build ]; then\n  touch " .. proc.quote(ready)
+			.. "\n  while [ ! -f " .. proc.quote(resume) .. " ]; do sleep 0.05; done\nfi\nexec "
+			.. proc.quote(neoc) .. " \"$@\"\n")
+		checked({"chmod", "+x", pause})
+		env.NEOC_BIN = pause
+		t:cleanup(function() proc.write(resume, "") end)
+		local installing = helpers.submit(proc.run, {cli, "install", source, "--app", app, "--url", node.url, "--token", node.api_token}, {cwd = project, env = env})
+		spec.ok(helpers.until_(function() return proc.exists(ready) end, 15), "CLI reached build")
+		local winner = node:deploy(app, {["main.luau"] = 'require("@neocloud/http").on_request(function() return "updated" end)'})
+		proc.write(resume, "")
+		spec.eq(winner.status, 201, winner.text)
+		local stale = installing:result()
+		spec.ok(stale.code ~= 0 and string.find(stale.stderr, "409", 1, true) ~= nil, stale.stderr)
+		spec.eq(node:get("/api/apps").data.apps[app], winner.data.revision)
+		spec.eq(node:grants(app).granted, grants)
+	end
 end
 
 return function(spec)
+	spec.test("only one concurrent dependency update from the same revision is admitted", { story = STORY, ac = 4 }, function(t)
+		if target.isDocker() then
+			t:skip("the dependency archives are sealed by the local CLI")
+		end
+		local node, app = released_app(t)
+		local platform = node:get("/api/platform").data.target
+		local version = string.match(proc.run({t.neoc_bin(), "--version"}).stdout, "[%d%.]+")
+		local function archive(value)
+			local dir = t:tmp()
+			proc.write(dir .. "/loom.config.luau", 'return {package={name="paint", version="1.0.0"}, neoc={runtime="' .. version .. '", entry="main.luau"}}')
+			proc.write(dir .. "/main.luau", 'require("@neocloud/http").on_request(function() return "' .. value .. '" end)')
+			local build = proc.run({t.neoc_bin(), "build", "--target", platform}, {cwd = dir})
+			spec.eq(build.code, 0, build.stderr)
+			local file = proc.run({"find", dir .. "/dist", "-name", "*.app.ntar"})
+			return proc.read((string.gsub(file.stdout, "%s+$", "")))
+		end
+		local function install(base, bytes)
+			return node:post("/api/installs", nil, {
+				params = {app = app, name = "team/colour", base_revision = base},
+				headers = {["Content-Type"] = "application/vnd.neoc.app+ntar"}, data = bytes,
+			})
+		end
+		local first = install("", archive("first"))
+		spec.eq(first.status, 201, first.text)
+		local base = first.data.revision
+		local granted = node:post(`/api/apps/{app}/grants`, {modules={"@neocloud/http", "@neocloud/kv"}, by="cli"})
+		spec.ok(granted.status < 300, granted.text)
+		local grants = node:grants(app).granted
+		local blue, green = archive("blue"), archive("green")
+		local left, right = helpers.submit(install, base, blue), helpers.submit(install, base, green)
+		local a, b = left:result(), right:result()
+		local winner, loser, served = a, b, "blue"
+		if b.status == 201 then winner, loser, served = b, a, "green" end
+		spec.eq(winner.status, 201, winner.text)
+		spec.eq(loser.status, 409, loser.text)
+		spec.eq(install("", blue).status, 409)
+		spec.eq(node:get("/api/apps").data.apps[app], winner.data.revision)
+		spec.eq(node:grants(app).granted, grants)
+		spec.eq(#node:get(`/api/apps/{app}/deployments`).data.revisions, 2)
+		spec.ok(node:wait_app(app, function(r) return r.status == 200 and r.text == served end), served)
+	end)
+
 	spec.test("the CLI and API install and serve a published Luau package", { story = STORY, ac = 3 }, function(t)
 		dependency(spec, t, false)
 	end)

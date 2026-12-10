@@ -6,10 +6,24 @@ use neocloud_domain::bundle::Bundle;
 use sqlx::Row;
 use std::collections::BTreeSet;
 
+#[derive(Debug, Default)]
+pub enum ArtifactTarget {
+    #[default]
+    CreateOrUpdate,
+    /// A dependency install. An empty base requires an app with no active revision.
+    Existing { base_revision: Option<String> },
+}
+
+pub enum ArtifactDeployment {
+    Activated { revision: String, granted: BTreeSet<String> },
+    UnknownApp,
+    StaleRevision,
+}
+
 impl Store {
     /// Store a revision that came from an `.app.ntar` together with the archive (`tar`, canonical and uncompressed), make
     /// it active and announce it, in one transaction: a node that sees the revision can always fetch its archive. Returns
-    /// the revision id and effective grants, or None if an existing app was required and absent. Deploying the same archive again is the same revision and stores nothing new.
+    /// the revision id and effective grants. A dependency's base revision is compared under the same row lock as activation.
     pub async fn deploy_artifact(
         &self,
         app: &str,
@@ -17,22 +31,25 @@ impl Store {
         bundle: &Bundle,
         tar: &[u8],
         grants: &GrantChange<'_>,
-        existing_only: bool,
-    ) -> anyhow::Result<Option<(String, BTreeSet<String>)>> {
+        target: &ArtifactTarget,
+    ) -> anyhow::Result<ArtifactDeployment> {
         let digest = bundle
             .ntar
             .as_ref()
             .map(|info| info.digest.as_str())
             .ok_or_else(|| anyhow::anyhow!("a bundle with no .app.ntar has no artifact to store"))?;
         let mut tx = self.pool.begin().await?;
-        if existing_only
-            && sqlx::query("SELECT name FROM apps WHERE name = $1 FOR UPDATE")
-                .bind(app)
-                .fetch_optional(&mut *tx)
-                .await?
-                .is_none()
-        {
-            return Ok(None);
+        if let ArtifactTarget::Existing { base_revision } = target {
+            let row = sqlx::query_scalar::<_, Option<String>>(
+                "SELECT active_revision FROM apps WHERE name = $1 FOR UPDATE",
+            )
+            .bind(app)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let Some(active) = row else { return Ok(ArtifactDeployment::UnknownApp) };
+            if base_revision.as_ref().is_some_and(|base| active.as_deref().unwrap_or_default() != base) {
+                return Ok(ArtifactDeployment::StaleRevision);
+            }
         }
         let revision = Self::store_in(&mut tx, app, label, bundle).await?;
         sqlx::query(
@@ -50,7 +67,7 @@ impl Store {
         Self::activate_in(&mut tx, app, &revision).await?;
         let granted = Self::grants_in(&mut *tx, app).await?;
         tx.commit().await?;
-        Ok(Some((revision, granted)))
+        Ok(ArtifactDeployment::Activated { revision, granted })
     }
 
     /// The archive of a revision and its recorded digest, when the revision came from an `.app.ntar`.

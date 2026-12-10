@@ -53,6 +53,7 @@ impl From<DeployError> for ApiError {
     fn from(error: DeployError) -> Self {
         match error {
             DeployError::NotFound(message) => Self::not_found(message),
+            DeployError::Conflict(message) => Self::new(StatusCode::CONFLICT, message),
             DeployError::Invalid(message) => Self::bad_request(message),
             DeployError::Internal(e) => Self::internal(&e),
         }

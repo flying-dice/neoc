@@ -149,7 +149,7 @@ pub async fn deploy_ntar(runtime: &Runtime, app: &str, bytes: Vec<u8>, query: &P
     });
     let options = NtarDeploy {
         label: query.label.clone(),
-        existing_only: false,
+        target: neocloud_store::ArtifactTarget::CreateOrUpdate,
         grant,
         grant_declared: query.grant_declared,
         granted_by: query.granted_by.clone(),

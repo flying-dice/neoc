@@ -75,3 +75,14 @@ Feature: Install by name
     When method get
     Then status 200
     And match response.apps['pr128-admission'] == active
+
+  @ac-4
+  Scenario: A revision precondition applies only to sealed dependency installs
+    Given url authUrl
+    And path 'api', 'installs'
+    And header Authorization = 'Bearer ' + authToken
+    And param base_revision = 'earlier'
+    And request { name: 'pr128-unknown' }
+    When method post
+    Then status 400
+    And match response.error contains 'base_revision'

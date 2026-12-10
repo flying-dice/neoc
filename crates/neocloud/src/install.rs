@@ -20,10 +20,16 @@ pub async fn run(client: &Client, name: &str, app: Option<&str>, dir: Option<&Pa
             .context("this node does not advertise a supported sealed-app target")?;
         let dir =
             dir.unwrap_or(Path::new(".")).canonicalize().context("locating the app source directory")?;
+        let apps = client.send("GET", "/api/apps", None).await?;
+        let revisions = apps["apps"].as_object().context("node did not return the active app revisions")?;
+        let base = match revisions.get(app) {
+            Some(value) => value.as_str().context("node did not return the app revision as a string")?,
+            None => "",
+        };
         let package = name.to_owned();
         let neoc = std::env::var_os("NEOC_BIN").unwrap_or_else(|| "neoc".into());
         let bytes = tokio::task::spawn_blocking(move || seal(&dir, &package, target, &neoc)).await??;
-        client.install_package(app, name, bytes).await?
+        client.install_package(app, name, base, bytes).await?
     } else {
         client.send("POST", "/api/installs", Some(json!({"name": name}))).await?
     };
