@@ -1,6 +1,7 @@
 --!nocheck
 -- Story 001: Run one node with no external services (port of test_001_one_node.py).
 
+local fs = require("@lute/fs")
 local helpers = require("./helpers")
 local target = require("../harness/target")
 local proc = require("../harness/proc")
@@ -32,11 +33,6 @@ local STATE_APP = routed(
 local function listening(port: number): boolean
 	local r = proc.run({ "bash", "-c", `exec 3<>/dev/tcp/127.0.0.1/{port}` }, { timeout = 10 })
 	return r.code == 0
-end
-
-local function fileSize(p: string): number
-	local r = proc.sh(`stat -f %z '{p}' 2>/dev/null || stat -c %s '{p}'`)
-	return tonumber((string.gsub(r.stdout, "%s+$", ""))) :: number
 end
 
 return function(spec)
@@ -132,8 +128,8 @@ return function(spec)
 		spec.eq(first:healthz().status, 200)
 		local binaries = proc.find(cache, "bin/postgres")
 		spec.eq(#binaries, 1, binaries)
-		local binary = binaries[1]
-		local installedMtime, installedSize = proc.mtime(binary), fileSize(binary)
+		local binary = proc.join(cache, binaries[1])
+		local installedMtime, installedSize = proc.mtime(binary), fs.stat(binary).size
 		spec.ok(installedSize > 0)
 		first:stop()
 
@@ -148,7 +144,7 @@ return function(spec)
 		local warm = t.fresh_node("spec-reused-embedded", { env = blocked })
 		spec.eq(warm:healthz().status, 200)
 		spec.eq(proc.mtime(binary), installedMtime)
-		spec.eq(fileSize(binary), installedSize)
+		spec.eq(fs.stat(binary).size, installedSize)
 	end)
 
 	spec.test("state survives a restart", { story = STORY, ac = 3 }, function(t)

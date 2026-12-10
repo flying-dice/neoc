@@ -378,7 +378,7 @@ jobs:
         run: |
           export KARATE_CACHE="$HOME/.neocloud"
           crates/neocloud/features/run.sh crates/neocloud/features/{041-install-by-name,043-develop-and-publish-an-app}.feature
-          scripts/lute.sh run spec/run.luau neocloud --file test_001_one_node --file test_041 --file test_043
+          NEOCLOUD_SPEC_COLD_EMBEDDED=1 scripts/lute.sh run spec/run.luau neocloud --file test_001_one_node --file test_041 --file test_043
       - name: Build and grant the reference NeoCloud module
         if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.neocloud == 'true'
         env:

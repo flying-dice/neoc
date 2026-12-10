@@ -54,6 +54,10 @@ The sprint keeps the Alpha capability list frozen. It covers failures in the wor
 - Repeat the frozen desktop workload on two fresh databases. The Windows service probe must observe an installed service that is actually stopped and verify its state again after restart. [Desktop check](../spec/neocloud/alpha-desktop/README.md)
 - Validate the acceptance inventory in CI. Record criteria exercised in separate suites, release-only checks and deferred behavior explicitly. [Inventory](../crates/neocloud/benchmarks/features/README.md)
 
+**Single-node startup.** Both fresh nodes initially failed during embedded PostgreSQL setup under concurrent build load. The library allowed five seconds per command. The fix allows 30 seconds per command and exposes the database directory only after initialization succeeds. A real interrupted startup recovered and a pre-existing database retained its deployed revision. The native Windows candidate answered its health check in 17.753 seconds on first start with a cached database distribution and 1.123 seconds on restart. The Linux startup and package suites passed all 16 scenarios, including a first download into an empty cache followed by offline reuse. [Startup evidence](../_docs/running-a-node/log/2026-12-10-embedded-postgres-first-start.md)
+
+**Desktop verification.** Production candidate `68ea9936` passed 288 of 288 checks on two fresh databases, 144 per instance. The frozen run `sprint-final-68ea9936` found no difference between instance outcomes. The report includes input digests, distinct PostgreSQL system identifiers, grants, restarts and per-app outcomes. The Windows services probe used EventLog and RemoteRegistry. [Reproduction commands](../spec/neocloud/alpha-desktop/README.md)
+
 ## Beta — redesign and improve the UIs
 
 - [ ] **Capture the starting screens and tasks.** Take screenshots of the desktop, each app’s main workflow and the operator console at desktop and phone widths. Walk the Alpha tasks in the browser. Record concrete problems with navigation, layout, legibility and feedback and use them to prioritize the redesign.
