@@ -163,30 +163,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.resolve.outputs.tag }}
         run: |
-          # The run lists the reusable workflows it called and at which ref (readable with actions: read).
-          if ! called="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-                --jq '.referenced_workflows[]? | select(.path | test("/neoc/\\.github/workflows/native-module-")) | [.path, (.ref // ""), .sha] | @tsv' 2> err.txt)"; then
-            echo "::warning::cannot read which NeoC ref this run called ($(head -c 200 err.txt)), so it is not checked against neoc: $TAG. Grant the calling job actions: read."
-            exit 0
-          fi
-          if [ -z "$called" ]; then
-            echo "::warning::this run lists no NeoC native-module workflow, so its ref is not checked against neoc: $TAG"
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > called.json; then
+            if [[ "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::cannot verify the development workflow pin; grant the calling job actions: read"
+              exit 1
+            fi
+            echo "::warning::cannot read this run's referenced workflows; grant the calling job actions: read"
             exit 0
           fi
           if [[ "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
             commit="$TAG"
           else
             commit="$(git ls-remote https://github.com/flying-dice/neoc "refs/tags/$TAG" "refs/tags/$TAG^{}" | sort -k2 | awk 'END { print $1 }')"
+            [ -n "$commit" ] || { echo "::error::NeoC has no tag $TAG"; exit 1; }
           fi
-          [ -n "$commit" ] || { echo "::error::NeoC has no tag $TAG: neoc must name a NeoC release"; exit 1; }
-          while IFS=$'\t' read -r path ref sha; do
-            if [ "$ref" = "refs/tags/$TAG" ] || [ "$sha" = "$commit" ]; then
-              echo "$path: NeoC ${ref:-$sha}, as neoc wants"
-            else
-              echo "::error::$path is NeoC ${ref:-$sha}, but neoc is ${TAG#v}. Use one NeoC version: uses: flying-dice/neoc/.github/workflows/native-module-release.yml@$TAG with neoc: ${TAG#v}, and the same NeoC for neoc-module in Cargo.toml."
-              exit 1
-            fi
-          done <<< "$called"
+          EXPECTED="$commit" python3 -I - <<'PY'
+          import json, os, sys
+          with open("called.json") as f:
+              workflows = [w for w in json.load(f).get("referenced_workflows", [])
+                           if w["path"].startswith("flying-dice/neoc/.github/workflows/native-module-")]
+          if not workflows:
+              if os.environ["TAG"] == os.environ["EXPECTED"]:
+                  sys.exit("the run lists no referenced NeoC native-module workflow")
+              print("::warning::the run lists no referenced NeoC native-module workflow")
+          for workflow in workflows:
+              # GitHub omits ref for a caller pinned by SHA. The resolved SHA is present in both forms.
+              if workflow.get("sha") != os.environ["EXPECTED"]:
+                  sys.exit(f"{workflow['path']} resolves to a different commit than the configured NeoC pin")
+          PY
       # the pins against the kit, then the DRY rules: a module keeps only what is its own (tooling/module-kit/README.md)
       - name: The module's pins match the kit, and it keeps only what is its own
         if: inputs.source-revision == ''
@@ -589,15 +593,22 @@ jobs:
           if not os.path.isfile(health) or os.path.islink(health):
               fail("neoc-health-v1.json was not written")
           print("local files:", ", ".join([*local, "neoc-health-v1.json"]))
+          draft_message = f"inspect the existing draft for {tag} on GitHub; verify its commit and assets, or choose another version"
           view = gh("api", f"repos/{repo}/releases/tags/{tag}", check=False)
           if view.returncode != 0:
               if b"HTTP 404" not in view.stderr:
                   fail(f"cannot read the release of {tag}: {view.stderr.decode(errors='replace')[:300].strip()}")
+              # A failed asset upload may leave a draft visible only to the authenticated list endpoint.
+              drafts = gh("api", f"repos/{repo}/releases?per_page=100", "--paginate", "--jq", ".[] | select(.draft) | .tag_name")
+              if tag in drafts.stdout.decode().splitlines():
+                  fail(draft_message)
               gh("release", "create", tag, *local.values(), health, "--verify-tag", "--generate-notes", "--repo", repo,
                  "--notes", f"Built for and checked with neoc {neoc}. Each archive's manifest.json names the module ABI; neoc-health-v1.json lists the packages and the CI snapshot of this commit.")
               print(f"created the release of {tag}")
               sys.exit(0)
           release = json.loads(view.stdout)
+          if release.get("draft") is True:
+              fail(draft_message)
           if release.get("tag_name") != tag:
               fail(f"the release found for {tag} is tagged {release.get('tag_name')!r}")
           present = {a["name"]: a for a in release.get("assets", []) if isinstance(a, dict) and isinstance(a.get("name"), str)}

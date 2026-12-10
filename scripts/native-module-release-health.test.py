@@ -74,6 +74,9 @@ case "$1" in
         [ ! -f "$FIXTURES/forbidden" ] || { echo "fake gh: HTTP 403 Resource not accessible by integration" >&2; exit 1; }
         [ -f "$FIXTURES/history.json" ] || { echo "fake gh: HTTP 404 Not Found" >&2; exit 1; }
         cat "$FIXTURES/history.json" ;;
+      "repos/owner/module/releases?per_page=100")
+        [ "$2" = "--paginate" ] && [ "$3" = "--jq" ] && [ "$4" = ".[] | select(.draft) | .tag_name" ] || exit 64
+        if [ -f "$FIXTURES/draft-tag" ]; then cat "$FIXTURES/draft-tag"; fi ;;
       "repos/owner/module/releases/tags/v0.3.3")
         [ ! -f "$FIXTURES/release-error" ] || { echo "fake gh: HTTP 502 Bad Gateway" >&2; exit 1; }
         [ -f "$FIXTURES/release.json" ] || { echo "fake gh: HTTP 404 Not Found" >&2; exit 1; }
@@ -397,6 +400,19 @@ class Attach(unittest.TestCase):
         self.assertNotIn("--clobber", args)
         self.assertNotIn("ci-metrics", " ".join(args))
 
+    def test_an_existing_draft_is_preserved_including_when_tag_lookup_returns_404(self):
+        for by_tag in (True, False):
+            with self.subTest(by_tag=by_tag):
+                w = self.prepared()
+                if by_tag:
+                    (w.fixtures / "release.json").write_text(json.dumps({"tag_name": TAG, "draft": True}))
+                else:
+                    (w.fixtures / "draft-tag").write_text(TAG + "\n")
+                done = self.attach(w)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("inspect the existing draft", done.stdout + done.stderr)
+                self.assertIsNone(self.args(w))
+
     def test_a_release_that_is_already_complete_is_left_alone(self):
         w = self.prepared()
         self.publish(w)
@@ -627,6 +643,23 @@ class Wiring(unittest.TestCase):
             self.assertIn(f"{key}: ${{{{ needs.pins.outputs.", body)
         self.assertIn("TARGETS: ${{ needs.pins.outputs.targets }}", body)
         self.assertNotIn("secrets.", workflow_text())
+
+    @unittest.skipIf(WINDOWS, "runs the hosted shell script")
+    def test_referenced_workflows_may_report_a_commit_sha_without_a_ref(self):
+        tmp = Path(tempfile.mkdtemp(prefix="release-workflow-sha-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        gh = tmp / "gh"
+        gh.write_text('#!/bin/sh\ncat "$RUN_JSON"\n')
+        gh.chmod(0o755)
+        response = tmp / "run.json"
+        env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}", TAG=SHA, RUN_JSON=str(response),
+                   GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID="12")
+        script = step("This workflow is NeoC ${{ steps.resolve.outputs.tag }}", "pins")["run"]
+        path = f"flying-dice/neoc/.github/workflows/native-module-release.yml@{SHA}"
+        for actual, expected in [(SHA, 0), ("b"*40, 1)]:
+            response.write_text(json.dumps({"referenced_workflows": [{"path": path, "sha": actual}]}))
+            done = subprocess.run([BASH, "-e", "-c", script], cwd=tmp, env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, expected, done.stdout + done.stderr)
 
     def test_the_package_matrix_and_the_checked_targets_are_one_declaration(self):
         text = workflow_text()

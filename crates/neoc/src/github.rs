@@ -291,22 +291,24 @@ fn native_workflow(repo: &str, head: &str, tag: &str) -> Result<(), String> {
             })
         });
         if let Some(run) = run {
-            let id = run["id"]
-                .as_u64()
-                .ok_or("release workflow has no run ID")?
-                .to_string();
-            if run["status"] == "completed" {
-                if run["conclusion"] != "success" {
-                    return Err(format!(
-                        "release run {id} failed; inspect the run and retry it on GitHub"
-                    ));
-                }
-            } else {
+            let id = run["id"].as_u64().ok_or("release workflow has no run ID")?;
+            let mut state = run.clone();
+            if state["status"] != "completed" {
                 println!("Waiting for release run {id} on {repo}");
-                checked(
-                    "gh",
-                    &["run", "watch", &id, "--exit-status", "--repo", repo],
-                )?;
+            }
+            while state["status"] != "completed" {
+                std::thread::sleep(Duration::from_secs(3));
+                state = api(&format!("repos/{repo}/actions/runs/{id}"))?
+                    .ok_or("the release workflow run is unavailable")?;
+                if state["status"].as_str().is_none() {
+                    return Err("GitHub returned a release run without a status".into());
+                }
+            }
+            if state["conclusion"] != "success" {
+                refuse_draft(repo, tag)?;
+                return Err(format!(
+                    "release run {id} failed; inspect the run and retry it on GitHub"
+                ));
             }
             return Ok(());
         }
@@ -346,6 +348,31 @@ fn native_assets(
     Ok(())
 }
 
+fn refuse_draft(repo: &str, tag: &str) -> Result<(), String> {
+    let drafts = checked(
+        "gh",
+        &[
+            "api",
+            "--hostname",
+            "github.com",
+            &format!("repos/{repo}/releases?per_page=100"),
+            "--paginate",
+            "--jq",
+            ".[] | select(.draft) | .tag_name",
+        ],
+    )?;
+    if drafts.lines().any(|name| name == tag) {
+        return Err(draft_message(tag));
+    }
+    Ok(())
+}
+
+fn draft_message(tag: &str) -> String {
+    format!(
+        "inspect the existing draft for {tag} on GitHub; verify its commit and assets, or choose another version"
+    )
+}
+
 fn publish(project: &Project, version: &semver::Version) -> Result<(), String> {
     let package = package(&project.head, version)?;
     let (repo, url) = project
@@ -358,6 +385,7 @@ fn publish(project: &Project, version: &semver::Version) -> Result<(), String> {
     if let Package::Native(_) = &package {
         native_workflow(repo, &project.head, &tag)?;
     } else if api(&path)?.is_none() {
+        refuse_draft(repo, &tag)?;
         checked(
             "gh",
             &[
@@ -375,6 +403,9 @@ fn publish(project: &Project, version: &semver::Version) -> Result<(), String> {
         )?;
     }
     let release = api(&path)?.ok_or("the tagged GitHub Release is missing")?;
+    if release["draft"] == true {
+        return Err(draft_message(&tag));
+    }
     if release["tag_name"] != tag || release["draft"] != false {
         return Err(format!("the release of {tag} has not been published"));
     }

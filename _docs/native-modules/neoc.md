@@ -13,7 +13,7 @@ neoc init hello_native --kind rust-lib
 cd hello_native
 ```
 
-This writes `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml` (the macOS link setting), `.gitignore`, `neoc.json`, `.luaurc`, `example.luau` and `README.md`. The `.luaurc` names cargo's output as the alias `hello_native` (`./target/release/libhello_native`), and `example.luau` requires `@hello_native`, so after the build `neoc run example.luau` works with no copy step. The library's name, the crate's `[lib]` name and the name in `neoc_module::module!(hello_native, api)` are one identifier; keep them in agreement. `neoc.json` already grants it.
+This writes `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml` (the macOS link setting), `.gitignore`, `neoc.json`, `.luaurc`, `example.luau`, `README.md`, `types/hello_native.d.luau`, `bench/kit.toml` and the release workflow. The `.luaurc` names cargo's output as the alias `hello_native` (`./target/release/libhello_native`), and `example.luau` requires `@hello_native`, so after the build `neoc run example.luau` works with no copy step. The library's name, the crate's `[lib]` name and the name in `neoc_module::module!(hello_native, api)` are one identifier; keep them in agreement. `neoc.json` already grants it.
 
 The one dependency on neoc is `neoc-module`, which brings the mlua and mlua-ir this neoc was built with. Do not add an `mlua` of your own.
 
@@ -108,7 +108,7 @@ A fresh `rust-lib` scaffold includes `bench/kit.toml`, its type declaration and 
 
 1. Set the module version in `Cargo.toml` and run `cargo build --release`. Review and commit the source, `Cargo.lock`, declarations and release workflow in the module's own Git repository.
 2. Authenticate Git and `gh`. Run `neoc github share --repo OWNER/REPO` to share to an existing repository or add `--create public` to create one for public installation.
-3. Run `neoc github publish 0.1.0` for crate version 0.1.0. The release workflow builds against its pinned neoc, checks each supported target and uploads its archive and checksum. Publishing waits for the release workflow. After a transient failure, retry the failed GitHub Actions run, then rerun the publish command at the same revision.
+3. Run `neoc github publish 0.1.0` for crate version 0.1.0. The release workflow builds against its pinned neoc, checks each supported target and uploads its archive and checksum. Publishing waits for the release workflow. After a transient failure, retry the failed GitHub Actions run, then rerun the publish command at the same revision. If an interrupted upload left a draft, inspect it on GitHub. Verify the commit and all target archives and checksums before publishing it yourself, or choose a fresh package version.
 4. A consumer runs `neoc install OWNER/REPO@v0.1.0`. Their app grants the library's name to load it. [Authoring evidence](../packages/log/2026-12-10-publish-from-a-shared-commit.md)
 
 A released neoc pins its SDK and workflow to its release. A bare scaffold made with a development build pins both to its exact commit. That commit must be available in the upstream repository before the runners can build the matching runtime. For a scaffold created inside the neoc checkout, change the relative SDK dependency to the matching Git pin and regenerate Cargo.lock before sharing it.

@@ -80,11 +80,23 @@ def gh(args):
             print("{}")
         elif route == f"repos/{REPO}/releases/tags/{TAG}" and release.is_file():
             print(release.read_text())
+        elif route == f"repos/{REPO}/releases?per_page=100":
+            assert args[4:] == ["--paginate", "--jq", ".[] | select(.draft) | .tag_name"]
+            if (root / "draft").exists():
+                print(TAG)
         elif route.startswith(f"repos/{REPO}/actions/workflows/release.yml/runs?event=push&head_sha="):
             head = git(bare, "rev-parse", f"refs/tags/{TAG}").decode().strip()
             assert route.endswith(head)
             print(json.dumps(dict(workflow_runs=[dict(id=12, head_sha=head, head_branch=TAG, event="push",
                                                       status="completed" if release.exists() else "queued", conclusion="success")])))
+        elif route == f"repos/{REPO}/actions/runs/12":
+            if (root / "in-progress").is_file():
+                assets = native_release(root, bare)
+                release.write_text(json.dumps(dict(tag_name=TAG, draft=False, assets=assets)))
+                print(json.dumps(dict(status="completed", conclusion="success")))
+            else:
+                (root / "in-progress").touch()
+                print(json.dumps(dict(status="in_progress")))
         else:
             print("gh: Not Found (HTTP 404)", file=sys.stderr)
             sys.exit(1)
@@ -92,9 +104,6 @@ def gh(args):
         assert not release.exists() and "--verify-tag" in args and args[args.index("--repo")+1] == REPO
         git(bare, "rev-parse", "--verify", f"refs/tags/{TAG}")
         release.write_text(json.dumps(dict(tag_name=TAG, draft=False, assets=[])))
-    elif args == ["run", "watch", "12", "--exit-status", "--repo", REPO]:
-        assets = native_release(root, bare)
-        release.write_text(json.dumps(dict(tag_name=TAG, draft=False, assets=assets)))
     else:
         raise AssertionError(f"unexpected gh call {args}")
 
@@ -193,6 +202,12 @@ def journey(root, neoc, kind):
     mismatch = run(neoc, "github", "publish", "0.2.0", cwd=project, expect=False)
     assert b"manifest version" in mismatch, mismatch
     assert not git(bare, "tag", "--list")
+    if not native:
+        (root / "draft").write_text("author's unreleased notes")
+        refused = run(neoc, "github", "publish", TAG[1:], cwd=project, expect=False)
+        assert b"inspect the existing draft" in refused, refused
+        assert (root / "draft").read_text() == "author's unreleased notes" and not (root / "release.json").exists()
+        (root / "draft").unlink()
     run(neoc, "github", "publish", TAG[1:], cwd=project)
     release = (root / "release.json").read_bytes()
     run(neoc, "github", "publish", TAG[1:], cwd=project)
