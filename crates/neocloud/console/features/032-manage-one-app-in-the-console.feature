@@ -72,3 +72,29 @@ Feature: Manage one app in the console
     * driver sql.page
     * waitFor(t('table-notes')).click()
     * match value(t('sql-statement')) == 'select * from "notes" limit 100'
+
+  @ac-6
+  Scenario: I deploy the package I selected for an existing app
+    * def app = 'package' + java.lang.System.nanoTime()
+    * def updated = 'pong from the uploaded package'
+    * call read('../../features/support/deploy.feature') { url: '#(nodeUrl)', app: '#(app)', code: '#(read("apps/pong.luau"))' }
+    Given driver nodeUrl + '/console/#/p/' + app + '/deployments'
+    And waitFor(t('deployments-page'))
+    And waitFor(t('deployments-package-file'))
+    * def chooseFile =
+    """
+    (() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['local http = require("neocloud:http"); http.on_request(function() return "pong from the uploaded package" end)'], 'updated.luau'));
+    _.files = data.files;
+    _.dispatchEvent(new Event('change', { bubbles: true }));
+    })()
+    """
+    When script(t('deployments-package-file'), chooseFile)
+    And input(t('deployments-package-label'), 'from package')
+    And click(t('deployments-package-submit'))
+    Then waitForText(t('deployments-page-notice'), 'Live as')
+    When url nodeUrl + '/apps/' + app + '/'
+    And method get
+    Then status 200
+    And match response == updated

@@ -71,6 +71,7 @@ pub async fn platform(runtime: &Runtime, api: &ApiSettings) -> Value {
         .collect();
     json!({
         "node": cfg.node,
+        "package_uploads": true,
         "target": Target::current().map(Target::as_str),
         "adapters": adapters,
         "modules": { "platform": PLATFORM, "library": library, "native": runtime.platform().native.names() },

@@ -12,6 +12,10 @@ The CLI asks the node for its target, installs the dependency into your local pr
 
 If the active revision at admission differs from the one the CLI read, the node returns HTTP 409 and keeps the winning revision and its grants. Reconcile your local project with the newly deployed source before rerunning the install. A custom HTTP client can request the same check by supplying `base_revision` on its sealed upload. [Concurrent dependency installs](log/2026-12-10-concurrent-dependency-installs.md)
 
+## Deploy a local app package from the console
+
+Open the destination app’s **Deployments** page, select the built package, and choose **Deploy package**. The revision label defaults to the filename. The new revision goes live after the node accepts it. Existing grants carry over and any new requests are shown as pending. Use **Make live** beside the previous revision to restore it. [Deployment requirements](../../crates/neocloud/requirements/stories/032-manage-one-app-in-the-console.md)
+
 ## Install a published app
 
 ```sh

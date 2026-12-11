@@ -21,7 +21,8 @@ Overview     notes   live af6e3284 · github acme/apps          [ actions ]
 
 Code         files tree | editor      [revision label] [ Discard ] [ Deploy ]   (Cmd-S deploys)
              notice: "Deployed, but the app declares modules it has not been granted"  [ Grant requested modules ]
-Deployments  Revision      Label            Created   [ Preview ] [ Make live ]
+Deployments  [App package file] [Revision label] [Deploy package]
+             Revision      Label            Created   [ Preview ] [ Make live ]
 Key-value    namespace [default][registry]  prefix [ ... ]   key | value (click for the whole value) | expires
 SQL          tables list | statement box (Cmd-Enter runs) | rows, affected, ms
 Queues       Pending per queue | Send message (queue, body, delay) | Dead letters + [ Redrive ]   adapter: postgres
