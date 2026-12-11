@@ -34,7 +34,7 @@
   <Card.Header><Card.Title class="text-base">Releases</Card.Title></Card.Header>
   <Card.Content>
     {#if releases.length === 0}
-      <Empty testid="releases-empty">No releases yet. Publish one with a .tar.gz of the app's directory attached.</Empty>
+      <Empty testid="releases-empty">No releases yet. Attach an app archive to a release in the configured repository.</Empty>
     {:else}
       <Table.Root>
         <Table.Header><Table.Row><Table.Head>Release</Table.Head><Table.Head>Archive</Table.Head><Table.Head class="w-6" /><Table.Head>Revision</Table.Head><Table.Head>Status</Table.Head><Table.Head /></Table.Row></Table.Header>
