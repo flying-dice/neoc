@@ -76,11 +76,12 @@ pub struct NewestStable {
 /// A release as the builder reads it.
 pub struct ReleaseToBuild {
     pub name: String,
+    pub asset: Option<String>,
     pub asset_url: Option<String>,
     /// The revision it was built into before, if it was.
     pub revision: Option<String>,
     pub error: Option<String>,
-    /// The manifest's `name` and `description`, kept when the release was held for approval.
+    /// The manifest's `name` and `description`, kept for held releases and sealed previews.
     pub manifest: Option<Value>,
 }
 
@@ -93,7 +94,7 @@ pub struct BuildOutcome<'a> {
     pub failure: Option<&'a str>,
     /// For `needs-approval`: the modules the release declares beyond the app's grants.
     pub extra: &'a [String],
-    /// For `needs-approval`: the manifest's `name` and `description`, for the dashboard once it is accepted.
+    /// The manifest's `name` and `description`, for the dashboard once the release goes live.
     pub manifest: Option<&'a Value>,
 }
 
@@ -305,7 +306,7 @@ impl Store {
     }
 
     pub async fn release_to_build(&self, app: &str, tag: &str) -> anyhow::Result<Option<ReleaseToBuild>> {
-        let row = sqlx::query("SELECT name, asset_url, revision, error, manifest FROM source_releases WHERE app = $1 AND tag = $2")
+        let row = sqlx::query("SELECT name, asset_url, revision, error, manifest, asset FROM source_releases WHERE app = $1 AND tag = $2")
             .bind(app)
             .bind(tag)
             .fetch_optional(&self.pool)
@@ -318,6 +319,7 @@ impl Store {
                     revision: row.try_get(2)?,
                     error: row.try_get(3)?,
                     manifest: row.try_get(4)?,
+                    asset: row.try_get(5)?,
                 })
             })
             .transpose()?)

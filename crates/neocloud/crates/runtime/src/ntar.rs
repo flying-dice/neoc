@@ -9,7 +9,7 @@ use crate::{DeployError, Deployed, Runtime, deploy::grantor, short};
 use neocloud_domain::{
     apis,
     bundle::{Bundle, check_app},
-    ntar::admit,
+    ntar::{Admitted, admit},
     token::sha256_hex,
 };
 use neocloud_sandbox::{
@@ -34,6 +34,17 @@ pub struct NtarDeploy {
     pub granted_by: Option<String>,
 }
 
+/// Admit an `.app.ntar` or `.app.ntar.gz` on this node before storing it as a deployment, preview or held release.
+pub async fn admit_ntar(bytes: Vec<u8>) -> Result<Admitted, DeployError> {
+    let host = node_host().map_err(DeployError::Invalid)?;
+    let admitted = tokio::task::spawn_blocking(move || admit(&bytes, &host))
+        .await
+        .map_err(|e| DeployError::Internal(e.into()))?
+        .map_err(|reason| DeployError::Invalid(format!("refused before any of the app ran: {reason}")))?;
+    admitted.bundle.validate().map_err(DeployError::Invalid)?;
+    Ok(admitted)
+}
+
 /// Admits `bytes` (an `.app.ntar` or `.app.ntar.gz`) as a new revision of `app`, makes it live and announces it. A refused
 /// archive changes nothing.
 pub async fn deploy_ntar(
@@ -43,12 +54,7 @@ pub async fn deploy_ntar(
     options: NtarDeploy,
 ) -> Result<Deployed, DeployError> {
     check_app(app).map_err(|message| DeployError::Invalid(message.to_owned()))?;
-    let host = node_host().map_err(DeployError::Invalid)?;
-    let admitted = tokio::task::spawn_blocking(move || admit(&bytes, &host))
-        .await
-        .map_err(|e| DeployError::Internal(e.into()))?
-        .map_err(|reason| DeployError::Invalid(format!("refused before any of the app ran: {reason}")))?;
-    admitted.bundle.validate().map_err(DeployError::Invalid)?;
+    let admitted = admit_ntar(bytes).await?;
     let info = admitted.bundle.ntar.as_ref().map(|info| info.native.keys().cloned().collect::<Vec<_>>());
     let carried = info.unwrap_or_default();
 

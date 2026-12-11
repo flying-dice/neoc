@@ -15,8 +15,9 @@ As an operator, I want to add an app by giving its host, repository, token and a
 - Several apps can come from one repository by giving each its own asset pattern.
 - No platform-wide source or account is required or offered.
 - An app added from releases is a draft, not served, until a release is live; a first release that declares modules waits for approval.
+- An asset pattern can select one target-specific sealed `.app.ntar` or `.app.ntar.gz`. The node applies its sealed app checks, including target and ABI, before storing the revision. Preview, approval and deployment use the verified artifact, including its binary public assets. Preview and a held release grant no modules. A blank pattern still selects only an ordinary text package.
 
-**Status today:** criteria 1–6 met. The [catalog browser checks](../../../../spec/neocloud/ui/test_015_catalog.py) cover the separate source choices, form labels and host hints, successful release setup, and rejection of a bad token (criterion 3: the token is sealed under the cluster key; a single node makes its own on its first start, a cluster node given none stores it as plain text and warns loudly at start).
+**Status today:** criteria 1–7 met. The [catalog browser checks](../../../../spec/neocloud/ui/test_015_catalog.py) cover the separate source choices, form labels and host hints, successful release setup, and rejection of a bad token (criterion 3: the token is sealed under the cluster key; a single node makes its own on its first start, a cluster node given none stores it as plain text and warns loudly at start). The [catalog acceptance suite](../../../../spec/neocloud/test_015_add_from_releases.luau) covers sealed archives, approval, exact binary asset bytes and restart.
 
 Evidence from the code: (2) for example `refused the token`, or a location the token cannot read. (4) a release with several matching archives and no pattern says to set one.
 

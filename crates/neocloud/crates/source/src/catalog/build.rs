@@ -1,10 +1,18 @@
 //! Building a release: claim it, download and unpack its archive, deploy it (or store a preview), record how it went.
 
 use super::{Catalog, CatalogError, Source, account};
-use anyhow::anyhow;
-use neocloud_domain::{apis, bundle::AppFiles};
-use neocloud_runtime::{DeployBody, deploy_with, short};
-use neocloud_store::{BuildOutcome, GrantChange};
+use anyhow::{anyhow, bail};
+use neoc_package::{
+    Package,
+    ntar::{App, Kind, LABEL, Label},
+};
+use neocloud_domain::{
+    apis,
+    bundle::{AppFiles, Bundle},
+    ntar::Admitted,
+};
+use neocloud_runtime::{DeployBody, Runtime, admit_ntar, deploy_with, short};
+use neocloud_store::{ArtifactDeployment, ArtifactTarget, BuildOutcome, GrantChange, Store};
 use serde_json::{Value, json};
 
 /// The release being built, as the claim found it.
@@ -14,8 +22,9 @@ struct Claimed<'a> {
     url: &'a str,
     /// The revision it was built into before, if it was.
     built: Option<&'a str>,
-    /// The manifest's name and description, if the release was held before (see `held`).
+    /// The manifest's name and description, if the release stored them before.
     manifest: Option<&'a Value>,
+    sealed: bool,
     live: bool,
     /// The person has accepted the modules the release declares: grant exactly them as it goes live.
     accept: bool,
@@ -26,9 +35,16 @@ struct Claimed<'a> {
 /// What building a release came to.
 pub(super) enum Built {
     /// Built before and made live again, with no download.
-    Reused { revision: String },
+    Reused { revision: String, manifest: Option<Value> },
     /// Downloaded and deployed (`live`) or stored as a preview.
-    Stored { revision: String, live: bool, version: Option<String>, label: String, skipped: Vec<String> },
+    Stored {
+        revision: String,
+        live: bool,
+        version: Option<String>,
+        label: String,
+        skipped: Vec<String>,
+        manifest: Option<Value>,
+    },
     /// It declares modules beyond the app's grants (`extra`): stored, waiting for a person to accept it.
     Held { revision: String, extra: Vec<String>, manifest: Option<Value>, version: Option<String> },
 }
@@ -36,7 +52,7 @@ pub(super) enum Built {
 impl Built {
     fn revision(&self) -> &str {
         match self {
-            Self::Reused { revision } | Self::Stored { revision, .. } | Self::Held { revision, .. } => {
+            Self::Reused { revision, .. } | Self::Stored { revision, .. } | Self::Held { revision, .. } => {
                 revision
             }
         }
@@ -45,10 +61,10 @@ impl Built {
     /// The answer the dashboard and MCP get.
     pub(super) fn answer(&self, app: &str, tag: &str) -> Value {
         match self {
-            Self::Reused { revision } => {
+            Self::Reused { revision, .. } => {
                 json!({ "app": app, "tag": tag, "revision": revision, "live": true, "reused": true })
             }
-            Self::Stored { revision, live, version, label, skipped } => json!({
+            Self::Stored { revision, live, version, label, skipped, .. } => json!({
                 "app": app, "tag": tag, "revision": revision, "live": live, "version": version,
                 "label": label, "preview": format!("/apps/{app}@{revision}/"), "skipped": skipped,
             }),
@@ -105,6 +121,7 @@ impl Catalog {
             url,
             built: release.revision.as_deref(),
             manifest: release.manifest.as_ref(),
+            sealed: release.asset.as_deref().and_then(Kind::of) == Some(Kind::App),
             live,
             accept: accepted_by.is_some(),
             by: accepted_by.unwrap_or("install"),
@@ -115,10 +132,10 @@ impl Catalog {
             Ok(Built::Held { version, extra, manifest, .. }) => {
                 ("needs-approval", version.as_deref(), extra.as_slice(), manifest.as_ref())
             }
-            Ok(Built::Stored { version, .. }) => {
-                (if live { "deployed" } else { "preview" }, version.as_deref(), &[][..], None)
+            Ok(Built::Stored { version, manifest, .. }) => {
+                (if live { "deployed" } else { "preview" }, version.as_deref(), &[][..], manifest.as_ref())
             }
-            Ok(Built::Reused { .. }) => ("deployed", None, &[][..], None),
+            Ok(Built::Reused { manifest, .. }) => ("deployed", None, &[][..], manifest.as_ref()),
             Err(_) => ("failed", None, &[][..], None),
         };
         let outcome = BuildOutcome {
@@ -161,9 +178,12 @@ impl Catalog {
             }
             let change = grant_change(accept, by, &bundle.apis);
             store.activate(app, revision, &change).await?;
-            if accept {
+            let sealed = bundle.ntar.is_some();
+            if accept || sealed {
                 let (name, description) = manifest_text(release.manifest);
                 store.set_source_title(app, name.as_deref(), description.as_deref()).await?;
+            }
+            if accept {
                 let granted = granted_text(&bundle.apis);
                 runtime.event(
                     app,
@@ -182,7 +202,10 @@ impl Catalog {
                     format!("release {tag} is live again as {}", short(revision)),
                 );
             }
-            return Ok(Built::Reused { revision: revision.to_owned() });
+            return Ok(Built::Reused {
+                revision: revision.to_owned(),
+                manifest: release.manifest.filter(|_| sealed).cloned(),
+            });
         }
         let archive = self.port(source)?.download(account(source), release.url).await?;
         let archive_bytes = i64::try_from(archive.len()).unwrap_or(i64::MAX);
@@ -193,19 +216,12 @@ impl Catalog {
             format!("downloaded the archive of release {tag} ({})", kib(archive.len())),
         );
         store.record_archive_size(app, tag, archive_bytes).await?;
-        let files = tokio::task::spawn_blocking(move || {
-            let package = neoc_package::Package::from_bytes(&archive).map_err(|e| e.to_string())?;
-            AppFiles::from_package(package)
-        })
-        .await?
-        .map_err(|e| anyhow!("{e} (in the asset of {tag})"))?;
         let label = release_label(tag, release.name);
-        let deploy =
-            DeployBody::from_settings(files.body, &label).map_err(|e| anyhow!("neocloud.json: {e}"))?;
-        deploy.bundle.validate().map_err(|message| anyhow!(message))?;
-        let extra = apis::exceeding(&deploy.bundle.apis, &store.granted_modules(app).await?);
+        let ReleaseArchive { deploy, name, description, version, skipped } =
+            ReleaseArchive::read(archive, release, &label).await?;
+        let extra = apis::exceeding(&deploy.bundle().apis, &store.granted_modules(app).await?);
         let revision = if !live {
-            let revision = store.store_revision(app, &label, &deploy.bundle).await?;
+            let revision = deploy.store_revision(store, app, &label).await?;
             runtime.event(
                 app,
                 &revision,
@@ -214,14 +230,12 @@ impl Catalog {
             );
             revision
         } else if !extra.is_empty() && !accept {
-            let revision = store.store_revision(app, &label, &deploy.bundle).await?;
-            let manifest = json!({ "name": files.name, "description": files.description });
-            return Ok(self.hold(app, tag, &revision, extra, Some(manifest), files.version));
+            let revision = deploy.store_revision(store, app, &label).await?;
+            let manifest = json!({ "name": name, "description": description });
+            return Ok(self.hold(app, tag, &revision, extra, Some(manifest), version));
         } else {
-            let apis = deploy.bundle.apis.clone();
-            let deployed = deploy_with(runtime, app, deploy, &grant_change(accept, by, &apis))
-                .await
-                .map_err(|e| anyhow!("{e}"))?;
+            let apis = deploy.bundle().apis.clone();
+            let revision = deploy.activate(runtime, app, &label, &grant_change(accept, by, &apis)).await?;
             if accept {
                 runtime.event(
                     app,
@@ -230,12 +244,120 @@ impl Catalog {
                     format!("accepted release {tag}: granted {}, accepted by {by}", granted_text(&apis)),
                 );
             }
-            deployed.revision
+            revision
         };
         if live {
-            store.set_source_title(app, files.name.as_deref(), files.description.as_deref()).await?;
+            store.set_source_title(app, name.as_deref(), description.as_deref()).await?;
         }
-        Ok(Built::Stored { revision, live, version: files.version, label, skipped: files.skipped })
+        let manifest = release.sealed.then(|| json!({ "name": name, "description": description }));
+        Ok(Built::Stored { revision, live, version, label, skipped, manifest })
+    }
+}
+
+struct ReleaseArchive {
+    deploy: ReleaseDeploy,
+    name: Option<String>,
+    description: Option<String>,
+    version: Option<String>,
+    skipped: Vec<String>,
+}
+
+impl ReleaseArchive {
+    async fn read(archive: Vec<u8>, release: &Claimed<'_>, label: &str) -> anyhow::Result<Self> {
+        let tag = release.tag;
+        if release.sealed {
+            let Admitted { app, bundle, name, description } =
+                admit_ntar(archive).await.map_err(|e| anyhow!("{e} (in the asset of {tag})"))?;
+            let version = Some(app.label().version.clone());
+            return Ok(Self {
+                deploy: ReleaseDeploy::Sealed { bundle, archive: app },
+                name,
+                description,
+                version,
+                skipped: vec![],
+            });
+        }
+        let files = tokio::task::spawn_blocking(move || {
+            let package = Package::from_bytes(&archive).map_err(|e| e.to_string())?;
+            if package.files().get(LABEL).is_some_and(|bytes| Label::from_bytes(bytes).is_ok()) {
+                return Err(
+                    "select the sealed release's .app.ntar or .app.ntar.gz by its file name".to_owned()
+                );
+            }
+            AppFiles::from_package(package)
+        })
+        .await?
+        .map_err(|e| anyhow!("{e} (in the asset of {tag})"))?;
+        let deploy =
+            DeployBody::from_settings(files.body, label).map_err(|e| anyhow!("neocloud.json: {e}"))?;
+        deploy.bundle.validate().map_err(|message| anyhow!(message))?;
+        Ok(Self {
+            deploy: ReleaseDeploy::Text(deploy),
+            name: files.name,
+            description: files.description,
+            version: files.version,
+            skipped: files.skipped,
+        })
+    }
+}
+
+enum ReleaseDeploy {
+    Text(DeployBody),
+    Sealed { bundle: Bundle, archive: App },
+}
+
+impl ReleaseDeploy {
+    fn bundle(&self) -> &Bundle {
+        match self {
+            Self::Text(deploy) => &deploy.bundle,
+            Self::Sealed { bundle, .. } => bundle,
+        }
+    }
+
+    async fn store_revision(&self, store: &Store, app: &str, label: &str) -> anyhow::Result<String> {
+        match self {
+            Self::Text(deploy) => store.store_revision(app, label, &deploy.bundle).await,
+            Self::Sealed { bundle, archive } => {
+                store.store_artifact_revision(app, label, bundle, archive.tar()).await
+            }
+        }
+    }
+
+    async fn activate(
+        self,
+        runtime: &Runtime,
+        app: &str,
+        label: &str,
+        grants: &GrantChange<'_>,
+    ) -> anyhow::Result<String> {
+        match self {
+            Self::Text(deploy) => {
+                Ok(deploy_with(runtime, app, deploy, grants).await.map_err(|e| anyhow!("{e}"))?.revision)
+            }
+            Self::Sealed { bundle, archive } => {
+                let outcome = runtime
+                    .store()
+                    .deploy_artifact(
+                        app,
+                        label,
+                        &bundle,
+                        archive.tar(),
+                        grants,
+                        &ArtifactTarget::CreateOrUpdate,
+                    )
+                    .await?;
+                let ArtifactDeployment::Activated { revision, .. } = outcome else {
+                    bail!("could not activate sealed release of {app}");
+                };
+                runtime.event(
+                    app,
+                    &revision,
+                    "info",
+                    format!("deployed {} ({label}) from an .app.ntar", short(&revision)),
+                );
+                Ok(revision)
+            }
+        }
     }
 }
 

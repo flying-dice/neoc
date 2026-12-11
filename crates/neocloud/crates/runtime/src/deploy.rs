@@ -136,7 +136,7 @@ pub async fn deploy_with(
     grants: &GrantChange<'_>,
 ) -> Result<Deployed, DeployError> {
     check_app(app).map_err(|message| DeployError::Invalid(message.to_owned()))?;
-    // `ntar` is the node's record of an archive it admitted: only `deploy_ntar` writes it, never a caller's JSON or manifest
+    // `ntar` is the node's record of an admitted archive, never a setting from a caller's JSON or manifest.
     if body.bundle.ntar.is_some() {
         return Err(DeployError::Invalid(
             "ntar is the node's own record of a sealed app, not a setting: deploy the .app.ntar".to_owned(),

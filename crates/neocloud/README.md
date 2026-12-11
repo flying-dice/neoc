@@ -437,13 +437,20 @@ connection. Cancelling or abandoning an unread body closes its connection.
 With a release source configured for `hello`, run `neocloud install hello` to deploy its newest stable release or see which modules need approval. To install a dependency, run `neocloud install <package> --app hello` from the local app project with the matching `neoc` installed. [Scaffold, develop and release an app](../../_docs/packages/neocloud.md)
 
 
-Apps can be installed from releases on GitHub or GitLab (public or self-hosted) and kept in step with them. CI builds
-whatever it needs to and publishes the app's directory as a `.tar.gz` or `.zip` asset (or a bundle file, a `.luau`) on a
-release; NeoCloud is not part of the pipeline.
+Apps can be installed from releases on GitHub or GitLab (public or self-hosted) and kept in step with them. Publish a
+target-specific sealed `.app.ntar` or `.app.ntar.gz` with `neoc build`, or publish the app's directory as a `.tar.gz` or
+`.zip` asset or a `.luau` bundle file. The publishing pipeline runs independently of NeoCloud.
 
 ### Release archives and source settings
 
-**The archive** is the app's directory, with `neocloud.json` at its root, either directly or under one top directory:
+For a sealed archive, set an asset pattern that matches just the artifact for the node's target, such as
+`my-app-*-linux_x64.app.ntar`. The node checks the seal, target, ABI and module declarations before storing the
+archive with the revision. Its binary public assets are available through the app's normal URLs. Preview and held
+releases leave grants as they are until an operator accepts the release. Publish a new release tag when moving an
+existing project to a different archive format. The catalog reuses a revision it already built for a release tag.
+
+For an ordinary text archive, package the app's directory with `neocloud.json` at its root, either directly or under
+one top directory. A blank asset pattern keeps this archive selection.
 
 ```sh
 tar czf my-app-1.2.0.tar.gz -C my-app .        # or: tar czf my-app-1.2.0.tar.gz my-app

@@ -23,7 +23,7 @@ As an operator, I want to deploy an app as the one sealed `.app.ntar` its develo
 
 ## Notes
 
-How to run it, and the limits, are in the test's header and [decision 042](../decisions/042-admit-a-sealed-app-before-it-runs-and-grant-its-library-by-file-name.md). A carried `neocloud.json` gives the revision its crons, queues, variables, resources, `resource_allowlist` and exports, provided `neoc build` carries the file. A `public/` PNG is served byte for byte from the verified archive. Out of scope here: MCP's `deploy_app`, the catalog's release sync and the console (an upload, a grant switch for a carried library) do not take an `.app.ntar`; they stay on the package forms.
+How to run it, and the limits, are in the test's header and [decision 042](../decisions/042-admit-a-sealed-app-before-it-runs-and-grant-its-library-by-file-name.md). A carried `neocloud.json` gives the revision its crons, queues, variables, resources, `resource_allowlist` and exports, provided `neoc build` carries the file. A `public/` PNG is served byte for byte from the verified archive. The catalog also admits explicitly selected sealed release assets under [story 015](015-add-an-app-from-releases.md). MCP's direct `deploy_app` still takes the ordinary package forms. The console has no sealed-file upload or grant switch for a carried library.
 
 ## Related
 

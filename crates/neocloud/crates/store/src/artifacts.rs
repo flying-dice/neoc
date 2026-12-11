@@ -3,7 +3,7 @@
 
 use crate::{GrantChange, Store};
 use neocloud_domain::bundle::Bundle;
-use sqlx::Row;
+use sqlx::{Postgres, Row, Transaction};
 use std::collections::BTreeSet;
 
 #[derive(Debug, Default)]
@@ -33,11 +33,6 @@ impl Store {
         grants: &GrantChange<'_>,
         target: &ArtifactTarget,
     ) -> anyhow::Result<ArtifactDeployment> {
-        let digest = bundle
-            .ntar
-            .as_ref()
-            .map(|info| info.digest.as_str())
-            .ok_or_else(|| anyhow::anyhow!("a bundle with no .app.ntar has no artifact to store"))?;
         let mut tx = self.pool.begin().await?;
         if let ArtifactTarget::Existing { base_revision } = target {
             let row = sqlx::query_scalar::<_, Option<String>>(
@@ -51,23 +46,52 @@ impl Store {
                 return Ok(ArtifactDeployment::StaleRevision);
             }
         }
-        let revision = Self::store_in(&mut tx, app, label, bundle).await?;
+        let revision = Self::store_artifact_in(&mut tx, app, label, bundle, tar).await?;
+        grants.apply(&mut tx, app).await?;
+        Self::activate_in(&mut tx, app, &revision).await?;
+        let granted = Self::grants_in(&mut *tx, app).await?;
+        tx.commit().await?;
+        Ok(ArtifactDeployment::Activated { revision, granted })
+    }
+
+    /// Store a sealed preview or held release with its canonical archive, without activating it or changing grants.
+    pub async fn store_artifact_revision(
+        &self,
+        app: &str,
+        label: &str,
+        bundle: &Bundle,
+        tar: &[u8],
+    ) -> anyhow::Result<String> {
+        let mut tx = self.pool.begin().await?;
+        let revision = Self::store_artifact_in(&mut tx, app, label, bundle, tar).await?;
+        tx.commit().await?;
+        Ok(revision)
+    }
+
+    async fn store_artifact_in(
+        tx: &mut Transaction<'_, Postgres>,
+        app: &str,
+        label: &str,
+        bundle: &Bundle,
+        tar: &[u8],
+    ) -> anyhow::Result<String> {
+        let info = bundle
+            .ntar
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("a bundle with no .app.ntar has no artifact to store"))?;
+        let revision = Self::store_in(tx, app, label, bundle).await?;
         sqlx::query(
             "INSERT INTO revision_artifacts (app, revision, digest, size, bytes) VALUES ($1, $2, $3, $4, $5) \
              ON CONFLICT DO NOTHING",
         )
         .bind(app)
         .bind(&revision)
-        .bind(digest)
+        .bind(&info.digest)
         .bind(i64::try_from(tar.len())?)
         .bind(tar)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
-        grants.apply(&mut tx, app).await?;
-        Self::activate_in(&mut tx, app, &revision).await?;
-        let granted = Self::grants_in(&mut *tx, app).await?;
-        tx.commit().await?;
-        Ok(ArtifactDeployment::Activated { revision, granted })
+        Ok(revision)
     }
 
     /// The archive of a revision and its recorded digest, when the revision came from an `.app.ntar`.

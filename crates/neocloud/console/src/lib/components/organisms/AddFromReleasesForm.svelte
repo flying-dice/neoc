@@ -64,7 +64,7 @@
   <div class="grid gap-2">
     <Label data-testid="add-from-releases-asset-label" for="add-from-releases-asset">Asset pattern <span class="font-normal text-muted-foreground">(optional)</span></Label>
     <Input id="add-from-releases-asset" data-testid="add-from-releases-asset" bind:value={draft.asset} placeholder={`${draft.name || "my-app"}-*.tar.gz`} class="font-mono text-xs" aria-describedby="add-from-releases-asset-hint" />
-    <p id="add-from-releases-asset-hint" class="text-xs text-muted-foreground">A file name with <code>*</code> as a wildcard, to pick this app's archive from a release. Empty takes the release's only <code>.tar.gz</code>, <code>.zip</code> or <code>.luau</code>.</p>
+    <p id="add-from-releases-asset-hint" class="text-xs text-muted-foreground">Use <code>*</code> as a wildcard. For a sealed app, include the node target and <code>.app.ntar</code> or <code>.app.ntar.gz</code>. Leave empty to take the release's only <code>.tar.gz</code>, <code>.zip</code> or <code>.luau</code>.</p>
   </div>
   <fieldset class="grid gap-2">
     <legend class="mb-2 text-sm font-medium">When should releases go live?</legend>
