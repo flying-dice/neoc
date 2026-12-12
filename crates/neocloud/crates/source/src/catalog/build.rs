@@ -58,15 +58,15 @@ impl Built {
         }
     }
 
-    /// The answer the dashboard and MCP get.
-    pub(super) fn answer(&self, app: &str, tag: &str) -> Value {
+    /// The answer the dashboard and MCP get; a stored revision's preview is where `settings` says it is reached.
+    pub(super) fn answer(&self, settings: &neocloud_runtime::Settings, app: &str, tag: &str) -> Value {
         match self {
             Self::Reused { revision, .. } => {
                 json!({ "app": app, "tag": tag, "revision": revision, "live": true, "reused": true })
             }
             Self::Stored { revision, live, version, label, skipped, .. } => json!({
                 "app": app, "tag": tag, "revision": revision, "live": live, "version": version,
-                "label": label, "preview": format!("/apps/{app}@{revision}/"), "skipped": skipped,
+                "label": label, "preview": settings.preview(app, revision), "skipped": skipped,
             }),
             Self::Held { revision, extra, manifest, version } => json!({
                 "app": app, "tag": tag, "revision": revision, "live": false, "needs_approval": true,
@@ -82,14 +82,18 @@ impl Catalog {
     pub async fn deploy(&self, app: &str, tag: &str, live: bool) -> Result<Value, CatalogError> {
         let source = self.require(app).await?;
         let built = self.build(&source, tag, live, None).await;
-        built.map(|b| b.answer(app, tag)).map_err(|e| CatalogError::invalid(format!("{e:#}")))
+        built
+            .map(|b| b.answer(self.runtime().settings(), app, tag))
+            .map_err(|e| CatalogError::invalid(format!("{e:#}")))
     }
 
     /// Accept a release: grant the app exactly the modules it declares, and make it live.
     pub async fn accept(&self, app: &str, tag: &str, by: &str) -> Result<Value, CatalogError> {
         let source = self.require(app).await?;
         let built = self.build(&source, tag, true, Some(by)).await;
-        built.map(|b| b.answer(app, tag)).map_err(|e| CatalogError::invalid(format!("{e:#}")))
+        built
+            .map(|b| b.answer(self.runtime().settings(), app, tag))
+            .map_err(|e| CatalogError::invalid(format!("{e:#}")))
     }
 
     /// `accepted_by`: the person or agent accepting the modules the release declares, if one is.

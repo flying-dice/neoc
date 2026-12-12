@@ -17,14 +17,15 @@ pub struct Settings {
     pub poll: Duration,
     pub call_budget: Duration,
     pub vm_memory_bytes: usize,
-    /// The namespaces served on listeners of their own (`--namespace-listen`), each by its address as configured.
-    pub namespace_listen: BTreeMap<String, String>,
+    /// The namespaces served on listeners of their own (`--namespace-listen`), each by the port it is bound to.
+    pub namespace_listen: BTreeMap<String, u16>,
 }
 
 impl Settings {
     /// Where a deploy's new revision of `app` (qualified) can be opened. An app in the default namespace has its host
-    /// name, `<revision>.<app>.<domain>`. A host name holds only a bare name, so an app in a namespace is previewed on
-    /// its namespace's listener, `http://<address>/apps/<app>@<revision>/`, or, when the namespace has none, at the path
+    /// name, `<revision>.<app>.<domain>`. A host name holds only a bare name, so an app in a namespace has the same host
+    /// name on its namespace's listener, by the port that listener is bound to (`http://<revision>.<app>.<domain>:<port>/`:
+    /// never the bind address, which may be a wildcard), or, when the namespace has none, the path
     /// `/apps/<namespace>~<app>@<revision>/` of the main listener.
     pub fn preview(&self, app: &str, revision: &str) -> String {
         let namespace = app::namespace_of(app);
@@ -32,7 +33,7 @@ impl Settings {
             return format!("http://{revision}.{app}.{}/", self.app_domain);
         }
         match self.namespace_listen.get(namespace) {
-            Some(address) => format!("http://{address}/apps/{}@{revision}/", app::bare(app)),
+            Some(port) => format!("http://{revision}.{}.{}:{port}/", app::bare(app), self.app_domain),
             None => format!("/apps/{app}@{revision}/"),
         }
     }
@@ -42,7 +43,7 @@ impl Settings {
 mod tests {
     use super::*;
 
-    fn settings(namespace_listen: &[(&str, &str)]) -> Settings {
+    fn settings(namespace_listen: &[(&str, u16)]) -> Settings {
         Settings {
             node: "n".into(),
             app_domain: "example.test".into(),
@@ -52,18 +53,16 @@ mod tests {
             poll: Duration::ZERO,
             call_budget: Duration::ZERO,
             vm_memory_bytes: 0,
-            namespace_listen: namespace_listen
-                .iter()
-                .map(|(n, a)| ((*n).to_owned(), (*a).to_owned()))
-                .collect(),
+            namespace_listen: namespace_listen.iter().map(|(n, port)| ((*n).to_owned(), *port)).collect(),
         }
     }
 
     #[test]
     fn a_preview_reaches_the_qualified_revision() {
-        let with = settings(&[("dev", "127.0.0.1:8081")]);
+        let with = settings(&[("dev", 8081)]);
         assert_eq!(with.preview("notes", "abc"), "http://abc.notes.example.test/");
-        assert_eq!(with.preview("dev~notes", "abc"), "http://127.0.0.1:8081/apps/notes@abc/");
+        // the bound port, on the namespace's listener, which routes host names to `dev`'s apps
+        assert_eq!(with.preview("dev~notes", "abc"), "http://abc.notes.example.test:8081/");
         // no listener for `qa`: the main listener's path, never the default app's host name
         assert_eq!(with.preview("qa~notes", "abc"), "/apps/qa~notes@abc/");
         assert_eq!(settings(&[]).preview("dev~notes", "abc"), "/apps/dev~notes@abc/");

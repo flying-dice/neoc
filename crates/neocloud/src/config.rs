@@ -199,10 +199,8 @@ impl Config {
             poll: Duration::from_secs(args.poll_secs.max(1)),
             call_budget: Duration::from_millis(args.call_budget_ms),
             vm_memory_bytes: usize::try_from(args.vm_memory_mb * 1024 * 1024).unwrap_or(64 * 1024 * 1024),
-            namespace_listen: listeners
-                .iter()
-                .map(|listener| (listener.namespace.clone(), listener.listen.clone()))
-                .collect(),
+            // the ports the namespaces' listeners are bound to, filled in once they are (a port may be 0)
+            namespace_listen: std::collections::BTreeMap::new(),
         };
         let api = ApiSettings {
             token: set(args.api_token),
@@ -264,7 +262,6 @@ mod tests {
         let cfg = Config::from_args(args);
         let names: Vec<&str> = cfg.namespace_listen.iter().map(|n| n.namespace.as_str()).collect();
         assert_eq!(names, ["dev", "qa", "staging"]);
-        assert_eq!(cfg.settings.namespace_listen.get("qa").map(String::as_str), Some("127.0.0.1:8082"));
         assert!(
             crate::cli::Cli::try_parse_from(["neocloud", "serve", "--namespace-listen", "Dev=1"]).is_err()
         );

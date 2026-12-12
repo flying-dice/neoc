@@ -40,7 +40,7 @@ impl Catalog {
             .build(&source, &release.tag, true, None)
             .await
             .map_err(|error| CatalogError::invalid(format!("{error:#}")))?;
-        Ok(built.answer(app, &release.tag))
+        Ok(built.answer(self.runtime().settings(), app, &release.tag))
     }
 
     /// Store how the sync went. The previous error comes back from the same statement, so a failure is logged when it
