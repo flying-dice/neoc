@@ -1,17 +1,25 @@
 //! The apps themselves: `/apps/<app>[@rev]/…`, `<app>.<domain>` and `<revision>.<app>.<domain>`, and how a request
 //! reaches an app's VM (or one of its static files) and its answer comes back.
+//!
+//! Which app a name means depends on the listener ([`Namespace`]): the main listener serves the default namespace by
+//! bare names and any namespace's app at `/apps/<namespace>~<app>/…`; a namespace's own listener serves only that
+//! namespace's apps, by their bare names, so the absolute paths an app writes stay inside its namespace.
 
 use crate::{
     RuntimeState,
     errors::{ApiError, error},
 };
 use axum::{
+    Extension,
     body::{Body, Bytes, to_bytes},
     extract::{Path, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, Uri},
     response::{IntoResponse, Redirect, Response},
 };
-use neocloud_domain::bundle::{MAX_BUNDLE_BYTES, valid_app};
+use neocloud_domain::{
+    app,
+    bundle::{MAX_BUNDLE_BYTES, check_app, valid_app},
+};
 use neocloud_runtime::{Loaded, Runtime};
 use neocloud_sandbox::{CallError, HttpRequest};
 use std::sync::Arc;
@@ -25,6 +33,22 @@ pub struct Incoming {
     pub method: Method,
 }
 
+/// The namespace a listener of its own serves (`--namespace-listen`). The main listener has none.
+#[derive(Clone, Debug)]
+pub struct Namespace(pub String);
+
+/// The listener's namespace, when it is a namespace's own.
+type Listener = Option<Extension<Namespace>>;
+
+/// The qualified name `name` means on this listener: on the main one, a bare name (the default namespace) or a
+/// qualified one; on a namespace's own, a bare name in that namespace. `None` when it names no app there.
+fn app_on(listener: &Listener, name: &str) -> Option<String> {
+    match listener {
+        None => check_app(name).is_ok().then(|| name.to_owned()),
+        Some(Extension(Namespace(namespace))) => valid_app(name).then(|| app::qualify(namespace, name)),
+    }
+}
+
 /// `<app>` or `<app>@<revision>` (a preview).
 fn split_preview(segment: &str) -> (&str, Option<&str>) {
     match segment.split_once('@') {
@@ -33,8 +57,9 @@ fn split_preview(segment: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// The loaded app (qualified name) or one of its revisions.
 pub async fn resolve(runtime: &Runtime, app: &str, revision: Option<&str>) -> Result<Arc<Loaded>, ApiError> {
-    if !valid_app(app) || revision.is_some_and(|r| !r.chars().all(|c| c.is_ascii_hexdigit())) {
+    if check_app(app).is_err() || revision.is_some_and(|r| !r.chars().all(|c| c.is_ascii_hexdigit())) {
         return Err(ApiError::not_found("no such app"));
     }
     let loaded = match revision {
@@ -50,29 +75,33 @@ pub async fn resolve(runtime: &Runtime, app: &str, revision: Option<&str>) -> Re
 
 pub async fn app_root(
     State(runtime): RuntimeState,
+    listener: Listener,
     Path(app): Path<String>,
     method: Method,
     uri: Uri,
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    serve(&runtime, &app, "/".to_owned(), &uri, headers, body, method).await
+    serve(&runtime, &listener, &app, "/".to_owned(), &uri, headers, body, method).await
 }
 
 pub async fn app_path(
     State(runtime): RuntimeState,
+    listener: Listener,
     Path((app, rest)): Path<(String, String)>,
     method: Method,
     uri: Uri,
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    serve(&runtime, &app, format!("/{rest}"), &uri, headers, body, method).await
+    serve(&runtime, &listener, &app, format!("/{rest}"), &uri, headers, body, method).await
 }
 
-/// `<app>.<domain>`, or `<revision>.<app>.<domain>` for a preview, routes the whole path to the app.
+/// `<app>.<domain>`, or `<revision>.<app>.<domain>` for a preview, routes the whole path to the app (by its bare name,
+/// in the listener's namespace).
 pub async fn host_routed(
     State(runtime): RuntimeState,
+    listener: Listener,
     method: Method,
     uri: Uri,
     headers: HeaderMap,
@@ -88,20 +117,31 @@ pub async fn host_routed(
         .to_lowercase();
     let suffix = format!(".{}", runtime.settings().app_domain);
     let Some(label) = host.strip_suffix(&suffix) else {
+        if listener.is_some() {
+            // a namespace's listener has no console
+            return error(StatusCode::NOT_FOUND, "use /apps/<app>/ or <app>.<domain>");
+        }
         if uri.path() == "/" {
             return Redirect::temporary("/console/").into_response();
         }
         return error(StatusCode::NOT_FOUND, "use /apps/<app>/, <app>.<domain> or /console/");
     };
-    let segment = match label.split_once('.') {
-        Some((revision, app)) => format!("{app}@{revision}"),
-        None => label.to_owned(),
+    let (app, revision) = match label.split_once('.') {
+        Some((revision, app)) => (app, Some(revision)),
+        None => (label, None),
     };
-    serve(&runtime, &segment, uri.path().to_owned(), &uri, headers, body, method).await
+    // a host name holds a bare name only: a namespaced app is reached on its namespace's listener
+    if !valid_app(app) {
+        return ApiError::not_found("no such app").into_response();
+    }
+    let segment = revision.map_or_else(|| app.to_owned(), |revision| format!("{app}@{revision}"));
+    serve(&runtime, &listener, &segment, uri.path().to_owned(), &uri, headers, body, method).await
 }
 
+#[allow(clippy::too_many_arguments)] // a request's parts, as axum hands them over
 async fn serve(
     runtime: &Arc<Runtime>,
+    listener: &Listener,
     segment: &str,
     path: String,
     uri: &Uri,
@@ -109,8 +149,11 @@ async fn serve(
     body: Body,
     method: Method,
 ) -> Response {
-    let (app, revision) = split_preview(segment);
-    let loaded = match resolve(runtime, app, revision).await {
+    let (name, revision) = split_preview(segment);
+    let Some(app) = app_on(listener, name) else {
+        return ApiError::not_found("no such app").into_response();
+    };
+    let loaded = match resolve(runtime, &app, revision).await {
         Ok(loaded) => loaded,
         Err(e) => return e.into_response(),
     };

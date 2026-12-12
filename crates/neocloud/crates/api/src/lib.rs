@@ -6,7 +6,8 @@
 //! - the apps (`/apps/<app>/…`, `<app>.<domain>`, and previews at `/apps/<app>@<revision>/…` or
 //!   `<revision>.<app>.<domain>`).
 //!
-//! Every node serves all of it, so the load balancer needs no affinity. It is a service on top of the runtime and the
+//! A node may also serve a namespace's apps on a listener of their own ([`namespace_router`]): only those apps, by their
+//! bare names. Every node serves all of it, so the load balancer needs no affinity. It is a service on top of the runtime and the
 //! source catalog; the files the binary embeds (the console, the app templates) come in as [`Assets`].
 //!
 //! Layout: [`ops`] holds each operation once; `apps`, `data`, `grants`, `catalog`, `adapters` and `cluster` are the REST
@@ -27,7 +28,7 @@ mod ops;
 mod router;
 mod serve;
 
-pub use router::router;
+pub use router::{namespace_router, router};
 
 use axum::extract::{FromRef, State};
 use neocloud_runtime::Runtime;
