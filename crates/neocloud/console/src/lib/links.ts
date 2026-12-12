@@ -44,13 +44,15 @@ export const sibling = (app: string, name: string) => {
 };
 
 /** Where an app answers: `/apps/<app>/`, or one revision's preview `/apps/<app>@<revision>/`, on this node's main
- * listener (`<app>` qualified for a namespaced app); a namespaced app whose namespace has a listener of its own opens
- * there, on the host the console was loaded from, by its bare name, so its own absolute links stay in its namespace. */
+ * listener (`<app>` qualified for a namespaced app). A namespaced app whose namespace has a listener of its own opens
+ * there by its bare name, so its own absolute links stay in its namespace: at the listener's public URL, or else over
+ * plain HTTP (what the listener speaks) on the host the console was loaded from, at the listener's port. */
 export const appUrl = (app: string, revision?: string) => {
   const [namespace, name] = splitApp(app);
-  const port = namespace ? listeners.ports[namespace] : undefined;
+  const listener = namespace && Object.hasOwn(listeners.byNamespace, namespace) ? listeners.byNamespace[namespace] : undefined;
   const path = (who: string) => `/apps/${who}${revision ? `@${revision}` : ""}/`;
-  return port ? `${window.location.protocol}//${window.location.hostname}:${port}${path(name)}` : path(app);
+  if (!listener) return path(app);
+  return `${listener.url ?? `http://${window.location.hostname}:${listener.port}`}${path(name)}`;
 };
 
 export type Route =

@@ -15,7 +15,7 @@ export function shellData() {
   const cluster = poll<Cluster>(() => "/api/cluster", 5000, { nodes: "array" });
   const platform = poll<Platform>(() => "/api/platform", 30_000);
   $effect(() => {
-    listeners.ports = platform.data?.namespaces ?? {};
+    listeners.byNamespace = platform.data?.namespaces ?? {};
   });
   const healthy = $derived(cluster.data?.nodes.filter((n) => n.healthy).length ?? 0);
   const total = $derived(cluster.data?.nodes.length ?? 0);
