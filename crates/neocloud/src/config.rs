@@ -18,7 +18,7 @@ pub struct NodeArgs {
     pub listen: String,
     /// Serve a namespace's apps by their bare names on a listener of their own, `<namespace>=<address>` (repeatable,
     /// or comma-separated): `/apps/<app>/…` and host names under the app domain, and no console, API or MCP.
-    #[arg(long, env = "NEOCLOUD_NAMESPACE_LISTEN", value_delimiter = ',', value_parser = |s: &str| namespace_listen(s).map(|_| s.to_owned()))]
+    #[arg(long, env = "NEOCLOUD_NAMESPACE_LISTEN", value_delimiter = ',')]
     pub namespace_listen: Vec<String>,
     /// The shared platform store. Without it the node runs an embedded Postgres in --data-dir (one node).
     #[arg(long, env = "NEOCLOUD_DATABASE_URL", hide_env_values = true)]
@@ -84,15 +84,15 @@ pub struct NamespaceListen {
 /// or fragment. A path prefix can't be kept: an app's absolute links (`/apps/todos/`) would leave it for the main one.
 fn public_url(url: &str) -> Result<String, String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err("a public URL starts with http:// or https://".to_owned());
+        return Err("public URL starts with http:// or https://".to_owned());
     }
-    let parsed = reqwest::Url::parse(url).map_err(|e| format!("the public URL isn't a URL: {e}"))?;
+    let parsed = reqwest::Url::parse(url).map_err(|e| format!("public URL isn't a URL ({e})"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none_or(str::is_empty) {
-        return Err("a public URL is http:// or https:// and a host".to_owned());
+        return Err("public URL is http:// or https:// and a host".to_owned());
     }
     if parsed.path() != "/" {
         return Err(
-            "a public URL is an origin with no path: the apps' absolute links start at its root".to_owned()
+            "public URL is an origin with no path: the apps' absolute links start at its root".to_owned()
         );
     }
     if parsed.query().is_some()
@@ -100,9 +100,7 @@ fn public_url(url: &str) -> Result<String, String> {
         || !parsed.username().is_empty()
         || parsed.password().is_some()
     {
-        return Err(
-            "a public URL has no user, query or fragment: it is the base of the apps' paths".to_owned()
-        );
+        return Err("public URL has no user, query or fragment: it is the base of the apps' paths".to_owned());
     }
     // the canonical spelling, the base the apps' paths are added to
     Ok(parsed.as_str().trim_end_matches('/').to_owned())
@@ -113,23 +111,23 @@ fn namespace_listen(text: &str) -> Result<Option<NamespaceListen>, String> {
     if text.trim().is_empty() {
         return Ok(None);
     }
+    // a setting may carry a credential by mistake (a public URL with a password or a token): no message repeats it
     let (namespace, listen) = text
         .trim()
         .split_once('=')
-        .ok_or_else(|| format!("`{text}`: use <namespace>=<address>, as dev=127.0.0.1:8081"))?;
+        .ok_or_else(|| "use <namespace>=<address>[=<public URL>], as dev=127.0.0.1:8081".to_owned())?;
     if !neocloud_domain::app::valid_namespace(namespace) {
-        return Err(format!(
-            "`{namespace}` isn't a namespace: 1-16 lowercase letters and digits, starting with a letter"
-        ));
+        return Err("the namespace is 1-16 lowercase letters and digits, starting with a letter".to_owned());
     }
     let (listen, url) = match listen.split_once('=') {
         Some((listen, url)) => (listen, Some(url.trim().trim_end_matches('/'))),
         None => (listen, None),
     };
     if listen.trim().is_empty() {
-        return Err(format!("`{text}`: give the address the namespace listens on"));
+        return Err(format!("give the address the {namespace} namespace listens on"));
     }
-    let url = url.map(public_url).transpose().map_err(|reason| format!("`{text}`: {reason}"))?;
+    let url =
+        url.map(public_url).transpose().map_err(|reason| format!("the {namespace} namespace's {reason}"))?;
     Ok(Some(NamespaceListen { namespace: namespace.to_owned(), listen: listen.trim().to_owned(), url }))
 }
 
@@ -211,7 +209,9 @@ fn local_cluster_key(data_dir: &std::path::Path) -> Option<String> {
 }
 
 impl Config {
-    pub fn from_args(args: NodeArgs) -> Self {
+    /// The node's configuration, or why a setting is refused (`--namespace-listen` is checked here rather than by the
+    /// flag parser, so its error never repeats the value, which may hold a credential).
+    pub fn from_args(args: NodeArgs) -> anyhow::Result<Self> {
         let data_dir = set_path(args.data_dir).unwrap_or_else(home_dir);
         let node = set(args.node)
             .or_else(|| set(std::env::var("HOSTNAME").ok()))
@@ -223,8 +223,14 @@ impl Config {
             .or_else(|| if database_url.is_none() { local_cluster_key(&data_dir) } else { None });
         let brokers: Vec<String> =
             args.kafka_brokers.into_iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
-        let listeners: Vec<NamespaceListen> =
-            args.namespace_listen.iter().filter_map(|text| namespace_listen(text).ok().flatten()).collect();
+        let mut listeners: Vec<NamespaceListen> = Vec::new();
+        for (index, text) in args.namespace_listen.iter().enumerate() {
+            match namespace_listen(text) {
+                Ok(Some(listener)) => listeners.push(listener),
+                Ok(None) => {}
+                Err(reason) => anyhow::bail!("--namespace-listen, entry {}: {reason}", index + 1),
+            }
+        }
         let settings = Settings {
             node,
             app_domain: args.app_domain.to_lowercase(),
@@ -242,7 +248,7 @@ impl Config {
             console_dir: set_path(args.console_dir),
             secrets_encrypted: cluster_key.is_some(),
         };
-        Self {
+        Ok(Self {
             settings,
             api,
             source_poll: (args.source_poll_secs > 0)
@@ -255,7 +261,7 @@ impl Config {
             kafka_brokers: (!brokers.is_empty()).then_some(brokers),
             kafka_partitions: args.kafka_partitions,
             data_dir,
-        }
+        })
     }
 }
 
@@ -315,12 +321,16 @@ mod tests {
         ])
         .expect("the flags parse");
         let crate::cli::Command::Serve(args) = cli.command else { panic!("serve") };
-        let cfg = Config::from_args(args);
+        let cfg = Config::from_args(args).expect("the settings are valid");
         let names: Vec<&str> = cfg.namespace_listen.iter().map(|n| n.namespace.as_str()).collect();
         assert_eq!(names, ["dev", "qa", "staging"]);
-        assert!(
-            crate::cli::Cli::try_parse_from(["neocloud", "serve", "--namespace-listen", "Dev=1"]).is_err()
-        );
+        // refused, and the refusal never repeats the setting, which may hold a credential
+        let secret = "dev=127.0.0.1:1=https://user:hunter2@dev.example.test/?token=hunter2";
+        let cli = crate::cli::Cli::try_parse_from(["neocloud", "serve", "--namespace-listen", secret])
+            .expect("parsed");
+        let crate::cli::Command::Serve(args) = cli.command else { panic!("serve") };
+        let refused = Config::from_args(args).expect_err("refused").to_string();
+        assert!(refused.contains("entry 1") && !refused.contains("hunter2"), "{refused}");
     }
 
     #[test]

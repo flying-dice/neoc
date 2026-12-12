@@ -34,7 +34,7 @@ pub async fn run(mut args: NodeArgs, mut dirs: Vec<PathBuf>) -> anyhow::Result<(
         .collect::<Result<_, _>>()?;
     args.data_dir.get_or_insert_with(|| PathBuf::from(".neocloud"));
     args.node.get_or_insert_with(|| "local".to_owned());
-    let cfg = Config::from_args(args);
+    let cfg = Config::from_args(args)?;
     let token = cfg.api.token.clone();
 
     let (base, mut node_task) = boot_node(cfg).await?;

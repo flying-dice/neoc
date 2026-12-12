@@ -171,8 +171,10 @@ pub struct Remote {
 }
 
 /// A namespace: 1-16 lowercase letters and digits, starting with a letter (empty: none).
+/// A namespace given with `--namespace`: never empty, so a script's empty variable can't send a command to the default
+/// namespace's app.
 fn namespace(text: &str) -> Result<String, String> {
-    if text.is_empty() || neocloud_domain::app::valid_namespace(text) {
+    if neocloud_domain::app::valid_namespace(text) {
         Ok(text.to_owned())
     } else {
         Err("use a namespace of 1-16 lowercase letters and digits, starting with a letter".to_owned())
@@ -199,6 +201,8 @@ impl Remote {
         let namespace = match &self.namespace {
             Some(flag) => Some(flag.clone()),
             None => match std::env::var("NEOCLOUD_NAMESPACE") {
+                // an empty variable is unset, as for every setting
+                Ok(value) if value.is_empty() => None,
                 Ok(value) => Some(namespace(&value).map_err(|e| anyhow::anyhow!("NEOCLOUD_NAMESPACE: {e}"))?),
                 Err(std::env::VarError::NotPresent) => None,
                 Err(std::env::VarError::NotUnicode(_)) => anyhow::bail!("NEOCLOUD_NAMESPACE isn't text"),
@@ -224,7 +228,7 @@ impl Cli {
 
 pub async fn run(cli: Cli) -> anyhow::Result<()> {
     match cli.command {
-        Command::Serve(args) => crate::serve(Config::from_args(args), None).await,
+        Command::Serve(args) => crate::serve(Config::from_args(args)?, None).await,
         Command::Dev { args, dirs } => dev::run(args, dirs).await,
         Command::Init { dir, template, force } => init::run(&dir, &template, force),
         Command::Deploy { dir, label, grant_declared, app, grant: modules, remote } => {
@@ -305,5 +309,7 @@ mod tests {
             rm_namespace(&["neocloud", "apps", "--namespace", "qa", "rm", "notes", "--namespace", "dev"])
                 .is_err()
         );
+        // an empty flag (a script's unset variable) is refused, never read as the default namespace
+        assert!(rm_namespace(&["neocloud", "apps", "rm", "notes", "--namespace", ""]).is_err());
     }
 }
