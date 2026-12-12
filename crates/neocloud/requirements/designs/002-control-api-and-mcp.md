@@ -26,7 +26,7 @@ The control surface as the node serves it today, with the intended changes marke
 | Operation | Route | Notes |
 |---|---|---|
 | Health | `GET /api/healthz` | no token; 200 `{ok, node}` or 503 `postgres: …` |
-| Platform | `GET /api/platform` | `node`, `adapters` per port, `modules` (platform, library, native), `limits` (`call_budget_ms`, `vm_memory_mb`, `pool_size`, `idle_evict_secs`, `bundle_bytes`), `security` (`api_token`, `secrets_encrypted`) |
+| Platform | `GET /api/platform` | `node`, `namespaces` (the port each namespace's own listener is bound to), `adapters` per port, `modules` (platform, library, native), `limits` (`call_budget_ms`, `vm_memory_mb`, `pool_size`, `idle_evict_secs`, `bundle_bytes`), `security` (`api_token`, `secrets_encrypted`) |
 | Cluster | `GET /api/cluster` | `served_by`, `nodes` |
 | Apps | `GET /api/apps` | `{apps: {name: revision}}` |
 | Projects | `GET /api/projects` | each app of every namespace with `app` (its qualified name), `namespace` (empty for the default) and `name` (bare), its revision, what it holds, source and held release |

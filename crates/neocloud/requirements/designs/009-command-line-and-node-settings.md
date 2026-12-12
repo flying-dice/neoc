@@ -15,7 +15,7 @@ The command line, the node's flags and environment variables, and their defaults
 | `neocloud` / `neocloud serve [flags]` | Run a node: console, control API, MCP and every app. A bare flag list means `serve`. |
 | `neocloud dev [dirs…] [flags]` | A local node (embedded database in `./.neocloud`, node `local`) that deploys each folder, grants what it declares, redeploys on save and prints the logs. |
 | `neocloud init <dir> [-t template] [--force]` | Write an app from a bundled template (`hello`). |
-| `neocloud deploy [dir\|file] [-l label] [--grant-declared]` | Deploy a folder, `.zip`, `.tar.gz` or bundle file. |
+| `neocloud deploy [dir\|file] [-l label] [--grant-declared] [--app APP]` | Deploy a folder, `.zip`, `.tar.gz` or bundle file; `--app` names the app to deploy to (qualified or bare) instead of the manifest's `app` or the path's name. |
 | `neocloud install <name> [--app APP [--dir DIR]]` | Install a configured catalogue release. With `--app`, read the active revision, then use the local project (current directory by default) and matching `neoc` to install and seal the package. If the live revision differs at admission, the CLI reports a conflict. Reconcile the local app source before retrying. |
 | `neocloud apps` | List apps and their live revisions. |
 | `neocloud logs <app> [-f]` | The newest 200 lines; `-f` keeps printing. |
