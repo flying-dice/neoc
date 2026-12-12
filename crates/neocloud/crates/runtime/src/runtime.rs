@@ -341,7 +341,7 @@ impl Runtime {
             let bundle = self.bundles.get_or_fetch(&self.store, &app, &revision).await;
             let Ok((bundle, _)) = bundle else { continue };
             let matches = bundle.resource_allowlist.iter().any(|pattern| {
-                providers.iter().any(|provider| *provider != app && matches_provider(pattern, provider))
+                providers.iter().any(|provider| *provider != app && matches_provider(pattern, &app, provider))
             });
             if matches {
                 let mut failed = self.failed.lock();

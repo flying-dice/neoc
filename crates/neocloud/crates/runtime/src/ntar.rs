@@ -49,6 +49,7 @@ pub async fn deploy_ntar(
         .map_err(|e| DeployError::Internal(e.into()))?
         .map_err(|reason| DeployError::Invalid(format!("refused before any of the app ran: {reason}")))?;
     admitted.bundle.validate().map_err(DeployError::Invalid)?;
+    neocloud_domain::app::check_sql_roles(app, &admitted.bundle).map_err(DeployError::Invalid)?;
     let info = admitted.bundle.ntar.as_ref().map(|info| info.native.keys().cloned().collect::<Vec<_>>());
     let carried = info.unwrap_or_default();
 
@@ -114,7 +115,8 @@ pub async fn deploy_ntar(
             format!("{} declared but not granted: {}", short(&revision), pending.join(", ")),
         );
     }
-    let preview = format!("http://{revision}.{app}.{}/", runtime.settings().app_domain);
+    let preview =
+        format!("http://{revision}.{}.{}/", neocloud_domain::app::bare(app), runtime.settings().app_domain);
     let artifact_digest = admitted.bundle.ntar.as_ref().map(|info| info.digest.clone());
     Ok(Deployed { app: app.to_owned(), revision, label, preview, granted, pending, artifact_digest })
 }

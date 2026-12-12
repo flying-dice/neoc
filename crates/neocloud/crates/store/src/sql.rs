@@ -9,7 +9,10 @@
 //!
 //! The dialect is Postgres; a Postgres-wire-compatible database is the natural other adapter.
 
-use neocloud_domain::token::sha256_hex;
+use neocloud_domain::{
+    app::{MAX_ROLE, sql_role},
+    token::sha256_hex,
+};
 use neocloud_ports::{BoxFuture, PortResult, SqlPort};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -30,8 +33,6 @@ macro_rules! safe {
 const APP_CONNECTIONS: u32 = 4;
 /// An idle app connection is closed after this long, so many quiet apps hold none.
 const APP_IDLE: Duration = Duration::from_secs(30);
-/// Postgres cuts identifiers at 63 bytes.
-const MAX_ROLE: usize = 63;
 
 pub struct PostgresSql {
     /// The platform's own pool: provisioning only.
@@ -46,10 +47,10 @@ impl PostgresSql {
         Self { admin, secret: secret.to_owned(), pools: Mutex::default() }
     }
 
-    /// The role and schema name of an app (its default database) or a named database (`<owner>.<name>`):
-    /// `nc_app_<scope>` with hyphens as underscores.
+    /// The role and schema name of an app (its default database, by its qualified name) or a named database
+    /// (`<owner>.<name>`): `nc_app_<scope>` with hyphens as underscores ([`sql_role`]).
     fn role(app: &str) -> String {
-        format!("nc_app_{}", app.replace('-', "_"))
+        sql_role(app)
     }
 
     /// The role's password: derived, so a node needs only the secret to log in.
@@ -63,7 +64,8 @@ impl PostgresSql {
         if let Some(pool) = self.pools.lock().get(&role) {
             return Ok(pool.clone());
         }
-        // Postgres cuts names at 63 bytes, which could make two databases one
+        // Postgres cuts names at 63 bytes, which could make two databases one (a deploy refuses such a name; this guards
+        // revisions stored before that check)
         if role.len() > MAX_ROLE {
             anyhow::bail!(
                 "the SQL database {app} has too long a name: keep the app's and the database's names under 55 characters together"
@@ -79,7 +81,7 @@ impl PostgresSql {
     }
 
     /// Drop the app's database and its named ones: each role, with its schema and everything in it. Idempotent. No
-    /// other app shares the role: app names cannot hold `_`, so the `-` to `_` mapping in [`Self::role`] is one-to-one.
+    /// other app shares the role: app names cannot hold `_` or `~`, so the `-` to `_` mapping in [`Self::role`] is one-to-one.
     pub(crate) async fn drop_databases(admin: &PgPool, app: &str) -> PortResult<()> {
         let prefix = format!("{}.", Self::role(app));
         let roles =
