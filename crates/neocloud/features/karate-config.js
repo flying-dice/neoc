@@ -14,6 +14,9 @@ function fn() {
     nodeUrl: env('NEOCLOUD_FEATURE_NODE_URL'),  // a single node with an open control API
     authUrl: env('NEOCLOUD_FEATURE_AUTH_URL'),  // a node that requires an API token and has a cluster key
     authToken: env('NEOCLOUD_FEATURE_AUTH_TOKEN'),
+    // a namespace the open node serves on a listener of its own, and the URL that listener is reached at (story 045)
+    namespace: env('NEOCLOUD_FEATURE_NAMESPACE'),
+    namespaceUrl: env('NEOCLOUD_FEATURE_NAMESPACE_URL'),
     // The only way a feature finds an element: its data-testid (the console's README, "Test ids"). Text is asserted, never searched for.
     t: function (id) { return '[data-testid="' + id + '"]'; }
   };

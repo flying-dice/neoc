@@ -124,7 +124,7 @@ start_container() {
   # Ownership is the ID `docker create` returns for the container this run made, never a name or label: a name that
   # clashes makes create fail with nothing registered, so cleanup can only ever touch containers this run created.
   id="$(docker create --init --pull never --name "neocloud-features-$$-$RANDOM-$name" --label neocloud-features=1 \
-    -p 127.0.0.1::8080 -e "NEOCLOUD_NODE=$name" ${token:+-e "NEOCLOUD_API_TOKEN=$token"} ${GITHUB_TOKEN:+-e GITHUB_TOKEN} \
+    -p 127.0.0.1::8080 ${publish:+-p "$publish"} -e "NEOCLOUD_NODE=$name" ${token:+-e "NEOCLOUD_API_TOKEN=$token"} ${GITHUB_TOKEN:+-e GITHUB_TOKEN} \
     "$image" serve "$@")"
   [ -n "$id" ] || { echo "docker create returned no container ID for node $name" >&2; exit 1; }
   containers+=("$id")
@@ -154,7 +154,18 @@ start_process() {
 
 export NEOCLOUD_FEATURE_AUTH_TOKEN="feature-secret-token"
 export NEOCLOUD_FEATURE_NODE_NAME="feature-open"
-start "$NEOCLOUD_FEATURE_NODE_NAME" ""
+# The open node also serves one namespace on a listener of its own (story 045), reached at a loopback port of this
+# machine: a container listens on its own port 8081, published there.
+ns_port="$(free_port)"
+export NEOCLOUD_FEATURE_NAMESPACE="karate"
+export NEOCLOUD_FEATURE_NAMESPACE_URL="http://127.0.0.1:$ns_port"
+if [ -n "$image" ]; then
+  ns_listen="0.0.0.0:8081"; publish="127.0.0.1:$ns_port:8081"
+else
+  ns_listen="127.0.0.1:$ns_port"; publish=""
+fi
+start "$NEOCLOUD_FEATURE_NODE_NAME" "" --namespace-listen "$NEOCLOUD_FEATURE_NAMESPACE=$ns_listen=$NEOCLOUD_FEATURE_NAMESPACE_URL"
+publish=""
 export NEOCLOUD_FEATURE_NODE_URL="$NODE_URL"
 start feature-auth "$NEOCLOUD_FEATURE_AUTH_TOKEN" --cluster-key feature-cluster-key-0123456789
 export NEOCLOUD_FEATURE_AUTH_URL="$NODE_URL"
