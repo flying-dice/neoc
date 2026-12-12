@@ -114,10 +114,12 @@ letter. Apps not in a namespace are in the default namespace and keep their name
   `NEOCLOUD_NAMESPACE_LISTEN=dev=127.0.0.1:8081,qa=127.0.0.1:8082`) serves `dev`'s apps by their bare names:
   `/apps/<app>/…`, previews at `/apps/<app>@<revision>/…`, and `<app>.<domain>` host names, so the absolute links an app
   writes (`/apps/todos/`) stay in `dev`. That listener has no console, control API or MCP. On the main listener a
-  namespaced app is at `/apps/dev~notes/…`. A deploy's `preview` is the revision's host name on the namespace's listener, by
-  the port it is bound to (`http://<revision>.notes.<domain>:8081/`), or `/apps/dev~notes@<revision>/` on the main
-  listener when `dev` has none; `/api/platform` lists each namespace's port (`namespaces`), and the console opens a
-  namespaced app there. `neocloud deploy <dir> --app dev~notes` deploys a folder to a namespaced app whatever its
+  namespaced app is at `/apps/dev~notes/…`. Give the listener the URL people reach it at with a third part,
+  `dev=0.0.0.0:8081=https://dev.example.com`: a deploy's `preview` is then `https://dev.example.com/apps/notes@<revision>/`;
+  without one it is the revision's host name at the port the listener is bound to (`http://<revision>.notes.<domain>:8081/`),
+  and `/apps/dev~notes@<revision>/` on the main listener when `dev` has none. `/api/platform` lists each namespace's
+  `port` and `url`, and the console opens a namespaced app there. Browsers share cookies across ports, so a namespace
+  that must not share sessions with production needs a public URL with a host name of its own. `neocloud deploy <dir> --app dev~notes` deploys a folder to a namespaced app whatever its
   manifest names. Stopping the node lets requests in flight on every listener finish.
 - **Postgres's limit.** The SQL role is `nc_app_` and the qualified name, so a deploy whose role (or a named database's,
   `nc_app_<app>.<database>`) would pass Postgres's 63 bytes is refused before anything is stored.
