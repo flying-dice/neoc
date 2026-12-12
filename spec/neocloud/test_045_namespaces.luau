@@ -253,6 +253,22 @@ return function(spec)
 		})
 		spec.eq(r.status, 400, r)
 
+		-- a provider in the namespace that fails to load is named bare in what its caller is shown
+		local broken = node:unique("broken")
+		spec.eq(node:deploy(qualified(ns, broken), { ["main.luau"] = 'error("broken on purpose")\n' }, {
+			apis = HTTP,
+			exports = { hello = { share = "*" } },
+		}).status, 201)
+		local callerCode = routed(
+			`  local ok, err = pcall(function() return require("ipc://{broken}/hello")() end)\n  return if ok then "called" else tostring(err)`
+		)
+		spec.eq(node:deploy(qualified(ns, broken .. "-caller"), { ["main.luau"] = callerCode }, {
+			resource_allowlist = { `ipc://{broken}/hello` },
+		}).status, 201)
+		local failure = node:app(qualified(ns, broken .. "-caller")).text
+		spec.ok(spec.contains(failure, broken) and spec.contains(failure, "failed to load"), failure)
+		spec.hasnt(failure, "~")
+
 		-- a reference holds a deletion back within its namespace only
 		local held = node:delete(`/api/apps/{qualified(ns, lone)}`)
 		spec.ok(held.status == 409 and spec.contains(held.error, reader), held)
@@ -267,7 +283,8 @@ return function(spec)
 		local bind = helpers.bind_host() -- inside the node's container on the docker target, published as the same port
 		-- on the local target a third namespace is bound to port 0: the system picks its port (a container can't publish 0)
 		local zero = namespace()
-		local listen = `{ns}={bind}:{port},{other}={bind}:{otherPort}`
+		-- `other` is given a public URL, where people reach its listener
+		local listen = `{ns}={bind}:{port},{other}={bind}:{otherPort}=http://127.0.0.1:{otherPort}/`
 		if not target.isDocker() then
 			listen ..= `,{zero}=127.0.0.1:0`
 		end
@@ -308,12 +325,17 @@ return function(spec)
 			return n:request("GET", path, { base = `http://127.0.0.1:{listenerPort}`, token = false, headers = { host = host } })
 		end
 		spec.eq(follow(dev.data.preview, "/next").text, "dev next", "followed " .. dev.data.preview)
-		spec.eq(n:get("/api/platform").data.namespaces[ns], port, "the platform says which port each namespace has")
+		local listeners = n:get("/api/platform").data.namespaces
+		spec.ok(listeners[ns].port == port and listeners[ns].url == nil, listeners)
+		spec.ok(listeners[other].port == otherPort and listeners[other].url == `http://127.0.0.1:{otherPort}`, listeners)
+		local public = n:deploy(qualified(other, app), { ["main.luau"] = spec.replace(site, "WHO", "public") })
+		spec.eq(public.data.preview, `http://127.0.0.1:{otherPort}/apps/{app}@{public.data.revision}/`)
+		spec.eq(helpers.http("GET", public.data.preview .. "next").text, "public next", "followed " .. public.data.preview)
 		if not target.isDocker() then
 			local picked = n:deploy(qualified(zero, app), { ["main.luau"] = spec.replace(site, "WHO", "zero") })
 			local pickedPort = string.match(picked.data.preview, ":(%d+)/$")
 			spec.ok(pickedPort ~= nil and pickedPort ~= "0", picked.data.preview)
-			spec.eq(tonumber(pickedPort), n:get("/api/platform").data.namespaces[zero])
+			spec.eq(tonumber(pickedPort), n:get("/api/platform").data.namespaces[zero].port)
 			spec.eq(follow(picked.data.preview, "/next").text, "zero next", "followed " .. picked.data.preview)
 		end
 		local third = qualified(namespace(), app)
@@ -332,7 +354,8 @@ return function(spec)
 		local mcp = n:request("POST", "/mcp", { base = base, token = false, json = { jsonrpc = "2.0", id = 1, method = "tools/list" } })
 		spec.eq(mcp.status, 404, mcp)
 		spec.eq(at(base, "/").status, 404, "no console to redirect to")
-		spec.eq(at(otherBase, `/apps/{app}/`).status, 404, "another namespace has no such app")
+		spec.eq(at(otherBase, `/apps/{app}-elsewhere/`).status, 404, "another namespace has no such app")
+		spec.eq(at(otherBase, `/apps/{app}/next`).text, "public next", "the other namespace serves its own copy")
 	end)
 
 	spec.test("stopping a node lets a namespace listener's requests in flight finish", { story = STORY, ac = 5 }, function(t)
