@@ -61,9 +61,10 @@ impl Built {
     /// The answer the dashboard and MCP get, with a stored revision's preview.
     pub(super) fn answer(&self, settings: &neocloud_runtime::Settings, app: &str, tag: &str) -> Value {
         match self {
-            Self::Reused { revision, .. } => {
-                json!({ "app": app, "tag": tag, "revision": revision, "live": true, "reused": true })
-            }
+            Self::Reused { revision, .. } => json!({
+                "app": app, "tag": tag, "revision": revision, "live": true, "reused": true,
+                "preview": release_preview(settings, app, revision),
+            }),
             Self::Stored { revision, live, version, label, skipped, .. } => json!({
                 "app": app, "tag": tag, "revision": revision, "live": live, "version": version,
                 "label": label, "preview": release_preview(settings, app, revision), "skipped": skipped,
