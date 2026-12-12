@@ -20,9 +20,10 @@
   <div class="flex items-start gap-3">
     <AppAvatar name={project.name} size="lg" testid="project-card-{project.app}-avatar" />
     <div class="min-w-0 flex-1">
-      <h3 class="truncate leading-tight font-semibold">
-        <a data-testid="project-card-{project.app}-open" href={projectHref(project.app)} class="after:absolute after:inset-0 after:content-['']">{project.name}</a>
-        {#if project.namespace}<Badge data-testid="project-card-{project.app}-namespace" variant="secondary" class="ml-1.5 h-4 px-1 align-middle font-mono text-[10px]" title="Namespace {project.namespace}">{project.namespace}</Badge>{/if}
+      <!-- only the name truncates: the namespace badge stays visible, so two copies of a long name stay apart -->
+      <h3 class="flex min-w-0 items-center gap-1.5 leading-tight font-semibold">
+        <a data-testid="project-card-{project.app}-open" href={projectHref(project.app)} class="min-w-0 truncate after:absolute after:inset-0 after:content-['']">{project.name}</a>
+        {#if project.namespace}<Badge data-testid="project-card-{project.app}-namespace" variant="secondary" class="h-4 shrink-0 px-1 font-mono text-[10px]" title="Namespace {project.namespace}">{project.namespace}</Badge>{/if}
       </h3>
       <p data-testid="project-card-{project.app}-meta" class="truncate text-xs text-muted-foreground">
         {#if project.source?.live}{project.source.live}{" · "}{/if}{#if live}deployed {ago(project.deployed_at)} · <span class="font-mono">{project.revision?.slice(0, 8)}</span>{:else}Not deployed yet{/if}
