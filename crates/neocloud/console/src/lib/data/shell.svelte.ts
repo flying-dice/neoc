@@ -16,7 +16,7 @@ export function shellData() {
   const total = $derived(cluster.data?.nodes.length ?? 0);
   return {
     get route() { return route; },
-    get revision() { return projects.data?.projects.find((p) => p.name === app)?.revision; },
+    get revision() { return projects.data?.projects.find((p) => p.app === app)?.revision; },
     get healthy() { return healthy; },
     get unreachable() { return Boolean(cluster.error); },
     get status() {

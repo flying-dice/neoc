@@ -17,4 +17,5 @@
 <Story name="Sync failed" args={{ project: projectViews[3]! }} />
 <Story name="Release needs approval" args={{ project: projectViews[1]! }} />
 <Story name="Modules to grant" args={{ project: { ...projectViews[0]!, pendingModules: ["neocloud:sql"] } }} />
+<Story name="In a namespace" args={{ project: projectViews[4]! }} />
 <Story name="Both waiting" args={{ project: { ...projectViews[1]!, pendingModules: ["neocloud:sql", "@neoc/http"] } }} />
