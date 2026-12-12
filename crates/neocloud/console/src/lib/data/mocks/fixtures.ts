@@ -7,31 +7,37 @@ import type {
 } from "$lib/types";
 import type { Settings } from "$lib/appearance";
 
-/** Sample data for Storybook: a small cluster, three projects, and one project's every page. */
+/** Sample data for Storybook: a small cluster, five projects (one of them in the `dev` namespace), and one project's every page. */
 const now = () => Math.floor(Date.now() / 1000);
 
 export const projects: Project[] = [
   {
-    name: "notes", revision: "9f3a21c7b8d4", label: "release v1.4.0", deployed_at: now() - 3 * 3600, modules: 6, assets: 14, crons: ["*/5 * * * *"], queues: ["thumbs"],
+    app: "notes", namespace: "", name: "notes", revision: "9f3a21c7b8d4", label: "release v1.4.0", deployed_at: now() - 3 * 3600, modules: 6, assets: 14, crons: ["*/5 * * * *"], queues: ["thumbs"],
     vars: 3, secrets: 2, kv: 128, tables: 4, revisions: 7,
     apis: ["neocloud:http", "neocloud:kv", "neocloud:env", "@neoc/json"], granted: ["neocloud:http", "neocloud:kv", "neocloud:env", "@neoc/json"], pending: [],
     source: { kind: "github", location: "flying-dice/neocloud-notes", auto_deploy: true, title: "Notes", description: "Framework7 notes", sync_error: null, live: "v1.4.0", live_asset: "notes-1.4.0.tar.gz", latest: "v1.4.0", needs_approval: null, extra: [] },
   },
   {
-    name: "desktop", revision: "41b7d0e9aa13", label: "release v0.9.2", deployed_at: now() - 26 * 3600, modules: 3, assets: 40, crons: [], queues: [],
+    app: "desktop", namespace: "", name: "desktop", revision: "41b7d0e9aa13", label: "release v0.9.2", deployed_at: now() - 26 * 3600, modules: 3, assets: 40, crons: [], queues: [],
     vars: 0, secrets: 0, kv: 12, tables: 0, revisions: 2,
     apis: ["neocloud:http", "neocloud:kv"], granted: ["neocloud:http", "neocloud:kv"], pending: [],
     source: { kind: "gitlab", location: "team/desktop", auto_deploy: false, title: null, description: null, sync_error: null, live: "v0.9.2", live_asset: null, latest: "v0.10.0", needs_approval: "v0.10.0", extra: ["@neoc/http", "@neoc/websocket"] },
   },
   {
-    name: "scratch", revision: null, label: null, deployed_at: 0, modules: 0, assets: 0, crons: [], queues: [], vars: 0, secrets: 0, kv: 0, tables: 0, revisions: 0,
+    app: "scratch", namespace: "", name: "scratch", revision: null, label: null, deployed_at: 0, modules: 0, assets: 0, crons: [], queues: [], vars: 0, secrets: 0, kv: 0, tables: 0, revisions: 0,
     apis: [], granted: [], pending: [],
     source: null,
   },
   {
-    name: "mirror", revision: "00aa11bb22cc", label: "release v2.0.0", deployed_at: now() - 90, modules: 2, assets: 0, crons: [], queues: [], vars: 1, secrets: 0, kv: 0, tables: 0, revisions: 1,
+    app: "mirror", namespace: "", name: "mirror", revision: "00aa11bb22cc", label: "release v2.0.0", deployed_at: now() - 90, modules: 2, assets: 0, crons: [], queues: [], vars: 1, secrets: 0, kv: 0, tables: 0, revisions: 1,
     apis: ["neocloud:http", "@neoc/websocket"], granted: ["neocloud:http"], pending: ["@neoc/websocket"],
     source: { kind: "github", location: "acme/mirror", auto_deploy: true, title: null, description: null, sync_error: "401 from api.github.com: bad credentials", live: "v2.0.0", live_asset: null, latest: "v2.0.0", needs_approval: null, extra: [] },
+  },
+  {
+    app: "dev~notes", namespace: "dev", name: "notes", revision: "5c2e90d1f47a", label: "deploy", deployed_at: now() - 600, modules: 6, assets: 14, crons: ["*/5 * * * *"], queues: ["thumbs"],
+    vars: 3, secrets: 1, kv: 9, tables: 4, revisions: 23,
+    apis: ["neocloud:http", "neocloud:kv", "neocloud:env", "@neoc/json"], granted: ["neocloud:http", "neocloud:kv", "neocloud:env", "@neoc/json"], pending: [],
+    source: null,
   },
 ];
 

@@ -5,7 +5,7 @@ use crate::{
     grants, mcp, serve,
 };
 use axum::{
-    Router,
+    Extension, Router,
     http::Uri,
     middleware,
     response::Redirect,
@@ -83,4 +83,17 @@ pub fn router(
         .route("/console/{*rest}", get(console))
         .fallback(serve::host_routed)
         .with_state(AppState { settings, runtime, catalog, assets })
+}
+
+/// The router of a namespace's own listener (`--namespace-listen`): that namespace's apps by their bare names
+/// (`/apps/<app>/…`, previews at `/apps/<app>@<revision>/…`, and host names under the app domain), and nothing else:
+/// no console, control API or MCP.
+pub fn namespace_router(runtime: Arc<Runtime>, namespace: &str) -> Router {
+    Router::new()
+        .route("/apps/{app}", any(serve::app_root))
+        .route("/apps/{app}/", any(serve::app_root))
+        .route("/apps/{app}/{*rest}", any(serve::app_path))
+        .fallback(serve::host_routed)
+        .layer(Extension(serve::Namespace(namespace.to_owned())))
+        .with_state(runtime)
 }

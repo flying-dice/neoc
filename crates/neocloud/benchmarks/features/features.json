@@ -334,6 +334,10 @@
       "043": {
         "kind": "product-only",
         "scope": "Scaffolding, developing and publishing an app are neocloud authoring operations."
+      },
+      "045": {
+        "kind": "product-only",
+        "scope": "Namespaces of apps on one node, their isolation and their listeners are NeoCloud platform operations."
       }
     }
   },

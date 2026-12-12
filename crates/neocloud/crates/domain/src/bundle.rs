@@ -199,11 +199,18 @@ impl Binding {
         }
     }
 
-    /// The owner and the resource's name, the owner defaulting to `app` itself.
-    pub fn owner_and_name<'a>(&'a self, app: &'a str) -> Result<(Kind, &'a str, &'a str), String> {
+    /// The owner (qualified) and the resource's name. The owner is written bare, in `app`'s own namespace, and
+    /// defaults to `app` itself.
+    pub fn owner_and_name(&self, app: &str) -> Result<(Kind, String, &str), String> {
         let (kind, target) = self.target()?;
-        let (owner, name) = target.split_once('/').unwrap_or((app, target));
-        if !valid_app(owner) || !valid_name(name) {
+        let (owner, name) = match target.split_once('/') {
+            Some((owner, name)) if valid_app(owner) => (crate::app::sibling(app, owner), name),
+            Some(_) => {
+                return Err(format!("`{target}`: name it <app>/<resource>, or <resource> for the app's own"));
+            }
+            None => (app.to_owned(), target),
+        };
+        if !valid_name(name) {
             return Err(format!("`{target}`: name it <app>/<resource>, or <resource> for the app's own"));
         }
         Ok((kind, owner, name))
@@ -416,12 +423,13 @@ pub fn valid_name(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// `Ok` for a valid app name, else the one message every seam shows for it.
+/// `Ok` for an app's name, bare (the default namespace) or qualified (`<namespace>~<app>`), else the one message every
+/// seam shows for it. See [`crate::app::AppId`].
 pub fn check_app(name: &str) -> Result<(), &'static str> {
-    if valid_app(name) { Ok(()) } else { Err("use a lowercase app name (letters, digits, inner hyphens)") }
+    crate::app::check(name)
 }
 
-/// App names are also hostnames: lowercase, digits and inner hyphens.
+/// A bare app name, which is also a hostname: lowercase, digits and inner hyphens.
 pub fn valid_app(name: &str) -> bool {
     let bytes = name.as_bytes();
     !name.is_empty()
@@ -537,7 +545,8 @@ mod tests {
 
     #[test]
     fn app_names_have_one_message() {
-        assert!(check_app("notes-2").is_ok());
+        assert!(check_app("notes-2").is_ok() && check_app("dev~notes-2").is_ok());
         assert!(check_app("Notes").unwrap_err().contains("lowercase"));
+        assert!(!valid_app("dev~notes"), "a bare name never holds the separator");
     }
 }

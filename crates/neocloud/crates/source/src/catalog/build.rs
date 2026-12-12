@@ -58,21 +58,34 @@ impl Built {
         }
     }
 
-    /// The answer the dashboard and MCP get.
-    pub(super) fn answer(&self, app: &str, tag: &str) -> Value {
+    /// The answer the dashboard and MCP get, with a stored revision's preview.
+    pub(super) fn answer(&self, settings: &neocloud_runtime::Settings, app: &str, tag: &str) -> Value {
         match self {
-            Self::Reused { revision, .. } => {
-                json!({ "app": app, "tag": tag, "revision": revision, "live": true, "reused": true })
-            }
+            Self::Reused { revision, .. } => json!({
+                "app": app, "tag": tag, "revision": revision, "live": true, "reused": true,
+                "preview": release_preview(settings, app, revision),
+            }),
             Self::Stored { revision, live, version, label, skipped, .. } => json!({
                 "app": app, "tag": tag, "revision": revision, "live": live, "version": version,
-                "label": label, "preview": format!("/apps/{app}@{revision}/"), "skipped": skipped,
+                "label": label, "preview": release_preview(settings, app, revision), "skipped": skipped,
             }),
+            // no preview: a held release may need a module it isn't granted until someone accepts it, so it may not run
             Self::Held { revision, extra, manifest, version } => json!({
                 "app": app, "tag": tag, "revision": revision, "live": false, "needs_approval": true,
                 "extra": extra, "manifest": manifest, "version": version,
             }),
         }
+    }
+}
+
+/// Where a catalog release's revision is opened: the path on the node that answered, `/apps/<app>@<revision>/`, for an
+/// app in the default namespace (which works behind any proxy); a namespaced app's is where `settings` says, on its
+/// namespace's listener when there is one.
+fn release_preview(settings: &neocloud_runtime::Settings, app: &str, revision: &str) -> String {
+    if neocloud_domain::app::namespace_of(app).is_empty() {
+        format!("/apps/{app}@{revision}/")
+    } else {
+        settings.preview(app, revision)
     }
 }
 
@@ -82,14 +95,18 @@ impl Catalog {
     pub async fn deploy(&self, app: &str, tag: &str, live: bool) -> Result<Value, CatalogError> {
         let source = self.require(app).await?;
         let built = self.build(&source, tag, live, None).await;
-        built.map(|b| b.answer(app, tag)).map_err(|e| CatalogError::invalid(format!("{e:#}")))
+        built
+            .map(|b| b.answer(self.runtime().settings(), app, tag))
+            .map_err(|e| CatalogError::invalid(format!("{e:#}")))
     }
 
     /// Accept a release: grant the app exactly the modules it declares, and make it live.
     pub async fn accept(&self, app: &str, tag: &str, by: &str) -> Result<Value, CatalogError> {
         let source = self.require(app).await?;
         let built = self.build(&source, tag, true, Some(by)).await;
-        built.map(|b| b.answer(app, tag)).map_err(|e| CatalogError::invalid(format!("{e:#}")))
+        built
+            .map(|b| b.answer(self.runtime().settings(), app, tag))
+            .map_err(|e| CatalogError::invalid(format!("{e:#}")))
     }
 
     /// `accepted_by`: the person or agent accepting the modules the release declares, if one is.
@@ -315,6 +332,7 @@ impl ReleaseDeploy {
     }
 
     async fn store_revision(&self, store: &Store, app: &str, label: &str) -> anyhow::Result<String> {
+        neocloud_domain::app::check_sql_roles(app, self.bundle()).map_err(|message| anyhow!(message))?;
         match self {
             Self::Text(deploy) => store.store_revision(app, label, &deploy.bundle).await,
             Self::Sealed { bundle, archive } => {
@@ -330,6 +348,8 @@ impl ReleaseDeploy {
         label: &str,
         grants: &GrantChange<'_>,
     ) -> anyhow::Result<String> {
+        // Postgres's limit on the app's SQL roles, checked before anything is stored (a text release's deploy checks it too)
+        neocloud_domain::app::check_sql_roles(app, self.bundle()).map_err(|message| anyhow!(message))?;
         match self {
             Self::Text(deploy) => {
                 Ok(deploy_with(runtime, app, deploy, grants).await.map_err(|e| anyhow!("{e}"))?.revision)
@@ -435,5 +455,31 @@ mod tests {
         assert_eq!(release_label("v1", "v1"), "v1");
         assert_eq!(release_label("v1", "First"), "v1 · First");
         assert_eq!(release_label("v1", &"x".repeat(100)).chars().count(), "v1 · ".chars().count() + 60);
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::release_preview;
+    use neocloud_runtime::{NamespaceListener, Settings};
+    use std::time::Duration;
+
+    #[test]
+    fn a_release_preview_is_the_default_app_s_path_or_its_namespace_s_listener() {
+        let settings = Settings {
+            node: "n".into(),
+            app_domain: "example.test".into(),
+            bundle_cache: std::path::PathBuf::new(),
+            pool_size: 1,
+            idle_evict: Duration::ZERO,
+            poll: Duration::ZERO,
+            call_budget: Duration::ZERO,
+            vm_memory_bytes: 0,
+            namespace_listen: [("dev".to_owned(), NamespaceListener { port: 8081, url: None })].into(),
+        };
+        // the default namespace keeps the path that works behind any proxy
+        assert_eq!(release_preview(&settings, "notes", "abc"), "/apps/notes@abc/");
+        assert_eq!(release_preview(&settings, "dev~notes", "abc"), "http://abc.notes.example.test:8081/");
+        assert_eq!(release_preview(&settings, "qa~notes", "abc"), "/apps/qa~notes@abc/");
     }
 }

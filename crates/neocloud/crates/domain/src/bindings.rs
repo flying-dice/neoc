@@ -54,6 +54,8 @@ mod tests {
         );
         let historic = bundle(r#"{ "files": { "main.luau": "" }, "bindings": { "X": { "kv": "a/b" } } }"#);
         assert!(historic.validate().unwrap_err().contains("resource_allowlist"));
-        assert_eq!(historic.bindings["X"].owner_and_name("c"), Ok((Kind::Kv, "a", "b")));
+        assert_eq!(historic.bindings["X"].owner_and_name("c"), Ok((Kind::Kv, "a".to_owned(), "b")));
+        // a binding names its owner in its app's namespace
+        assert_eq!(historic.bindings["X"].owner_and_name("dev~c"), Ok((Kind::Kv, "dev~a".to_owned(), "b")));
     }
 }

@@ -114,6 +114,9 @@ return {
 	{ "test_043_develop_and_publish_an_app", function()
 		return require("./test_043_develop_and_publish_an_app")
 	end },
+	{ "test_045_namespaces", function()
+		return require("./test_045_namespaces")
+	end },
 	{ "test_catalog_forms_and_previews", function()
 		return require("./test_catalog_forms_and_previews")
 	end },

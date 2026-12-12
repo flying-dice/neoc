@@ -1,0 +1,73 @@
+# The image every Linux CI job runs in (tooling/ci/Dockerfile; decision 042), as ghcr.io/flying-dice/neoc-ci:<hash>, where
+# the hash is that of its build context (`scripts/ci.luau image-tag`). A workflow calls this first and runs its jobs in
+# the image it names: a tag already published is used as it is; a missing one (a change to the image) is built and
+# pushed here, so a pull request that changes the image runs on its own build.
+name: CI image
+
+on:
+  workflow_call:
+    outputs:
+      image:
+        description: The CI image's reference (ghcr.io/flying-dice/neoc-ci:<hash>)
+        value: ${{ jobs.image.outputs.image }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: ci-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+      # the pinned Lute computes the tag: cached, and its download (which GitHub throttles now and then, 403) retried
+      - uses: actions/cache@v4
+        with:
+          path: .tools/lute-1.0.0-*
+          key: pinned-lute-1.0.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lute.sh') }}
+      - id: tag
+        run: |
+          for attempt in 1 2 3; do
+            if tag=$(scripts/lute.sh run scripts/ci.luau image-tag) && [ -n "$tag" ]; then break; fi
+            if [ "$attempt" = 3 ]; then echo "::error::could not compute the CI image's tag"; exit 1; fi
+            sleep $((attempt * 20))
+          done
+          echo "image=ghcr.io/flying-dice/neoc-ci:$tag" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Only this repository publishes: a fork (its pull requests, and its own pushes) cannot write the package, so its jobs
+      # build the image from the checkout (tooling/ci/run.sh builds what it can neither find nor pull). A published tag
+      # is never rebuilt, and the check is repeated after the build, so a concurrent first build by another workflow
+      # keeps its push. Consumers get the tag pinned to the digest found here, so every job of a run uses one artifact.
+      - name: Build and push the image, unless it is published
+        id: publish
+        env:
+          IMAGE: ${{ steps.tag.outputs.image }}
+          CAN_PUBLISH: ${{ github.repository == 'flying-dice/neoc' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        run: |
+          digest() { docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"'; }
+          found=$(digest || true)
+          if [ -z "$found" ] && [ "$CAN_PUBLISH" = true ]; then
+            docker build --platform linux/amd64 -f tooling/ci/Dockerfile \
+              --label org.opencontainers.image.source=https://github.com/flying-dice/neoc -t "$IMAGE" .
+            found=$(digest || true)
+            if [ -n "$found" ]; then
+              echo "$IMAGE was published meanwhile: using that one"
+            elif ! docker push "$IMAGE"; then
+              # another workflow's first publication of the package can refuse this push: use what it published
+              found=$(digest || true)
+              if [ -z "$found" ]; then echo "::error::could not publish $IMAGE"; exit 1; fi
+              echo "$IMAGE was published by another workflow: using that one"
+            fi
+            found=$(digest)
+          fi
+          if [ -n "$found" ]; then echo "image=$IMAGE@$found" >> "$GITHUB_OUTPUT"; else echo "image=$IMAGE" >> "$GITHUB_OUTPUT"; fi

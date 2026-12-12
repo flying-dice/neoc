@@ -1,3 +1,4 @@
+import { splitApp } from "$lib/links";
 import type { BindingEntry, Bundle, Glance, Grant, Project, ResourceEntry, Share } from "$lib/types";
 
 /** Who a resource is shared with, in words. */
@@ -15,12 +16,13 @@ export const resourcesOf = (bundle: Bundle | undefined): ResourceEntry[] => [
   ...Object.entries(bundle?.exports ?? {}).map(([name, f]) => ({ kind: "ipc", name, sharing: sharingText(f.share, "write") })),
 ];
 
-/** The resources the revision reaches by name; a target without `owner/` is the app's own. */
+/** The resources the revision reaches by name; a target without `owner/` is the app's own. Owners are bare names, as
+ * written, in the app's namespace. */
 export const bindingsOf = (bundle: Bundle | undefined, app: string): BindingEntry[] =>
   Object.entries(bundle?.bindings ?? {}).map(([name, b]) => {
     const kind = b.kv !== undefined ? "kv" : b.queue !== undefined ? "queue" : "sql";
     const target = b.kv ?? b.queue ?? b.sql ?? "";
-    const [owner, resource] = target.includes("/") ? target.split("/", 2) : [app, target];
+    const [owner, resource] = target.includes("/") ? target.split("/", 2) : [splitApp(app)[1], target];
     return { name, kind, owner, resource: resource ?? "" };
   });
 
@@ -38,3 +40,8 @@ export function glanceOf(bundle: Bundle | undefined, project: Project | undefine
     crons: bundle?.crons ?? [],
   };
 }
+
+/** The projects as `/api/projects` lists them, each with its qualified `app` and `namespace`: a node from before
+ * namespaces (in a rolling upgrade, say) sends neither, and its apps are the default namespace's, named by `name`. */
+export const projectRows = (projects: Project[] | undefined): Project[] | undefined =>
+  projects?.map((p) => ({ ...p, app: p.app ?? p.name, namespace: p.namespace ?? "" }));

@@ -22,6 +22,9 @@
 # scenario ran, or a path it was given matches no feature. Reports go to a fresh directory of its own under
 # ${KARATE_REPORTS:-target/karate-reports}: a run never deletes what is already there.
 set -euo pipefail
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) echo "crates/neocloud/features/run.sh needs Linux: run this in WSL or the CI image (tooling/ci/run.sh)" >&2; exit 2 ;;
+esac
 
 KARATE_VERSION=2.1.4
 KARATE_SHA256=1f743f4acc56526b39bd88c84bfe4491c46d5e94f4ab5a38c437c9400dbc2488
@@ -123,9 +126,15 @@ start_container() {
   local id port
   # Ownership is the ID `docker create` returns for the container this run made, never a name or label: a name that
   # clashes makes create fail with nothing registered, so cleanup can only ever touch containers this run created.
+  # a Postgres server the caller provides (NEOCLOUD_POSTGRES_DIR, a host folder: the CI image's copy) is mounted read-only,
+  # so the node does not download one
+  local server=()
+  if [ -n "${NEOCLOUD_POSTGRES_DIR:-}" ] && [ -d "$NEOCLOUD_POSTGRES_DIR" ]; then
+    server=(-v "$NEOCLOUD_POSTGRES_DIR:$NEOCLOUD_POSTGRES_DIR:ro" -e "NEOCLOUD_POSTGRES_DIR=$NEOCLOUD_POSTGRES_DIR")
+  fi
   id="$(docker create --init --pull never --name "neocloud-features-$$-$RANDOM-$name" --label neocloud-features=1 \
-    -p 127.0.0.1::8080 -e "NEOCLOUD_NODE=$name" ${token:+-e "NEOCLOUD_API_TOKEN=$token"} ${GITHUB_TOKEN:+-e GITHUB_TOKEN} \
-    "$image" serve "$@")"
+    -p 127.0.0.1::8080 ${publish:+-p "$publish"} ${publish_plain:+-p "$publish_plain"} -e "NEOCLOUD_NODE=$name" ${token:+-e "NEOCLOUD_API_TOKEN=$token"} ${GITHUB_TOKEN:+-e GITHUB_TOKEN} \
+    ${server[@]+"${server[@]}"} "$image" serve "$@")"
   [ -n "$id" ] || { echo "docker create returned no container ID for node $name" >&2; exit 1; }
   containers+=("$id")
   docker start "$id" >/dev/null
@@ -141,7 +150,7 @@ start_process() {
   mkdir -p "$work/$name-home" "$work/$name-tmp"
   env -i PATH="$PATH" HOME="$work/$name-home" TMPDIR="$work/$name-tmp" LANG=C.UTF-8 \
     ${GITHUB_TOKEN:+GITHUB_TOKEN="$GITHUB_TOKEN"} \
-    NEOCLOUD_POSTGRES_DIR="$cache/postgres-server" \
+    NEOCLOUD_POSTGRES_DIR="${NEOCLOUD_POSTGRES_DIR:-$cache/postgres-server}" \
     ${token:+NEOCLOUD_API_TOKEN="$token"} \
     "$NEOCLOUD_BIN" serve --listen "127.0.0.1:$port" --data-dir "$work/$name" --node "$name" "$@" 2>"$work/$name.log" >/dev/null &
   local pid=$!
@@ -154,7 +163,25 @@ start_process() {
 
 export NEOCLOUD_FEATURE_AUTH_TOKEN="feature-secret-token"
 export NEOCLOUD_FEATURE_NODE_NAME="feature-open"
-start "$NEOCLOUD_FEATURE_NODE_NAME" ""
+# The open node also serves one namespace on a listener of its own (story 045), reached at a loopback port of this
+# machine: a container listens on its own port 8081, published there.
+# A second namespace has no public URL: the console opens it at its bound port on the console's own host, so a container
+# binds the same port it publishes.
+ns_port="$(free_port)"; plain_port="$(free_port)"
+export NEOCLOUD_FEATURE_NAMESPACE="karate"
+export NEOCLOUD_FEATURE_NAMESPACE_URL="http://127.0.0.1:$ns_port"
+export NEOCLOUD_FEATURE_PLAIN_NAMESPACE="plain"
+export NEOCLOUD_FEATURE_PLAIN_PORT="$plain_port"
+if [ -n "$image" ]; then
+  ns_listen="0.0.0.0:8081"; plain_listen="0.0.0.0:$plain_port"
+  publish="127.0.0.1:$ns_port:8081"; publish_plain="127.0.0.1:$plain_port:$plain_port"
+else
+  ns_listen="127.0.0.1:$ns_port"; plain_listen="127.0.0.1:$plain_port"; publish=""; publish_plain=""
+fi
+start "$NEOCLOUD_FEATURE_NODE_NAME" "" \
+  --namespace-listen "$NEOCLOUD_FEATURE_NAMESPACE=$ns_listen=$NEOCLOUD_FEATURE_NAMESPACE_URL" \
+  --namespace-listen "$NEOCLOUD_FEATURE_PLAIN_NAMESPACE=$plain_listen"
+publish=""; publish_plain=""
 export NEOCLOUD_FEATURE_NODE_URL="$NODE_URL"
 start feature-auth "$NEOCLOUD_FEATURE_AUTH_TOKEN" --cluster-key feature-cluster-key-0123456789
 export NEOCLOUD_FEATURE_AUTH_URL="$NODE_URL"

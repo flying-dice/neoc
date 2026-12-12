@@ -19,13 +19,15 @@
 --         (`pattern` is a Lua pattern, or a function(message) -> boolean; python used a regex)
 --       node:wait_app(app, predicate, path?, timeout?)    predicate(resp) -> boolean
 --       node:rpc(method, params?, token?)  node:mcp_raw(tool, args?, token?)  node:mcp(tool, args?)   (token: false = none)
---       node:cli(args, kw)  args is a list of strings; kw = { cwd=, input=, token=, timeout= }; returns { code, returncode,
+--       node:cli(args, kw)  args is a list of strings; kw = { cwd=, input=, token=, timeout=, env= }; returns { code, returncode,
 --                           stdout, stderr }; `--url` and `--token` are appended as in Python
 --   * Properties are fields or methods: node.name, node.port, node.url, node.token (api token or nil), node.data_dir,
 --     node.root, node.binary; the log text is `node:log()` [python `node.log`]; `node:database()` returns a table with a
 --     __tostring (the URL) that Node.new accepts as `database_url`.
 --   * A node made directly: `local n = helpers.Node.new(binary, root, name, kw)` then `n:start()` ... `n:stop()`;
---     kw = { args=, env=, token=, database_url=, data_dir=, name_flag=, listen_host=, native_modules= } [python **kwargs].
+--     kw = { args=, env=, token=, database_url=, data_dir=, name_flag=, listen_host=, native_modules=, publish= }
+--     [python **kwargs]. `publish` lists more ports the node listens on (bound at `helpers.bind_host()`); the docker target
+--     publishes each on 127.0.0.1, a local node needs nothing.
 --     Every node started is stopped at the end of the run (`helpers.stop_all()`, called by fixtures.luau through spec.onExit),
 --     so a test that fails before its `stop()` does not leak a process.
 --   * The process of a node: node:alive(), node:send_signal("TERM"|"KILL"|..), node:wait_exit(timeout) -> status or nil
@@ -754,7 +756,7 @@ function Node:cli(args: { string }, kw: any?): any
 		table.insert(cmd, "--token")
 		table.insert(cmd, t)
 	end
-	local r = proc.run(cmd, { cwd = o.cwd, stdin = o.input, env = M.clean_env(), timeout = o.timeout or 120 })
+	local r = proc.run(cmd, { cwd = o.cwd, stdin = o.input, env = M.clean_env(o.env), timeout = o.timeout or 120 })
 	return { code = r.code, returncode = r.code, stdout = r.stdout, stderr = r.stderr }
 end
 

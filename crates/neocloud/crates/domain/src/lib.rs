@@ -1,5 +1,6 @@
 //! `NeoCloud`'s domain: pure types and rules with no I/O and no dependency on any other `NeoCloud` crate.
 //!
+//! - [`app`]: an app's identity, its namespace and qualified name, and the SQL roles it gets.
 //! - [`apis`]: the modules apps are offered, and the zero-trust rules for declaring and granting them.
 //! - [`bundle`]: the app format (`neocloud.json` and its files), validation, revisions, resources and bindings.
 //! - [`resource`]: canonical URIs, allowlist matching and provider permission.
@@ -11,6 +12,7 @@
 //! - [`token`]: hex, random tokens, digests and the constant-time token comparison.
 
 pub mod apis;
+pub mod app;
 pub mod bindings;
 pub mod bundle;
 pub mod cron;

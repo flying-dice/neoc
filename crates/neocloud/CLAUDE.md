@@ -78,6 +78,12 @@ how to verify a change, the traps found so far, and what remains before rc1.
 - **Deleting an app** (`DELETE /api/apps/<app>[?force=true]`, `neocloud apps rm`, MCP `delete_app`, the console's Delete)
   removes everything the app owns, SQL role included. An exact authorized URI reference or historical required binding
   blocks deletion with 409 unless forced. `Store::delete_app` drops the SQL databases first, then the rows, then it is announced like a deploy.
+- **Namespaces** (decision 043, story 045): an app in a namespace is the one string `<namespace>~<app>` inside the node
+  (storage keys, NOTIFY, pools, Valkey, SQL roles: no new column, nothing migrates); `neocloud_domain::app` parses it
+  (`AppId`, `check_app` accepts it) and `app::sibling` qualifies what an app writes (URI owners, shares, allowlist
+  patterns) with its own namespace, so a share never crosses one. `--namespace-listen <ns>=<addr>` adds a listener
+  serving that namespace by bare names (`api::namespace_router`); deploy refuses a SQL role over 63 bytes
+  (`app::check_sql_roles`).
 - **Single node:** runs with **no external Postgres**: `postgresql_embedded` starts the real server as a child
   process. PGlite was rejected because it is WASM for JS, single-connection, and has no usable Rust bindings.
 

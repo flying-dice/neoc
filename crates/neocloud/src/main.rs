@@ -155,26 +155,107 @@ async fn run_node(
     );
     let listen = cfg.listen.clone();
     let node = cfg.settings.node.clone();
-    let node_runtime = Arc::new(Runtime::new(cfg.settings, store, platform));
+    // the namespaces' listeners are bound first, so a deploy's preview names the port each one got
+    let namespaces = bind_namespaces(&cfg.namespace_listen).await?;
+    let mut settings = cfg.settings;
+    for ((namespace, bound), config::NamespaceListen { url, .. }) in
+        namespaces.iter().zip(&cfg.namespace_listen)
+    {
+        let listener =
+            neocloud_runtime::NamespaceListener { port: bound.local_addr()?.port(), url: url.clone() };
+        settings.namespace_listen.insert(namespace.clone(), listener);
+    }
+    let node_runtime = Arc::new(Runtime::new(settings, store, platform));
     workers::spawn_all(&node_runtime);
     let catalog = Arc::new(Catalog::new(node_runtime.clone(), providers, cfg.source_poll));
     tokio::spawn(neocloud_source::catalog::poll(catalog.clone()));
 
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     let address = listener.local_addr()?.to_string();
+    // one Ctrl-C or SIGTERM stops every listener
+    let (stop, stopping) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        shutdown().await;
+        let _ = stop.send(true);
+    });
+    let draining = serve_namespaces(namespaces, &node_runtime, &stopping);
     tracing::info!(%node, listen = %address, version = env!("CARGO_PKG_VERSION"), "neocloud node ready");
     if let Some(ready) = ready {
         let _ = ready.send(address);
     }
-    let listener = listener.tap_io(|socket| {
+    let served = axum::serve(
+        nodelay(listener),
+        neocloud_api::router(node_runtime, catalog, Arc::new(assets::Embedded), cfg.api),
+    )
+    .with_graceful_shutdown(stopped(stopping))
+    .await;
+    // every listener drains its requests in flight before the node (and its embedded database) stops
+    for listener in draining {
+        if let Err(error) = listener.await {
+            tracing::error!(%error, "a namespace's listener failed while draining");
+        }
+    }
+    Ok(served?)
+}
+
+/// Resolves once a stop is signalled.
+async fn stopped(mut stopping: tokio::sync::watch::Receiver<bool>) {
+    let _ = stopping.wait_for(|stop| *stop).await;
+}
+
+/// Bind each namespace's own listener, each namespace at most once.
+async fn bind_namespaces(
+    listeners: &[config::NamespaceListen],
+) -> anyhow::Result<Vec<(String, tokio::net::TcpListener)>> {
+    let mut bound: Vec<(String, tokio::net::TcpListener)> = Vec::new();
+    for config::NamespaceListen { namespace, listen, .. } in listeners {
+        anyhow::ensure!(
+            bound.iter().all(|(other, _)| other != namespace),
+            "the namespace {namespace} is given two listeners"
+        );
+        let listener = tokio::net::TcpListener::bind(listen)
+            .await
+            // the address isn't repeated: a mistaken setting may hold a credential
+            .map_err(|error| {
+                anyhow::anyhow!("the {namespace} namespace's listener can't bind its address: {error}")
+            })?;
+        tracing::info!(%namespace, listen = %listener.local_addr()?, "serving a namespace's apps");
+        bound.push((namespace.clone(), listener));
+    }
+    Ok(bound)
+}
+
+/// Serve each namespace's apps on its own listener until a stop is signalled. Each handle finishes once its listener
+/// has drained the requests in flight.
+fn serve_namespaces(
+    namespaces: Vec<(String, tokio::net::TcpListener)>,
+    runtime: &Arc<Runtime>,
+    stopping: &tokio::sync::watch::Receiver<bool>,
+) -> Vec<tokio::task::JoinHandle<()>> {
+    namespaces
+        .into_iter()
+        .map(|(namespace, listener)| {
+            let router = neocloud_api::namespace_router(runtime.clone(), &namespace);
+            let served =
+                axum::serve(nodelay(listener), router).with_graceful_shutdown(stopped(stopping.clone()));
+            tokio::spawn(async move {
+                if let Err(error) = served.await {
+                    tracing::error!(%namespace, %error, "a namespace's listener stopped");
+                }
+            })
+        })
+        .collect()
+}
+
+/// A listener whose connections send small writes at once (an app's answers are often one write).
+fn nodelay(
+    listener: tokio::net::TcpListener,
+) -> impl axum::serve::Listener<Io = tokio::net::TcpStream, Addr = std::net::SocketAddr> {
+    listener.tap_io(|socket| {
         if let Err(error) = socket.set_nodelay(true) {
             tracing::debug!(%error, "could not enable TCP_NODELAY");
         }
-    });
-    axum::serve(listener, neocloud_api::router(node_runtime, catalog, Arc::new(assets::Embedded), cfg.api))
-        .with_graceful_shutdown(shutdown())
-        .await?;
-    Ok(())
+    })
 }
 
 fn is_loopback(listen: &str) -> bool {

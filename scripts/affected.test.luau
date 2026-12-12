@@ -212,11 +212,22 @@ test.suite("Selector", function(suite)
 			".github/workflows/ci.yml",
 			".github/actions/affected/action.yml",
 			"scripts/affected.luau",
+			"scripts/ci.luau",
+			"scripts/ci.test.luau",
+			"tooling/ci/Dockerfile",
+			"tooling/ci/run.sh",
+			"scripts/lute.sh",
+			"spec/requirements.txt",
 		} do
 			local r = run("README.md", path)
 			assert.that(r.full, path)
 			same(assert, r.packages, WS.names)
 		end
+	end)
+
+	suite:case("the pull request template is documentation", function(assert)
+		local r = run(".github/pull_request_template.md")
+		assert.that(r.docs_only and not r.full and not r.rust)
 	end)
 
 	suite:case("unclassified path runs everything", function(assert)
@@ -271,8 +282,7 @@ test.suite("Selector", function(suite)
 			"scripts/lute-surface.probe.luau",
 			"scripts/lute-surface.variances.json",
 			"scripts/lute-tests.fixtures/tests/std/pass.test.luau",
-			"scripts/lute.sh",
-			"scripts/lute.ps1",
+			"scripts/lute.ps1", -- (scripts/lute.sh builds the CI image: a shared root)
 		} do
 			local r = run(path)
 			assert.that(r.lute and not r.full, path)

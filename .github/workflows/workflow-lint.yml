@@ -17,17 +17,34 @@ permissions:
   contents: read
 
 jobs:
+  ci-image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-image.yml
+
+  # actionlint (pinned in the CI image, with its shellcheck) and the workflows' own Python contracts: scripts/ci.luau
+  # workflow-lint, as it runs locally. A malformed ci-image.yml stops this workflow too, and GitHub reports that run as failed.
   actionlint:
     name: actionlint
+    needs: [ci-image]
+    # a failed ci-image job must not skip this check: the job then builds the image itself (30 minutes for that)
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NEOC_CI_IMAGE_REF: ${{ needs.ci-image.outputs.image }}
     steps:
       - uses: actions/checkout@v7
-      - name: Lint workflows (actionlint 1.7.12, pinned by digest)
-        run: >-
-          docker run --rm -v "$PWD:/repo" --workdir /repo
-          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
-      - name: Native module metrics publisher (the workflow's own steps, against a fake gh and a local remote)
-        run: python3 -I scripts/native-module-metrics.test.py
-      - name: Native module release health contract (the release workflow's own steps, against real archives and a fake gh)
-        run: python3 -I scripts/native-module-release-health.test.py
+        with:
+          submodules: true
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: scripts/ci.luau workflow-lint
+        run: tooling/ci/run.sh scripts/ci.luau workflow-lint --full

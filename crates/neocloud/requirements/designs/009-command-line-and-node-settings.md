@@ -15,14 +15,14 @@ The command line, the node's flags and environment variables, and their defaults
 | `neocloud` / `neocloud serve [flags]` | Run a node: console, control API, MCP and every app. A bare flag list means `serve`. |
 | `neocloud dev [dirs…] [flags]` | A local node (embedded database in `./.neocloud`, node `local`) that deploys each folder, grants what it declares, redeploys on save and prints the logs. |
 | `neocloud init <dir> [-t template] [--force]` | Write an app from a bundled template (`hello`). |
-| `neocloud deploy [dir\|file] [-l label] [--grant-declared]` | Deploy a folder, `.zip`, `.tar.gz` or bundle file. |
+| `neocloud deploy [dir\|file] [-l label] [--grant-declared] [--app APP]` | Deploy a folder, `.zip`, `.tar.gz` or bundle file; `--app` names the app to deploy to (qualified or bare) instead of the manifest's `app` or the path's name. |
 | `neocloud install <name> [--app APP [--dir DIR]]` | Install a configured catalogue release. With `--app`, read the active revision, then use the local project (current directory by default) and matching `neoc` to install and seal the package. If the live revision differs at admission, the CLI reports a conflict. Reconcile the local app source before retrying. |
 | `neocloud apps` | List apps and their live revisions. |
 | `neocloud logs <app> [-f]` | The newest 200 lines; `-f` keeps printing. |
 | `neocloud secret set <app> <name> [value]` / `list <app>` / `delete <app> <name>` | Write-only secrets; the value comes from the argument or standard input. |
 | `neocloud rollback <app> <revision>` | Make an earlier revision live. |
 
-The client commands take `--url` (`NEOCLOUD_URL`, default `http://127.0.0.1:8080`) and `--token` (`NEOCLOUD_TOKEN`).
+The client commands take `--url` (`NEOCLOUD_URL`, default `http://127.0.0.1:8080` only when neither is given; a blank one is refused) and `--token` (`NEOCLOUD_TOKEN`). The ones that name an app (`deploy`, `install`, `apps rm`, `logs`, `secret`, `rollback`) take a qualified name, `<namespace>~<app>`, or `--namespace <namespace>` (`NEOCLOUD_NAMESPACE`), which puts the bare name they are given (or, for `deploy`, the manifest's) in that namespace; a qualified name in another namespace is refused. `NEOCLOUD_NAMESPACE` is read only when neither command level has `--namespace`; an empty or invalid one is refused, as an empty `--namespace` is, so only an absent setting means the default namespace. `neocloud apps --namespace <namespace>` lists that namespace's apps (and `apps --namespace <namespace> rm <app>` deletes one of them, as `apps rm <app> --namespace <namespace>` does: `rm` takes the node, token and namespace given on either side of it, and two different values for one are refused); `neocloud apps` lists every app by its qualified name.
 
 ### Node settings and defaults
 
@@ -32,6 +32,7 @@ The client commands take `--url` (`NEOCLOUD_URL`, default `http://127.0.0.1:8080
 | `--listen` | `NEOCLOUD_LISTEN` | `127.0.0.1:8080` (the container: `0.0.0.0:8080`) | One address for the API, MCP, console and apps |
 | `--database-url` | `NEOCLOUD_DATABASE_URL` | none: an embedded Postgres | The shared platform store |
 | `--data-dir` | `NEOCLOUD_DATA_DIR` | `~/.neocloud` (`./.neocloud` for `dev`) | Bundle cache and embedded database |
+| `--namespace-listen` | `NEOCLOUD_NAMESPACE_LISTEN` (comma-separated) | none | `<namespace>=<address>[=<public URL>]`, repeatable (the public URL, an `http://` or `https://` origin with no path, user, query or fragment, is where people reach the listener: previews and the console's links use it; a path prefix would lose the apps' absolute links to the main listener): a listener serving only that namespace's apps by their bare names (`/apps/<app>/…`, previews, host names under the app domain), with no console, control API or MCP; a namespace may have one |
 | `--app-domain` | `NEOCLOUD_APP_DOMAIN` | `localhost` | Host suffix for `<app>.<domain>` and `<revision>.<app>.<domain>` |
 | `--bundle-cache` | `NEOCLOUD_BUNDLE_CACHE` | `<data-dir>/bundles` | Local copy of bundles |
 | `--pool-size` | `NEOCLOUD_POOL_SIZE` | 2 (1 to 32) | VMs per loaded app per node |
@@ -92,3 +93,5 @@ A failure prints what to change (for example, `` `Notes` can't be an app name: s
 - Story: [Reach an app by path or by its own host name](../stories/035-reach-an-app-by-path-or-by-its-own-host-name.md)
 - Decision: [Set fixed default limits for a call, memory and size](../decisions/028-set-fixed-default-limits.md)
 - Decision: [Ship one binary from laptop to cluster](../decisions/023-support-local-and-cluster-with-one-binary.md)
+- Story: [Run the same apps in separate namespaces](../stories/045-run-the-same-apps-in-separate-namespaces.md)
+- Decision: [Put apps in namespaces by a qualified name](../decisions/043-put-apps-in-namespaces-by-a-qualified-name.md)

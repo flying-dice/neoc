@@ -1,4 +1,5 @@
-//! `neocloud:node`: which server node, app and revision a script runs on.
+//! `neocloud:node`: which server node, app and revision a script runs on. An app is never told its namespace
+//! (decision 043): `app()` is the bare name.
 
 use super::context;
 use neoc_vm::mlua::{self, Lua};
@@ -12,9 +13,9 @@ pub mod api {
         Ok(context(lua)?.platform.node.clone())
     }
 
-    /// The app's name.
+    /// The app's name within its namespace (never qualified).
     pub fn app(lua: &Lua) -> mlua::Result<String> {
-        Ok(context(lua)?.app.clone())
+        Ok(neocloud_domain::app::bare(&context(lua)?.app).to_owned())
     }
 
     /// The revision this VM runs.

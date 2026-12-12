@@ -1,5 +1,7 @@
 export type Project = {
-  name: string; revision: string | null; label: string | null; deployed_at: number;
+  /** The app's qualified name (`<namespace>~<name>`, or the bare name in the default namespace): what the API and the
+   * console's links name it by. `namespace` is empty for the default namespace; `name` is the bare name. */
+  app: string; namespace: string; name: string; revision: string | null; label: string | null; deployed_at: number;
   modules: number; assets: number; crons: string[]; queues: string[]; vars: number; secrets: number;
   kv: number; tables: number; revisions: number;
   /** The modules the live revision declares, those granted to the app, and the declared ones not granted yet. */
@@ -18,6 +20,8 @@ export type ClusterNode = { name: string; heartbeat_age_secs: number; healthy: b
 export type Cluster = { served_by: string; nodes: ClusterNode[] };
 export type Platform = {
   node: string;
+  /** Each namespace's own listener, for the namespaces that have one: its bound port and public URL. */
+  namespaces?: Record<string, { port: number; url: string | null }>;
   package_uploads?: boolean;
   adapters: Record<string, string | string[]>;
   modules: { platform: string[]; library: string[]; native: string[] };

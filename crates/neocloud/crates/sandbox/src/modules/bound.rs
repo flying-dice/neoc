@@ -29,7 +29,7 @@ impl Bound {
     }
 
     pub fn resource(ctx: Arc<AppContext>, resolved: Resolved) -> Self {
-        Self { binding: resolved.uri.to_string(), resolved, ctx }
+        Self { binding: resolved.uri.shown(), resolved, ctx }
     }
 
     pub fn platform(&self) -> &Platform {
@@ -45,7 +45,7 @@ impl Bound {
             self.ctx.resources.host.resolve(&self.ctx.app, uri).await.map_err(port_error)?
         };
         if write && resolved.read_only {
-            return Err(mlua::Error::runtime(format!("{uri} is read-only")));
+            return Err(mlua::Error::runtime(format!("{} is read-only", uri.shown())));
         }
         Ok(resolved)
     }

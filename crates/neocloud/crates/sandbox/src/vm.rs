@@ -437,12 +437,13 @@ impl Vm {
         let engine_allowed: Vec<&str> =
             allowed.iter().copied().filter(|name| !apis::in_lute_scope(name)).collect();
         let package = match &resources.carried {
-            Some(carried) => carried.package(app, &engine_allowed, granted),
+            Some(carried) => carried.package(neocloud_domain::app::bare(app), &engine_allowed, granted),
             None => app_package(&bundle, &engine_allowed),
         };
         let (lua, life) = sandboxed_engine(&package, platform.vm_memory_bytes, &deadline)?;
         crate::ntar::install_require(&lua, resources.carried.is_some())?;
-        explain_ungranted(&lua, app, &allowed)?;
+        // the refusal is shown to the app, which never sees its namespace (decision 043)
+        explain_ungranted(&lua, neocloud_domain::app::bare(app), &allowed)?;
         crate::ntar::route_paths(&lua, sealed)?;
         let log = {
             let (logs, app, revision, node) =

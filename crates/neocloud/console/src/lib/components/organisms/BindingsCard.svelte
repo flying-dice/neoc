@@ -1,14 +1,15 @@
 <script lang="ts">
   import * as Card from "$lib/components/ui/card";
   import BindingRow from "../molecules/BindingRow.svelte";
-  import { projectHref } from "$lib/links";
+  import { projectHref, sibling, splitApp } from "$lib/links";
   import { slug } from "$lib/testid";
   import type { BindingEntry } from "$lib/types";
 
   let { app, allowlist = [], bindings }: { app: string; allowlist?: string[]; bindings: BindingEntry[] } = $props();
   const imports = $derived([...new Set(allowlist)].map((uri) => {
     const [, scheme, owner, resource] = uri.match(/^([a-z]+):\/\/([^/]+)\/([^/]+)$/) ?? [];
-    return { uri, scheme, owner, resource, linked: owner && owner !== app && /^[a-z0-9-]+$/.test(owner) };
+    // an owner is written bare, in this app's namespace
+    return { uri, scheme, owner, resource, linked: owner && owner !== splitApp(app)[1] && /^[a-z0-9-]+$/.test(owner) };
   }));
 </script>
 
@@ -20,7 +21,7 @@
     {#each imports as entry (entry.uri)}
       <div data-testid="resource-import-{slug(entry.uri)}" class="font-mono break-all">
         {#if entry.linked && entry.owner}
-          <span>{entry.scheme}://</span><a data-testid="resource-import-{slug(entry.uri)}-owner" class="underline" href={projectHref(entry.owner)}>{entry.owner}</a><span>/{entry.resource}</span>
+          <span>{entry.scheme}://</span><a data-testid="resource-import-{slug(entry.uri)}-owner" class="underline" href={projectHref(sibling(app, entry.owner))}>{entry.owner}</a><span>/{entry.resource}</span>
         {:else}
           {entry.uri}
         {/if}

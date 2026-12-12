@@ -137,6 +137,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Intel Macs are not supported](decisions/039-intel-macs-are-not-supported.md) (decided by the user, 2026-12-08)
 - [Type definitions ship as a package a project installs](decisions/040-type-definitions-ship-as-a-package-a-project-installs.md) (decided by the product owner, 2026-12-08, Jira NEOC-749)
 - [An app ships as one `.app.ntar` per target, carrying its native dependencies](decisions/041-an-app-ships-as-one-ntar-per-target.md) (decided by the product owner, 2026-12-08; amends 012, 014, 023 and 033)
+- [CI runs in one pinned image, from one script, the same way locally](decisions/042-ci-runs-in-one-pinned-image-from-one-script.md) (decided by the user, 2026-12-12)
 
 ## Scope
 

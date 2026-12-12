@@ -138,6 +138,12 @@ function Stack:state(service: string): string
 	return (string.gsub(string.gsub(done.stdout, "^%s+", ""), "%s+$", ""))
 end
 
+--- The exit status of a service's container once it has stopped (nil while it runs or when compose can't tell).
+function Stack:exit_code(service: string): number?
+	local done = self:compose({ "ps", "-a", "--format", "{{.ExitCode}}", service }, { check = false })
+	return tonumber((string.gsub(done.stdout, "%s+", "")))
+end
+
 -- -- the database -------------------------------------------------------------------------------------------------
 
 function Stack:ensure_database()

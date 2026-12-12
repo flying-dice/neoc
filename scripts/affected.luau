@@ -35,6 +35,7 @@ local DOCS = {
 	".gitignore",
 	"CODEOWNERS",
 	"LICENSE*",
+	".github/pull_request_template.md",
 }
 -- Documentation that lives inside a package directory is only the prose a reader opens: its docs/ and requirements/
 -- folders and the Markdown at its root (README.md, CHANGELOG.md). Everything else under a package directory (templates,
@@ -66,6 +67,13 @@ local FULL = {
 	"scripts/tooling.luau",
 	"scripts/features/*",
 	"scripts/check-toolchain-pin.luau",
+	-- every job's steps and the image they run in (decision 042): a change to either changes how everything runs
+	"scripts/ci.luau",
+	"scripts/ci.test.luau",
+	"tooling/ci/*",
+	-- the other files the CI image is built from (tooling/ci/Dockerfile.dockerignore): a new image runs every job
+	"scripts/lute.sh",
+	"spec/requirements.txt",
 }
 
 -- Paths that touch an image or a benchmark and no Rust package, even when they sit inside a package's directory.

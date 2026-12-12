@@ -133,6 +133,7 @@ impl Carried {
 
     /// What `require` offers the app: `allowed` built-in modules, the archive's files and, of its native libraries,
     /// only those whose names are in `granted`.
+    /// `app` is the name the app is shown in a refusal: its bare name (decision 043).
     pub fn package(&self, app: &str, allowed: &[&str], granted: &BTreeSet<String>) -> PackageConfig {
         let policy = Policy { app: app.to_owned(), granted: granted.clone() };
         PackageConfig::default()

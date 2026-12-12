@@ -3,6 +3,7 @@
 
 use crate::Store;
 use neocloud_domain::{
+    app,
     bindings::Table,
     bundle::Bundle,
     resource::{Uri, grant},
@@ -10,7 +11,7 @@ use neocloud_domain::{
 use std::collections::BTreeMap;
 
 /// Resolve every binding of `app`'s `bundle` against the owners' active bundles (the app's own bundle for its own
-/// resources).
+/// resources). A binding names its owner in `app`'s namespace.
 pub async fn resolve(store: &Store, app: &str, bundle: &Bundle) -> anyhow::Result<Table> {
     let mut owners: BTreeMap<String, Option<Bundle>> = BTreeMap::new();
     let mut table = Table::new();
@@ -22,32 +23,34 @@ pub async fn resolve(store: &Store, app: &str, bundle: &Bundle) -> anyhow::Resul
                 continue;
             }
         };
-        if owner != app && !owners.contains_key(owner) {
-            let active = match store.active_revision(owner).await? {
-                Some(revision) => store.bundle(owner, &revision).await?,
+        if owner != app && !owners.contains_key(&owner) {
+            let active = match store.active_revision(&owner).await? {
+                Some(revision) => store.bundle(&owner, &revision).await?,
                 None => None,
             };
-            owners.insert(owner.to_owned(), active);
+            owners.insert(owner.clone(), active);
         }
         let owner_bundle =
-            if owner == app { Some(bundle) } else { owners.get(owner).and_then(Option::as_ref) };
-        table.insert(binding_name.clone(), grant(app, owner, name, kind, owner_bundle));
+            if owner == app { Some(bundle) } else { owners.get(&owner).and_then(Option::as_ref) };
+        table.insert(binding_name.clone(), grant(app, &owner, name, kind, owner_bundle));
     }
     Ok(table)
 }
 
-/// Exact references to the live provider that would be broken by deletion. Patterns may match other providers
-/// and carry no expectation that this app exists. Historical required bindings retain their deletion safeguard.
+/// Exact references to the live provider (qualified) that would be broken by deletion. Patterns may match other
+/// providers and carry no expectation that this app exists. Historical required bindings retain their deletion
+/// safeguard. A reference is written in its app's namespace, so only apps of the provider's namespace can hold one.
 pub async fn references_to(store: &Store, owner: &str) -> anyhow::Result<Vec<String>> {
     let provider = store.resource_declarations(owner).await?.map(|(_, bundle)| bundle);
     let mut found = Vec::new();
     for (app, revision) in store.active_revisions().await? {
-        if app == owner {
+        if app == owner || !app::same_namespace(&app, owner) {
             continue;
         }
         let Some(bundle) = store.bundle(&app, &revision).await? else { continue };
         for uri in bundle.resource_allowlist.iter().filter_map(|entry| Uri::parse(entry).ok()) {
-            if uri.owner == owner && grant(&app, owner, &uri.name, uri.kind, provider.as_ref()).is_ok() {
+            let meant = uri.within(&app);
+            if meant.owner == owner && grant(&app, owner, &uri.name, uri.kind, provider.as_ref()).is_ok() {
                 found.push(format!("{app} references {uri}"));
             }
         }
