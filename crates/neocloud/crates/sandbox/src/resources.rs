@@ -8,6 +8,7 @@ use neoc_vm::{
 };
 use neoc_vm_lib_json::json::{Array, Node, Object};
 use neocloud_domain::{
+    app,
     bundle::{Bundle, Kind},
     resource::{Resolved, Uri, grant, matches},
 };
@@ -16,7 +17,8 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 pub type ResourceResult<'a, T> = Pin<Box<dyn Future<Output = anyhow::Result<T>> + Send + 'a>>;
 
-/// The runtime resolves other apps' active resources and executes their exports.
+/// The runtime resolves other apps' active resources and executes their exports. `consumer` and the URI's owner are
+/// qualified names.
 pub trait ResourceHost: Send + Sync {
     fn resolve<'a>(&'a self, consumer: &'a str, uri: &'a Uri) -> ResourceResult<'a, Resolved>;
 
@@ -38,33 +40,37 @@ pub struct Resources {
 }
 
 impl AppContext {
+    /// Authorize `uri`, as the app wrote it: the allowlist is matched on what it wrote, then the owner is read in the
+    /// app's own namespace. The answer's URI is the qualified one.
     pub(crate) async fn resolve_resource(&self, uri: &Uri) -> mlua::Result<Resolved> {
         if !self.resources.bundle.resource_allowlist.iter().any(|pattern| matches(pattern, uri)) {
             return Err(mlua::Error::runtime(format!(
                 "{uri} isn't in {app}'s resource_allowlist",
-                app = self.app
+                app = app::bare(&self.app)
             )));
         }
-        if uri.owner == self.app {
-            return grant(&self.app, &uri.owner, &uri.name, uri.kind, Some(&self.resources.bundle))
+        let meant = uri.within(&self.app);
+        if meant.owner == self.app {
+            return grant(&self.app, &meant.owner, &meant.name, meant.kind, Some(&self.resources.bundle))
                 .map_err(mlua::Error::runtime);
         }
-        self.resources.host.resolve(&self.app, uri).await.map_err(super::modules::port_error)
+        self.resources.host.resolve(&self.app, &meant).await.map_err(super::modules::port_error)
     }
 }
 
 pub(crate) async fn require(lua: &Lua, ctx: Arc<AppContext>, name: &str) -> mlua::Result<LuaValue> {
-    let uri = Uri::parse(name).map_err(mlua::Error::runtime)?;
-    let resolved = ctx.resolve_resource(&uri).await?;
-    if uri.kind != Kind::Ipc {
+    let written = Uri::parse(name).map_err(mlua::Error::runtime)?;
+    let resolved = ctx.resolve_resource(&written).await?;
+    if written.kind != Kind::Ipc {
         return resource_handle(lua, ctx, resolved);
     }
+    let uri = resolved.uri;
     let function = async_function(lua, Role::Vm, move |lua, args: MultiValue| {
-        let (ctx, uri) = (ctx.clone(), uri.clone());
+        let (ctx, uri, written) = (ctx.clone(), uri.clone(), written.clone());
         async move {
             if uri.owner == ctx.app {
                 let export = ctx.handlers.lock().exports.get(&uri.name).cloned().ok_or_else(|| {
-                    mlua::Error::runtime(format!("{uri} is unavailable during app initialization"))
+                    mlua::Error::runtime(format!("{written} is unavailable during app initialization"))
                 })?;
                 return export.call_async(args).await;
             }

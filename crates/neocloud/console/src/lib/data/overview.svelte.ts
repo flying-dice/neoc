@@ -11,7 +11,7 @@ import type { InvokeResult, Project } from "$lib/types";
 export function overviewData(app: () => string) {
   const live = activeApp(app);
   const projects = poll<{ projects: Project[] }>(() => "/api/projects", 5000, { projects: "array" });
-  const project = $derived(projects.data?.projects.find((p) => p.name === app()));
+  const project = $derived(projects.data?.projects.find((p) => p.app === app()));
   const resources = $derived(resourcesOf(live.bundle));
   const allowlist = $derived(live.bundle?.resource_allowlist ?? []);
   const bindings = $derived(bindingsOf(live.bundle, app()));

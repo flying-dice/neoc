@@ -3,7 +3,7 @@
 
 use crate::{Runtime, short};
 use neocloud_domain::{
-    apis,
+    apis, app,
     bundle::{Bundle, check_app},
 };
 use neocloud_store::GrantChange;
@@ -143,6 +143,7 @@ pub async fn deploy_with(
         ));
     }
     body.bundle.validate().map_err(DeployError::Invalid)?;
+    app::check_sql_roles(app, &body.bundle).map_err(DeployError::Invalid)?;
     let label = body.label.unwrap_or_else(|| "deploy".to_owned());
     let revision =
         runtime.store().deploy(app, &label, &body.bundle, grants).await.map_err(DeployError::Internal)?;
@@ -157,7 +158,8 @@ pub async fn deploy_with(
             format!("{} declared but not granted: {}", short(&revision), pending.join(", ")),
         );
     }
-    let preview = format!("http://{revision}.{app}.{}/", runtime.settings().app_domain);
+    // host routing names an app bare: a namespaced app's preview host is served on its namespace's listener
+    let preview = format!("http://{revision}.{}.{}/", app::bare(app), runtime.settings().app_domain);
     Ok(Deployed { app: app.to_owned(), revision, label, preview, granted, pending, artifact_digest: None })
 }
 

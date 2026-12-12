@@ -21,7 +21,7 @@
 {#if projects}
   {#if projects.length > 0}
     <div data-testid="project-grid" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {#each projects as project (project.name)}
+      {#each projects as project (project.app)}
         <ProjectCard {project} />
       {/each}
     </div>

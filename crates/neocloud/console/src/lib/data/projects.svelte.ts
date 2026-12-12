@@ -23,7 +23,7 @@ export function projectsData() {
   const nodes = $derived(cluster.data?.nodes.map(nodeView));
   const shown = $derived(
     projects.data?.projects
-      .filter((p) => p.name.includes(state.query.trim().toLowerCase()))
+      .filter((p) => p.app.includes(state.query.trim().toLowerCase()))
       .map(projectView),
   );
 

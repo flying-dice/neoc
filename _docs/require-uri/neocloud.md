@@ -14,6 +14,6 @@ In the consumer’s `neocloud.json`, admit the exact address:
 { "resource_allowlist": ["kv://directory/contacts"] }
 ```
 
-The consumer can now call `require("kv://directory/contacts"):get("support")`. The allowlist can use globs, but the string passed to `require` names one concrete resource. A provider can revoke sharing by deploying a changed manifest. Subsequent uses of a handle already held by the consumer recheck the provider’s active share. For IPC, the exported function runs in the provider’s sandbox.
+The consumer can now call `require("kv://directory/contacts"):get("support")`. App names in URIs, shares and patterns are bare and mean apps of the caller's own [namespace](../namespaces/neocloud.md). The allowlist can use globs, but the string passed to `require` names one concrete resource. A provider can revoke sharing by deploying a changed manifest. Subsequent uses of a handle already held by the consumer recheck the provider’s active share. For IPC, the exported function runs in the provider’s sandbox.
 
 [Journal: resolving a name or an address](log/2026-12-04-name-a-module-or-a-resource.md) · [Manifest and sharing rules](../../crates/neocloud/requirements/designs/001-manifest.md)

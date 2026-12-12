@@ -5,6 +5,7 @@ Use the **neoc** column when you run a Luau script yourself. Use **NeoCloud** wh
 | What do you want to know? | neoc | NeoCloud |
 | --- | --- | --- |
 | How do I start a local node and recover a failed first boot? | — | [Starting a node](running-a-node/neocloud.md) |
+| How do I run a production and a development copy of my apps on one node? | — | [Namespaces](namespaces/neocloud.md) |
 | Which setting or code change should I try? | [Tuning a module](tuning/neoc.md) | [Tuning request concurrency](tuning/neocloud.md) |
 | What performance has actually been measured? | [Warm module calls](performance/neoc.md) | [Service throughput and tail latency](performance/neocloud.md) |
 | What can I use when my code starts? | [Script environment](lua-vm-default-env/neoc.md) | [App environment](lua-vm-default-env/neocloud.md) |

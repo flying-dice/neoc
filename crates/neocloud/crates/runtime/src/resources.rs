@@ -1,6 +1,7 @@
 //! Live authorization and direct calls to an app's active exports.
 
 use neocloud_domain::{
+    app,
     bindings::Table,
     resource::{Resolved, Uri, grant},
 };
@@ -17,6 +18,7 @@ pub(crate) struct ResourceRuntime {
 }
 
 tokio::task_local! {
+    /// The qualified names of the apps a chain of calls has passed through.
     static CALLERS: Vec<String>;
 }
 
@@ -26,7 +28,7 @@ impl ResourceRuntime {
             .store
             .resource_declarations(&uri.owner)
             .await?
-            .ok_or_else(|| anyhow::anyhow!("{} isn't deployed", uri.owner))?;
+            .ok_or_else(|| anyhow::anyhow!("{} isn't deployed", app::bare(&uri.owner)))?;
         let resolved =
             grant(consumer, &uri.owner, &uri.name, uri.kind, Some(&owner)).map_err(anyhow::Error::msg)?;
         Ok((revision, resolved))
@@ -48,7 +50,8 @@ impl ResourceHost for ResourceRuntime {
             let mut callers = CALLERS.try_with(Clone::clone).unwrap_or_else(|_| vec![consumer.to_owned()]);
             anyhow::ensure!(
                 callers.len() < 16 && !callers.contains(&uri.owner),
-                "cyclic or too deeply nested call to {uri}"
+                "cyclic or too deeply nested call to {}",
+                uri.shown()
             );
             callers.push(uri.owner.clone());
             CALLERS
@@ -58,7 +61,7 @@ impl ResourceHost for ResourceRuntime {
                         .store
                         .bundle(&uri.owner, &revision)
                         .await?
-                        .ok_or_else(|| anyhow::anyhow!("{uri} is no longer available"))?;
+                        .ok_or_else(|| anyhow::anyhow!("{} is no longer available", uri.shown()))?;
                     let secrets = self.store.secrets(&uri.owner).await?;
                     let grants = self.store.granted_modules(&uri.owner).await?;
                     // a sealed app runs the bundle its verified archive makes, never the stored JSON
@@ -82,7 +85,11 @@ impl ResourceHost for ResourceRuntime {
                     )
                     .await?;
                     let (current, _) = self.active_resource(consumer, uri).await?;
-                    anyhow::ensure!(current == revision, "{uri} changed while preparing the call; retry");
+                    anyhow::ensure!(
+                        current == revision,
+                        "{} changed while preparing the call; retry",
+                        uri.shown()
+                    );
                     Ok(vm.invoke(&uri.name, args).await?)
                 })
                 .await

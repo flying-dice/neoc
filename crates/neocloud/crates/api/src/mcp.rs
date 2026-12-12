@@ -40,7 +40,10 @@ fn tools() -> Vec<Tool> {
 
 /// A tool's arguments: `app` and `extra`.
 fn with(extra: &Value, required: &[&str]) -> Value {
-    let mut properties = json!({ "app": string() });
+    let mut properties = json!({ "app": {
+        "type": "string",
+        "description": "The app: its name, or <namespace>~<app> for an app in a namespace"
+    } });
     if let (Some(base), Some(extra)) = (properties.as_object_mut(), extra.as_object()) {
         base.extend(extra.clone());
     }

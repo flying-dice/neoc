@@ -16,6 +16,10 @@ pub struct NodeArgs {
     /// Where the node listens: the control API (/api, health included), MCP (/mcp), console and apps.
     #[arg(long, env = "NEOCLOUD_LISTEN", default_value = "127.0.0.1:8080")]
     pub listen: String,
+    /// Serve a namespace's apps by their bare names on a listener of their own, `<namespace>=<address>` (repeatable,
+    /// or comma-separated): `/apps/<app>/…` and host names under the app domain, and no console, API or MCP.
+    #[arg(long, env = "NEOCLOUD_NAMESPACE_LISTEN", value_delimiter = ',', value_parser = |s: &str| namespace_listen(s).map(|_| s.to_owned()))]
+    pub namespace_listen: Vec<String>,
     /// The shared platform store. Without it the node runs an embedded Postgres in --data-dir (one node).
     #[arg(long, env = "NEOCLOUD_DATABASE_URL", hide_env_values = true)]
     pub database_url: Option<String>,
@@ -67,6 +71,33 @@ pub struct NodeArgs {
     pub source_poll_secs: u64,
 }
 
+/// A namespace's own listener: `<namespace>=<address>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamespaceListen {
+    pub namespace: String,
+    pub listen: String,
+}
+
+/// `<namespace>=<address>`; an empty value is unset, as for every setting.
+fn namespace_listen(text: &str) -> Result<Option<NamespaceListen>, String> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    let (namespace, listen) = text
+        .trim()
+        .split_once('=')
+        .ok_or_else(|| format!("`{text}`: use <namespace>=<address>, as dev=127.0.0.1:8081"))?;
+    if !neocloud_domain::app::valid_namespace(namespace) {
+        return Err(format!(
+            "`{namespace}` isn't a namespace: 1-16 lowercase letters and digits, starting with a letter"
+        ));
+    }
+    if listen.trim().is_empty() {
+        return Err(format!("`{text}`: give the address the namespace listens on"));
+    }
+    Ok(Some(NamespaceListen { namespace: namespace.to_owned(), listen: listen.trim().to_owned() }))
+}
+
 /// What a node runs with: the runtime's [`Settings`], the API's and the catalog's, and the choices only the binary
 /// acts on (where to listen, which database and adapters).
 #[derive(Clone, Debug)]
@@ -76,6 +107,8 @@ pub struct Config {
     /// How often each catalog app's releases are re-read (`None`: only on a webhook or "sync now").
     pub source_poll: Option<Duration>,
     pub listen: String,
+    /// Namespaces served on listeners of their own, each at most once.
+    pub namespace_listen: Vec<NamespaceListen>,
     /// `None`: run an embedded Postgres (one node).
     pub database_url: Option<String>,
     pub data_dir: PathBuf,
@@ -176,6 +209,11 @@ impl Config {
             source_poll: (args.source_poll_secs > 0)
                 .then(|| Duration::from_secs(args.source_poll_secs.max(10))),
             listen: args.listen,
+            namespace_listen: args
+                .namespace_listen
+                .iter()
+                .filter_map(|text| namespace_listen(text).ok().flatten())
+                .collect(),
             database_url,
             cluster_key,
             valkey_url: set(args.valkey_url),
@@ -197,6 +235,36 @@ mod tests {
         assert_eq!(number::<u16>("7", 2, 1..=32), Ok(7));
         assert!(number::<u16>("0", 2, 1..=32).is_err());
         assert!(number::<u16>("many", 2, 1..=32).is_err());
+    }
+
+    #[test]
+    fn a_namespace_listener_is_a_namespace_and_an_address() {
+        use clap::Parser as _;
+        let parsed = |text| namespace_listen(text);
+        assert_eq!(
+            parsed(" dev=127.0.0.1:8081 "),
+            Ok(Some(NamespaceListen { namespace: "dev".into(), listen: "127.0.0.1:8081".into() }))
+        );
+        assert_eq!(parsed(""), Ok(None));
+        for bad in ["dev", "Dev=127.0.0.1:1", "2dev=127.0.0.1:1", "dev=", "dev~x=127.0.0.1:1"] {
+            assert!(parsed(bad).is_err(), "{bad}");
+        }
+        let cli = crate::cli::Cli::try_parse_from([
+            "neocloud",
+            "serve",
+            "--namespace-listen",
+            "dev=127.0.0.1:8081",
+            "--namespace-listen",
+            "qa=127.0.0.1:8082,staging=127.0.0.1:8083",
+        ])
+        .expect("the flags parse");
+        let crate::cli::Command::Serve(args) = cli.command else { panic!("serve") };
+        let cfg = Config::from_args(args);
+        let names: Vec<&str> = cfg.namespace_listen.iter().map(|n| n.namespace.as_str()).collect();
+        assert_eq!(names, ["dev", "qa", "staging"]);
+        assert!(
+            crate::cli::Cli::try_parse_from(["neocloud", "serve", "--namespace-listen", "Dev=1"]).is_err()
+        );
     }
 
     #[test]

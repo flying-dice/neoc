@@ -331,8 +331,11 @@ impl Store {
     /// Each app's active revision and what it holds, summarised in SQL from the stored bundle.
     pub async fn projects(&self) -> anyhow::Result<serde_json::Value> {
         Ok(sqlx::query_scalar(
-            "SELECT coalesce(json_agg(p ORDER BY p.name), '[]'::json) FROM ( \
-               SELECT a.name, a.active_revision AS revision, r.label, extract(epoch from a.updated_at)::float8 AS deployed_at, \
+            "SELECT coalesce(json_agg(p ORDER BY p.namespace, p.name), '[]'::json) FROM ( \
+               SELECT a.name AS app, \
+                 CASE WHEN strpos(a.name, '~') > 0 THEN split_part(a.name, '~', 1) ELSE '' END AS namespace, \
+                 CASE WHEN strpos(a.name, '~') > 0 THEN split_part(a.name, '~', 2) ELSE a.name END AS name, \
+                 a.active_revision AS revision, r.label, extract(epoch from a.updated_at)::float8 AS deployed_at, \
                  (SELECT count(*) FROM jsonb_object_keys(coalesce(r.bundle->'files', '{}')) k WHERE k LIKE '%.luau')::int AS modules, \
                  (SELECT count(*) FROM jsonb_object_keys(coalesce(r.bundle->'files', '{}')) k WHERE k LIKE 'public/%')::int AS assets, \
                  coalesce(r.bundle->'crons', '[]'::jsonb) AS crons, \

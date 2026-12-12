@@ -36,9 +36,7 @@ pub async fn deploy_ntar(
 ) -> anyhow::Result<()> {
     let (bytes, name) = crate::package::read_ntar(file)?;
     let app = app.map_or(name, str::to_owned);
-    if !neocloud_domain::bundle::valid_app(&app) {
-        anyhow::bail!("`{app}` can't be an app name: pass --app (lowercase letters, digits, inner hyphens)");
-    }
+    let app = client.app(&app).map_err(|e| anyhow::anyhow!("{e}: pass --app"))?;
     let deployed = client.deploy_ntar(&app, bytes, label, grant, modules).await?;
     println!("{} {} is live as {}", paint("32", "✓"), deployed.app, deployed.revision);
     println!("  {}/apps/{}/", url.trim_end_matches('/'), deployed.app);
@@ -102,14 +100,21 @@ pub async fn rollback(client: &Client, app: &str, revision: &str, accept: bool) 
     Ok(())
 }
 
+/// Every app, by its qualified name; with `--namespace`, only that namespace's.
 pub async fn apps(client: &Client) -> anyhow::Result<()> {
     let result = client.send("GET", "/api/projects", None).await?;
-    let projects = result["projects"].as_array().cloned().unwrap_or_default();
+    let projects: Vec<_> = result["projects"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| client.namespace().is_none_or(|namespace| p["namespace"] == namespace))
+        .collect();
     if projects.is_empty() {
         println!("no apps yet: `neocloud deploy <dir>`");
     }
     for project in projects {
-        let name = project["name"].as_str().unwrap_or_default();
+        let name = project["app"].as_str().unwrap_or_default();
         let revision = project["revision"].as_str().unwrap_or("not deployed");
         let label = project["label"].as_str().unwrap_or_default();
         println!("{:<24} {}  {}", paint("1", name), revision, paint("2", label));
@@ -143,6 +148,7 @@ pub async fn logs(client: &Client, app: &str, follow: bool) -> anyhow::Result<()
 pub async fn secret(action: SecretAction) -> anyhow::Result<()> {
     match action {
         SecretAction::Set { app, name, value, remote } => {
+            let app = remote.client().app(&app)?;
             let value = if let Some(value) = value {
                 value
             } else {
@@ -157,12 +163,14 @@ pub async fn secret(action: SecretAction) -> anyhow::Result<()> {
             println!("{} set {name} on {app}", paint("32", "✓"));
         }
         SecretAction::List { app, remote } => {
+            let app = remote.client().app(&app)?;
             let result = remote.client().send("GET", &format!("/api/apps/{app}/secrets"), None).await?;
             for name in result["secrets"].as_array().into_iter().flatten() {
                 println!("{}", name.as_str().unwrap_or_default());
             }
         }
         SecretAction::Delete { app, name, remote } => {
+            let app = remote.client().app(&app)?;
             remote.client().send("DELETE", &format!("/api/apps/{app}/secrets/{name}"), None).await?;
             println!("{} deleted {name} from {app}", paint("32", "✓"));
         }

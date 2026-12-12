@@ -315,6 +315,7 @@ impl ReleaseDeploy {
     }
 
     async fn store_revision(&self, store: &Store, app: &str, label: &str) -> anyhow::Result<String> {
+        neocloud_domain::app::check_sql_roles(app, self.bundle()).map_err(|message| anyhow!(message))?;
         match self {
             Self::Text(deploy) => store.store_revision(app, label, &deploy.bundle).await,
             Self::Sealed { bundle, archive } => {
@@ -330,6 +331,8 @@ impl ReleaseDeploy {
         label: &str,
         grants: &GrantChange<'_>,
     ) -> anyhow::Result<String> {
+        // Postgres's limit on the app's SQL roles, checked before anything is stored (a text release's deploy checks it too)
+        neocloud_domain::app::check_sql_roles(app, self.bundle()).map_err(|message| anyhow!(message))?;
         match self {
             Self::Text(deploy) => {
                 Ok(deploy_with(runtime, app, deploy, grants).await.map_err(|e| anyhow!("{e}"))?.revision)

@@ -61,6 +61,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Delete an app](stories/038-delete-an-app.md) (Must have)
 - [Author and serve a service with the app-safe Lute surface](stories/039-author-and-serve-a-service-with-the-app-safe-lute-surface.md) (Must have)
 - [Deploy a sealed app](stories/040-deploy-a-sealed-app.md) (Must have)
+- [Run the same apps in separate namespaces](stories/045-run-the-same-apps-in-separate-namespaces.md) (Must have)
 
 - [Install by name](stories/041-install-by-name.md)
 - [Develop and publish an app](stories/043-develop-and-publish-an-app.md)
@@ -125,6 +126,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Native modules travel only in an app's `.app.ntar`](decisions/040-native-modules-travel-only-in-an-apps-ntar.md) (supersedes 014)
 - [Name the platform modules `@neocloud/*` and offer only Lute's digests](decisions/041-name-the-platform-modules-neocloud-and-offer-only-lute-digests.md)
 - [Admit a sealed app before it runs, and grant its library by the file's name](decisions/042-admit-a-sealed-app-before-it-runs-and-grant-its-library-by-file-name.md)
+- [Put apps in namespaces by a qualified name](decisions/043-put-apps-in-namespaces-by-a-qualified-name.md)
 
 ## Non-functional requirements
 

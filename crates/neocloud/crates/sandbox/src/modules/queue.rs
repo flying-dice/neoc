@@ -79,7 +79,7 @@ impl QueueProducer {
     /// The resource address.
     #[get]
     pub fn uri(&self) -> String {
-        self.inner.resolved.uri.to_string()
+        self.inner.resolved.uri.shown()
     }
 
     /// The historical binding name, or the URI for an import.

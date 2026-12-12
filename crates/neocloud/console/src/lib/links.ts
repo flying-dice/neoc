@@ -20,6 +20,7 @@ export const isSection = (value: string): value is Section => sections.some((s) 
 export const projectsHref = "#/";
 export const clusterHref = "#/cluster";
 const adaptersHref = "#/adapters";
+/** A project's page, by the app's qualified name. */
 export const projectHref = (app: string, section?: Section) => `#/p/${app}${section && section !== "overview" ? `/${section}` : ""}`;
 
 /** The node-wide pages after Projects. */
@@ -29,7 +30,8 @@ export const consolePages = [
 ] as const;
 export type ConsolePage = (typeof consolePages)[number]["page"];
 
-/** Where an app answers on a node: `/apps/<app>/`, or one revision's preview `/apps/<app>@<revision>/`. */
+/** Where an app answers on a node's main listener: `/apps/<app>/`, or one revision's preview `/apps/<app>@<revision>/`
+ * (`<app>` qualified: the main listener reaches a namespaced app at `/apps/<namespace>~<name>/`). */
 export const appUrl = (app: string, revision?: string) => `/apps/${app}${revision ? `@${revision}` : ""}/`;
 
 export type Route =
