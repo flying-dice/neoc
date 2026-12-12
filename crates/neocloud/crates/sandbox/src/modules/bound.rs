@@ -1,6 +1,6 @@
 //! A handle for a resolved resource, shared by the KV, SQL and queue interfaces.
 
-use super::{AppContext, context};
+use super::{AppContext, context, port_error};
 use crate::Platform;
 use neoc_vm::mlua::{self, Lua};
 use neocloud_domain::{bundle::Kind, resource::Resolved};
@@ -42,12 +42,7 @@ impl Bound {
         let resolved = if uri.owner == self.ctx.app {
             self.resolved.clone()
         } else {
-            self.ctx
-                .resources
-                .host
-                .resolve(&self.ctx.app, uri)
-                .await
-                .map_err(|error| self.ctx.shown_error(&error))?
+            self.ctx.resources.host.resolve(&self.ctx.app, uri).await.map_err(port_error)?
         };
         if write && resolved.read_only {
             return Err(mlua::Error::runtime(format!("{} is read-only", uri.shown())));

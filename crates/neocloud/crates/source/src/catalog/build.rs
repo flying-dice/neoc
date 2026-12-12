@@ -455,3 +455,29 @@ mod tests {
         assert_eq!(release_label("v1", &"x".repeat(100)).chars().count(), "v1 · ".chars().count() + 60);
     }
 }
+
+#[cfg(test)]
+mod preview_tests {
+    use super::release_preview;
+    use neocloud_runtime::{NamespaceListener, Settings};
+    use std::time::Duration;
+
+    #[test]
+    fn a_release_preview_is_the_default_app_s_path_or_its_namespace_s_listener() {
+        let settings = Settings {
+            node: "n".into(),
+            app_domain: "example.test".into(),
+            bundle_cache: std::path::PathBuf::new(),
+            pool_size: 1,
+            idle_evict: Duration::ZERO,
+            poll: Duration::ZERO,
+            call_budget: Duration::ZERO,
+            vm_memory_bytes: 0,
+            namespace_listen: [("dev".to_owned(), NamespaceListener { port: 8081, url: None })].into(),
+        };
+        // the default namespace keeps the path that works behind any proxy
+        assert_eq!(release_preview(&settings, "notes", "abc"), "/apps/notes@abc/");
+        assert_eq!(release_preview(&settings, "dev~notes", "abc"), "http://abc.notes.example.test:8081/");
+        assert_eq!(release_preview(&settings, "qa~notes", "abc"), "/apps/qa~notes@abc/");
+    }
+}

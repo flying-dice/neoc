@@ -103,14 +103,6 @@ pub fn sibling(app: &str, name: &str) -> String {
     qualify(namespace_of(app), name)
 }
 
-/// `text` as `app` (qualified) may be shown it: every name of `app`'s namespace bare. An app never learns its namespace,
-/// so what another app's load or call failure says (`dev~tools@<revision> failed to load`) reaches it as
-/// `tools@<revision> failed to load`. `~` is never in a bare name, so nothing else changes.
-pub fn shown_to(app: &str, text: &str) -> String {
-    let namespace = namespace_of(app);
-    if namespace.is_empty() { text.to_owned() } else { text.replace(&format!("{namespace}{SEPARATOR}"), "") }
-}
-
 /// Whether two qualified names are in one namespace.
 pub fn same_namespace(a: &str, b: &str) -> bool {
     namespace_of(a) == namespace_of(b)
@@ -178,15 +170,6 @@ mod tests {
         for bad in ["dev~", "~notes", "dev~Notes", "dev~a~b", "dev~-x", "notes~"] {
             assert!(check(bad).unwrap_err().contains("<namespace>~<app>"), "{bad}");
         }
-    }
-
-    #[test]
-    fn what_an_app_is_shown_names_its_namespace_s_apps_bare() {
-        assert_eq!(
-            shown_to("dev~notes", "dev~tools@abc failed to load: dev~tools"),
-            "tools@abc failed to load: tools"
-        );
-        assert_eq!(shown_to("notes", "dev~tools failed"), "dev~tools failed");
     }
 
     #[test]
