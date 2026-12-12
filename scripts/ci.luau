@@ -741,12 +741,19 @@ function ci.imagesJob(sel: Selection, ctx: Context): { Step }
 				return { dockerfile = "Dockerfile", target = "native-test" }
 			end))
 		elseif image == "neocloud" then
-			-- tokenless on purpose: the published quick start, a fresh node on an empty volume with no GitHub credentials.
-			-- Its first start downloads Postgres anonymously, which GitHub rate limits now and then, so a failed start is
-			-- retried, up to three times, on a fresh container and volume.
+			-- the published quick start: a fresh node on an empty volume with no GitHub credentials. Where there is no server
+			-- to give it (the arm64 host), its first start downloads Postgres anonymously, which GitHub rate limits now and
+			-- then, so a failed start is retried, up to three times, on a fresh container and volume.
 			table.insert(steps, step(ctx, J, "smoke test neocloud (the quick start)", {
 				skip = skip,
 				fn = function(): boolean
+					-- in the CI image the node gets the image's Postgres server (a GitHub outage or rate limit cannot fail the
+					-- smoke test: the download itself is spec test_001's); on the arm64 host it downloads it, retried below
+					local server: { string } = {}
+					local staged = ci.stagePostgres(ctx)
+					if staged then
+						server = { "-v", `{staged}:{staged}:ro`, "-e", `NEOCLOUD_POSTGRES_DIR={staged}` }
+					end
 					-- the container's ID and a loopback port Docker picks: another run on the same engine never collides with it
 					local id: string? = nil
 					local function remove()
@@ -758,10 +765,10 @@ function ci.imagesJob(sel: Selection, ctx: Context): { Step }
 					local healthy, port = false, ""
 					for attempt = 1, 3 do
 						remove()
-						local started = exec({
+						local started = exec(concat({
 							"docker", "run", "-d", "-p", "127.0.0.1::8080",
-							"-e", "NEOCLOUD_API_TOKEN=smoke-token", "-e", "NEOCLOUD_CLUSTER_KEY=smoke-key", tag,
-						})
+							"-e", "NEOCLOUD_API_TOKEN=smoke-token", "-e", "NEOCLOUD_CLUSTER_KEY=smoke-key",
+						}, server, { tag }))
 						if started.ok then
 							id = tooling.trim(started.stdout)
 							healthy = waitHealthy(id :: string, 60)
@@ -953,6 +960,24 @@ function ci.postgresCopy(dir: string, versions: { string }?): string
 	return `/tmp/neoc-ci-postgres-server-{table.concat(names :: { string }, "-")}`
 end
 
+--- Copies the image's Postgres server (NEOCLOUD_POSTGRES_DIR) to ci.postgresCopy's folder in /tmp, once, for a node
+--- that runs as a sibling container: its path, or nil outside the image (no server to give).
+function ci.stagePostgres(ctx: Context): string?
+	local server = ctx.env.NEOCLOUD_POSTGRES_DIR
+	if server == nil or server == "" then
+		return nil
+	end
+	local copy = ci.postgresCopy(server)
+	if tooling.isDir(copy) then
+		return copy
+	end
+	local staged = `{copy}.{os.time()}`
+	local ok = exec({ "cp", "-R", server, staged }, { stdio = "inherit" }).ok
+		and exec({ "chmod", "-R", "a+rX", staged }, { stdio = "inherit" }).ok
+		and exec({ "mv", "-T", staged, copy }, { stdio = "inherit" }).ok
+	return if ok or tooling.isDir(copy) then copy else nil
+end
+
 --- features: NeoCloud's Gherkin features (Karate: the API and the console) against the image built here when an image
 --- or the NeoCloud spec is affected, else against the debug binary with its console.
 function ci.features(sel: Selection, ctx: Context): { Step }
@@ -980,15 +1005,7 @@ function ci.features(sel: Selection, ctx: Context): { Step }
 		step(ctx, J, "the image's Postgres server, for the nodes", {
 			skip = skip or (if not imageMode then "the binary's nodes use the image's own" elseif (ctx.env.NEOCLOUD_POSTGRES_DIR or "") == "" then "no Postgres server in this environment (NEOCLOUD_POSTGRES_DIR)" else nil),
 			fn = function(): boolean
-				local copy = env.NEOCLOUD_POSTGRES_DIR :: string
-				if tooling.isDir(copy) then
-					return true
-				end
-				local staged = `{copy}.{os.time()}`
-				local ok = exec({ "cp", "-R", ctx.env.NEOCLOUD_POSTGRES_DIR :: string, staged }, { stdio = "inherit" }).ok
-					and exec({ "chmod", "-R", "a+rX", staged }, { stdio = "inherit" }).ok
-					and exec({ "mv", "-T", staged, copy }, { stdio = "inherit" }).ok
-				return ok or tooling.isDir(copy)
+				return ci.stagePostgres(ctx) ~= nil
 			end,
 		}),
 		step(ctx, J, "Chrome", { argv = { "google-chrome", "--version" }, skip = skip }),
