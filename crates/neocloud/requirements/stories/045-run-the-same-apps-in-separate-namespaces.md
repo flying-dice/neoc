@@ -18,7 +18,7 @@ As an operator, I want to deploy an app into a namespace, so that one node can r
 7. A deploy is refused, before anything is stored, when the qualified name would make the app's SQL login role, or a role of one of its named databases, longer than Postgres allows (63 bytes).
 8. The console shows each app's namespace on the Projects page and opens a namespaced app's pages by its qualified name.
 
-**Status today:** criteria 1–7 met, each checked against a local node by `spec/neocloud/test_045_namespaces.luau` (one test per criterion) and by unit tests of `neocloud_domain::app` and `resource` (names, qualifying, shares, SQL roles) and of the command line's `--namespace` and `--namespace-listen`. Criterion 8 is built (the Projects page's namespace badge and the `#/p/<namespace>~<app>` route, with a Storybook story); its Karate feature, `console/features/045-run-the-same-apps-in-separate-namespaces.feature`, runs in CI.
+**Status today:** all met. Criteria 1–7 are checked against a node, local and in the Docker image, by `spec/neocloud/test_045_namespaces.luau` (one test per criterion), and by unit tests of `neocloud_domain::app` and `resource` (names, qualifying, shares, SQL roles) and of the command line's `--namespace` and `--namespace-listen`. Criterion 8 is checked in the console by `console/features/045-run-the-same-apps-in-separate-namespaces.feature` (Karate, the Docker image), with a Storybook story for the namespace badge.
 
 ## Notes
 
