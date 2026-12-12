@@ -3,6 +3,7 @@
 -- console's stories and its Projects page test (spec/neocloud/ui).
 
 local helpers = require("./helpers")
+local proc = require("../harness/proc")
 
 local STORY = { "neocloud", "045" }
 local routed, obj, psql = helpers.routed, helpers.obj, helpers.psql
@@ -263,8 +264,10 @@ return function(spec)
 		local app = n:unique("todos")
 		local q = qualified(ns, app)
 		local site = routed(`  if req.path == "/next" then return "WHO next" end\n  return "WHO <a href='/apps/{app}/next'>next</a>"`)
-		spec.eq(n:deploy(app, { ["main.luau"] = spec.replace(site, "WHO", "prod") }).status, 201)
-		spec.eq(n:deploy(q, { ["main.luau"] = spec.replace(site, "WHO", "dev") }).status, 201)
+		local prod = n:deploy(app, { ["main.luau"] = spec.replace(site, "WHO", "prod") })
+		spec.eq(prod.status, 201, prod)
+		local dev = n:deploy(q, { ["main.luau"] = spec.replace(site, "WHO", "dev") })
+		spec.eq(dev.status, 201, dev)
 
 		local page = at(base, `/apps/{app}/`)
 		spec.ok(page.status == 200 and spec.startswith(page.text, "dev"), page)
@@ -273,6 +276,18 @@ return function(spec)
 		spec.eq(n:app(app, "/next").text, "prod next")
 		spec.eq(n:app(q, "/next").text, "dev next")
 		spec.eq(at(base, "/", { host = `{app}.spec.test` }).text, page.text)
+
+		-- each deploy's preview reaches its own revision: the default app's host name, the namespace's listener, and for a
+		-- namespace with no listener of its own, the main listener's /apps/<ns>~<app>@<revision>/
+		local defaultHost = string.match(prod.data.preview, "^http://([^/]+)/$")
+		spec.eq(defaultHost, `{prod.data.revision}.{app}.spec.test`, prod.data.preview)
+		spec.eq(n:request("GET", "/next", { token = false, headers = { host = defaultHost } }).text, "prod next")
+		spec.eq(dev.data.preview, `http://{bind}:{port}/apps/{app}@{dev.data.revision}/`)
+		spec.eq(helpers.http("GET", dev.data.preview .. "next").text, "dev next", "followed " .. dev.data.preview)
+		local third = qualified(namespace(), app)
+		local unlisted = n:deploy(third, { ["main.luau"] = spec.replace(site, "WHO", "third") })
+		spec.eq(unlisted.data.preview, `/apps/{third}@{unlisted.data.revision}/`)
+		spec.eq(n:request("GET", unlisted.data.preview .. "next", { token = false }).text, "third next")
 
 		local revision = n:get("/api/apps").data.apps[q]
 		spec.eq(at(base, `/apps/{app}@{revision}/next`).text, "dev next")
@@ -286,6 +301,32 @@ return function(spec)
 		spec.eq(mcp.status, 404, mcp)
 		spec.eq(at(base, "/").status, 404, "no console to redirect to")
 		spec.eq(at(otherBase, `/apps/{app}/`).status, 404, "another namespace has no such app")
+	end)
+
+	spec.test("stopping a node lets a namespace listener's requests in flight finish", { story = STORY, ac = 5 }, function(t)
+		-- A node stopped with Ctrl-C or SIGTERM lets the requests in flight on every listener finish before it exits.
+		local ns, port = namespace(), helpers.free_port()
+		local n = t.fresh_node("spec-namespace-drain", {
+			env = { NEOCLOUD_NAMESPACE_LISTEN = `{ns}={helpers.bind_host()}:{port}` },
+			publish = { port },
+		})
+		local app = n:unique("slow")
+		local code = routed([[
+  if req.path == "/slow" then task.wait(3) return "drained" end
+  return "ready"]], 'local task = require("@neoc/task")')
+		local r = n:deploy(qualified(ns, app), { ["main.luau"] = code }, { apis = { "neocloud:http", "@neoc/task" } })
+		spec.eq(r.status, 201, r)
+		local base = `http://127.0.0.1:{port}`
+		spec.eq(n:request("GET", `/apps/{app}/`, { base = base, token = false }).text, "ready", "the app is loaded")
+		local inFlight = helpers.submit(function()
+			return n:request("GET", `/apps/{app}/slow`, { base = base, token = false, timeout = 30 })
+		end)
+		proc.sleep(1)
+		spec.ok(not inFlight:done(), "the request is still in flight when the node is stopped")
+		n:send_signal("TERM")
+		local answer = inFlight:result(30)
+		spec.ok(answer.status == 200 and answer.text == "drained", answer)
+		spec.eq(n:wait_exit(30), 0, "the node exits cleanly once it has drained")
 	end)
 
 	spec.test("an app cannot tell which namespace it runs in", { story = STORY, ac = 6 }, function(t)
