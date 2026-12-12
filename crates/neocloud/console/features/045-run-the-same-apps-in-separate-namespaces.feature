@@ -60,6 +60,21 @@ Feature: Run the same apps in separate namespaces
     * match text(t('site-next')) == 'dev next'
 
   @ac-8
+  Scenario: A namespaced app with no public URL opens over HTTP at its listener's port on the console's host
+    * def site = 'plain' + stamp
+    * def code = function(who) { return read('apps/site.luau').split('WHO').join(who).split('APP').join(site) }
+    * def deployedSite = call read('../../features/support/deploy.feature') { url: '#(nodeUrl)', app: '#(site)', code: '#(code("prod"))' }
+    * def deployedPlainSite = call read('../../features/support/deploy.feature') { url: '#(nodeUrl)', app: '#(plainNamespace + "~" + site)', code: '#(code("dev"))' }
+    * driver nodeUrl + '/console/#/'
+    * input(t('projects-search'), site)
+    * def launch = 'http://127.0.0.1:' + plainPort + '/apps/' + site + '/'
+    * waitUntil("document.querySelector('[data-testid=\"project-card-" + plainNamespace + "~" + site + "-launch\"]').getAttribute('href') == '" + launch + "'")
+    * driver launch
+    * waitFor(t('site-link')).click()
+    * waitForText(t('site-next'), 'dev next')
+    * match text(t('site-next')) == 'dev next'
+
+  @ac-8
   Scenario: An app's imports link to the apps of its own namespace
     * def provider = 'tools' + stamp
     * def consumer = 'reader' + stamp
