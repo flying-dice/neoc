@@ -92,7 +92,13 @@ Feature: Run the same apps in separate namespaces
     When method get
     Then status 200
     And match response == 'dev says hello to caller'
+    # the dev caller's exact reference holds the dev provider's deletion back, so it is forced
     Given path 'api', 'apps', ns + '~' + tools
+    When method delete
+    Then status 409
+    And match response.error contains ns + '~' + caller
+    Given path 'api', 'apps', ns + '~' + tools
+    And param force = true
     When method delete
     Then status 200
     Given path 'apps', ns + '~' + caller
