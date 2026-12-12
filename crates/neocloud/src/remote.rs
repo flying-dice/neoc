@@ -160,7 +160,7 @@ pub async fn logs(client: &Client, app: &str, follow: bool) -> anyhow::Result<()
 pub async fn secret(action: SecretAction) -> anyhow::Result<()> {
     match action {
         SecretAction::Set { app, name, value, remote } => {
-            let app = remote.client().app(&app)?;
+            let app = remote.client()?.app(&app)?;
             let value = if let Some(value) = value {
                 value
             } else {
@@ -169,21 +169,21 @@ pub async fn secret(action: SecretAction) -> anyhow::Result<()> {
                 value.trim_end_matches(['\n', '\r']).to_owned()
             };
             remote
-                .client()
+                .client()?
                 .send("PUT", &format!("/api/apps/{app}/secrets/{name}"), Some(json!({ "value": value })))
                 .await?;
             println!("{} set {name} on {app}", paint("32", "✓"));
         }
         SecretAction::List { app, remote } => {
-            let app = remote.client().app(&app)?;
-            let result = remote.client().send("GET", &format!("/api/apps/{app}/secrets"), None).await?;
+            let app = remote.client()?.app(&app)?;
+            let result = remote.client()?.send("GET", &format!("/api/apps/{app}/secrets"), None).await?;
             for name in result["secrets"].as_array().into_iter().flatten() {
                 println!("{}", name.as_str().unwrap_or_default());
             }
         }
         SecretAction::Delete { app, name, remote } => {
-            let app = remote.client().app(&app)?;
-            remote.client().send("DELETE", &format!("/api/apps/{app}/secrets/{name}"), None).await?;
+            let app = remote.client()?.app(&app)?;
+            remote.client()?.send("DELETE", &format!("/api/apps/{app}/secrets/{name}"), None).await?;
             println!("{} deleted {name} from {app}", paint("32", "✓"));
         }
     }

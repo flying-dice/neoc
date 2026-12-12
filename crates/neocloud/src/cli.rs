@@ -193,11 +193,18 @@ impl Remote {
         Ok(self)
     }
 
-    /// The client for these settings: the namespace flag, else `NEOCLOUD_NAMESPACE` (an invalid one is refused when an
-    /// app is named).
-    pub fn client(&self) -> Client {
-        let namespace = self.namespace.clone().or_else(|| std::env::var("NEOCLOUD_NAMESPACE").ok());
-        Client::new(&self.url, self.token.clone()).in_namespace(namespace)
+    /// The client for these settings: the namespace flag, else `NEOCLOUD_NAMESPACE`, checked as the flag is (an empty
+    /// value is unset; one that isn't a namespace, or isn't text, is refused rather than read as the default namespace).
+    pub fn client(&self) -> anyhow::Result<Client> {
+        let namespace = match &self.namespace {
+            Some(flag) => Some(flag.clone()),
+            None => match std::env::var("NEOCLOUD_NAMESPACE") {
+                Ok(value) => Some(namespace(&value).map_err(|e| anyhow::anyhow!("NEOCLOUD_NAMESPACE: {e}"))?),
+                Err(std::env::VarError::NotPresent) => None,
+                Err(std::env::VarError::NotUnicode(_)) => anyhow::bail!("NEOCLOUD_NAMESPACE isn't text"),
+            },
+        };
+        Ok(Client::new(&self.url, self.token.clone()).in_namespace(namespace))
     }
 }
 
@@ -224,7 +231,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             let grant = if grant_declared { Grant::Declared("cli") } else { Grant::Nothing };
             if let Some(file) = dir.as_deref().filter(|path| crate::package::is_ntar(path)) {
                 return remote::deploy_ntar(
-                    &remote.client(),
+                    &remote.client()?,
                     &remote.url,
                     file,
                     &label,
@@ -235,7 +242,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
                 .await;
             }
             remote::deploy(
-                &remote.client(),
+                &remote.client()?,
                 &remote.url,
                 &dir.unwrap_or_else(|| PathBuf::from(".")),
                 &label,
@@ -245,7 +252,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             .await
         }
         Command::Install { name, app, dir, remote } => {
-            let client = remote.client();
+            let client = remote.client()?;
             // a configured release is installed by its app's name; a package goes into the app `--app` names
             let (name, app) = match app {
                 Some(app) => (name, Some(client.app(&app)?)),
@@ -253,19 +260,19 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             };
             crate::install::run(&client, &name, app.as_deref(), dir.as_deref()).await
         }
-        Command::Apps { action: None, remote } => remote::apps(&remote.client()).await,
+        Command::Apps { action: None, remote } => remote::apps(&remote.client()?).await,
         Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), remote: apps } => {
             // `apps --namespace dev rm notes` and `apps rm notes --namespace dev` both mean dev~notes
-            let client = remote.with_namespace_of(&apps)?.client();
+            let client = remote.with_namespace_of(&apps)?.client()?;
             remote::delete_app(&client, &client.app(&app)?, force).await
         }
         Command::Logs { app, follow, remote } => {
-            let client = remote.client();
+            let client = remote.client()?;
             remote::logs(&client, &client.app(&app)?, follow).await
         }
         Command::Secret { action } => remote::secret(action).await,
         Command::Rollback { app, revision, accept, remote } => {
-            let client = remote.client();
+            let client = remote.client()?;
             remote::rollback(&client, &client.app(&app)?, &revision, accept).await
         }
     }

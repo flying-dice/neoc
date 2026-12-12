@@ -80,8 +80,8 @@ pub struct NamespaceListen {
     pub url: Option<String>,
 }
 
-/// A listener's public URL, the base its apps' paths are added to: `http` or `https`, a host, and no user, query or
-/// fragment (a path such as `/dev` is kept).
+/// A listener's public URL, the origin its apps' paths are added to: `http` or `https`, a host, and no path, user, query
+/// or fragment. A path prefix can't be kept: an app's absolute links (`/apps/todos/`) would leave it for the main one.
 fn public_url(url: &str) -> Result<String, String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("a public URL starts with http:// or https://".to_owned());
@@ -89,6 +89,11 @@ fn public_url(url: &str) -> Result<String, String> {
     let parsed = reqwest::Url::parse(url).map_err(|e| format!("the public URL isn't a URL: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none_or(str::is_empty) {
         return Err("a public URL is http:// or https:// and a host".to_owned());
+    }
+    if parsed.path() != "/" {
+        return Err(
+            "a public URL is an origin with no path: the apps' absolute links start at its root".to_owned()
+        );
     }
     if parsed.query().is_some()
         || parsed.fragment().is_some()
@@ -292,6 +297,7 @@ mod tests {
             "dev~x=127.0.0.1:1",
             "dev=127.0.0.1:1=dev.example",
             "dev=127.0.0.1:1=https:dev.example",
+            "dev=127.0.0.1:1=https://example.test/dev",
             "dev=127.0.0.1:1=https://dev.example/#/",
             "dev=127.0.0.1:1=https://dev.example/?x=1",
             "dev=127.0.0.1:1=ftp://dev.example",
