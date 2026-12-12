@@ -352,6 +352,13 @@ return function(spec)
 		spec.eq(unlisted.data.preview, `/apps/{third}@{unlisted.data.revision}/`)
 		spec.eq(n:request("GET", unlisted.data.preview .. "next", { token = false }).text, "third next")
 
+		-- `neocloud deploy` prints where the app answers: on its namespace's listener, by the bare name
+		local folder = helpers.write_tree(t:tmp() .. "/cli-site", { ["main.luau"] = spec.replace(site, "WHO", "cli") })
+		local toPublic = n:cli({ "deploy", folder, "--app", `{other}~{app}-cli`, "--grant-declared" })
+		spec.ok(toPublic.returncode == 0 and spec.contains(toPublic.stdout, `http://127.0.0.1:{otherPort}/apps/{app}-cli/`), toPublic)
+		local toPort = n:cli({ "deploy", folder, "--app", `{ns}~{app}-cli`, "--grant-declared" })
+		spec.ok(toPort.returncode == 0 and spec.contains(toPort.stdout, `:{port}/apps/{app}-cli/`), toPort)
+
 		local revision = n:get("/api/apps").data.apps[q]
 		spec.eq(at(base, `/apps/{app}@{revision}/next`).text, "dev next")
 		spec.eq(at(base, "/next", { host = `{revision}.{app}.spec.test` }).text, "dev next")
