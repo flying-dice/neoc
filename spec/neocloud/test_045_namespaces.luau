@@ -376,6 +376,28 @@ return function(spec)
 		spec.eq(at(otherBase, `/apps/{app}/next`).text, "public next", "the other namespace serves its own copy")
 	end)
 
+	spec.test("a catalog release's preview reaches the namespaced revision", { story = STORY, ac = 5 }, function(t)
+		-- A catalog release's preview reaches the new revision of a namespaced app (this node gives the namespace no listener
+		-- of its own: the main listener's /apps/<ns>~<app>@<revision>/), whether the release is built or reused.
+		local source_node, hosts = t.source_node(), t.hosts()
+		hosts:publish("v1.0.0", { ["nsrel-1.0.0.tar.gz"] = helpers.app_archive("v1.0.0") })
+		local ns, app = namespace(), source_node:unique("nsrel")
+		local q = qualified(ns, app)
+		local body = { kind = "github", url = hosts.gh_origin, token = hosts.GH_TOKEN, location = "acme/apps", asset = "nsrel-*" }
+		spec.eq(source_node:put(`/api/apps/{q}/source`, body).status, 200)
+		spec.eq(source_node:post(`/api/apps/{q}/source/releases/v1.0.0/accept`).status, 201)
+		local follow = function(answer)
+			spec.ok(type(answer.preview) == "string" and spec.startswith(answer.preview, `/apps/{q}@`), answer)
+			return source_node:request("GET", answer.preview, { token = false })
+		end
+		local previewed = source_node:post(`/api/apps/{q}/source/releases/v1.0.0/preview`)
+		spec.ok(previewed.status < 300, previewed)
+		spec.eq(follow(previewed.data).text, "v1.0.0")
+		local deployed = source_node:post(`/api/apps/{q}/source/releases/v1.0.0/deploy`)
+		spec.ok(deployed.status < 300, deployed)
+		spec.eq(follow(deployed.data).text, "v1.0.0", "a reused release answers with its preview too")
+	end)
+
 	spec.test("stopping a node lets a namespace listener's requests in flight finish", { story = STORY, ac = 5 }, function(t)
 		-- A node stopped with Ctrl-C or SIGTERM lets the requests in flight on every listener finish before it exits.
 		local ns, port = namespace(), helpers.free_port()
