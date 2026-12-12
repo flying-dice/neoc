@@ -40,6 +40,11 @@ pub struct Resources {
 }
 
 impl AppContext {
+    /// Another app's failure (to resolve, load or answer) as this app is shown it: its namespace's names bare.
+    pub(crate) fn shown_error(&self, error: &anyhow::Error) -> mlua::Error {
+        mlua::Error::runtime(app::shown_to(&self.app, &error.to_string()))
+    }
+
     /// Authorize `uri`, as the app wrote it: the allowlist is matched on what it wrote, then the owner is read in the
     /// app's own namespace. The answer's URI is the qualified one.
     pub(crate) async fn resolve_resource(&self, uri: &Uri) -> mlua::Result<Resolved> {
@@ -54,7 +59,7 @@ impl AppContext {
             return grant(&self.app, &meant.owner, &meant.name, meant.kind, Some(&self.resources.bundle))
                 .map_err(mlua::Error::runtime);
         }
-        self.resources.host.resolve(&self.app, &meant).await.map_err(super::modules::port_error)
+        self.resources.host.resolve(&self.app, &meant).await.map_err(|error| self.shown_error(&error))
     }
 }
 
@@ -77,7 +82,7 @@ pub(crate) async fn require(lua: &Lua, ctx: Arc<AppContext>, name: &str) -> mlua
             let args = encode(&lua, args)?;
             let result = idle(ctx.resources.host.clone().invoke(&ctx.app, &uri, args))
                 .await?
-                .map_err(super::modules::port_error)?;
+                .map_err(|error| ctx.shown_error(&error))?;
             decode(&lua, result)
         }
     })?;
