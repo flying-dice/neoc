@@ -203,12 +203,21 @@ impl Remote {
     }
 
     /// The node to talk to: `--url`, else `NEOCLOUD_URL` (read once both command levels are known, so a flag always
-    /// wins), else `http://127.0.0.1:8080`.
-    pub fn url(&self) -> String {
-        self.url
-            .clone()
-            .or_else(|| std::env::var("NEOCLOUD_URL").ok().filter(|v| !v.trim().is_empty()))
-            .unwrap_or_else(|| "http://127.0.0.1:8080".to_owned())
+    /// wins), else `http://127.0.0.1:8080` only when that variable is absent: a blank or unreadable one is refused, so
+    /// a script's unset variable never sends a command to whatever node answers on this machine.
+    pub fn url(&self) -> anyhow::Result<String> {
+        if let Some(url) = &self.url {
+            anyhow::ensure!(!url.trim().is_empty(), "--url is blank: give the node's URL");
+            return Ok(url.clone());
+        }
+        match std::env::var("NEOCLOUD_URL") {
+            Ok(url) if url.trim().is_empty() => {
+                anyhow::bail!("NEOCLOUD_URL is blank: unset it, or give the node's URL")
+            }
+            Ok(url) => Ok(url),
+            Err(std::env::VarError::NotPresent) => Ok("http://127.0.0.1:8080".to_owned()),
+            Err(std::env::VarError::NotUnicode(_)) => anyhow::bail!("NEOCLOUD_URL isn't text"),
+        }
     }
 
     /// The client for these settings: the namespace flag, else `NEOCLOUD_NAMESPACE`, checked as the flag is (an empty
@@ -229,7 +238,7 @@ impl Remote {
         };
         let token =
             self.token.clone().or_else(|| std::env::var("NEOCLOUD_TOKEN").ok().filter(|v| !v.is_empty()));
-        Ok(Client::new(&self.url(), token).in_namespace(namespace))
+        Ok(Client::new(&self.url()?, token).in_namespace(namespace))
     }
 }
 
@@ -257,7 +266,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             if let Some(file) = dir.as_deref().filter(|path| crate::package::is_ntar(path)) {
                 return remote::deploy_ntar(
                     &remote.client()?,
-                    &remote.url(),
+                    &remote.url()?,
                     file,
                     &label,
                     grant,
@@ -268,7 +277,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             }
             remote::deploy(
                 &remote.client()?,
-                &remote.url(),
+                &remote.url()?,
                 &dir.unwrap_or_else(|| PathBuf::from(".")),
                 &label,
                 grant,
@@ -343,7 +352,7 @@ mod tests {
                 anyhow::bail!("not apps rm")
             };
             let merged = remote.with_settings_of(&apps)?;
-            Ok((merged.url(), merged.token))
+            Ok((merged.url()?, merged.token))
         };
         let before =
             node(&["neocloud", "apps", "--url", "http://dev:1", "--token", "t", "rm", "notes"]).unwrap();
