@@ -37,3 +37,9 @@ neocloud install hello
 ```
 
 The result identifies the release and revision. If it returns `needs_approval`, inspect the requested modules and accept the release when appropriate. The starter app then serves its version at `/apps/hello/`. [Release sources](../../crates/neocloud/README.md#the-catalog-apps-from-release-archives) · [Named install API](../../crates/neocloud/requirements/designs/002-control-api-and-mcp.md) · [Development and release checks](../../spec/neocloud/test_043_develop_and_publish_an_app.luau)
+
+### Install a sealed release
+
+Publish the `.app.ntar` or `.app.ntar.gz` built for the destination node's target. In **Projects → Add project → GitHub Releases** or **GitLab Releases**, set **Asset pattern** to match that one file, for example `hello-*-linux_x64.app.ntar`. An empty pattern still selects an ordinary text archive. When switching an existing project to a sealed archive, publish it under a new tag so the catalog can build it as a new release.
+
+The node verifies the seal, target and ABI before storing the revision. **Preview** and a release waiting for approval use the app's current grants. If the entry needs a module as it starts, its preview can open once that module is granted. Review the requested modules and choose **Accept** to grant them and make the stored revision live. Public files, including PNGs, use the app's normal URLs. [Release catalog](../../crates/neocloud/README.md#the-catalog-apps-from-release-archives) · [Sealed release verification](log/2026-12-11-sealed-apps-in-the-release-catalog.md)

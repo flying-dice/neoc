@@ -15,6 +15,6 @@ pub use deploy::{
     DeployBody, DeployError, Deployed, GRANTORS, Rollback, deploy_bundle, deploy_with, grantor,
     missing_native, rollback_revision,
 };
-pub use ntar::{NtarDeploy, deploy_ntar, native_refusal};
+pub use ntar::{NtarDeploy, admit_ntar, deploy_ntar, native_refusal};
 pub use runtime::{Loaded, Runtime, short};
 pub use settings::Settings;

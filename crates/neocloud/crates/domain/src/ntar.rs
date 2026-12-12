@@ -57,6 +57,9 @@ pub struct Admitted {
     pub app: App,
     /// What the node runs from: text files, entry, declared modules and the [`NtarInfo`].
     pub bundle: Bundle,
+    /// The display name and description in the archive's `neocloud.json`, for the release catalog.
+    pub name: Option<String>,
+    pub description: Option<String>,
 }
 
 /// The built-in modules `NeoCloud` provides, as a [`Catalog`] the shared host check uses: exactly the modules in
@@ -192,10 +195,15 @@ pub fn admit(bytes: &[u8], host: &Host) -> Result<Admitted, String> {
             problems
                 .push(format!("{SETTINGS}: `ntar` is the node's own record of a sealed app, not a setting"));
         }
-        for key in ["app", "name", "version", "description", "main", "entry", "files", "ntar"] {
+        for key in ["app", "version", "main", "entry", "files", "ntar"] {
             settings.remove(key);
         }
     }
+    let mut manifest_text = |key| match settings.remove(key) {
+        Some(serde_json::Value::String(value)) => Some(value),
+        _ => None,
+    };
+    let (name, description) = (manifest_text("name"), manifest_text("description"));
     let mut apis_declared = BTreeSet::new();
     for name in label.builtins.keys().chain(&label.allow).chain(&declared) {
         let named = neoc_vm_core::modules::canonical(name);
@@ -237,7 +245,7 @@ pub fn admit(bytes: &[u8], host: &Host) -> Result<Admitted, String> {
     settings.insert("ntar".to_owned(), serde_json::json!(info));
     let bundle: Bundle = serde_json::from_value(serde_json::Value::Object(settings))
         .map_err(|e| format!("{SETTINGS}: {e}"))?;
-    Ok(Admitted { app, bundle })
+    Ok(Admitted { app, bundle, name, description })
 }
 
 #[cfg(test)]
