@@ -208,15 +208,13 @@ async fn print_live_url(client: &Client, url: &str, app: &str) {
         println!("  {base}/apps/{app}/");
         return;
     }
-    let platform = match client.send("GET", "/api/platform", None).await {
-        Ok(platform) => platform,
-        Err(error) => {
-            println!(
-                "{} the node didn't say where the {namespace} namespace is served ({error}): open the app on that namespace's listener",
-                paint("33", "!")
-            );
-            return;
-        }
+    // the error isn't repeated: it names the control URL, which may carry credentials
+    let Ok(platform) = client.send("GET", "/api/platform", None).await else {
+        println!(
+            "{} the node didn't say where the {namespace} namespace is served: open the app on that namespace's listener",
+            paint("33", "!")
+        );
+        return;
     };
     // only a node that lists its listeners can say this namespace has none (a proxy's fallback page says nothing)
     let Some(listeners) = platform["namespaces"].as_object() else {
@@ -233,6 +231,9 @@ async fn print_live_url(client: &Client, url: &str, app: &str) {
         && let Ok(mut node) = reqwest::Url::parse(base)
         && node.set_scheme("http").is_ok()
         && node.set_port(Some(port)).is_ok()
+        // only the host and the listener's port: never the control API's credentials
+        && node.set_username("").is_ok()
+        && node.set_password(None).is_ok()
     {
         node.set_path(&format!("/apps/{name}/"));
         println!("  {node}");
