@@ -14,8 +14,9 @@ Feature: Run the same apps in separate namespaces
     * def qualified = namespace + '~' + app
     * def prod = 'require("neocloud:http").on_request(function() return "prod copy" end)\n'
     * def dev = 'require("neocloud:http").on_request(function() return "dev copy" end)\n'
-    * call read('../../features/support/deploy.feature') { url: '#(nodeUrl)', app: '#(app)', code: '#(prod)' }
-    * call read('../../features/support/deploy.feature') { url: '#(nodeUrl)', app: '#(qualified)', code: '#(dev)' }
+    # assigned, so the called feature's `app` stays out of this scope
+    * def deployedProd = call read('../../features/support/deploy.feature') { url: '#(nodeUrl)', app: '#(app)', code: '#(prod)' }
+    * def deployedDev = call read('../../features/support/deploy.feature') { url: '#(nodeUrl)', app: '#(qualified)', code: '#(dev)' }
 
   @ac-8
   Scenario: The Projects page shows each app's namespace
