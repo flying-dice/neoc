@@ -1,0 +1,28 @@
+# Production and development apps on one node
+
+A namespace keeps a second copy of your apps on the same node, with its own data, routes, grants and deployments. Use one when you want to deploy a development copy directly and leave production as it is. Apps you deployed before namespaces existed are in the default namespace and keep their names, routes and data.
+
+Name a namespace with 1 to 16 lowercase letters and digits, starting with a letter. An app in it has a qualified name, `<namespace>~<app>`. Pass the qualified name, or the bare name with `--namespace`:
+
+```sh
+neocloud deploy notes/ --namespace dev            # creates or updates dev~notes; notes is untouched
+neocloud logs dev~notes
+NEOCLOUD_NAMESPACE=dev neocloud secret set notes API_KEY
+curl -X POST http://127.0.0.1:8080/api/apps/dev~notes/deployments -H 'content-type: application/zip' --data-binary @notes.zip
+```
+
+`dev~notes` shares nothing with `notes`: its revisions, grants, secrets, variables, KV, cache, queues, cron, logs, SQL schema and catalog source are its own. Deleting or rolling back `dev~notes` leaves `notes` as it was. The console's Projects page shows each app's namespace.
+
+**Write the same code for every namespace.** The app names an app writes are relative to its own namespace. In `dev`, `require("kv://apps/registry")` reaches the registry of `dev~apps`, a `share` of `["agents"]` reaches `dev~agents`, and `"*"` reaches every app in `dev` and nothing outside it. `resource_allowlist` patterns work the same way. An app cannot reach another namespace. `require("neocloud:node").app()` returns the bare name, and `.namespace()` returns `"dev"` (an empty string in the default namespace).
+
+**Give the namespace its own address.** An app's absolute links, such as `/apps/todos/`, would leave the namespace on the main listener. Serve the namespace on a listener of its own instead:
+
+```sh
+neocloud serve --namespace-listen dev=127.0.0.1:8081      # or NEOCLOUD_NAMESPACE_LISTEN=dev=127.0.0.1:8081,qa=127.0.0.1:8082
+```
+
+On `127.0.0.1:8081`, `/apps/todos/` is `dev~todos`, `/apps/todos@<revision>/` is one of its revisions, and `todos.<app domain>` routes there too. That listener serves no console, control API or MCP. Manage the namespace through the main listener, where `/apps/dev~todos/` also reaches the app. Host names of the form `<app>.<namespace>.<domain>` are not offered.
+
+**Keep names short enough for Postgres.** An app's SQL role is `nc_app_` followed by its qualified name, and a named database adds `.<database>`. A deploy is refused before anything is stored when a role would exceed Postgres's 63 bytes. [What a namespace keeps apart, and its limits](log/2026-12-12-namespaces-on-one-node.md)
+
+Not yet offered: sharing between namespaces, deleting a whole namespace at once (delete its apps), and a token per namespace. [Story 045](../../crates/neocloud/requirements/stories/045-run-the-same-apps-in-separate-namespaces.md) · [Decision 043](../../crates/neocloud/requirements/decisions/043-put-apps-in-namespaces-by-a-qualified-name.md)

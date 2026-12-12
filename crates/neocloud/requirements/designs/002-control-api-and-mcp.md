@@ -29,7 +29,7 @@ The control surface as the node serves it today, with the intended changes marke
 | Platform | `GET /api/platform` | `node`, `adapters` per port, `modules` (platform, library, native), `limits` (`call_budget_ms`, `vm_memory_mb`, `pool_size`, `idle_evict_secs`, `bundle_bytes`), `security` (`api_token`, `secrets_encrypted`) |
 | Cluster | `GET /api/cluster` | `served_by`, `nodes` |
 | Apps | `GET /api/apps` | `{apps: {name: revision}}` |
-| Projects | `GET /api/projects` | each app with its revision, what it holds, source and held release |
+| Projects | `GET /api/projects` | each app of every namespace with `app` (its qualified name), `namespace` (empty for the default) and `name` (bare), its revision, what it holds, source and held release |
 | Templates | `GET /api/templates`; `POST /api/apps/{app}/init` `{template}` | 201; 409 `there is already an app called <app>`; grants the template's modules |
 | Deploy | `POST /api/apps/{app}/deployments` | body a package (zip, tar.gz or bundle file, up to 64 MiB; `?label=`, `?grant_declared=true`, `?granted_by=`) or JSON (`label`, `files`, `entry`, `vars`, `crons`, `queues`, `resources`, `resource_allowlist`, `exports`, `apis`, `grant`, `grant_declared`, `granted_by`); 201 `{app, revision, label, preview, granted, pending}` |
 | Revisions | `GET /api/apps/{app}/deployments`; `GET .../deployments/{revision}` | list newest first with `active` and `release`; one revision's bundle |
@@ -52,6 +52,8 @@ The control surface as the node serves it today, with the intended changes marke
 | Webhook | `POST /api/webhooks/{app}/{token}` | no bearer token; 202 `{fetching: app}`; 404 for an unknown app or wrong secret |
 | Adapters | `GET\|POST /api/adapters`; `DELETE /api/adapters/{name}`; `POST /api/adapters/{name}/{action}` | install takes `name`, `port` (`telemetry`), `source`, `config`, `grants`, `activate`; the action is `activate` or `deactivate` |
 | MCP | `POST /mcp` | JSON-RPC |
+
+`{app}` is an app's name: a bare name for the default namespace, or `<namespace>~<app>` for an app in a namespace (a namespace is 1–16 lowercase letters and digits, starting with a letter); MCP's `app` argument takes the same ([Put apps in namespaces by a qualified name](../decisions/043-put-apps-in-namespaces-by-a-qualified-name.md)). A deploy is refused with 400 when the qualified name would make the app's SQL role, or a named database's, longer than 63 bytes.
 
 Errors are `{ "error": "<message>" }` with 400 for a request to change, 401 without the token, 404 for something unknown, 409 for a name taken, 422 for a malformed deployment, 502 for an app a node cannot load and 500 for a platform failure.
 
@@ -112,3 +114,5 @@ A node with no API token leaves the whole control surface open; see the index Op
 - Story: [Check that a node is healthy](../stories/037-check-that-a-node-is-healthy.md)
 - Decision: [Let MCP change grants, and log who did](../decisions/037-let-mcp-change-grants-and-log-who-did.md)
 - Decision: [Serve controller APIs under `/api`, webhooks under `/api/webhooks`, MCP at `/mcp`](../decisions/022-serve-the-control-surface-under-api-and-mcp.md)
+- Story: [Run the same apps in separate namespaces](../stories/045-run-the-same-apps-in-separate-namespaces.md)
+- Decision: [Put apps in namespaces by a qualified name](../decisions/043-put-apps-in-namespaces-by-a-qualified-name.md)

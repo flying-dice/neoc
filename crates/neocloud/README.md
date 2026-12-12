@@ -54,7 +54,9 @@ starts in about a second.
 | `neocloud rollback <app> <revision> [--accept]` | make an earlier revision live again (held if it needs modules the app has lost; `--accept` grants them) |
 
 The client commands talk to `--url` / `NEOCLOUD_URL` (default `http://127.0.0.1:8080`) with `--token` /
-`NEOCLOUD_TOKEN`. Every `serve` flag also reads its `NEOCLOUD_*` variable (`neocloud serve --help` lists them).
+`NEOCLOUD_TOKEN`. Every `serve` flag also reads its `NEOCLOUD_*` variable (`neocloud serve --help` lists them). A
+command that names an app takes its qualified name (`dev~notes`) for an app in a namespace, or its bare name with
+`--namespace dev` / `NEOCLOUD_NAMESPACE` (see [Namespaces](#namespaces-production-and-development-on-one-node)).
 
 ### An app
 
@@ -90,6 +92,31 @@ a runnable `.luau` whose header comment carries the manifest). Over the API send
 (`curl --data-binary @app.zip -H 'content-type: application/zip' '…/deployments?grant_declared=true&label=v2'`); a JSON body
 (`content-type: application/json`) is the deployment itself, as before. Native libraries can't be deployed; see
 [Native modules](#native-modules).
+
+### Namespaces: production and development on one node
+
+A node can run several copies of the same apps side by side, each in its own **namespace**, so a development copy is
+deployed directly without touching production. A namespace is 1–16 lowercase letters and digits, starting with a
+letter. Apps not in a namespace are in the default namespace and keep their names, routes and data.
+
+- **Qualified name.** An app in a namespace is `<namespace>~<app>` (`dev~notes`) wherever the control API, MCP or the
+  command line takes an app: `neocloud deploy --namespace dev`, `neocloud logs dev~notes`,
+  `POST /api/apps/dev~notes/deployments`. `/api/projects` lists every namespace's apps with `app` (the qualified name),
+  `namespace` (empty for the default) and `name` (bare).
+- **Nothing shared.** `dev~notes` has its own revisions, grants, secrets, variables, KV, cache, queues, cron, logs, SQL
+  schema and login role, and catalog source. Deploying, rolling back, changing grants or deleting in one namespace
+  leaves the others as they were.
+- **Names an app writes are relative to its namespace.** In `dev`, `kv://apps/registry` is the registry of `dev~apps`,
+  a share with `["agents"]` is a share with `dev~agents`, `"*"` is every app in `dev`, and `resource_allowlist`
+  patterns name `dev`'s apps. An app can't reach another namespace. `neocloud:node`'s `app()` is the bare name and
+  `namespace()` the namespace (`""` in the default).
+- **Its own listener.** `neocloud serve --namespace-listen dev=127.0.0.1:8081` (repeatable, or
+  `NEOCLOUD_NAMESPACE_LISTEN=dev=127.0.0.1:8081,qa=127.0.0.1:8082`) serves `dev`'s apps by their bare names:
+  `/apps/<app>/…`, previews at `/apps/<app>@<revision>/…`, and `<app>.<domain>` host names, so the absolute links an app
+  writes (`/apps/todos/`) stay in `dev`. That listener has no console, control API or MCP. On the main listener a
+  namespaced app is at `/apps/dev~notes/…`.
+- **Postgres's limit.** The SQL role is `nc_app_` and the qualified name, so a deploy whose role (or a named database's,
+  `nc_app_<app>.<database>`) would pass Postgres's 63 bytes is refused before anything is stored.
 
 ### The template
 
@@ -229,7 +256,7 @@ A handler returns:
 | `neocloud:queue` | `send(name, body, { delay })` (a delay is 0 to 86,400 s; more is refused), `on_message(name, fn(message))`; `bind(name)`: a bound queue to `send(body, { delay })` to |
 | `neocloud:cron` | `on_schedule(fn(cron, scheduled_time))` for the bundle's `crons` |
 | `neocloud:env` | `get(name)`: variables, then secrets |
-| `neocloud:node` | `name()`, `app()`, `revision()` |
+| `neocloud:node` | `name()`, `app()` (the bare name), `namespace()` (`""` in the default namespace), `revision()` |
 
 Each is available only when granted (the manifest's `apis` is the request for that grant). Each is also named `@neocloud/<name>`
 (`require("@neocloud/http")`, `"apis": ["@neocloud/http"]`): the two spellings are one module, so a grant, a declaration
@@ -389,6 +416,7 @@ local message = require("ipc://provider/tools_ping")("Ada")
 ```
 
 - A URI names its provider app and one resource. Use `kv://<app>/@default` and `sql://<app>/@default` for the app's default storage.
+- App names in URIs, shares and allowlist patterns are bare and mean apps of the writer's own namespace; a share never reaches another namespace (see [Namespaces](#namespaces-production-and-development-on-one-node)).
 - A resource is private until its provider declares `share` as `"*"` or a list of apps. KV and SQL support `"access": "read"`. Postgres enforces read-only SQL queries. The queue owner consumes its messages.
 - `*` matches any sequence within one segment and `?` matches one character. The allowlist may cover providers added later. Use a concrete URI with `require`.
 - Each cross-app use checks the provider's active sharing policy. A retained handle or function loses access after revocation or removal.
@@ -530,6 +558,7 @@ See `adapters/webhook.luau`. Native modules for adapters come later.
 ## Control API, MCP and console
 
 - **Control API:** `/api/*`, with `Authorization: Bearer $NEOCLOUD_API_TOKEN` (none needed when it isn't set).
+  `{app}` is an app's name, or `<namespace>~<app>` for an app in a namespace (MCP's `app` argument too).
   - apps, deployments, revision bundles, rollback, and `DELETE /api/apps/{app}[?force=true]`, which removes an app
     with its revisions, grants, secrets, logs, KV, SQL schema and login, queues, cache and release source. Exact authorized references block deletion unless forced;
   - module grants and their history (`/api/apps/{app}/grants`, `/api/apps/{app}/grants-history`);
@@ -540,7 +569,8 @@ See `adapters/webhook.luau`. Native modules for adapters come later.
   - project summaries (`/api/projects`) and templates (`/api/templates`, `POST /api/apps/{app}/init`).
 - **MCP:** `/mcp`, Streamable HTTP with the same token. 35 tools: `platform_info`, `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app`, `list_revisions`, `get_revision`, `deploy_app`, `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release`, `accept_release`, `list_grants`, `set_grants`, `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list`, `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`. A tool that changes something names the app in its answer.
 - **Console:** `/console/` on every node (the root redirects there), embedded in the binary:
-  - projects: the cluster's nodes, a card per app with what it holds, new projects from a template;
+  - projects: the cluster's nodes, a card per app with what it holds and its namespace, new projects from a template
+    (a namespaced app's pages are at `#/p/<namespace>~<app>`);
   - per app: overview with a request runner, a code editor that deploys, deployments with previews and rollback,
     environment (variables, secrets and module grants), key-value, an SQL runner, queues with dead letters, live logs;
   - cluster (nodes, loaded apps, ports, limits) and adapters;
