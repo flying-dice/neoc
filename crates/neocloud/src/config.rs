@@ -18,7 +18,7 @@ pub struct NodeArgs {
     pub listen: String,
     /// Serve a namespace's apps by their bare names on a listener of their own, `<namespace>=<address>` (repeatable,
     /// or comma-separated): `/apps/<app>/…` and host names under the app domain, and no console, API or MCP.
-    #[arg(long, env = "NEOCLOUD_NAMESPACE_LISTEN", value_delimiter = ',')]
+    #[arg(long, env = "NEOCLOUD_NAMESPACE_LISTEN", value_delimiter = ',', hide_env_values = true)]
     pub namespace_listen: Vec<String>,
     /// The shared platform store. Without it the node runs an embedded Postgres in --data-dir (one node).
     #[arg(long, env = "NEOCLOUD_DATABASE_URL", hide_env_values = true)]

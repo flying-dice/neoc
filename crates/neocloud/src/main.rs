@@ -215,7 +215,10 @@ async fn bind_namespaces(
         );
         let listener = tokio::net::TcpListener::bind(listen)
             .await
-            .map_err(|error| anyhow::anyhow!("the {namespace} namespace's listener on {listen}: {error}"))?;
+            // the address isn't repeated: a mistaken setting may hold a credential
+            .map_err(|error| {
+                anyhow::anyhow!("the {namespace} namespace's listener can't bind its address: {error}")
+            })?;
         tracing::info!(%namespace, listen = %listener.local_addr()?, "serving a namespace's apps");
         bound.push((namespace.clone(), listener));
     }

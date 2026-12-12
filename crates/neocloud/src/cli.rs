@@ -196,13 +196,16 @@ impl Remote {
     }
 
     /// The client for these settings: the namespace flag, else `NEOCLOUD_NAMESPACE`, checked as the flag is (an empty
-    /// value is unset; one that isn't a namespace, or isn't text, is refused rather than read as the default namespace).
+    /// value, one that isn't a namespace or one that isn't text is refused rather than read as the default namespace;
+    /// only an absent variable means the default namespace).
     pub fn client(&self) -> anyhow::Result<Client> {
         let namespace = match &self.namespace {
             Some(flag) => Some(flag.clone()),
             None => match std::env::var("NEOCLOUD_NAMESPACE") {
-                // an empty variable is unset, as for every setting
-                Ok(value) if value.is_empty() => None,
+                // empty is refused rather than unset: a CI job exporting an unset variable must not reach production
+                Ok(value) if value.is_empty() => {
+                    anyhow::bail!("NEOCLOUD_NAMESPACE is empty: unset it for the default namespace")
+                }
                 Ok(value) => Some(namespace(&value).map_err(|e| anyhow::anyhow!("NEOCLOUD_NAMESPACE: {e}"))?),
                 Err(std::env::VarError::NotPresent) => None,
                 Err(std::env::VarError::NotUnicode(_)) => anyhow::bail!("NEOCLOUD_NAMESPACE isn't text"),
