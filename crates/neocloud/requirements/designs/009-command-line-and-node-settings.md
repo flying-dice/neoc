@@ -32,7 +32,7 @@ The client commands take `--url` (`NEOCLOUD_URL`, default `http://127.0.0.1:8080
 | `--listen` | `NEOCLOUD_LISTEN` | `127.0.0.1:8080` (the container: `0.0.0.0:8080`) | One address for the API, MCP, console and apps |
 | `--database-url` | `NEOCLOUD_DATABASE_URL` | none: an embedded Postgres | The shared platform store |
 | `--data-dir` | `NEOCLOUD_DATA_DIR` | `~/.neocloud` (`./.neocloud` for `dev`) | Bundle cache and embedded database |
-| `--namespace-listen` | `NEOCLOUD_NAMESPACE_LISTEN` (comma-separated) | none | `<namespace>=<address>`, repeatable: a listener serving only that namespace's apps by their bare names (`/apps/<app>/…`, previews, host names under the app domain), with no console, control API or MCP; a namespace may have one |
+| `--namespace-listen` | `NEOCLOUD_NAMESPACE_LISTEN` (comma-separated) | none | `<namespace>=<address>[=<public URL>]`, repeatable (the public URL, `http://` or `https://`, is where people reach the listener: previews and the console's links use it): a listener serving only that namespace's apps by their bare names (`/apps/<app>/…`, previews, host names under the app domain), with no console, control API or MCP; a namespace may have one |
 | `--app-domain` | `NEOCLOUD_APP_DOMAIN` | `localhost` | Host suffix for `<app>.<domain>` and `<revision>.<app>.<domain>` |
 | `--bundle-cache` | `NEOCLOUD_BUNDLE_CACHE` | `<data-dir>/bundles` | Local copy of bundles |
 | `--pool-size` | `NEOCLOUD_POOL_SIZE` | 2 (1 to 32) | VMs per loaded app per node |
