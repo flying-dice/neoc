@@ -4,6 +4,7 @@
 
 local helpers = require("./helpers")
 local proc = require("../harness/proc")
+local target = require("../harness/target")
 
 local STORY = { "neocloud", "045" }
 local routed, obj, psql = helpers.routed, helpers.obj, helpers.psql
@@ -143,6 +144,18 @@ return function(spec)
 		local clash = node:cli({ "secret", "list", `other~{app}`, "--namespace", ns })
 		spec.ok(clash.returncode ~= 0 and spec.contains(clash.stderr, "namespace"), clash)
 
+		-- `deploy --app` deploys a folder to the app it names, qualified, whatever its manifest says
+		local folder = helpers.write_tree(t:tmp() .. "/folder", {
+			["main.luau"] = helpers.echo_app("from a folder"),
+			["neocloud.json"] = '{"app": "manifest-name", "apis": ["neocloud:http"]}',
+		})
+		local cliDeploy = node:cli({ "deploy", folder, "--app", `{ns}~{app}-folder`, "--grant-declared" })
+		spec.ok(cliDeploy.returncode == 0 and spec.contains(cliDeploy.stdout, `{ns}~{app}-folder`), cliDeploy)
+		spec.eq(node:app(`{ns}~{app}-folder`).text, "from a folder")
+		local asFlag = node:cli({ "deploy", folder, "--app", `{app}-flag`, "--namespace", ns, "--grant-declared" })
+		spec.ok(asFlag.returncode == 0, asFlag)
+		spec.eq(node:app(`{ns}~{app}-flag`).text, "from a folder")
+
 		local apps = node:cli({ "apps", "--namespace", ns })
 		spec.ok(apps.returncode == 0 and spec.contains(apps.stdout, q), apps)
 		local rm = node:cli({ "apps", "rm", app, "--namespace", ns })
@@ -252,9 +265,15 @@ return function(spec)
 		local ns, other = namespace(), namespace()
 		local port, otherPort = helpers.free_port(), helpers.free_port()
 		local bind = helpers.bind_host() -- inside the node's container on the docker target, published as the same port
+		-- on the local target a third namespace is bound to port 0: the system picks its port (a container can't publish 0)
+		local zero = namespace()
+		local listen = `{ns}={bind}:{port},{other}={bind}:{otherPort}`
+		if not target.isDocker() then
+			listen ..= `,{zero}=127.0.0.1:0`
+		end
 		local n = t.fresh_node("spec-namespaces", {
 			args = { "--app-domain", "spec.test" },
-			env = { NEOCLOUD_NAMESPACE_LISTEN = `{ns}={bind}:{port},{other}={bind}:{otherPort}` },
+			env = { NEOCLOUD_NAMESPACE_LISTEN = listen },
 			publish = { port, otherPort },
 		})
 		local base, otherBase = `http://127.0.0.1:{port}`, `http://127.0.0.1:{otherPort}`
@@ -282,8 +301,21 @@ return function(spec)
 		local defaultHost = string.match(prod.data.preview, "^http://([^/]+)/$")
 		spec.eq(defaultHost, `{prod.data.revision}.{app}.spec.test`, prod.data.preview)
 		spec.eq(n:request("GET", "/next", { token = false, headers = { host = defaultHost } }).text, "prod next")
-		spec.eq(dev.data.preview, `http://{bind}:{port}/apps/{app}@{dev.data.revision}/`)
-		spec.eq(helpers.http("GET", dev.data.preview .. "next").text, "dev next", "followed " .. dev.data.preview)
+		-- a namespaced revision's host name, on its namespace's listener by the port it is bound to
+		spec.eq(dev.data.preview, `http://{dev.data.revision}.{app}.spec.test:{port}/`)
+		local follow = function(preview: string, path: string)
+			local host, listenerPort = string.match(preview, "^http://([^/:]+):(%d+)/$")
+			return n:request("GET", path, { base = `http://127.0.0.1:{listenerPort}`, token = false, headers = { host = host } })
+		end
+		spec.eq(follow(dev.data.preview, "/next").text, "dev next", "followed " .. dev.data.preview)
+		spec.eq(n:get("/api/platform").data.namespaces[ns], port, "the platform says which port each namespace has")
+		if not target.isDocker() then
+			local picked = n:deploy(qualified(zero, app), { ["main.luau"] = spec.replace(site, "WHO", "zero") })
+			local pickedPort = string.match(picked.data.preview, ":(%d+)/$")
+			spec.ok(pickedPort ~= nil and pickedPort ~= "0", picked.data.preview)
+			spec.eq(tonumber(pickedPort), n:get("/api/platform").data.namespaces[zero])
+			spec.eq(follow(picked.data.preview, "/next").text, "zero next", "followed " .. picked.data.preview)
+		end
 		local third = qualified(namespace(), app)
 		local unlisted = n:deploy(third, { ["main.luau"] = spec.replace(site, "WHO", "third") })
 		spec.eq(unlisted.data.preview, `/apps/{third}@{unlisted.data.revision}/`)
@@ -334,12 +366,19 @@ return function(spec)
 		-- no namespace, and the same code answers the same in every namespace.
 		local node = t.node()
 		local ns, app = namespace(), node:unique("whoami")
-		local code = 'local node = require("neocloud:node")\nrequire("neocloud:http").on_request(function() return node.app() .. "|" .. type(node.namespace) end)\n'
+		-- the module @neoc/json is not granted: its refusal is the same text in both namespaces
+		local code = 'local node = require("neocloud:node")\n'
+			.. 'require("neocloud:http").on_request(function()\n'
+			.. '  local _, refused = pcall(require, "@neoc/json")\n'
+			.. '  return node.app() .. "|" .. type(node.namespace) .. "|" .. tostring(refused)\n'
+			.. 'end)\n'
 		for _, a in { app, qualified(ns, app) } do
 			spec.eq(node:deploy(a, { ["main.luau"] = code }, { apis = { "neocloud:http", "neocloud:node" } }).status, 201)
 		end
-		spec.eq(node:app(app).text, `{app}|nil`)
-		spec.eq(node:app(qualified(ns, app)).text, `{app}|nil`, "the same answer as the default namespace")
+		local plain, inNamespace = node:app(app).text, node:app(qualified(ns, app)).text
+		spec.ok(spec.startswith(plain, `{app}|nil|`) and spec.contains(plain, "@neoc/json"), plain)
+		spec.eq(inNamespace, plain, "the same answer as the default namespace")
+		spec.hasnt(inNamespace, "~")
 	end)
 
 	spec.test("a deploy whose sql role postgres would cut is refused before it is stored", { story = STORY, ac = 7 }, function(t)
