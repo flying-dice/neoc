@@ -121,8 +121,7 @@ pub async fn deploy_ntar(
             format!("{} declared but not granted: {}", short(&revision), pending.join(", ")),
         );
     }
-    let preview =
-        format!("http://{revision}.{}.{}/", neocloud_domain::app::bare(app), runtime.settings().app_domain);
+    let preview = runtime.settings().preview(app, &revision);
     let artifact_digest = admitted.bundle.ntar.as_ref().map(|info| info.digest.clone());
     Ok(Deployed { app: app.to_owned(), revision, label, preview, granted, pending, artifact_digest })
 }

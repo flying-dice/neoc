@@ -188,6 +188,8 @@ impl Config {
             .or_else(|| if database_url.is_none() { local_cluster_key(&data_dir) } else { None });
         let brokers: Vec<String> =
             args.kafka_brokers.into_iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
+        let listeners: Vec<NamespaceListen> =
+            args.namespace_listen.iter().filter_map(|text| namespace_listen(text).ok().flatten()).collect();
         let settings = Settings {
             node,
             app_domain: args.app_domain.to_lowercase(),
@@ -197,6 +199,10 @@ impl Config {
             poll: Duration::from_secs(args.poll_secs.max(1)),
             call_budget: Duration::from_millis(args.call_budget_ms),
             vm_memory_bytes: usize::try_from(args.vm_memory_mb * 1024 * 1024).unwrap_or(64 * 1024 * 1024),
+            namespace_listen: listeners
+                .iter()
+                .map(|listener| (listener.namespace.clone(), listener.listen.clone()))
+                .collect(),
         };
         let api = ApiSettings {
             token: set(args.api_token),
@@ -209,11 +215,7 @@ impl Config {
             source_poll: (args.source_poll_secs > 0)
                 .then(|| Duration::from_secs(args.source_poll_secs.max(10))),
             listen: args.listen,
-            namespace_listen: args
-                .namespace_listen
-                .iter()
-                .filter_map(|text| namespace_listen(text).ok().flatten())
-                .collect(),
+            namespace_listen: listeners,
             database_url,
             cluster_key,
             valkey_url: set(args.valkey_url),
@@ -262,6 +264,7 @@ mod tests {
         let cfg = Config::from_args(args);
         let names: Vec<&str> = cfg.namespace_listen.iter().map(|n| n.namespace.as_str()).collect();
         assert_eq!(names, ["dev", "qa", "staging"]);
+        assert_eq!(cfg.settings.namespace_listen.get("qa").map(String::as_str), Some("127.0.0.1:8082"));
         assert!(
             crate::cli::Cli::try_parse_from(["neocloud", "serve", "--namespace-listen", "Dev=1"]).is_err()
         );

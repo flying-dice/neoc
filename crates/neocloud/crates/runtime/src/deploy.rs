@@ -158,8 +158,7 @@ pub async fn deploy_with(
             format!("{} declared but not granted: {}", short(&revision), pending.join(", ")),
         );
     }
-    // host routing names an app bare: a namespaced app's preview host is served on its namespace's listener
-    let preview = format!("http://{revision}.{}.{}/", app::bare(app), runtime.settings().app_domain);
+    let preview = runtime.settings().preview(app, &revision);
     Ok(Deployed { app: app.to_owned(), revision, label, preview, granted, pending, artifact_digest: None })
 }
 
