@@ -25,7 +25,9 @@
 --     node.root, node.binary; the log text is `node:log()` [python `node.log`]; `node:database()` returns a table with a
 --     __tostring (the URL) that Node.new accepts as `database_url`.
 --   * A node made directly: `local n = helpers.Node.new(binary, root, name, kw)` then `n:start()` ... `n:stop()`;
---     kw = { args=, env=, token=, database_url=, data_dir=, name_flag=, listen_host=, native_modules= } [python **kwargs].
+--     kw = { args=, env=, token=, database_url=, data_dir=, name_flag=, listen_host=, native_modules=, publish= }
+--     [python **kwargs]. `publish` lists more ports the node listens on (bound at `helpers.bind_host()`); the docker target
+--     publishes each on 127.0.0.1, a local node needs nothing.
 --     Every node started is stopped at the end of the run (`helpers.stop_all()`, called by fixtures.luau through spec.onExit),
 --     so a test that fails before its `stop()` does not leak a process.
 --   * The process of a node: node:alive(), node:send_signal("TERM"|"KILL"|..), node:wait_exit(timeout) -> status or nil

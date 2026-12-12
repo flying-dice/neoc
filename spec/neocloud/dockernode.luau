@@ -9,6 +9,7 @@
 --   args, env                       the container's command (`serve <args>`) and environment
 --   database_url                    `node:database()` is a stack DbUrl: a node given one joins that stack (one Postgres)
 --   url                             http://127.0.0.1:<random free port>, published by the stack
+--   publish                         more ports the node listens on (at 0.0.0.0, helpers.bind_host()), each published as itself
 --   log                             `compose logs` of the container
 --   cli()/binary                    a script that runs the image's `neocloud` on the stack's network (harness/dockerrun.luau)
 --
@@ -42,6 +43,7 @@ function M.new(_binary: string, root: string, name: string, o: any): any
 	self.extra_args = table.clone(o.args or {})
 	self.extra_env = table.clone(o.env or {})
 	self.native_module_source = o.native_modules
+	self.publish = table.clone(o.publish or {})
 	self:_set_native_module_path(if o.native_modules then "/spec-native-modules" else nil)
 	self.api_token = o.token
 	self.token = o.token
@@ -98,10 +100,14 @@ function DockerNode:_spec(): any
 	for _, a in self.extra_args do
 		table.insert(command, a)
 	end
+	local ports = { `127.0.0.1:{self.port}:8080` }
+	for _, port in self.publish do
+		table.insert(ports, `127.0.0.1:{port}:{port}`)
+	end
 	return {
 		environment = helpers.obj(env),
 		command = command,
-		ports = { `127.0.0.1:{self.port}:8080` },
+		ports = ports,
 		volumes = volumes,
 		extra_hosts = { "host.docker.internal:host-gateway" },
 	}

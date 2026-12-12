@@ -250,9 +250,11 @@ return function(spec)
 		-- listener reaches a namespaced app at /apps/<ns>~<app>/.
 		local ns, other = namespace(), namespace()
 		local port, otherPort = helpers.free_port(), helpers.free_port()
+		local bind = helpers.bind_host() -- inside the node's container on the docker target, published as the same port
 		local n = t.fresh_node("spec-namespaces", {
 			args = { "--app-domain", "spec.test" },
-			env = { NEOCLOUD_NAMESPACE_LISTEN = `{ns}=127.0.0.1:{port},{other}=127.0.0.1:{otherPort}` },
+			env = { NEOCLOUD_NAMESPACE_LISTEN = `{ns}={bind}:{port},{other}={bind}:{otherPort}` },
+			publish = { port, otherPort },
 		})
 		local base, otherBase = `http://127.0.0.1:{port}`, `http://127.0.0.1:{otherPort}`
 		local at = function(url, path, headers)
