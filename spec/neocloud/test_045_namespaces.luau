@@ -226,7 +226,10 @@ return function(spec)
 		end, 75, 1), "each copy's minute schedule ran in that copy")
 
 		spec.ok(node:put(`/api/apps/{q}/secrets/S`, { value = "dev-secret" }).status < 300)
-		spec.eq(node:app(q, "/secret").text, "dev-secret")
+		-- the change reaches the loaded VMs in the background: wait for it, then check the twin
+		spec.ok(node:wait_app(q, function(r)
+			return r.text == "dev-secret"
+		end, "/secret") ~= nil, "the dev copy serves its secret")
 		spec.eq(node:app(app, "/secret").text, "none")
 
 		-- a new revision, a rollback and a grant change in the namespace leave the default app alone
@@ -389,11 +392,21 @@ return function(spec)
 		spec.eq(n:request("GET", unlisted.data.preview .. "next", { token = false }).text, "third next")
 
 		-- `neocloud deploy` prints where the app answers: on its namespace's listener, by the bare name
-		local folder = helpers.write_tree(t:tmp() .. "/cli-site", { ["main.luau"] = spec.replace(site, "WHO", "cli") })
+		local folder = helpers.write_tree(t:tmp() .. "/cli-site", {
+			["main.luau"] = spec.replace(site, "WHO", "cli"),
+			["neocloud.json"] = '{"apis": ["neocloud:http"]}',
+		})
 		local toPublic = n:cli({ "deploy", folder, "--app", `{other}~{app}-cli`, "--grant-declared" })
-		spec.ok(toPublic.returncode == 0 and spec.contains(toPublic.stdout, `http://127.0.0.1:{otherPort}/apps/{app}-cli/`), toPublic)
+		local printed = `http://127.0.0.1:{otherPort}/apps/{app}-cli/`
+		spec.ok(toPublic.returncode == 0 and spec.contains(toPublic.stdout, printed), toPublic)
+		spec.ok(spec.startswith(helpers.http("GET", printed).text, "cli"), "the printed URL serves the app")
 		local toPort = n:cli({ "deploy", folder, "--app", `{ns}~{app}-cli`, "--grant-declared" })
 		spec.ok(toPort.returncode == 0 and spec.contains(toPort.stdout, `:{port}/apps/{app}-cli/`), toPort)
+		if not target.isDocker() then
+			-- the command line reaches the node at its own address here, so the printed URL is this machine's
+			local url = string.match(toPort.stdout, "(http://127%.0%.0%.1:%d+/apps/[^%s]+)")
+			spec.ok(url ~= nil and spec.startswith(helpers.http("GET", url).text, "cli"), toPort.stdout)
+		end
 
 		local revision = n:get("/api/apps").data.apps[q]
 		spec.eq(at(base, `/apps/{app}@{revision}/next`).text, "dev next")
@@ -441,16 +454,20 @@ return function(spec)
 		})
 		local app = n:unique("slow")
 		local code = routed([[
-  if req.path == "/slow" then task.wait(3) return "drained" end
-  return "ready"]], 'local task = require("@neoc/task")')
-		local r = n:deploy(qualified(ns, app), { ["main.luau"] = code }, { apis = { "neocloud:http", "@neoc/task" } })
+  if req.path == "/slow" then kv.put("entered", "yes") task.wait(3) return "drained" end
+  if req.path == "/entered" then return kv.get("entered") or "no" end
+  return "ready"]], 'local task = require("@neoc/task")\nlocal kv = require("neocloud:kv")')
+		local r = n:deploy(qualified(ns, app), { ["main.luau"] = code }, { apis = { "neocloud:http", "neocloud:kv", "@neoc/task" } })
 		spec.eq(r.status, 201, r)
 		local base = `http://127.0.0.1:{port}`
 		spec.eq(n:request("GET", `/apps/{app}/`, { base = base, token = false }).text, "ready", "the app is loaded")
 		local inFlight = helpers.submit(function()
 			return n:request("GET", `/apps/{app}/slow`, { base = base, token = false, timeout = 30 })
 		end)
-		proc.sleep(1)
+		-- stop the node only once the handler is running
+		spec.ok(helpers.until_(function()
+			return n:request("GET", `/apps/{app}/entered`, { base = base, token = false }).text == "yes" or nil
+		end, 20, 0.1), "the slow handler started")
 		spec.ok(not inFlight:done(), "the request is still in flight when the node is stopped")
 		n:send_signal("TERM")
 		local answer = inFlight:result(30)
