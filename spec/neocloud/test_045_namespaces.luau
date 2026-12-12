@@ -17,18 +17,18 @@ local function qualified(ns: string, app: string): string
 	return `{ns}~{app}`
 end
 
--- An app with its own KV, SQL and secret, seeded with VALUE so two copies can be told apart.
+-- An app with its own KV, SQL and secret, seeded with COPY_NAME so two copies can be told apart.
 local DATA_APP = routed(
 	[[
-  if req.path == "/" then return "VALUE" end
+  if req.path == "/" then return "COPY_NAME" end
   if req.path == "/seed" then
-    kv.put("k", "VALUE")
+    kv.put("k", "COPY_NAME")
     sql.exec("CREATE TABLE IF NOT EXISTS t (v text)")
-    sql.exec("INSERT INTO t VALUES ($1)", { "VALUE" })
+    sql.exec("INSERT INTO t VALUES ($1)", { "COPY_NAME" })
     return "seeded"
   end
   if req.path == "/kv" then return kv.get("k") or "none" end
-  if req.path == "/secret" then return env.secret("S") or "none" end]],
+  if req.path == "/secret" then return env.get("S") or "none" end]],
 	[[
 local kv = require("neocloud:kv")
 local sql = require("neocloud:sql")
@@ -37,7 +37,7 @@ local env = require("neocloud:env")]]
 local DATA_APIS = { "neocloud:http", "neocloud:kv", "neocloud:sql", "neocloud:env" }
 
 local function deployData(spec, node, app: string, value: string)
-	local r = node:deploy(app, { ["main.luau"] = spec.replace(DATA_APP, "VALUE", value) }, { apis = DATA_APIS })
+	local r = node:deploy(app, { ["main.luau"] = spec.replace(DATA_APP, "COPY_NAME", value) }, { apis = DATA_APIS })
 	spec.eq(r.status, 201, r)
 	spec.eq(node:app(app, "/seed").text, "seeded", app)
 end
@@ -126,7 +126,7 @@ return function(spec)
 		spec.eq(node:deploy(q, nil, { apis = HTTP }).status, 201)
 		spec.eq(node:get(`/api/apps/{q}/grants`).data.granted, { "neocloud:http" })
 		spec.eq(#node:get(`/api/apps/{q}/deployments`).data.revisions, 1)
-		spec.eq(#node:mcp("list_revisions", { app = q }).revisions, 1)
+		spec.eq(#node:mcp("list_revisions", { app = q }), 1)
 		local listed = project(node, q)
 		spec.ok(listed ~= nil and listed.namespace == ns and listed.name == app, listed)
 
