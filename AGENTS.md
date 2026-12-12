@@ -75,7 +75,7 @@ What forces a full run: a shared root (`Cargo.toml`, `Cargo.lock`, `rust-toolcha
 `deny.toml`, `.cargo/`, `.github/workflows/`, `.github/actions/`, the selector and its tests), an unknown base (a new branch, a
 force push, a first push), a tag, the nightly schedule (the safety net: a selector bug cannot hide a regression for
 long), and a manual run. Force one by hand with Actions, "Run workflow", `full: true` (the default; `false` selects
-against the default branch). Locally: `scripts/lute.sh run scripts/affected.luau --base origin/develop --head HEAD --merge-base`.
+against the default branch). Locally: `scripts/lute.sh run scripts/affected.luau --base origin/main --head HEAD --merge-base`.
 
 How a job uses it: a job `needs: [changes]` and either takes a job-level `if:` on an output (a static job name that is
 skipped still reports success), or, for a matrix whose expanded names are required checks, gates its steps on a value that
@@ -108,6 +108,59 @@ Plugging in a new suite:
 
 A subset run builds only the affected packages, so cargo's feature unification is over them, not the workspace (the same
 as `cargo test -p <crate>` while iterating); the nightly full run is what proves the combination.
+
+## Before you push: run CI locally
+
+CI confirms a change; it is not where failures are found. Before every push, run locally every CI step the change
+selects, as close to the runner as this machine allows. Push once, when they all pass. Never iterate by pushing, waiting
+for runners, fixing and pushing again: each round costs an image build and a full suite on the runners and can take an
+hour. A coordinator writes this rule into every worker's brief.
+
+1. **Select the steps.** Run `scripts/lute.sh run scripts/affected.luau --base origin/main --head HEAD --merge-base` (put the
+   PR's base in place of `main`). Its outputs (`rust`, `cargo_args`, `neoc`, `neocloud`, `console`, `kit`, `images`, `deps`, `lute`,
+   `spec_*`, `full`) are what each workflow keys on below. A change to `.github/` or to a shared root selects everything.
+2. **Run each selected job's steps,** reading the commands from the workflow, not from memory: the workflow is the
+   source of truth. This table maps each job to where it runs locally:
+
+   | CI job (workflow) | When | Run locally |
+   | --- | --- | --- |
+   | `lint` (`ci.yml`) | always | every `scripts/lute.sh run scripts/*.luau` step of the job, `scripts/lute.check.sh`, `pwsh -NoProfile -File scripts/lute.check.ps1`, `pipx run ruff==0.17.6 check --select F spec`, `cargo fmt --check`, `cargo clippy --all-targets <cargo_args>` |
+   | `deny` (`ci.yml`) | `deps` | `cargo deny check` |
+   | `test (ubuntu-latest)` (`ci.yml`) | `rust` | in Linux (WSL): `NEOC_FEATURES_SELFCHECK=1 cargo test --no-fail-fast <cargo_args>`, then the job's NeoCloud and module steps (`crates/neocloud/features/run.sh …`, `spec/run.luau neocloud --file …`, the `greeting.patch` features) when `neocloud` / `neoc` |
+   | `test (windows-latest)` (`ci.yml`) | `rust` | on the Windows host: the same `cargo test` with `CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-lute and not @needs-luau-lsp'`, then the Windows paired-suite step |
+   | `test (macos-latest)` (`ci.yml`) | `rust` | only on a Mac (`CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-luau-lsp'`). Elsewhere it can't run: say so in the PR, and review any `cfg(target_os = "macos")` or path code by hand |
+   | `image:<name> (amd64)` (`images.yml`) | `images` | `docker build -f <dockerfile> -t <name>:smoke .` for `neoc` (`Dockerfile`), `neocloud` (`crates/neocloud/Dockerfile`), `neoc-module-kit` (`tooling/module-kit/Dockerfile`), then that image's smoke-test step from the workflow |
+   | `image:<name> (arm64)` (`images.yml`) | `images`, when a Dockerfile, a build script or arch-specific code changed | `docker buildx build --platform linux/arm64 -f <dockerfile> .` (QEMU: slow, but it catches what breaks only on arm64) |
+   | `spec (docker target)` (`spec.yml`) | `spec_neoc` / `spec_neocloud` | build `neoc:spec-ci` (`Dockerfile`), `neoc-native-builder:spec-ci` (`--target native-test`) and `neocloud:spec-ci`; then `NEOC_IMAGE=… NEOCLOUD_IMAGE=… NEOC_NATIVE_BUILDER_IMAGE=… scripts/lute.sh run spec/run.luau <neoc|neocloud> --target docker --receipts r.json`, and check that `r.json` records `"complete": true` and `"exit": 0`. For the console add `pytest neocloud/ui --target docker` from `spec/` |
+   | `NeoCloud features (Karate)` (`spec.yml`) | `neocloud` / `console` | `NEOCLOUD_IMAGE=neocloud:spec-ci crates/neocloud/features/run.sh` (or `NEOCLOUD_BIN=<debug binary>` when the job runs on the binary) |
+   | `workflow-lint` | `.github/` changed | `actionlint`, and the workflow's `python3 -I scripts/*.test.py` steps |
+   | `build:windows-x86_64` (`release.yml`) | release or packaging changes | in WSL with `mingw-w64`: `cargo build --release -p neoc --target x86_64-pc-windows-gnu`, then `scripts/lute.sh run scripts/windows-binary.luau imports …` |
+
+3. **Cover the platforms.**
+   - On Windows, run the Linux lane, every Docker step and the cross build in WSL 2 (Ubuntu, with Docker Desktop's WSL
+     integration), and the Windows lane on the host.
+   - On macOS, run the macOS lane on the host and the Linux lane and Docker steps in a Linux container or VM.
+   - On Linux, the Windows lane can't run; the mingw cross build and a review of `cfg(windows)` code are what remain.
+   - Every Linux job (`lint` included) runs in WSL, not Git Bash: many `scripts/*.luau` checks fail under Git Bash
+     because they expect Linux tools and paths.
+   - Give WSL its own clone in the Linux file system, at the same commit, with its own target directory. Building on
+     `/mnt/<drive>` is several times slower, and sharing one `target/` between Windows and Linux rebuilds everything on
+     each switch. That clone must keep Linux line endings: with Windows ones every shell script fails with
+     `bash\r: No such file or directory`. If `git config --global core.autocrlf` in WSL says `true`, set it to `input`
+     there. Setting it only in the clone misses its submodules.
+
+     ```sh
+     git clone --no-checkout /mnt/f/neoc ~/src/neoc   # once
+     cd ~/src/neoc && git fetch /mnt/f/neoc <branch>:<branch> +refs/remotes/origin/main:refs/remotes/origin/main
+     git checkout -f <branch> && git submodule update --init --recursive
+     ```
+4. **Run the steps the change reaches in full, not a sample.** A change to the console runs the console suites, and a
+   change to the NeoCloud API runs the API spec on the docker target, even if `cargo test` passed.
+5. **Report what couldn't run.** If a step can't run here (macOS without a Mac, a native arm64 runner, a step that needs a
+   repository secret), list it in the PR description with the reason. Everything else is listed as run and passing.
+6. **When CI fails anyway, reproduce it locally first.** Rerun the failing step locally and fix it there. Then rerun
+   the whole local set the change selects, and push once. A CI failure that doesn't reproduce locally is a gap between
+   this guide and the workflow: fix the guide or the workflow in the same change.
 
 ## Logging and tracing in a script
 
