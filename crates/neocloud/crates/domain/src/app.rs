@@ -29,11 +29,9 @@ pub struct AppId {
 impl AppId {
     /// Read a bare name (the default namespace) or a qualified one (`<namespace>~<app>`).
     pub fn parse(text: &str) -> Result<Self, &'static str> {
-        match text.split_once(SEPARATOR) {
-            Some(("", _)) => Err(BAD_APP),
-            Some((namespace, name)) => Self::new(Some(namespace), name),
-            None => Self::new(None, text),
-        }
+        check(text)?;
+        let (namespace, name) = text.split_once(SEPARATOR).map_or((None, text), |(n, name)| (Some(n), name));
+        Ok(Self { namespace: namespace.map(str::to_owned), name: name.to_owned() })
     }
 
     /// The app `name` in `namespace` (`None` or `""`: the default namespace).
@@ -67,7 +65,15 @@ impl fmt::Display for AppId {
 
 /// `Ok` for a bare or qualified app name, else the one message every seam shows for it.
 pub fn check(text: &str) -> Result<(), &'static str> {
-    AppId::parse(text).map(drop)
+    if valid(text) { Ok(()) } else { Err(BAD_APP) }
+}
+
+/// Whether `text` is a bare or qualified app name, read in place: a request's path checks it this way, allocating nothing.
+pub fn valid(text: &str) -> bool {
+    match text.split_once(SEPARATOR) {
+        Some((namespace, name)) => valid_namespace(namespace) && valid_app(name),
+        None => valid_app(text),
+    }
 }
 
 /// A namespace: 1–16 lowercase letters and digits, starting with a letter.
@@ -163,6 +169,28 @@ mod tests {
         }
         for bad in ["dev~", "~notes", "dev~Notes", "dev~a~b", "dev~-x", "notes~"] {
             assert!(check(bad).unwrap_err().contains("<namespace>~<app>"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_borrowed_check_agrees_with_parsing() {
+        for text in [
+            "notes",
+            "dev~notes",
+            "abcdefghijklmnop~x",
+            "",
+            "~notes",
+            "dev~",
+            "Dev~notes",
+            "dev~a~b",
+            "2dev~x",
+            "notes-",
+            "dev~-x",
+            "a~b",
+            "abcdefghijklmnopq~x",
+        ] {
+            assert_eq!(valid(text), AppId::parse(text).is_ok(), "{text}");
+            assert_eq!(check(text).is_ok(), valid(text), "{text}");
         }
     }
 

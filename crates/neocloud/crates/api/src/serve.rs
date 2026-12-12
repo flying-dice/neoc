@@ -22,7 +22,7 @@ use neocloud_domain::{
 };
 use neocloud_runtime::{Loaded, Runtime};
 use neocloud_sandbox::{CallError, HttpRequest};
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 /// A request to an app, as far as the app sees it.
 pub struct Incoming {
@@ -41,11 +41,14 @@ pub struct Namespace(pub String);
 type Listener = Option<Extension<Namespace>>;
 
 /// The qualified name `name` means on this listener: on the main one, a bare name (the default namespace) or a
-/// qualified one; on a namespace's own, a bare name in that namespace. `None` when it names no app there.
-fn app_on(listener: &Listener, name: &str) -> Option<String> {
+/// qualified one, borrowed as it is; on a namespace's own, a bare name in that namespace. `None` when it names no app
+/// there. It is checked here once, in place, so the request path allocates a name only for a namespace's listener.
+fn app_on<'a>(listener: &Listener, name: &'a str) -> Option<Cow<'a, str>> {
     match listener {
-        None => check_app(name).is_ok().then(|| name.to_owned()),
-        Some(Extension(Namespace(namespace))) => valid_app(name).then(|| app::qualify(namespace, name)),
+        None => app::valid(name).then_some(Cow::Borrowed(name)),
+        Some(Extension(Namespace(namespace))) => {
+            valid_app(name).then(|| Cow::Owned(app::qualify(namespace, name)))
+        }
     }
 }
 
@@ -57,9 +60,17 @@ fn split_preview(segment: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// The loaded app (qualified name) or one of its revisions.
+/// The loaded app (qualified name) or one of its revisions, for a name not yet checked (the control API's invoke).
 pub async fn resolve(runtime: &Runtime, app: &str, revision: Option<&str>) -> Result<Arc<Loaded>, ApiError> {
-    if check_app(app).is_err() || revision.is_some_and(|r| !r.chars().all(|c| c.is_ascii_hexdigit())) {
+    if check_app(app).is_err() {
+        return Err(ApiError::not_found("no such app"));
+    }
+    load(runtime, app, revision).await
+}
+
+/// The loaded app (a qualified name already checked) or one of its revisions.
+async fn load(runtime: &Runtime, app: &str, revision: Option<&str>) -> Result<Arc<Loaded>, ApiError> {
+    if revision.is_some_and(|r| !r.chars().all(|c| c.is_ascii_hexdigit())) {
         return Err(ApiError::not_found("no such app"));
     }
     let loaded = match revision {
@@ -153,7 +164,7 @@ async fn serve(
     let Some(app) = app_on(listener, name) else {
         return ApiError::not_found("no such app").into_response();
     };
-    let loaded = match resolve(runtime, &app, revision).await {
+    let loaded = match load(runtime, &app, revision).await {
         Ok(loaded) => loaded,
         Err(e) => return e.into_response(),
     };
