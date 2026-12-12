@@ -16,8 +16,11 @@ export function shellData() {
   const cluster = poll<Cluster>(() => "/api/cluster", 5000, { nodes: "array" });
   const platform = poll<Platform>(() => "/api/platform", 30_000);
   $effect(() => {
-    listeners.byNamespace = platform.data?.namespaces ?? {};
-    listeners.known = Boolean(platform.data);
+    // only a node that lists its listeners can say a namespace has none: without the list, namespaced links wait
+    const listed = platform.data?.namespaces;
+    const known = typeof listed === "object" && listed !== null && !Array.isArray(listed);
+    listeners.byNamespace = known ? listed : {};
+    listeners.known = known;
   });
   const healthy = $derived(cluster.data?.nodes.filter((n) => n.healthy).length ?? 0);
   const total = $derived(cluster.data?.nodes.length ?? 0);
