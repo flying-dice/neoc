@@ -158,11 +158,11 @@ pub enum SecretAction {
 
 #[derive(clap::Args, Debug, Clone)]
 pub struct Remote {
-    /// The node (or load balancer) to talk to
-    #[arg(long, env = "NEOCLOUD_URL", default_value = "http://127.0.0.1:8080")]
-    pub url: String,
-    /// The control API token
-    #[arg(long, env = "NEOCLOUD_TOKEN", hide_env_values = true)]
+    /// The node (or load balancer) to talk to [default: `NEOCLOUD_URL`, else `http://127.0.0.1:8080`]
+    #[arg(long)]
+    pub url: Option<String>,
+    /// The control API token [default: `NEOCLOUD_TOKEN`]
+    #[arg(long)]
     pub token: Option<String>,
     /// The namespace of the app the command names: a bare name is the app in it (`<namespace>~<app>`). Without the
     /// flag, `NEOCLOUD_NAMESPACE` (read once both places this flag can go are known, so a flag always wins)
@@ -182,17 +182,33 @@ fn namespace(text: &str) -> Result<String, String> {
 }
 
 impl Remote {
-    /// These settings, with the namespace given to the parent command (`apps --namespace dev rm …`) when this one gives
-    /// none; two different namespaces are refused, so a command never falls back to the default namespace's app.
-    pub fn with_namespace_of(mut self, parent: &Self) -> anyhow::Result<Self> {
-        match (self.namespace.as_deref(), parent.namespace.as_deref()) {
-            (Some(own), Some(other)) if !own.is_empty() && !other.is_empty() && own != other => {
-                anyhow::bail!("--namespace is given twice, as {other} and {own}: give one")
+    /// These settings, with what the parent command was given (`apps --url … --namespace dev rm notes`) wherever this
+    /// one gives nothing: the node, the token and the namespace. Two different values for one setting are refused, so
+    /// a destructive command never falls back to another node or the default namespace.
+    pub fn with_settings_of(mut self, parent: &Self) -> anyhow::Result<Self> {
+        fn merged(name: &str, own: &mut Option<String>, parent: Option<&String>) -> anyhow::Result<()> {
+            match (own.as_ref(), parent) {
+                (Some(mine), Some(theirs)) if mine != theirs => {
+                    anyhow::bail!("--{name} is given twice, with two values: give one")
+                }
+                (None, Some(theirs)) => *own = Some(theirs.clone()),
+                _ => {}
             }
-            (None | Some(""), Some(other)) => self.namespace = Some(other.to_owned()),
-            _ => {}
+            Ok(())
         }
+        merged("url", &mut self.url, parent.url.as_ref())?;
+        merged("token", &mut self.token, parent.token.as_ref())?;
+        merged("namespace", &mut self.namespace, parent.namespace.as_ref())?;
         Ok(self)
+    }
+
+    /// The node to talk to: `--url`, else `NEOCLOUD_URL` (read once both command levels are known, so a flag always
+    /// wins), else `http://127.0.0.1:8080`.
+    pub fn url(&self) -> String {
+        self.url
+            .clone()
+            .or_else(|| std::env::var("NEOCLOUD_URL").ok().filter(|v| !v.trim().is_empty()))
+            .unwrap_or_else(|| "http://127.0.0.1:8080".to_owned())
     }
 
     /// The client for these settings: the namespace flag, else `NEOCLOUD_NAMESPACE`, checked as the flag is (an empty
@@ -211,7 +227,9 @@ impl Remote {
                 Err(std::env::VarError::NotUnicode(_)) => anyhow::bail!("NEOCLOUD_NAMESPACE isn't text"),
             },
         };
-        Ok(Client::new(&self.url, self.token.clone()).in_namespace(namespace))
+        let token =
+            self.token.clone().or_else(|| std::env::var("NEOCLOUD_TOKEN").ok().filter(|v| !v.is_empty()));
+        Ok(Client::new(&self.url(), token).in_namespace(namespace))
     }
 }
 
@@ -239,7 +257,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             if let Some(file) = dir.as_deref().filter(|path| crate::package::is_ntar(path)) {
                 return remote::deploy_ntar(
                     &remote.client()?,
-                    &remote.url,
+                    &remote.url(),
                     file,
                     &label,
                     grant,
@@ -250,7 +268,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             }
             remote::deploy(
                 &remote.client()?,
-                &remote.url,
+                &remote.url(),
                 &dir.unwrap_or_else(|| PathBuf::from(".")),
                 &label,
                 grant,
@@ -270,7 +288,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Apps { action: None, remote } => remote::apps(&remote.client()?).await,
         Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), remote: apps } => {
             // `apps --namespace dev rm notes` and `apps rm notes --namespace dev` both mean dev~notes
-            let client = remote.with_namespace_of(&apps)?.client()?;
+            let client = remote.with_settings_of(&apps)?.client()?;
             remote::delete_app(&client, &client.app(&app)?, force).await
         }
         Command::Logs { app, follow, remote } => {
@@ -294,7 +312,7 @@ mod tests {
         let Command::Apps { action: Some(AppsAction::Rm { remote, .. }), remote: apps } = cli.command else {
             anyhow::bail!("not apps rm")
         };
-        Ok(remote.with_namespace_of(&apps)?.namespace)
+        Ok(remote.with_settings_of(&apps)?.namespace)
     }
 
     #[test]
@@ -314,5 +332,26 @@ mod tests {
         );
         // an empty flag (a script's unset variable) is refused, never read as the default namespace
         assert!(rm_namespace(&["neocloud", "apps", "rm", "notes", "--namespace", ""]).is_err());
+    }
+
+    #[test]
+    fn apps_rm_talks_to_the_node_given_before_or_after_rm() {
+        let node = |args: &[&str]| -> anyhow::Result<(String, Option<String>)> {
+            let cli = Cli::try_parse_from(args)?;
+            let Command::Apps { action: Some(AppsAction::Rm { remote, .. }), remote: apps } = cli.command
+            else {
+                anyhow::bail!("not apps rm")
+            };
+            let merged = remote.with_settings_of(&apps)?;
+            Ok((merged.url(), merged.token))
+        };
+        let before =
+            node(&["neocloud", "apps", "--url", "http://dev:1", "--token", "t", "rm", "notes"]).unwrap();
+        assert_eq!(before, ("http://dev:1".to_owned(), Some("t".to_owned())));
+        let after = node(&["neocloud", "apps", "rm", "notes", "--url", "http://dev:1"]).unwrap();
+        assert_eq!(after.0, "http://dev:1");
+        assert!(
+            node(&["neocloud", "apps", "--url", "http://a:1", "rm", "notes", "--url", "http://b:1"]).is_err()
+        );
     }
 }
