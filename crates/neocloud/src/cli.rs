@@ -1,5 +1,7 @@
-//! The command line: `serve` and `dev` run a node; `init` writes an app from a template; `deploy`, `apps`, `logs`,
-//! `secret` and `rollback` talk to a node's control API (`--url`/`NEOCLOUD_URL`, `--token`/`NEOCLOUD_TOKEN`).
+//! The command line: `serve` and `dev` run a node; `init` writes an app from a template; `deploy`, `install`, `apps`,
+//! `logs`, `secret` and `rollback` talk to a node's control API (`--url`/`NEOCLOUD_URL`, `--token`/`NEOCLOUD_TOKEN`).
+//! They name an app by its name, `<namespace>~<app>` for one in a namespace, or by its bare name with
+//! `--namespace`/`NEOCLOUD_NAMESPACE`.
 //!
 //! An app is a directory: its `.luau` modules, everything under `public/` (served as static files), and an optional
 //! `neocloud.json` with `app` (the name; the directory's name otherwise), `entry`, `apis` (the modules the app
@@ -161,11 +163,23 @@ pub struct Remote {
     /// The control API token
     #[arg(long, env = "NEOCLOUD_TOKEN", hide_env_values = true)]
     pub token: Option<String>,
+    /// The namespace of the app the command names: a bare name is the app in it (`<namespace>~<app>`)
+    #[arg(long, env = "NEOCLOUD_NAMESPACE", value_parser = namespace)]
+    pub namespace: Option<String>,
+}
+
+/// A namespace: 1-16 lowercase letters and digits, starting with a letter (empty: none).
+fn namespace(text: &str) -> Result<String, String> {
+    if text.is_empty() || neocloud_domain::app::valid_namespace(text) {
+        Ok(text.to_owned())
+    } else {
+        Err("use a namespace of 1-16 lowercase letters and digits, starting with a letter".to_owned())
+    }
 }
 
 impl Remote {
     pub fn client(&self) -> Client {
-        Client::new(&self.url, self.token.clone())
+        Client::new(&self.url, self.token.clone()).in_namespace(self.namespace.clone())
     }
 }
 
@@ -212,16 +226,27 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             .await
         }
         Command::Install { name, app, dir, remote } => {
-            crate::install::run(&remote.client(), &name, app.as_deref(), dir.as_deref()).await
+            let client = remote.client();
+            // a configured release is installed by its app's name; a package goes into the app `--app` names
+            let (name, app) = match app {
+                Some(app) => (name, Some(client.app(&app)?)),
+                None => (client.app(&name)?, None),
+            };
+            crate::install::run(&client, &name, app.as_deref(), dir.as_deref()).await
         }
         Command::Apps { action: None, remote } => remote::apps(&remote.client()).await,
         Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), .. } => {
-            remote::delete_app(&remote.client(), &app, force).await
+            let client = remote.client();
+            remote::delete_app(&client, &client.app(&app)?, force).await
         }
-        Command::Logs { app, follow, remote } => remote::logs(&remote.client(), &app, follow).await,
+        Command::Logs { app, follow, remote } => {
+            let client = remote.client();
+            remote::logs(&client, &client.app(&app)?, follow).await
+        }
         Command::Secret { action } => remote::secret(action).await,
         Command::Rollback { app, revision, accept, remote } => {
-            remote::rollback(&remote.client(), &app, &revision, accept).await
+            let client = remote.client();
+            remote::rollback(&client, &client.app(&app)?, &revision, accept).await
         }
     }
 }

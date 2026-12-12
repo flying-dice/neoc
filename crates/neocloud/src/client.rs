@@ -9,6 +9,8 @@ use std::path::Path;
 pub struct Client {
     base: String,
     token: Option<String>,
+    /// `--namespace`: the namespace the apps this client names are in.
+    namespace: Option<String>,
     http: reqwest::Client,
 }
 
@@ -33,7 +35,29 @@ pub enum Grant {
 
 impl Client {
     pub fn new(url: &str, token: Option<String>) -> Self {
-        Self { base: url.trim_end_matches('/').to_owned(), token, http: reqwest::Client::new() }
+        Self {
+            base: url.trim_end_matches('/').to_owned(),
+            token,
+            namespace: None,
+            http: reqwest::Client::new(),
+        }
+    }
+
+    /// The same client, naming apps in `namespace` (`None`: as they are given).
+    #[must_use]
+    pub fn in_namespace(mut self, namespace: Option<String>) -> Self {
+        self.namespace = namespace.filter(|n| !n.is_empty());
+        self
+    }
+
+    /// The namespace this client names apps in, if `--namespace` gave one.
+    pub fn namespace(&self) -> Option<&str> {
+        self.namespace.as_deref()
+    }
+
+    /// The qualified name of `app` (bare or qualified) in this client's namespace.
+    pub fn app(&self, app: &str) -> anyhow::Result<String> {
+        qualified(self.namespace.as_deref(), app)
     }
 
     pub async fn send(&self, method: &str, path: &str, body: Option<Value>) -> anyhow::Result<Value> {
@@ -87,6 +111,7 @@ impl Client {
     /// Package the app (a directory, a `.zip`, a `.tar.gz` or a bundle file) and deploy it, making it live.
     pub async fn deploy(&self, dir: &Path, label: &str, grant: Grant) -> anyhow::Result<Deployed> {
         let (app, mut body) = package::read_app(dir)?;
+        let app = self.app(&app)?;
         body.insert("label".to_owned(), json!(label));
         if let Grant::Declared(by) = grant {
             body.insert("grant_declared".to_owned(), json!(true));
@@ -154,5 +179,38 @@ impl Client {
         let result =
             self.send("GET", &format!("/api/apps/{app}/logs?after={after}&limit={limit}"), None).await?;
         Ok(result["lines"].as_array().cloned().unwrap_or_default())
+    }
+}
+
+/// `app` (bare or qualified) as a qualified name in `namespace`: a bare name is put in it, and a qualified one must
+/// already be in it.
+pub fn qualified(namespace: Option<&str>, app: &str) -> anyhow::Result<String> {
+    use neocloud_domain::app::AppId;
+    let id = AppId::parse(app).map_err(|e| anyhow::anyhow!("`{app}`: {e}"))?;
+    match (namespace, id.namespace()) {
+        (None, _) => Ok(id.to_string()),
+        (Some(namespace), None) => Ok(AppId::new(Some(namespace), id.name())
+            .map_err(|e| anyhow::anyhow!("--namespace {namespace}: {e}"))?
+            .to_string()),
+        (Some(namespace), Some(own)) if own == namespace => Ok(id.to_string()),
+        (Some(namespace), Some(own)) => {
+            bail!("`{app}` is in the {own} namespace, not {namespace}: give its bare name with --namespace")
+        }
+    }
+}
+
+#[cfg(test)]
+mod namespace_tests {
+    use super::qualified;
+
+    #[test]
+    fn namespace_qualifies_the_app_a_command_is_given() {
+        assert_eq!(qualified(None, "notes").unwrap(), "notes");
+        assert_eq!(qualified(None, "dev~notes").unwrap(), "dev~notes");
+        assert_eq!(qualified(Some("dev"), "notes").unwrap(), "dev~notes");
+        assert_eq!(qualified(Some("dev"), "dev~notes").unwrap(), "dev~notes");
+        assert!(qualified(Some("dev"), "qa~notes").unwrap_err().to_string().contains("qa namespace"));
+        assert!(qualified(Some("Dev"), "notes").is_err());
+        assert!(qualified(None, "Notes").is_err());
     }
 }
