@@ -24,6 +24,8 @@ As an operator, I want to deploy an app into a namespace, so that one node can r
 
 Only Postgres's own catalog (`current_user`, `current_schema()`) names an app's qualified role; see decision 043, point 4.
 
+A node from before namespaces reads a qualified app's bare resource names in the default namespace, so a cluster finishes upgrading every node before anything is deployed into a namespace.
+
 "Namespace" here is the app namespace. A KV namespace, the named KV resource of one app, is unrelated and keeps its name.
 
 ## Related

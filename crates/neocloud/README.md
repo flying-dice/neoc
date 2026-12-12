@@ -121,6 +121,8 @@ letter. Apps not in a namespace are in the default namespace and keep their name
   `port` and `url`, and the console opens a namespaced app there. Browsers share cookies across ports, so a namespace
   that must not share sessions with production needs a public URL with a host name of its own. `neocloud deploy <dir> --app dev~notes` deploys a folder to a namespaced app whatever its
   manifest names. Stopping the node lets requests in flight on every listener finish.
+- **Upgrade every node first.** A node from before namespaces would run a namespaced app's queue and cron work with
+  its resource names read in the default namespace, so finish a rolling upgrade before deploying into a namespace.
 - **Postgres's limit.** The SQL role is `nc_app_` and the qualified name, so a deploy whose role (or a named database's,
   `nc_app_<app>.<database>`) would pass Postgres's 63 bytes is refused before anything is stored.
 
