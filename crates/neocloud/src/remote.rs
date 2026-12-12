@@ -24,7 +24,7 @@ pub async fn deploy(
 ) -> anyhow::Result<()> {
     let deployed = client.deploy(dir, label, grant, app).await?;
     println!("{} {} is live as {}", paint("32", "✓"), deployed.app, deployed.revision);
-    println!("  {}/apps/{}/", url.trim_end_matches('/'), deployed.app);
+    println!("  {}", live_url(client, url, &deployed.app).await);
     if !deployed.pending.is_empty() {
         offer_grants(client, &deployed.app, &deployed.pending).await?;
     }
@@ -46,7 +46,7 @@ pub async fn deploy_ntar(
     let app = client.app(&app).map_err(|e| anyhow::anyhow!("{e}: pass --app"))?;
     let deployed = client.deploy_ntar(&app, bytes, label, grant, modules).await?;
     println!("{} {} is live as {}", paint("32", "✓"), deployed.app, deployed.revision);
-    println!("  {}/apps/{}/", url.trim_end_matches('/'), deployed.app);
+    println!("  {}", live_url(client, url, &deployed.app).await);
     if !deployed.pending.is_empty() {
         println!(
             "{} {} declares modules that aren't granted: {}",
@@ -115,13 +115,18 @@ pub async fn apps(client: &Client) -> anyhow::Result<()> {
         .cloned()
         .unwrap_or_default()
         .into_iter()
-        .filter(|p| client.namespace().is_none_or(|namespace| p["namespace"] == namespace))
+        // a node from before namespaces sends no `namespace` and no `app`: its apps are the default namespace's
+        .filter(|p| {
+            client
+                .namespace()
+                .is_none_or(|namespace| p["namespace"].as_str().unwrap_or_default() == namespace)
+        })
         .collect();
     if projects.is_empty() {
         println!("no apps yet: `neocloud deploy <dir>`");
     }
     for project in projects {
-        let name = project["app"].as_str().unwrap_or_default();
+        let name = project["app"].as_str().or_else(|| project["name"].as_str()).unwrap_or_default();
         let revision = project["revision"].as_str().unwrap_or("not deployed");
         let label = project["label"].as_str().unwrap_or_default();
         println!("{:<24} {}  {}", paint("1", name), revision, paint("2", label));
@@ -183,4 +188,29 @@ pub async fn secret(action: SecretAction) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Where `app` (qualified) answers once deployed: on its namespace's own listener when the node has one (its public
+/// URL, or plain HTTP at the node's host and the listener's port, by the bare name), so the app's own absolute links stay
+/// in its namespace; otherwise `/apps/<app>/` on the node at `url`.
+async fn live_url(client: &Client, url: &str, app: &str) -> String {
+    let base = url.trim_end_matches('/');
+    let (namespace, name) = (neocloud_domain::app::namespace_of(app), neocloud_domain::app::bare(app));
+    if !namespace.is_empty()
+        && let Ok(platform) = client.send("GET", "/api/platform", None).await
+    {
+        let listener = &platform["namespaces"][namespace];
+        if let Some(public) = listener["url"].as_str() {
+            return format!("{public}/apps/{name}/");
+        }
+        if let Some(port) = listener["port"].as_u64().and_then(|port| u16::try_from(port).ok())
+            && let Ok(mut node) = reqwest::Url::parse(base)
+            && node.set_scheme("http").is_ok()
+            && node.set_port(Some(port)).is_ok()
+        {
+            node.set_path(&format!("/apps/{name}/"));
+            return node.to_string();
+        }
+    }
+    format!("{base}/apps/{app}/")
 }

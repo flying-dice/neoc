@@ -164,8 +164,9 @@ pub struct Remote {
     /// The control API token
     #[arg(long, env = "NEOCLOUD_TOKEN", hide_env_values = true)]
     pub token: Option<String>,
-    /// The namespace of the app the command names: a bare name is the app in it (`<namespace>~<app>`)
-    #[arg(long, env = "NEOCLOUD_NAMESPACE", value_parser = namespace)]
+    /// The namespace of the app the command names: a bare name is the app in it (`<namespace>~<app>`). Without the
+    /// flag, `NEOCLOUD_NAMESPACE` (read once both places this flag can go are known, so a flag always wins)
+    #[arg(long, value_parser = namespace)]
     pub namespace: Option<String>,
 }
 
@@ -192,8 +193,11 @@ impl Remote {
         Ok(self)
     }
 
+    /// The client for these settings: the namespace flag, else `NEOCLOUD_NAMESPACE` (an invalid one is refused when an
+    /// app is named).
     pub fn client(&self) -> Client {
-        Client::new(&self.url, self.token.clone()).in_namespace(self.namespace.clone())
+        let namespace = self.namespace.clone().or_else(|| std::env::var("NEOCLOUD_NAMESPACE").ok());
+        Client::new(&self.url, self.token.clone()).in_namespace(namespace)
     }
 }
 

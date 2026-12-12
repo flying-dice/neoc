@@ -82,7 +82,10 @@ pub struct NamespaceListen {
 
 /// A listener's public URL, the base its apps' paths are added to: `http` or `https`, a host, and no user, query or
 /// fragment (a path such as `/dev` is kept).
-fn public_url(url: &str) -> Result<(), String> {
+fn public_url(url: &str) -> Result<String, String> {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("a public URL starts with http:// or https://".to_owned());
+    }
     let parsed = reqwest::Url::parse(url).map_err(|e| format!("the public URL isn't a URL: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none_or(str::is_empty) {
         return Err("a public URL is http:// or https:// and a host".to_owned());
@@ -96,7 +99,8 @@ fn public_url(url: &str) -> Result<(), String> {
             "a public URL has no user, query or fragment: it is the base of the apps' paths".to_owned()
         );
     }
-    Ok(())
+    // the canonical spelling, the base the apps' paths are added to
+    Ok(parsed.as_str().trim_end_matches('/').to_owned())
 }
 
 /// `<namespace>=<address>[=<public URL>]`; an empty value is unset, as for every setting.
@@ -120,14 +124,8 @@ fn namespace_listen(text: &str) -> Result<Option<NamespaceListen>, String> {
     if listen.trim().is_empty() {
         return Err(format!("`{text}`: give the address the namespace listens on"));
     }
-    if let Some(url) = url {
-        public_url(url).map_err(|reason| format!("`{text}`: {reason}"))?;
-    }
-    Ok(Some(NamespaceListen {
-        namespace: namespace.to_owned(),
-        listen: listen.trim().to_owned(),
-        url: url.map(str::to_owned),
-    }))
+    let url = url.map(public_url).transpose().map_err(|reason| format!("`{text}`: {reason}"))?;
+    Ok(Some(NamespaceListen { namespace: namespace.to_owned(), listen: listen.trim().to_owned(), url }))
 }
 
 /// What a node runs with: the runtime's [`Settings`], the API's and the catalog's, and the choices only the binary
@@ -293,6 +291,7 @@ mod tests {
             "dev=",
             "dev~x=127.0.0.1:1",
             "dev=127.0.0.1:1=dev.example",
+            "dev=127.0.0.1:1=https:dev.example",
             "dev=127.0.0.1:1=https://dev.example/#/",
             "dev=127.0.0.1:1=https://dev.example/?x=1",
             "dev=127.0.0.1:1=ftp://dev.example",
