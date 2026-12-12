@@ -178,7 +178,8 @@ function DockerNode:wait_exit(timeout: number?): number?
 	while proc.clock() < deadline do
 		local state = self.stack:state(self.service)
 		if state == "exited" or state == "dead" then
-			return 0
+			-- the container's own status, as the local process's: a crash on the way down is not a clean exit
+			return self.stack:exit_code(self.service)
 		end
 		proc.sleep(0.3)
 	end
