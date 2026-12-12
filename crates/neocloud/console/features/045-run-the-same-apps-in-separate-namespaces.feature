@@ -26,6 +26,8 @@ Feature: Run the same apps in separate namespaces
     * match text(t('project-card-' + qualified + '-open')) == app
     * match text(t('project-card-' + qualified + '-namespace')) == namespace
     * waitFor(t('project-card-' + app))
+    # this node gives the namespace no listener of its own: once the console knows that, Open is the main listener's path
+    * waitUntil("document.querySelector('[data-testid=\"project-card-" + qualified + "-launch\"]').getAttribute('href') == '/apps/" + qualified + "/'")
     * waitUntil("document.querySelector('[data-testid=project-card-" + app + "-namespace]') == null")
 
   @ac-8
