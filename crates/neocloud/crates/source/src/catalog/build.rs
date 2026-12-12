@@ -69,9 +69,11 @@ impl Built {
                 "app": app, "tag": tag, "revision": revision, "live": live, "version": version,
                 "label": label, "preview": release_preview(settings, app, revision), "skipped": skipped,
             }),
+            // a held release is stored: it can be previewed before anyone accepts it
             Self::Held { revision, extra, manifest, version } => json!({
                 "app": app, "tag": tag, "revision": revision, "live": false, "needs_approval": true,
                 "extra": extra, "manifest": manifest, "version": version,
+                "preview": release_preview(settings, app, revision),
             }),
         }
     }
