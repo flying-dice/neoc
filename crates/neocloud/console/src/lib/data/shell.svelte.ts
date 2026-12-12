@@ -1,10 +1,11 @@
 import { auth } from "./auth.svelte";
+import { listeners } from "./listeners.svelte";
 import { token } from "./client";
 import { poll } from "./poll.svelte";
 import { router } from "./route.svelte";
 import { resetSettings, settings, updateSettings } from "./settings.svelte";
 import { plural } from "$lib/format";
-import type { Cluster, Project } from "$lib/types";
+import type { Cluster, Platform, Project } from "$lib/types";
 
 /** What the sidebar and the header show: the route, the open project's revision, the cluster's health, the token and settings. */
 export function shellData() {
@@ -12,6 +13,10 @@ export function shellData() {
   const app = $derived(route.page === "project" ? route.app : null);
   const projects = poll<{ projects: Project[] }>(() => (app ? "/api/projects" : null), 10_000, { projects: "array" });
   const cluster = poll<Cluster>(() => "/api/cluster", 5000, { nodes: "array" });
+  const platform = poll<Platform>(() => "/api/platform", 30_000);
+  $effect(() => {
+    listeners.ports = platform.data?.namespaces ?? {};
+  });
   const healthy = $derived(cluster.data?.nodes.filter((n) => n.healthy).length ?? 0);
   const total = $derived(cluster.data?.nodes.length ?? 0);
   return {

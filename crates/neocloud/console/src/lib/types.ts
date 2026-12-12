@@ -20,6 +20,8 @@ export type ClusterNode = { name: string; heartbeat_age_secs: number; healthy: b
 export type Cluster = { served_by: string; nodes: ClusterNode[] };
 export type Platform = {
   node: string;
+  /** The port each namespace's own listener is bound to, for the namespaces that have one. */
+  namespaces?: Record<string, number>;
   package_uploads?: boolean;
   adapters: Record<string, string | string[]>;
   modules: { platform: string[]; library: string[]; native: string[] };

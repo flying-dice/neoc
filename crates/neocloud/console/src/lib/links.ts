@@ -1,3 +1,4 @@
+import { listeners } from "$lib/data/listeners.svelte";
 /** The sections of a project, in navigation order: the one list the router, the sidebar and the breadcrumb all read. */
 export const sections = [
   { id: "overview", title: "Overview", group: "Build" },
@@ -30,9 +31,27 @@ export const consolePages = [
 ] as const;
 export type ConsolePage = (typeof consolePages)[number]["page"];
 
-/** Where an app answers on a node's main listener: `/apps/<app>/`, or one revision's preview `/apps/<app>@<revision>/`
- * (`<app>` qualified: the main listener reaches a namespaced app at `/apps/<namespace>~<name>/`). */
-export const appUrl = (app: string, revision?: string) => `/apps/${app}${revision ? `@${revision}` : ""}/`;
+/** An app's namespace (`""` for the default) and its bare name, from its qualified name. */
+export const splitApp = (app: string): [string, string] => {
+  const at = app.indexOf("~");
+  return at < 0 ? ["", app] : [app.slice(0, at), app.slice(at + 1)];
+};
+
+/** The app `name` (bare, as an app writes it) means from `app`: `name` in `app`'s namespace. */
+export const sibling = (app: string, name: string) => {
+  const [namespace] = splitApp(app);
+  return namespace ? `${namespace}~${name}` : name;
+};
+
+/** Where an app answers: `/apps/<app>/`, or one revision's preview `/apps/<app>@<revision>/`, on this node's main
+ * listener (`<app>` qualified for a namespaced app); a namespaced app whose namespace has a listener of its own opens
+ * there, on the host the console was loaded from, by its bare name, so its own absolute links stay in its namespace. */
+export const appUrl = (app: string, revision?: string) => {
+  const [namespace, name] = splitApp(app);
+  const port = namespace ? listeners.ports[namespace] : undefined;
+  const path = (who: string) => `/apps/${who}${revision ? `@${revision}` : ""}/`;
+  return port ? `${window.location.protocol}//${window.location.hostname}:${port}${path(name)}` : path(app);
+};
 
 export type Route =
   | { page: "projects" }
