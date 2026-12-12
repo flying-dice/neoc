@@ -445,6 +445,22 @@ return function(spec)
 		spec.eq(follow(deployed.data).text, "v1.0.0", "a reused release answers with its preview too")
 	end)
 
+	spec.test("a preview serves its own revision, never the one live before it", { story = STORY, ac = 5 }, function(t)
+		-- The live path keeps serving the last revision that loaded; a preview names one revision, so a new revision
+		-- that fails to load answers its failure at its preview rather than the revision before it.
+		local node = t.node()
+		local q = qualified(namespace(), node:unique("pinned"))
+		spec.eq(node:deploy(q, { ["main.luau"] = helpers.echo_app("good") }).status, 201)
+		spec.ok(node:wait_app(q, function(r)
+			return r.text == "good"
+		end) ~= nil)
+		local broken = node:deploy(q, { ["main.luau"] = 'error("broken on purpose")\n' })
+		spec.eq(broken.status, 201, broken)
+		spec.eq(node:app(q).text, "good", "the live path keeps the revision that loaded")
+		local preview = node:request("GET", broken.data.preview, { token = false })
+		spec.ok(preview.status == 502 and spec.contains(preview.error, "broken on purpose"), preview)
+	end)
+
 	spec.test("stopping a node lets a namespace listener's requests in flight finish", { story = STORY, ac = 5 }, function(t)
 		-- A node stopped with Ctrl-C or SIGTERM lets the requests in flight on every listener finish before it exits.
 		local ns, port = namespace(), helpers.free_port()
