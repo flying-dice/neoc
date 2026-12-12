@@ -161,6 +161,15 @@ return function(spec)
 		local rm = node:cli({ "apps", "rm", app, "--namespace", ns })
 		spec.ok(rm.returncode == 0 and spec.contains(rm.stdout, `deleted {q}`), rm)
 		spec.eq(node:get(`/api/apps/{q}/grants`).status, 404)
+
+		-- the namespace may also come before `rm`; the default namespace's app of that name stays
+		local twin = node:unique("rm-twin")
+		spec.eq(node:deploy(twin, nil, { apis = HTTP }).status, 201)
+		spec.eq(node:deploy(qualified(ns, twin), nil, { apis = HTTP }).status, 201)
+		local before = node:cli({ "apps", "--namespace", ns, "rm", twin })
+		spec.ok(before.returncode == 0 and spec.contains(before.stdout, `deleted {ns}~{twin}`), before)
+		spec.eq(node:get(`/api/apps/{qualified(ns, twin)}/grants`).status, 404)
+		spec.eq(node:get(`/api/apps/{twin}/grants`).status, 200, "the default namespace's app is untouched")
 	end)
 
 	spec.test("the same app in two namespaces shares nothing", { story = STORY, ac = 3 }, function(t)
