@@ -191,12 +191,7 @@ impl Runtime {
     /// on its own (keyed `<app>@<revision>`) and evicted when idle like any app.
     pub async fn preview(&self, app: &str, revision: &str) -> anyhow::Result<Option<Arc<Loaded>>> {
         if self.active_revision(app).await?.as_deref() == Some(revision) {
-            // the live path falls back to the last revision that loaded; a preview names one revision, so it serves
-            // that one or says why it can't (it is built below)
-            let live = self.get(app).await?;
-            if live.as_ref().is_some_and(|loaded| loaded.revision == revision) {
-                return Ok(live);
-            }
+            return self.get(app).await;
         }
         if !self.store.has_revision(app, revision).await? {
             return Ok(None);
