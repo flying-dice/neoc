@@ -168,36 +168,56 @@ async fn run_node(
         shutdown().await;
         let _ = stop.send(true);
     });
-    let stopped = |mut stopping: tokio::sync::watch::Receiver<bool>| async move {
-        let _ = stopping.wait_for(|stop| *stop).await;
-    };
+    let draining = namespace_listeners(&cfg.namespace_listen, &node_runtime, &stopping).await?;
+    tracing::info!(%node, listen = %address, version = env!("CARGO_PKG_VERSION"), "neocloud node ready");
+    if let Some(ready) = ready {
+        let _ = ready.send(address);
+    }
+    let served = axum::serve(
+        nodelay(listener),
+        neocloud_api::router(node_runtime, catalog, Arc::new(assets::Embedded), cfg.api),
+    )
+    .with_graceful_shutdown(stopped(stopping))
+    .await;
+    // every listener drains its requests in flight before the node (and its embedded database) stops
+    for listener in draining {
+        if let Err(error) = listener.await {
+            tracing::error!(%error, "a namespace's listener failed while draining");
+        }
+    }
+    Ok(served?)
+}
+
+/// Resolves once a stop is signalled.
+async fn stopped(mut stopping: tokio::sync::watch::Receiver<bool>) {
+    let _ = stopping.wait_for(|stop| *stop).await;
+}
+
+/// Bind each namespace's own listener and serve that namespace's apps until a stop is signalled. Each handle finishes
+/// once its listener has drained the requests in flight.
+async fn namespace_listeners(
+    listeners: &[config::NamespaceListen],
+    runtime: &Arc<Runtime>,
+    stopping: &tokio::sync::watch::Receiver<bool>,
+) -> anyhow::Result<Vec<tokio::task::JoinHandle<()>>> {
     let mut namespaces = std::collections::BTreeSet::new();
-    for config::NamespaceListen { namespace, listen } in &cfg.namespace_listen {
+    let mut draining = Vec::new();
+    for config::NamespaceListen { namespace, listen } in listeners {
         anyhow::ensure!(namespaces.insert(namespace), "the namespace {namespace} is given two listeners");
         let bound = tokio::net::TcpListener::bind(listen)
             .await
             .map_err(|error| anyhow::anyhow!("the {namespace} namespace's listener on {listen}: {error}"))?;
         tracing::info!(%namespace, listen = %bound.local_addr()?, "serving a namespace's apps");
-        let router = neocloud_api::namespace_router(node_runtime.clone(), namespace);
+        let router = neocloud_api::namespace_router(runtime.clone(), namespace);
         let served = axum::serve(nodelay(bound), router).with_graceful_shutdown(stopped(stopping.clone()));
         let namespace = namespace.clone();
-        tokio::spawn(async move {
+        draining.push(tokio::spawn(async move {
             if let Err(error) = served.await {
                 tracing::error!(%namespace, %error, "a namespace's listener stopped");
             }
-        });
+        }));
     }
-    tracing::info!(%node, listen = %address, version = env!("CARGO_PKG_VERSION"), "neocloud node ready");
-    if let Some(ready) = ready {
-        let _ = ready.send(address);
-    }
-    axum::serve(
-        nodelay(listener),
-        neocloud_api::router(node_runtime, catalog, Arc::new(assets::Embedded), cfg.api),
-    )
-    .with_graceful_shutdown(stopped(stopping))
-    .await?;
-    Ok(())
+    Ok(draining)
 }
 
 /// A listener whose connections send small writes at once (an app's answers are often one write).
