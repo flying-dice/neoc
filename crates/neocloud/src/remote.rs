@@ -123,7 +123,14 @@ pub async fn apps(client: &Client) -> anyhow::Result<()> {
         })
         .collect();
     if projects.is_empty() {
-        println!("no apps yet: `neocloud deploy <dir>`");
+        match client.namespace() {
+            Some(namespace) => {
+                println!(
+                    "no apps in the {namespace} namespace yet: `neocloud deploy <dir> --namespace {namespace}`"
+                );
+            }
+            None => println!("no apps yet: `neocloud deploy <dir>`"),
+        }
     }
     for project in projects {
         let name = project["app"].as_str().or_else(|| project["name"].as_str()).unwrap_or_default();
@@ -211,7 +218,15 @@ async fn print_live_url(client: &Client, url: &str, app: &str) {
             return;
         }
     };
-    let listener = &platform["namespaces"][namespace];
+    // only a node that lists its listeners can say this namespace has none (a proxy's fallback page says nothing)
+    let Some(listeners) = platform["namespaces"].as_object() else {
+        println!(
+            "{} the node didn't list where its namespaces are served: open the app on the {namespace} namespace's listener",
+            paint("33", "!")
+        );
+        return;
+    };
+    let listener = listeners.get(namespace).unwrap_or(&serde_json::Value::Null);
     if let Some(public) = listener["url"].as_str() {
         println!("  {public}/apps/{name}/");
     } else if let Some(port) = listener["port"].as_u64().and_then(|port| u16::try_from(port).ok())
