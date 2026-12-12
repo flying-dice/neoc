@@ -14,11 +14,12 @@ export function shellData() {
   const app = $derived(route.page === "project" ? route.app : null);
   const projects = poll<{ projects: Project[] }>(() => (app ? "/api/projects" : null), 10_000, { projects: "array" });
   const cluster = poll<Cluster>(() => "/api/cluster", 5000, { nodes: "array" });
-  const platform = poll<Platform>(() => "/api/platform", 30_000);
+  const platform = poll<Platform>(() => "/api/platform", 10_000);
   $effect(() => {
     // only a node that lists its listeners can say a namespace has none: without the list, namespaced links wait
     const listed = platform.data?.namespaces;
-    const known = typeof listed === "object" && listed !== null && !Array.isArray(listed);
+    // a failed poll fails closed too: the node may have been restarted with other listeners since the last answer
+    const known = !platform.error && typeof listed === "object" && listed !== null && !Array.isArray(listed);
     listeners.byNamespace = known ? listed : {};
     listeners.known = known;
   });
