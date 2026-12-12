@@ -30,16 +30,24 @@ local DATA_APP = routed(
     return "seeded"
   end
   if req.path == "/kv" then return kv.get("k") or "none" end
+  if req.path == "/got" then return kv.get("got") or "none" end
+  if req.path == "/ran" then return kv.get("ran") or "none" end
   if req.path == "/secret" then return env.get("S") or "none" end]],
 	[[
 local kv = require("neocloud:kv")
 local sql = require("neocloud:sql")
-local env = require("neocloud:env")]]
+local env = require("neocloud:env")
+require("neocloud:queue").on_message("jobs", function() kv.put("got", "COPY_NAME") end)
+require("neocloud:cron").on_schedule(function() kv.put("ran", "COPY_NAME") end)]]
 )
-local DATA_APIS = { "neocloud:http", "neocloud:kv", "neocloud:sql", "neocloud:env" }
+local DATA_APIS = { "neocloud:http", "neocloud:kv", "neocloud:sql", "neocloud:env", "neocloud:queue", "neocloud:cron" }
 
 local function deployData(spec, node, app: string, value: string)
-	local r = node:deploy(app, { ["main.luau"] = spec.replace(DATA_APP, "COPY_NAME", value) }, { apis = DATA_APIS })
+	local r = node:deploy(app, { ["main.luau"] = spec.replace(DATA_APP, "COPY_NAME", value) }, {
+		apis = DATA_APIS,
+		queues = { jobs = { max_retries = 0 } },
+		crons = { "* * * * *" },
+	})
 	spec.eq(r.status, 201, r)
 	spec.eq(node:app(app, "/seed").text, "seeded", app)
 end
@@ -193,6 +201,20 @@ return function(spec)
 		end
 		spec.eq(rows(app), { { v = "prod" } })
 		spec.eq(rows(q), { { v = "dev" } })
+
+		-- the same queue name and cron schedule in both copies: each consumes its own messages and runs its own schedule
+		node:post(`/api/apps/{q}/queues/jobs/messages`, { body = { to = "dev" } })
+		spec.ok(helpers.until_(function()
+			return node:app(q, "/got").text == "dev" or nil
+		end, 20), "the dev copy consumed its message")
+		spec.eq(node:app(app, "/got").text, "none", "the default copy got none of dev's messages")
+		node:post(`/api/apps/{app}/queues/jobs/messages`, { body = { to = "prod" } })
+		spec.ok(helpers.until_(function()
+			return node:app(app, "/got").text == "prod" or nil
+		end, 20), "the default copy consumed its message")
+		spec.ok(helpers.until_(function()
+			return (node:app(app, "/ran").text == "prod" and node:app(q, "/ran").text == "dev") or nil
+		end, 75, 1), "each copy's minute schedule ran in that copy")
 
 		spec.ok(node:put(`/api/apps/{q}/secrets/S`, { value = "dev-secret" }).status < 300)
 		spec.eq(node:app(q, "/secret").text, "dev-secret")
