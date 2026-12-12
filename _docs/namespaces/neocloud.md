@@ -21,7 +21,7 @@ curl -X POST http://127.0.0.1:8080/api/apps/dev~notes/deployments -H 'content-ty
 neocloud serve --namespace-listen dev=127.0.0.1:8081      # or NEOCLOUD_NAMESPACE_LISTEN=dev=127.0.0.1:8081,qa=127.0.0.1:8082
 ```
 
-On `127.0.0.1:8081`, `/apps/todos/` is `dev~todos`, `/apps/todos@<revision>/` is one of its revisions, and `todos.<app domain>` routes there too. That listener serves no console, control API or MCP. Manage the namespace through the main listener, where `/apps/dev~todos/` also reaches the app. Host names of the form `<app>.<namespace>.<domain>` are not offered.
+On `127.0.0.1:8081`, `/apps/todos/` is `dev~todos`, `/apps/todos@<revision>/` is one of its revisions, and `todos.<app domain>` routes there too. That listener serves no console, control API or MCP. Manage the namespace through the main listener, where `/apps/dev~todos/` also reaches the app. Host names of the form `<app>.<namespace>.<domain>` are not offered. A deploy answers with a `preview` that opens the new revision: on the namespace's listener when it has one (`http://127.0.0.1:8081/apps/todos@<revision>/`), otherwise at `/apps/dev~todos@<revision>/` on the main listener. When the node stops, requests already in flight on every listener finish first.
 
 **Keep names short enough for Postgres.** An app's SQL role is `nc_app_` followed by its qualified name, and a named database adds `.<database>`. A deploy is refused before anything is stored when a role would exceed Postgres's 63 bytes. [What a namespace keeps apart, and its limits](log/2026-12-12-namespaces-on-one-node.md)
 
