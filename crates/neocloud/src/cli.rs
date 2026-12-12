@@ -179,6 +179,19 @@ fn namespace(text: &str) -> Result<String, String> {
 }
 
 impl Remote {
+    /// These settings, with the namespace given to the parent command (`apps --namespace dev rm …`) when this one gives
+    /// none; two different namespaces are refused, so a command never falls back to the default namespace's app.
+    pub fn with_namespace_of(mut self, parent: &Self) -> anyhow::Result<Self> {
+        match (self.namespace.as_deref(), parent.namespace.as_deref()) {
+            (Some(own), Some(other)) if !own.is_empty() && !other.is_empty() && own != other => {
+                anyhow::bail!("--namespace is given twice, as {other} and {own}: give one")
+            }
+            (None | Some(""), Some(other)) => self.namespace = Some(other.to_owned()),
+            _ => {}
+        }
+        Ok(self)
+    }
+
     pub fn client(&self) -> Client {
         Client::new(&self.url, self.token.clone()).in_namespace(self.namespace.clone())
     }
@@ -237,8 +250,9 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             crate::install::run(&client, &name, app.as_deref(), dir.as_deref()).await
         }
         Command::Apps { action: None, remote } => remote::apps(&remote.client()).await,
-        Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), .. } => {
-            let client = remote.client();
+        Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), remote: apps } => {
+            // `apps --namespace dev rm notes` and `apps rm notes --namespace dev` both mean dev~notes
+            let client = remote.with_namespace_of(&apps)?.client();
             remote::delete_app(&client, &client.app(&app)?, force).await
         }
         Command::Logs { app, follow, remote } => {
@@ -250,5 +264,35 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             let client = remote.client();
             remote::rollback(&client, &client.app(&app)?, &revision, accept).await
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rm_namespace(args: &[&str]) -> anyhow::Result<Option<String>> {
+        let cli = Cli::try_parse_from(args)?;
+        let Command::Apps { action: Some(AppsAction::Rm { remote, .. }), remote: apps } = cli.command else {
+            anyhow::bail!("not apps rm")
+        };
+        Ok(remote.with_namespace_of(&apps)?.namespace)
+    }
+
+    #[test]
+    fn apps_rm_takes_the_namespace_before_or_after_rm() {
+        assert_eq!(
+            rm_namespace(&["neocloud", "apps", "--namespace", "dev", "rm", "notes"]).unwrap().as_deref(),
+            Some("dev")
+        );
+        assert_eq!(
+            rm_namespace(&["neocloud", "apps", "rm", "notes", "--namespace", "dev"]).unwrap().as_deref(),
+            Some("dev")
+        );
+        assert_eq!(rm_namespace(&["neocloud", "apps", "rm", "notes"]).unwrap(), None);
+        assert!(
+            rm_namespace(&["neocloud", "apps", "--namespace", "qa", "rm", "notes", "--namespace", "dev"])
+                .is_err()
+        );
     }
 }
