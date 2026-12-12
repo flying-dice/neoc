@@ -1,0 +1,7 @@
+# The CI image's build context: only these files. scripts/ci.luau image-tag hashes exactly what this admits, so the
+# image's tag changes when, and only when, its inputs do. A file the Dockerfile copies must be listed here.
+*
+!tooling/ci
+!rust-toolchain.toml
+!scripts/lute.sh
+!spec/requirements.txt

@@ -13,6 +13,9 @@
 # reference as NOT MEASURED; and, given a Lute binary (KIT_SMOKE_LUTE), the example benches against Lute's own library,
 # asserting that both sides timed it and agree on the result, never a ratio (a ratio is timing).
 set -euo pipefail
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) echo "tooling/module-kit/smoke.sh needs Linux: run this in WSL or the CI image (tooling/ci/run.sh)" >&2; exit 2 ;;
+esac
 image="${1:?usage: tooling/module-kit/smoke.sh IMAGE}"
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 
