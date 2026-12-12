@@ -25,22 +25,26 @@ local DATA_APP = routed(
   if req.path == "/" then return "COPY_NAME" end
   if req.path == "/seed" then
     kv.put("k", "COPY_NAME")
+    cache.set("c", "COPY_NAME")
     sql.exec("CREATE TABLE IF NOT EXISTS t (v text)")
     sql.exec("INSERT INTO t VALUES ($1)", { "COPY_NAME" })
     return "seeded"
   end
   if req.path == "/kv" then return kv.get("k") or "none" end
   if req.path == "/got" then return kv.get("got") or "none" end
+  if req.path == "/cache" then return cache.get("c") or "none" end
   if req.path == "/ran" then return kv.get("ran") or "none" end
   if req.path == "/secret" then return env.get("S") or "none" end]],
 	[[
 local kv = require("neocloud:kv")
 local sql = require("neocloud:sql")
 local env = require("neocloud:env")
+local cache = require("neocloud:cache")
 require("neocloud:queue").on_message("jobs", function() kv.put("got", "COPY_NAME") end)
 require("neocloud:cron").on_schedule(function() kv.put("ran", "COPY_NAME") end)]]
 )
-local DATA_APIS = { "neocloud:http", "neocloud:kv", "neocloud:sql", "neocloud:env", "neocloud:queue", "neocloud:cron" }
+local DATA_APIS =
+	{ "neocloud:http", "neocloud:kv", "neocloud:sql", "neocloud:env", "neocloud:queue", "neocloud:cron", "neocloud:cache" }
 
 local function deployData(spec, node, app: string, value: string)
 	local r = node:deploy(app, { ["main.luau"] = spec.replace(DATA_APP, "COPY_NAME", value) }, {
@@ -149,6 +153,9 @@ return function(spec)
 		spec.eq(node:get(`/api/apps/{app}/secrets`).data.secrets, {}, "the bare name is another app")
 		local badEnv = node:cli({ "secret", "list", app }, { env = { NEOCLOUD_NAMESPACE = "Dev" } })
 		spec.ok(badEnv.returncode ~= 0 and spec.contains(badEnv.stderr, "NEOCLOUD_NAMESPACE"), badEnv)
+		-- a blank NEOCLOUD_URL (no --url) is refused, never read as this machine's default node
+		local blankUrl = proc.run({ node.binary, "secret", "list", app }, { env = helpers.clean_env({ NEOCLOUD_URL = " " }) })
+		spec.ok(blankUrl.code ~= 0 and spec.contains(blankUrl.stderr, "NEOCLOUD_URL is blank"), blankUrl)
 		local emptyEnv = node:cli({ "secret", "list", app }, { env = { NEOCLOUD_NAMESPACE = "" } })
 		spec.ok(emptyEnv.returncode ~= 0 and spec.contains(emptyEnv.stderr, "NEOCLOUD_NAMESPACE is empty"), emptyEnv)
 		local qualifiedArg = node:cli({ "secret", "list", q })
@@ -196,6 +203,8 @@ return function(spec)
 		spec.eq(node:app(q).text, "dev")
 		spec.eq(node:app(app, "/kv").text, "prod")
 		spec.eq(node:app(q, "/kv").text, "dev")
+		spec.eq(node:app(app, "/cache").text, "prod", "the same cache key holds each copy's own value")
+		spec.eq(node:app(q, "/cache").text, "dev")
 		local rows = function(a)
 			return node:post(`/api/apps/{a}/sql`, { sql = "select v from t" }).data.rows
 		end
@@ -239,6 +248,7 @@ return function(spec)
 		end, nil, 10) ~= nil)
 		spec.eq(node:app(app).text, "prod")
 		spec.eq(node:app(app, "/kv").text, "prod")
+		spec.eq(node:app(app, "/cache").text, "prod", "deleting the dev copy leaves the default copy's cache")
 		spec.eq(rows(app), { { v = "prod" } })
 		local role = "nc_app_" .. string.gsub(app, "%-", "_")
 		local left = psql(node, `select count(*) from pg_roles where rolname = '{role}'`)
