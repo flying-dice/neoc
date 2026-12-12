@@ -24,7 +24,7 @@ pub async fn deploy(
 ) -> anyhow::Result<()> {
     let deployed = client.deploy(dir, label, grant, app).await?;
     println!("{} {} is live as {}", paint("32", "✓"), deployed.app, deployed.revision);
-    println!("  {}", live_url(client, url, &deployed.app).await);
+    print_live_url(client, url, &deployed.app).await;
     if !deployed.pending.is_empty() {
         offer_grants(client, &deployed.app, &deployed.pending).await?;
     }
@@ -46,7 +46,7 @@ pub async fn deploy_ntar(
     let app = client.app(&app).map_err(|e| anyhow::anyhow!("{e}: pass --app"))?;
     let deployed = client.deploy_ntar(&app, bytes, label, grant, modules).await?;
     println!("{} {} is live as {}", paint("32", "✓"), deployed.app, deployed.revision);
-    println!("  {}", live_url(client, url, &deployed.app).await);
+    print_live_url(client, url, &deployed.app).await;
     if !deployed.pending.is_empty() {
         println!(
             "{} {} declares modules that aren't granted: {}",
@@ -190,27 +190,38 @@ pub async fn secret(action: SecretAction) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Where `app` (qualified) answers once deployed: on its namespace's own listener when the node has one (its public
-/// URL, or plain HTTP at the node's host and the listener's port, by the bare name), so the app's own absolute links stay
-/// in its namespace; otherwise `/apps/<app>/` on the node at `url`.
-async fn live_url(client: &Client, url: &str, app: &str) -> String {
+/// Print where `app` (qualified) answers once deployed: on its namespace's own listener when the node has one (its
+/// public URL, or plain HTTP at the node's host and the listener's port, by the bare name), so the app's own absolute
+/// links stay in its namespace; otherwise `/apps/<app>/` on the node at `url`. When the node can't say which listeners
+/// it has, no URL is printed: the main listener's could send the app's links to another namespace.
+async fn print_live_url(client: &Client, url: &str, app: &str) {
     let base = url.trim_end_matches('/');
     let (namespace, name) = (neocloud_domain::app::namespace_of(app), neocloud_domain::app::bare(app));
-    if !namespace.is_empty()
-        && let Ok(platform) = client.send("GET", "/api/platform", None).await
-    {
-        let listener = &platform["namespaces"][namespace];
-        if let Some(public) = listener["url"].as_str() {
-            return format!("{public}/apps/{name}/");
-        }
-        if let Some(port) = listener["port"].as_u64().and_then(|port| u16::try_from(port).ok())
-            && let Ok(mut node) = reqwest::Url::parse(base)
-            && node.set_scheme("http").is_ok()
-            && node.set_port(Some(port)).is_ok()
-        {
-            node.set_path(&format!("/apps/{name}/"));
-            return node.to_string();
-        }
+    if namespace.is_empty() {
+        println!("  {base}/apps/{app}/");
+        return;
     }
-    format!("{base}/apps/{app}/")
+    let platform = match client.send("GET", "/api/platform", None).await {
+        Ok(platform) => platform,
+        Err(error) => {
+            println!(
+                "{} the node didn't say where the {namespace} namespace is served ({error}): open the app on that namespace's listener",
+                paint("33", "!")
+            );
+            return;
+        }
+    };
+    let listener = &platform["namespaces"][namespace];
+    if let Some(public) = listener["url"].as_str() {
+        println!("  {public}/apps/{name}/");
+    } else if let Some(port) = listener["port"].as_u64().and_then(|port| u16::try_from(port).ok())
+        && let Ok(mut node) = reqwest::Url::parse(base)
+        && node.set_scheme("http").is_ok()
+        && node.set_port(Some(port)).is_ok()
+    {
+        node.set_path(&format!("/apps/{name}/"));
+        println!("  {node}");
+    } else {
+        println!("  {base}/apps/{app}/");
+    }
 }
