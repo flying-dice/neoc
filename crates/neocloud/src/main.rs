@@ -158,8 +158,12 @@ async fn run_node(
     // the namespaces' listeners are bound first, so a deploy's preview names the port each one got
     let namespaces = bind_namespaces(&cfg.namespace_listen).await?;
     let mut settings = cfg.settings;
-    for (namespace, bound) in &namespaces {
-        settings.namespace_listen.insert(namespace.clone(), bound.local_addr()?.port());
+    for ((namespace, bound), config::NamespaceListen { url, .. }) in
+        namespaces.iter().zip(&cfg.namespace_listen)
+    {
+        let listener =
+            neocloud_runtime::NamespaceListener { port: bound.local_addr()?.port(), url: url.clone() };
+        settings.namespace_listen.insert(namespace.clone(), listener);
     }
     let node_runtime = Arc::new(Runtime::new(settings, store, platform));
     workers::spawn_all(&node_runtime);
@@ -204,7 +208,7 @@ async fn bind_namespaces(
     listeners: &[config::NamespaceListen],
 ) -> anyhow::Result<Vec<(String, tokio::net::TcpListener)>> {
     let mut bound: Vec<(String, tokio::net::TcpListener)> = Vec::new();
-    for config::NamespaceListen { namespace, listen } in listeners {
+    for config::NamespaceListen { namespace, listen, .. } in listeners {
         anyhow::ensure!(
             bound.iter().all(|(other, _)| other != namespace),
             "the namespace {namespace} is given two listeners"

@@ -17,4 +17,4 @@ pub use deploy::{
 };
 pub use ntar::{NtarDeploy, admit_ntar, deploy_ntar, native_refusal};
 pub use runtime::{Loaded, Runtime, short};
-pub use settings::Settings;
+pub use settings::{NamespaceListener, Settings};

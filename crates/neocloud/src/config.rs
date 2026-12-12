@@ -76,9 +76,11 @@ pub struct NodeArgs {
 pub struct NamespaceListen {
     pub namespace: String,
     pub listen: String,
+    /// Where people reach the listener, when it isn't where it is bound (a proxy, a host name of its own).
+    pub url: Option<String>,
 }
 
-/// `<namespace>=<address>`; an empty value is unset, as for every setting.
+/// `<namespace>=<address>[=<public URL>]`; an empty value is unset, as for every setting.
 fn namespace_listen(text: &str) -> Result<Option<NamespaceListen>, String> {
     if text.trim().is_empty() {
         return Ok(None);
@@ -92,10 +94,24 @@ fn namespace_listen(text: &str) -> Result<Option<NamespaceListen>, String> {
             "`{namespace}` isn't a namespace: 1-16 lowercase letters and digits, starting with a letter"
         ));
     }
+    let (listen, url) = match listen.split_once('=') {
+        Some((listen, url)) => (listen, Some(url.trim().trim_end_matches('/'))),
+        None => (listen, None),
+    };
     if listen.trim().is_empty() {
         return Err(format!("`{text}`: give the address the namespace listens on"));
     }
-    Ok(Some(NamespaceListen { namespace: namespace.to_owned(), listen: listen.trim().to_owned() }))
+    let web = |url: &str| {
+        (url.starts_with("http://") || url.starts_with("https://")) && !url.contains(char::is_whitespace)
+    };
+    if url.is_some_and(|url| !web(url)) {
+        return Err(format!("`{text}`: a public URL starts with http:// or https://"));
+    }
+    Ok(Some(NamespaceListen {
+        namespace: namespace.to_owned(),
+        listen: listen.trim().to_owned(),
+        url: url.map(str::to_owned),
+    }))
 }
 
 /// What a node runs with: the runtime's [`Settings`], the API's and the catalog's, and the choices only the binary
@@ -243,10 +259,25 @@ mod tests {
         let parsed = |text| namespace_listen(text);
         assert_eq!(
             parsed(" dev=127.0.0.1:8081 "),
-            Ok(Some(NamespaceListen { namespace: "dev".into(), listen: "127.0.0.1:8081".into() }))
+            Ok(Some(NamespaceListen { namespace: "dev".into(), listen: "127.0.0.1:8081".into(), url: None }))
+        );
+        assert_eq!(
+            parsed("dev=0.0.0.0:8081=https://dev.example.test/"),
+            Ok(Some(NamespaceListen {
+                namespace: "dev".into(),
+                listen: "0.0.0.0:8081".into(),
+                url: Some("https://dev.example.test".into())
+            }))
         );
         assert_eq!(parsed(""), Ok(None));
-        for bad in ["dev", "Dev=127.0.0.1:1", "2dev=127.0.0.1:1", "dev=", "dev~x=127.0.0.1:1"] {
+        for bad in [
+            "dev",
+            "Dev=127.0.0.1:1",
+            "2dev=127.0.0.1:1",
+            "dev=",
+            "dev~x=127.0.0.1:1",
+            "dev=127.0.0.1:1=dev.example",
+        ] {
             assert!(parsed(bad).is_err(), "{bad}");
         }
         let cli = crate::cli::Cli::try_parse_from([

@@ -58,7 +58,7 @@ impl Built {
         }
     }
 
-    /// The answer the dashboard and MCP get; a stored revision's preview is where `settings` says it is reached.
+    /// The answer the dashboard and MCP get, with a stored revision's preview.
     pub(super) fn answer(&self, settings: &neocloud_runtime::Settings, app: &str, tag: &str) -> Value {
         match self {
             Self::Reused { revision, .. } => {
@@ -66,13 +66,24 @@ impl Built {
             }
             Self::Stored { revision, live, version, label, skipped, .. } => json!({
                 "app": app, "tag": tag, "revision": revision, "live": live, "version": version,
-                "label": label, "preview": settings.preview(app, revision), "skipped": skipped,
+                "label": label, "preview": release_preview(settings, app, revision), "skipped": skipped,
             }),
             Self::Held { revision, extra, manifest, version } => json!({
                 "app": app, "tag": tag, "revision": revision, "live": false, "needs_approval": true,
                 "extra": extra, "manifest": manifest, "version": version,
             }),
         }
+    }
+}
+
+/// Where a catalog release's revision is opened: the path on the node that answered, `/apps/<app>@<revision>/`, for an
+/// app in the default namespace (which works behind any proxy); a namespaced app's is where `settings` says, on its
+/// namespace's listener when there is one.
+fn release_preview(settings: &neocloud_runtime::Settings, app: &str, revision: &str) -> String {
+    if neocloud_domain::app::namespace_of(app).is_empty() {
+        format!("/apps/{app}@{revision}/")
+    } else {
+        settings.preview(app, revision)
     }
 }
 
