@@ -442,7 +442,8 @@ impl Vm {
         };
         let (lua, life) = sandboxed_engine(&package, platform.vm_memory_bytes, &deadline)?;
         crate::ntar::install_require(&lua, resources.carried.is_some())?;
-        explain_ungranted(&lua, app, &allowed)?;
+        // the refusal is shown to the app, which never sees its namespace (decision 043)
+        explain_ungranted(&lua, neocloud_domain::app::bare(app), &allowed)?;
         crate::ntar::route_paths(&lua, sealed)?;
         let log = {
             let (logs, app, revision, node) =
