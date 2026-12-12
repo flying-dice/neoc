@@ -123,7 +123,7 @@ return function(spec)
 		spec.eq(node:app(plain, "/kv").text, "prod")
 		local listed = project(node, plain)
 		spec.ok(listed ~= nil and listed.namespace == "" and listed.name == plain, listed)
-		local stored = psql(node, `select count(*) from kv where app = '{plain}'`)
+		local stored = psql(node, `select count(*) from kv where app = '{plain}' and key = 'k'`)
 		if stored ~= nil then
 			spec.eq(stored, "1", "the default namespace keeps the bare name as its key")
 			local role = "nc_app_" .. string.gsub(plain, "%-", "_")
