@@ -40,3 +40,8 @@ export function glanceOf(bundle: Bundle | undefined, project: Project | undefine
     crons: bundle?.crons ?? [],
   };
 }
+
+/** The projects as `/api/projects` lists them, each with its qualified `app` and `namespace`: a node from before
+ * namespaces (in a rolling upgrade, say) sends neither, and its apps are the default namespace's, named by `name`. */
+export const projectRows = (projects: Project[] | undefined): Project[] | undefined =>
+  projects?.map((p) => ({ ...p, app: p.app ?? p.name, namespace: p.namespace ?? "" }));

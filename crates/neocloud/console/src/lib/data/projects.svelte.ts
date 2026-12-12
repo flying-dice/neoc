@@ -2,6 +2,7 @@ import { api, apiPath } from "./client";
 import { nodeView } from "./nodes";
 import { poll } from "./poll.svelte";
 import { navigate } from "./route.svelte";
+import { projectRows } from "./bundle";
 import { projectView, sourceKindView } from "./sources";
 import { useTask } from "./task.svelte";
 import { projectHref } from "$lib/links";
@@ -22,8 +23,8 @@ export function projectsData() {
   const state = $state({ query: "" });
   const nodes = $derived(cluster.data?.nodes.map(nodeView));
   const shown = $derived(
-    projects.data?.projects
-      .filter((p) => p.app.includes(state.query.trim().toLowerCase()))
+    projectRows(projects.data?.projects)
+      ?.filter((p) => p.app.includes(state.query.trim().toLowerCase()))
       .map(projectView),
   );
 
