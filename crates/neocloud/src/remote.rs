@@ -14,8 +14,15 @@ use std::{
     time::Duration,
 };
 
-pub async fn deploy(client: &Client, url: &str, dir: &Path, label: &str, grant: Grant) -> anyhow::Result<()> {
-    let deployed = client.deploy(dir, label, grant).await?;
+pub async fn deploy(
+    client: &Client,
+    url: &str,
+    dir: &Path,
+    label: &str,
+    grant: Grant,
+    app: Option<&str>,
+) -> anyhow::Result<()> {
+    let deployed = client.deploy(dir, label, grant, app).await?;
     println!("{} {} is live as {}", paint("32", "✓"), deployed.app, deployed.revision);
     println!("  {}/apps/{}/", url.trim_end_matches('/'), deployed.app);
     if !deployed.pending.is_empty() {

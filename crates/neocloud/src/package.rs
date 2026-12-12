@@ -8,8 +8,9 @@ use serde_json::{Map, Value};
 use std::path::Path;
 
 /// An app as a deployment body: a directory, a `.zip`, a `.tar.gz` or a bundle file, read by `neoc-package` as the node
-/// reads them. Its Luau modules and `public/` files, plus the manifest's settings.
-pub fn read_app(path: &Path) -> anyhow::Result<(String, Map<String, Value>)> {
+/// reads them. Its Luau modules and `public/` files, plus the manifest's settings, and the name the app gives itself;
+/// that name is checked only when `named` (the caller names no app of its own).
+pub fn read_app(path: &Path, named: bool) -> anyhow::Result<(String, Map<String, Value>)> {
     let package =
         Package::open(path, &wanted).map_err(|error| anyhow::anyhow!("{}: {error}", path.display()))?;
     let app =
@@ -21,7 +22,7 @@ pub fn read_app(path: &Path) -> anyhow::Result<(String, Map<String, Value>)> {
         Some(name) => name,
         None => default_name(path)?,
     };
-    if !valid_app(&name) {
+    if named && !valid_app(&name) {
         bail!(
             "`{name}` can't be an app name: set \"app\" in neocloud.json (lowercase letters, digits, inner hyphens)"
         );

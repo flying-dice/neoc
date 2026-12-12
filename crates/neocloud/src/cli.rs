@@ -54,7 +54,8 @@ pub enum Command {
         /// The app: a directory, a .zip, a .tar.gz, a bundle file (`neoc bundle`) or a sealed `<name>-<version>-<target>.app.ntar`
         /// (`.gz` or not) [default: the current directory]
         dir: Option<PathBuf>,
-        /// For an .app.ntar: the app's name on the node (default: the name in the archive's label)
+        /// The app to deploy to, `<namespace>~<app>` for one in a namespace (default: the manifest's `app`, the folder's
+        /// or file's name, or for an .app.ntar the name in its label)
         #[arg(long)]
         app: Option<String>,
         /// For an .app.ntar: grant these as well, naming a module the node offers or a native library the archive
@@ -222,6 +223,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
                 &dir.unwrap_or_else(|| PathBuf::from(".")),
                 &label,
                 grant,
+                app.as_deref(),
             )
             .await
         }

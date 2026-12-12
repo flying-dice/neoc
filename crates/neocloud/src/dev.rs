@@ -76,7 +76,7 @@ async fn boot_node(cfg: Config) -> anyhow::Result<(String, JoinHandle<anyhow::Re
 async fn deploy_all(client: &Client, base: &str, dirs: &[PathBuf]) -> Names {
     let mut names = Names::new();
     for dir in dirs {
-        match client.deploy(dir, "dev", Grant::Declared("dev")).await {
+        match client.deploy(dir, "dev", Grant::Declared("dev"), None).await {
             Ok(deployed) => {
                 println!(
                     "  {}  {base}/apps/{}/  {}",
@@ -128,7 +128,7 @@ fn watch_and_redeploy(client: &Client, dirs: Vec<PathBuf>, names: Names) -> anyh
             }
             for dir in dirs.iter().filter(|dir| touched.iter().any(|p| is_app_file(dir, p))) {
                 let name = names.get(dir).cloned().unwrap_or_else(|| dir.display().to_string());
-                match client.deploy(dir, "dev", Grant::Declared("dev")).await {
+                match client.deploy(dir, "dev", Grant::Declared("dev"), None).await {
                     Ok(deployed) => {
                         println!(
                             "{} {} redeployed  {}",

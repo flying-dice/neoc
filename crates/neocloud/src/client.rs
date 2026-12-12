@@ -108,10 +108,18 @@ impl Client {
         Ok(value)
     }
 
-    /// Package the app (a directory, a `.zip`, a `.tar.gz` or a bundle file) and deploy it, making it live.
-    pub async fn deploy(&self, dir: &Path, label: &str, grant: Grant) -> anyhow::Result<Deployed> {
-        let (app, mut body) = package::read_app(dir)?;
-        let app = self.app(&app)?;
+    /// Package the app (a directory, a `.zip`, a `.tar.gz` or a bundle file) and deploy it, making it live: to `app`
+    /// (bare or qualified) when given, otherwise to the name its manifest or path gives, either way in this client's
+    /// namespace.
+    pub async fn deploy(
+        &self,
+        dir: &Path,
+        label: &str,
+        grant: Grant,
+        app: Option<&str>,
+    ) -> anyhow::Result<Deployed> {
+        let (own_name, mut body) = package::read_app(dir, app.is_none())?;
+        let app = self.app(app.unwrap_or(&own_name))?;
         body.insert("label".to_owned(), json!(label));
         if let Grant::Declared(by) = grant {
             body.insert("grant_declared".to_owned(), json!(true));
