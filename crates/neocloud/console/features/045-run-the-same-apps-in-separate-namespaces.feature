@@ -10,7 +10,7 @@ Feature: Run the same apps in separate namespaces
   Background:
     * def stamp = '' + java.lang.System.nanoTime()
     * def app = 'twin' + stamp
-    * def namespace = 'ns' + stamp.substring(stamp.length() - 10)
+    * def namespace = 'ns' + stamp.substring(stamp.length - 10)
     * def qualified = namespace + '~' + app
     * def prod = 'require("neocloud:http").on_request(function() return "prod copy" end)\n'
     * def dev = 'require("neocloud:http").on_request(function() return "dev copy" end)\n'
@@ -25,7 +25,7 @@ Feature: Run the same apps in separate namespaces
     * match text(t('project-card-' + qualified + '-open')) == app
     * match text(t('project-card-' + qualified + '-namespace')) == namespace
     * waitFor(t('project-card-' + app))
-    * match exists(t('project-card-' + app + '-namespace')) == false
+    * waitUntil("document.querySelector('[data-testid=project-card-" + app + "-namespace]') == null")
 
   @ac-8
   Scenario: I open a namespaced app's pages by its qualified name
@@ -33,7 +33,7 @@ Feature: Run the same apps in separate namespaces
     * input(t('projects-search'), app)
     * waitFor(t('project-card-' + qualified + '-open')).click()
     * waitFor(t('overview-page'))
-    * match driver.url contains '#/p/' + qualified
+    * waitUntil("location.hash == '#/p/" + qualified + "'")
     * clear(t('try-it-path'))
     * input(t('try-it-path'), '/')
     * click(t('try-it-send'))
