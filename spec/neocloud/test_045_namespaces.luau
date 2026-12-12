@@ -1,0 +1,319 @@
+--!nocheck
+-- Story 045: Run the same apps in separate namespaces (decision 043). The console's criterion (8) is covered by the
+-- console's stories and its Projects page test (spec/neocloud/ui).
+
+local helpers = require("./helpers")
+
+local STORY = { "neocloud", "045" }
+local routed, obj, psql = helpers.routed, helpers.obj, helpers.psql
+local HTTP = helpers.HTTP
+
+--- A namespace no other test uses: `n` and the random part of a unique name (lowercase hex digits and a counter).
+local function namespace(): string
+	return "n" .. (string.gsub(string.sub(helpers.Node.unique(nil, "n"), 3), "%-", ""))
+end
+
+local function qualified(ns: string, app: string): string
+	return `{ns}~{app}`
+end
+
+-- An app with its own KV, SQL and secret, seeded with VALUE so two copies can be told apart.
+local DATA_APP = routed(
+	[[
+  if req.path == "/" then return "VALUE" end
+  if req.path == "/seed" then
+    kv.put("k", "VALUE")
+    sql.exec("CREATE TABLE IF NOT EXISTS t (v text)")
+    sql.exec("INSERT INTO t VALUES ($1)", { "VALUE" })
+    return "seeded"
+  end
+  if req.path == "/kv" then return kv.get("k") or "none" end
+  if req.path == "/secret" then return env.secret("S") or "none" end]],
+	[[
+local kv = require("neocloud:kv")
+local sql = require("neocloud:sql")
+local env = require("neocloud:env")]]
+)
+local DATA_APIS = { "neocloud:http", "neocloud:kv", "neocloud:sql", "neocloud:env" }
+
+local function deployData(spec, node, app: string, value: string)
+	local r = node:deploy(app, { ["main.luau"] = spec.replace(DATA_APP, "VALUE", value) }, { apis = DATA_APIS })
+	spec.eq(r.status, 201, r)
+	spec.eq(node:app(app, "/seed").text, "seeded", app)
+end
+
+local function project(node, app: string): any
+	for _, p in node:get("/api/projects").data.projects do
+		if p.app == app then
+			return p
+		end
+	end
+	return nil
+end
+
+-- A provider sharing two KV namespaces: `registry` with every app of its namespace, `catalog` with CONSUMER only.
+local OWNER = routed(
+	[[
+  if req.path == "/seed" then
+    registry:put("who", "VALUE")
+    catalog:put("who", "VALUE")
+    return "seeded"
+  end]],
+	[[
+local registry = require("kv://OWNER/registry")
+local catalog = require("kv://OWNER/catalog")]]
+)
+
+local CONSUMER = routed([[
+  local ok, result = pcall(function()
+    if req.path == "/registry" then return require("kv://OWNER/registry"):get("who") end
+    if req.path == "/catalog" then return require("kv://OWNER/catalog"):get("who") end
+    if req.path == "/named" then return require("kv://OWNER/registry").uri end
+  end)
+  return if ok then result else http.response(403, { error = tostring(result) })]])
+
+local function deployOwner(spec, node, app: string, owner: string, consumer: string, value: string)
+	local r = node:deploy(app, { ["main.luau"] = spec.replace(spec.replace(OWNER, "OWNER", owner), "VALUE", value) }, {
+		apis = { "neocloud:http", "neocloud:kv" },
+		resources = { kv = { registry = { share = "*" }, catalog = { share = { consumer } } } },
+		resource_allowlist = { `kv://{owner}/*` },
+	})
+	spec.eq(r.status, 201, r)
+	spec.eq(node:app(app, "/seed").text, "seeded", app)
+end
+
+-- exact URIs, not a pattern: an exact reference holds the owner's deletion back
+local function deployConsumer(spec, node, app: string, owner: string)
+	local r = node:deploy(app, { ["main.luau"] = spec.replace(CONSUMER, "OWNER", owner) }, {
+		resource_allowlist = { `kv://{owner}/registry`, `kv://{owner}/catalog` },
+	})
+	spec.eq(r.status, 201, r)
+end
+
+return function(spec)
+	spec.test("a namespace is lowercase letters and digits and default apps keep their names", { story = STORY, ac = 1 }, function(t)
+		-- A namespace is named by 1-16 lowercase letters and digits, starting with a letter. Apps that are not in a namespace
+		-- are in the default namespace, and they keep their names, routes and data exactly as before.
+		local node = t.node()
+		local app = node:unique("ns-name")
+		for _, bad in { "Dev", "1dev", "abcdefghijklmnopq", "de-v", "" } do
+			local r = node:deploy(`{bad}~{app}`)
+			spec.ok(r.status == 400 and spec.contains(r.error, "namespace"), `{bad}: {spec.show(r)}`)
+		end
+		spec.eq(node:deploy(`abcdefghijklmnop~{app}`).status, 201, "16 characters")
+		spec.eq(node:deploy(`a~{app}`).status, 201, "one letter")
+
+		local plain = node:unique("plain")
+		deployData(spec, node, plain, "prod")
+		spec.eq(node:app(plain).text, "prod")
+		spec.eq(node:app(plain, "/kv").text, "prod")
+		local listed = project(node, plain)
+		spec.ok(listed ~= nil and listed.namespace == "" and listed.name == plain, listed)
+		local stored = psql(node, `select count(*) from kv where app = '{plain}'`)
+		if stored ~= nil then
+			spec.eq(stored, "1", "the default namespace keeps the bare name as its key")
+			local role = "nc_app_" .. string.gsub(plain, "%-", "_")
+			spec.eq(psql(node, `select count(*) from pg_roles where rolname = '{role}'`), "1")
+		end
+	end)
+
+	spec.test("the control api mcp and command line take a qualified name", { story = STORY, ac = 2 }, function(t)
+		-- The control API, MCP and the command line accept a qualified name wherever they take an app; the command line also
+		-- takes --namespace (NEOCLOUD_NAMESPACE). /api/projects lists the apps of every namespace with `namespace` and `name`.
+		local node = t.node()
+		local ns, app = namespace(), node:unique("edges")
+		local q = qualified(ns, app)
+		spec.eq(node:deploy(q, nil, { apis = HTTP }).status, 201)
+		spec.eq(node:get(`/api/apps/{q}/grants`).data.granted, { "neocloud:http" })
+		spec.eq(#node:get(`/api/apps/{q}/deployments`).data.revisions, 1)
+		spec.eq(#node:mcp("list_revisions", { app = q }).revisions, 1)
+		local listed = project(node, q)
+		spec.ok(listed ~= nil and listed.namespace == ns and listed.name == app, listed)
+
+		local set = node:cli({ "secret", "set", app, "S", "from-flag", "--namespace", ns })
+		spec.ok(set.returncode == 0 and spec.contains(set.stdout, q), spec.show(set))
+		spec.eq(node:get(`/api/apps/{q}/secrets`).data.secrets, { "S" })
+		local viaEnv = node:cli({ "secret", "set", app, "T", "from-env" }, { env = { NEOCLOUD_NAMESPACE = ns } })
+		spec.eq(viaEnv.returncode, 0, viaEnv)
+		spec.eq(node:get(`/api/apps/{q}/secrets`).data.secrets, { "S", "T" })
+		spec.eq(node:get(`/api/apps/{app}/secrets`).data.secrets, {}, "the bare name is another app")
+		local qualifiedArg = node:cli({ "secret", "list", q })
+		spec.ok(qualifiedArg.returncode == 0 and spec.contains(qualifiedArg.stdout, "T"), qualifiedArg)
+		local clash = node:cli({ "secret", "list", `other~{app}`, "--namespace", ns })
+		spec.ok(clash.returncode ~= 0 and spec.contains(clash.stderr, "namespace"), clash)
+
+		local apps = node:cli({ "apps", "--namespace", ns })
+		spec.ok(apps.returncode == 0 and spec.contains(apps.stdout, q), apps)
+		local rm = node:cli({ "apps", "rm", app, "--namespace", ns })
+		spec.ok(rm.returncode == 0 and spec.contains(rm.stdout, `deleted {q}`), rm)
+		spec.eq(node:get(`/api/apps/{q}/grants`).status, 404)
+	end)
+
+	spec.test("the same app in two namespaces shares nothing", { story = STORY, ac = 3 }, function(t)
+		-- Deploying dev~notes shares nothing with notes: revisions, grants, secrets, KV, SQL... A deploy, rollback, grant
+		-- change or deletion in one namespace leaves every other namespace's apps as they were.
+		local node = t.node()
+		local ns, app = namespace(), node:unique("twin")
+		local q = qualified(ns, app)
+		deployData(spec, node, app, "prod")
+		deployData(spec, node, q, "dev")
+		spec.eq(node:app(app).text, "prod")
+		spec.eq(node:app(q).text, "dev")
+		spec.eq(node:app(app, "/kv").text, "prod")
+		spec.eq(node:app(q, "/kv").text, "dev")
+		local rows = function(a)
+			return node:post(`/api/apps/{a}/sql`, { sql = "select v from t" }).data.rows
+		end
+		spec.eq(rows(app), { { v = "prod" } })
+		spec.eq(rows(q), { { v = "dev" } })
+
+		spec.ok(node:put(`/api/apps/{q}/secrets/S`, { value = "dev-secret" }).status < 300)
+		spec.eq(node:app(q, "/secret").text, "dev-secret")
+		spec.eq(node:app(app, "/secret").text, "none")
+
+		-- a new revision, a rollback and a grant change in the namespace leave the default app alone
+		local prodRevision = node:get("/api/apps").data.apps[app]
+		local first = node:get("/api/apps").data.apps[q]
+		spec.eq(node:deploy(q, { ["main.luau"] = helpers.echo_app("dev two") }, { apis = DATA_APIS }).status, 201)
+		spec.ok(node:wait_app(q, function(r)
+			return r.text == "dev two"
+		end) ~= nil)
+		spec.eq(node:post(`/api/apps/{q}/rollback`, { revision = first }).status, 200)
+		spec.eq(node:delete(`/api/apps/{q}/grants/neocloud:env`).status, 200)
+		spec.eq(node:get("/api/apps").data.apps[app], prodRevision)
+		spec.eq(#node:get(`/api/apps/{app}/deployments`).data.revisions, 1)
+		spec.ok(table.find(node:get(`/api/apps/{app}/grants`).data.granted, "neocloud:env") ~= nil)
+
+		spec.eq(node:delete(`/api/apps/{q}`).status, 200)
+		spec.ok(node:wait_app(q, function(r)
+			return r.status == 404
+		end, nil, 10) ~= nil)
+		spec.eq(node:app(app).text, "prod")
+		spec.eq(node:app(app, "/kv").text, "prod")
+		spec.eq(rows(app), { { v = "prod" } })
+		local role = "nc_app_" .. string.gsub(app, "%-", "_")
+		local left = psql(node, `select count(*) from pg_roles where rolname = '{role}'`)
+		if left ~= nil then
+			spec.eq(left, "1", "the default app keeps its SQL role")
+			spec.eq(psql(node, `select count(*) from pg_roles where rolname = 'nc_app_{ns}~{(string.gsub(app, "%-", "_"))}'`), "0")
+		end
+	end)
+
+	spec.test("an app names other apps within its own namespace", { story = STORY, ac = 4 }, function(t)
+		-- In dev, kv://apps/registry is the registry of dev~apps, a share with agents is a share with dev~agents, and a share
+		-- of "*" reaches every app in dev and no app outside it. The same holds for resource_allowlist patterns.
+		local node = t.node()
+		local ns, other = namespace(), namespace()
+		local owner, consumer = node:unique("owner"), node:unique("agents")
+		deployOwner(spec, node, qualified(ns, owner), owner, consumer, "dev")
+		deployOwner(spec, node, owner, owner, consumer, "prod")
+		for _, c in { qualified(ns, consumer), consumer, qualified(other, consumer) } do
+			deployConsumer(spec, node, c, owner)
+		end
+		local inNs = qualified(ns, consumer)
+		spec.eq(node:app(inNs, "/registry").text, "dev")
+		spec.eq(node:app(inNs, "/catalog").text, "dev")
+		spec.eq(node:app(inNs, "/named").text, `kv://{owner}/registry`, "an app is shown the URI it wrote")
+		spec.eq(node:app(consumer, "/registry").text, "prod")
+		spec.eq(node:app(consumer, "/catalog").text, "prod")
+		local elsewhere = node:app(qualified(other, consumer), "/registry")
+		spec.ok(elsewhere.status == 403 and spec.contains(elsewhere.error, `{owner} isn't deployed`), elsewhere)
+		spec.hasnt(elsewhere.error, "~")
+
+		-- "*" and the share list of an app that exists only in the namespace reach no app outside it
+		local lone = node:unique("lone")
+		deployOwner(spec, node, qualified(ns, lone), lone, consumer, "only-dev")
+		deployConsumer(spec, node, consumer .. "-b", lone)
+		local outside = node:app(consumer .. "-b", "/registry")
+		spec.ok(outside.status == 403 and spec.contains(outside.error, "isn't deployed"), outside)
+		local reader = qualified(ns, consumer .. "-b")
+		deployConsumer(spec, node, reader, lone)
+		spec.eq(node:app(reader, "/registry").text, "only-dev")
+		local notListed = node:app(reader, "/catalog")
+		spec.ok(notListed.status == 403 and spec.contains(notListed.error, "doesn't share"), notListed)
+
+		-- an app can't name another namespace
+		local escape = node:unique("escape")
+		local r = node:deploy(escape, { ["main.luau"] = spec.replace(CONSUMER, "OWNER", `{ns}~{owner}`) }, {
+			resource_allowlist = { `kv://{ns}~{owner}/*` },
+		})
+		spec.eq(r.status, 400, r)
+
+		-- a reference holds a deletion back within its namespace only
+		local held = node:delete(`/api/apps/{qualified(ns, lone)}`)
+		spec.ok(held.status == 409 and spec.contains(held.error, reader), held)
+	end)
+
+	spec.test("a namespace's listener serves its apps by their bare names", { story = STORY, ac = 5 }, function(t)
+		-- --namespace-listen <ns>=<address> (NEOCLOUD_NAMESPACE_LISTEN, comma-separated): /apps/<app>/..., previews and host
+		-- names reach that namespace's apps, so absolute links stay inside it; no console, control API or MCP there. The main
+		-- listener reaches a namespaced app at /apps/<ns>~<app>/.
+		local ns, other = namespace(), namespace()
+		local port, otherPort = helpers.free_port(), helpers.free_port()
+		local n = t.fresh_node("spec-namespaces", {
+			args = { "--app-domain", "spec.test" },
+			env = { NEOCLOUD_NAMESPACE_LISTEN = `{ns}=127.0.0.1:{port},{other}=127.0.0.1:{otherPort}` },
+		})
+		local base, otherBase = `http://127.0.0.1:{port}`, `http://127.0.0.1:{otherPort}`
+		local at = function(url, path, headers)
+			return n:request("GET", path, { base = url, token = false, headers = headers })
+		end
+		local app = n:unique("todos")
+		local q = qualified(ns, app)
+		local site = routed(`  if req.path == "/next" then return "WHO next" end\n  return "WHO <a href='/apps/{app}/next'>next</a>"`)
+		spec.eq(n:deploy(app, { ["main.luau"] = spec.replace(site, "WHO", "prod") }).status, 201)
+		spec.eq(n:deploy(q, { ["main.luau"] = spec.replace(site, "WHO", "dev") }).status, 201)
+
+		local page = at(base, `/apps/{app}/`)
+		spec.ok(page.status == 200 and spec.startswith(page.text, "dev"), page)
+		local link = string.match(page.text, "href='([^']+)'")
+		spec.eq(at(base, link).text, "dev next", "an app's absolute link stays in its namespace")
+		spec.eq(n:app(app, "/next").text, "prod next")
+		spec.eq(n:app(q, "/next").text, "dev next")
+		spec.eq(at(base, "/", { host = `{app}.spec.test` }).text, page.text)
+
+		local revision = n:get("/api/apps").data.apps[q]
+		spec.eq(at(base, `/apps/{app}@{revision}/next`).text, "dev next")
+		spec.eq(at(base, "/next", { host = `{revision}.{app}.spec.test` }).text, "dev next")
+		spec.eq(n:app(`{q}@{revision}`, "/next").text, "dev next")
+
+		for _, path in { "/api/projects", "/api/healthz", "/console/", `/apps/{q}/` } do
+			spec.eq(at(base, path).status, 404, path)
+		end
+		local mcp = n:request("POST", "/mcp", { base = base, token = false, json = { jsonrpc = "2.0", id = 1, method = "tools/list" } })
+		spec.eq(mcp.status, 404, mcp)
+		spec.eq(at(base, "/").status, 404, "no console to redirect to")
+		spec.eq(at(otherBase, `/apps/{app}/`).status, 404, "another namespace has no such app")
+	end)
+
+	spec.test("node app is the bare name and node namespace says which namespace", { story = STORY, ac = 6 }, function(t)
+		-- require("neocloud:node").app() returns the app's unqualified name and .namespace() its namespace ("" by default).
+		local node = t.node()
+		local ns, app = namespace(), node:unique("whoami")
+		local code = 'local node = require("neocloud:node")\nrequire("neocloud:http").on_request(function() return node.app() .. "|" .. node.namespace() end)\n'
+		for _, a in { app, qualified(ns, app) } do
+			spec.eq(node:deploy(a, { ["main.luau"] = code }, { apis = { "neocloud:http", "neocloud:node" } }).status, 201)
+		end
+		spec.eq(node:app(app).text, `{app}|`)
+		spec.eq(node:app(qualified(ns, app)).text, `{app}|{ns}`)
+	end)
+
+	spec.test("a deploy whose sql role postgres would cut is refused before it is stored", { story = STORY, ac = 7 }, function(t)
+		-- A deploy is refused, before anything is stored, when the qualified name would make the app's SQL login role, or a
+		-- role of one of its named databases, longer than Postgres allows (63 bytes).
+		local node = t.node()
+		local long = string.sub(node:unique("long") .. string.rep("x", 48), 1, 48)
+		local q = `abcdefghijklmnop~{long}`
+		local r = node:deploy(q)
+		spec.ok(r.status == 400 and spec.contains(r.error, "63"), r)
+		spec.eq(node:get(`/api/apps/{q}/deployments`).data, { revisions = {} })
+		spec.eq(project(node, q), nil)
+
+		local short = qualified(namespace(), node:unique("db"))
+		local named = node:deploy(short, nil, { resources = { sql = { [string.rep("d", 48)] = obj({}) } } })
+		spec.ok(named.status == 400 and spec.contains(named.error, "63"), named)
+		spec.eq(node:get(`/api/apps/{short}/deployments`).data, { revisions = {} })
+		spec.eq(node:deploy(short, nil, { resources = { sql = { ledger = obj({}) } } }).status, 201)
+		spec.eq(node:deploy(long).status, 201, "the same name fits in the default namespace")
+	end)
+end

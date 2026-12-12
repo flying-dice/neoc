@@ -19,7 +19,7 @@
 --         (`pattern` is a Lua pattern, or a function(message) -> boolean; python used a regex)
 --       node:wait_app(app, predicate, path?, timeout?)    predicate(resp) -> boolean
 --       node:rpc(method, params?, token?)  node:mcp_raw(tool, args?, token?)  node:mcp(tool, args?)   (token: false = none)
---       node:cli(args, kw)  args is a list of strings; kw = { cwd=, input=, token=, timeout= }; returns { code, returncode,
+--       node:cli(args, kw)  args is a list of strings; kw = { cwd=, input=, token=, timeout=, env= }; returns { code, returncode,
 --                           stdout, stderr }; `--url` and `--token` are appended as in Python
 --   * Properties are fields or methods: node.name, node.port, node.url, node.token (api token or nil), node.data_dir,
 --     node.root, node.binary; the log text is `node:log()` [python `node.log`]; `node:database()` returns a table with a
@@ -754,7 +754,7 @@ function Node:cli(args: { string }, kw: any?): any
 		table.insert(cmd, "--token")
 		table.insert(cmd, t)
 	end
-	local r = proc.run(cmd, { cwd = o.cwd, stdin = o.input, env = M.clean_env(), timeout = o.timeout or 120 })
+	local r = proc.run(cmd, { cwd = o.cwd, stdin = o.input, env = M.clean_env(o.env), timeout = o.timeout or 120 })
 	return { code = r.code, returncode = r.code, stdout = r.stdout, stderr = r.stderr }
 end
 
