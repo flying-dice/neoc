@@ -18,6 +18,7 @@ export type ClusterNode = { name: string; heartbeat_age_secs: number; healthy: b
 export type Cluster = { served_by: string; nodes: ClusterNode[] };
 export type Platform = {
   node: string;
+  package_uploads?: boolean;
   adapters: Record<string, string | string[]>;
   modules: { platform: string[]; library: string[]; native: string[] };
   limits: { call_budget_ms: number; vm_memory_mb: number; pool_size: number; idle_evict_secs: number; bundle_bytes: number };
@@ -69,7 +70,7 @@ export type OfferedModule = { module: string; kind: ModuleKind; summary: string 
 /** An app's module grants: what is switched on, what the live revision declares, and the declared ones still off. */
 export type Grants = { granted: string[]; declared: string[]; pending: string[]; offered: OfferedModule[] };
 /** What a console deploy answers: the new revision, and the declared modules still not granted. */
-export type DeployResult = { revision: string; granted?: string[]; pending?: string[] };
+export type DeployResult = { revision: string; granted?: string[]; pending?: string[]; skipped?: string[] };
 /** A module as the Environment page shows it: granted or not, and whether the app asks for it. */
 export type ModuleView = OfferedModule & { on: boolean; requested: boolean };
 export type ModuleGroup = { kind: ModuleKind; title: string; modules: ModuleView[] };

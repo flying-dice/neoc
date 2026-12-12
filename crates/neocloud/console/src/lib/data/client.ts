@@ -1,7 +1,9 @@
 import { auth } from "./auth.svelte";
 import { readStorage, writeStorage } from "./storage";
 
-type Init = { method?: string; json?: unknown };
+type Init = { method?: string } & (
+  { json?: unknown; package?: never } | { json?: never; package: File }
+);
 /** Replaces the network: Storybook installs a fake control API here. */
 export type Transport = (path: string, init: Init) => Promise<unknown>;
 let transport: Transport | null = null;
@@ -69,8 +71,11 @@ export async function api<T = unknown>(path: string, init: Init = {}, expect?: S
   const headers: Record<string, string> = {};
   const saved = token.get();
   if (saved) headers.authorization = `Bearer ${saved}`;
-  let body: string | undefined;
-  if (init.json !== undefined) {
+  let body: BodyInit | undefined;
+  if (init.package) {
+    headers["content-type"] = "application/octet-stream";
+    body = init.package;
+  } else if (init.json !== undefined) {
     headers["content-type"] = "application/json";
     body = JSON.stringify(init.json);
   }

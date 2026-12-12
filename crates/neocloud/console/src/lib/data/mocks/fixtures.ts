@@ -48,6 +48,7 @@ export const cluster: Cluster = {
 };
 
 export const platform: Platform = {
+  package_uploads: true,
   node: "node-a",
   adapters: { cache: "postgres", queue: "kafka", source: "github, gitlab", telemetry: ["webhook"] },
   modules: { platform: ["neocloud:http", "neocloud:kv", "neocloud:cache", "neocloud:sql", "neocloud:queue", "neocloud:cron", "neocloud:env"], library: ["@neoc/json", "@neoc/unicode", "@neoc/http"], native: ["hello_native", "sqlite_ext"] },

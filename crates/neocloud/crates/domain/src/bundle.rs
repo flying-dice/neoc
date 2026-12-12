@@ -371,6 +371,10 @@ impl AppFiles {
                     .to_owned(),
             );
         }
+        // A package declares requirements. Only the deployment request can grant modules.
+        for key in ["grant", "grant_declared", "granted_by"] {
+            settings.remove(key);
+        }
         // a neoc project's `allow` is what an app declares in `apis`; `main` is its `entry`
         if let Some(allow) = settings.remove("allow") {
             settings.entry("apis").or_insert(allow);

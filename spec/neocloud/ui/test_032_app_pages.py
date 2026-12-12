@@ -3,6 +3,8 @@
 The Overview request runner (AC1) and the SQL page (AC4, 022 AC4) are Gherkin features now:
 crates/neocloud/console/features/032-manage-one-app-in-the-console.feature."""
 
+from zipfile import ZipFile
+
 import pytest
 from playwright.sync_api import expect
 
@@ -54,6 +56,42 @@ def test_deployments_lists_revisions_with_preview_and_rollback(ui, node):
     expect(ui.t("revision-row-%s" % slug(a))).to_have_attribute("data-live", "true")
     assert node.get("/api/apps").data["apps"][app] == a
     assert node.wait_app(app, lambda r: r.data == "a")
+
+
+@pytest.mark.story("neocloud", STORY, ac=6)
+def test_upload_package_deploys_the_selected_file(ui, node, tmp_path):
+    app = node.unique("package")
+    first = deploy(node, app, {"main.luau": echo_app("before")})
+    ui.open_app(app, "deployments")
+    upload = ui.t("deployments-package-file")
+    submit = ui.t("deployments-package-submit")
+    expect(submit).to_be_disabled()
+    bad = tmp_path / "broken.zip"
+    # The zip signature is valid; rejection comes from NeoCloud's package parser.
+    with ZipFile(bad, "w") as package:
+        package.writestr("neocloud.json", "{invalid JSON")
+        package.writestr("main.luau", echo_app("must not go live"))
+    upload.set_input_files(bad)
+    submit.click()
+    expect(ui.t("deployments-page-error")).to_be_visible()
+    assert node.get("/api/apps").data["apps"][app] == first
+    archive = tmp_path / "update.zip"
+    with ZipFile(archive, "w") as package:
+        package.writestr("neocloud.json", '{"apis":["neocloud:http","neocloud:env"]}')
+        package.writestr("main.luau", echo_app("from package"))
+        package.writestr("public/skipped.bin", b"\xff")
+    upload.set_input_files(archive)
+    ui.t("deployments-package-label").fill("uploaded archive")
+    submit.click()
+    notice = ui.t("deployments-page-notice")
+    expect(notice).to_contain_text("Live as")
+    expect(notice).to_contain_text("neocloud:env")
+    expect(notice).to_contain_text("public/skipped.bin")
+    assert node.wait_app(app, lambda r: r.data == "from package")
+    revisions = node.get(f"/api/apps/{app}/deployments").data["revisions"]
+    live = next(r for r in revisions if r["active"])
+    assert live["id"] != first and live["label"] == "uploaded archive"
+    expect(ui.t("revision-row-%s" % slug(live["id"]))).to_have_attribute("data-live", "true")
 
 
 @pytest.mark.story("neocloud", STORY, ac=4)
