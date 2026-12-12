@@ -108,8 +108,8 @@ letter. Apps not in a namespace are in the default namespace and keep their name
   leaves the others as they were.
 - **Names an app writes are relative to its namespace.** In `dev`, `kv://apps/registry` is the registry of `dev~apps`,
   a share with `["agents"]` is a share with `dev~agents`, `"*"` is every app in `dev`, and `resource_allowlist`
-  patterns name `dev`'s apps. An app can't reach another namespace. `neocloud:node`'s `app()` is the bare name and
-  `namespace()` the namespace (`""` in the default).
+  patterns name `dev`'s apps. An app can't reach another namespace. An app can't tell which namespace it runs in:
+  `neocloud:node`'s `app()` is the bare name and nothing names the namespace.
 - **Its own listener.** `neocloud serve --namespace-listen dev=127.0.0.1:8081` (repeatable, or
   `NEOCLOUD_NAMESPACE_LISTEN=dev=127.0.0.1:8081,qa=127.0.0.1:8082`) serves `dev`'s apps by their bare names:
   `/apps/<app>/…`, previews at `/apps/<app>@<revision>/…`, and `<app>.<domain>` host names, so the absolute links an app
@@ -256,7 +256,7 @@ A handler returns:
 | `neocloud:queue` | `send(name, body, { delay })` (a delay is 0 to 86,400 s; more is refused), `on_message(name, fn(message))`; `bind(name)`: a bound queue to `send(body, { delay })` to |
 | `neocloud:cron` | `on_schedule(fn(cron, scheduled_time))` for the bundle's `crons` |
 | `neocloud:env` | `get(name)`: variables, then secrets |
-| `neocloud:node` | `name()`, `app()` (the bare name), `namespace()` (`""` in the default namespace), `revision()` |
+| `neocloud:node` | `name()`, `app()` (the bare name, never the namespace), `revision()` |
 
 Each is available only when granted (the manifest's `apis` is the request for that grant). Each is also named `@neocloud/<name>`
 (`require("@neocloud/http")`, `"apis": ["@neocloud/http"]`): the two spellings are one module, so a grant, a declaration

@@ -14,13 +14,15 @@ As an operator, I want to deploy an app into a namespace, so that one node can r
 3. Deploying `dev~notes` creates or updates an app that shares nothing with `notes`. It has its own revisions, grants and grant history, secrets and variables, KV, cache, queues, cron, logs, SQL schema and login role, and catalog source. A deploy, rollback, grant change or deletion in one namespace leaves every other namespace's apps as they were.
 4. An app names other apps relative to its own namespace. In `dev`, `kv://apps/registry` is the `registry` of `dev~apps`, an export or a resource shared with `agents` is shared with `dev~agents`, and a share of `"*"` reaches every app in `dev` and no app outside it. The same holds for `resource_allowlist` patterns. An app cannot reach an app in another namespace.
 5. A node serves a namespace's apps on a listener of their own with `--namespace-listen <namespace>=<address>` (`NEOCLOUD_NAMESPACE_LISTEN`, comma-separated, repeatable). On that listener, `/apps/<app>/…`, `/apps/<app>@<revision>/…` and host names under the app domain reach that namespace's apps, so an app's own absolute links (`/apps/todos/`) stay within its namespace. The listener serves no console, control API or MCP. On the main listener, `/apps/<namespace>~<app>/…` reaches a namespaced app.
-6. `require("neocloud:node").app()` returns the app's unqualified name and `.namespace()` returns its namespace (an empty string in the default namespace).
+6. An app cannot tell which namespace it runs in. `require("neocloud:node").app()` returns its unqualified name, `neocloud:node` offers no namespace, and the same code answers the same in every namespace.
 7. A deploy is refused, before anything is stored, when the qualified name would make the app's SQL login role, or a role of one of its named databases, longer than Postgres allows (63 bytes).
 8. The console shows each app's namespace on the Projects page and opens a namespaced app's pages by its qualified name.
 
 **Status today:** all met. Criteria 1–7 are checked against a node, local and in the Docker image, by `spec/neocloud/test_045_namespaces.luau` (one test per criterion), and by unit tests of `neocloud_domain::app` and `resource` (names, qualifying, shares, SQL roles) and of the command line's `--namespace` and `--namespace-listen`. Criterion 8 is checked in the console by `console/features/045-run-the-same-apps-in-separate-namespaces.feature` (Karate, the Docker image), with a Storybook story for the namespace badge.
 
 ## Notes
+
+Only Postgres's own catalog (`current_user`, `current_schema()`) names an app's qualified role; see decision 043, point 4.
 
 "Namespace" here is the app namespace. A KV namespace, the named KV resource of one app, is unrelated and keeps its name.
 

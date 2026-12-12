@@ -288,16 +288,17 @@ return function(spec)
 		spec.eq(at(otherBase, `/apps/{app}/`).status, 404, "another namespace has no such app")
 	end)
 
-	spec.test("node app is the bare name and node namespace says which namespace", { story = STORY, ac = 6 }, function(t)
-		-- require("neocloud:node").app() returns the app's unqualified name and .namespace() its namespace ("" by default).
+	spec.test("an app cannot tell which namespace it runs in", { story = STORY, ac = 6 }, function(t)
+		-- An app cannot tell which namespace it runs in: neocloud:node's app() is the unqualified name, neocloud:node offers
+		-- no namespace, and the same code answers the same in every namespace.
 		local node = t.node()
 		local ns, app = namespace(), node:unique("whoami")
-		local code = 'local node = require("neocloud:node")\nrequire("neocloud:http").on_request(function() return node.app() .. "|" .. node.namespace() end)\n'
+		local code = 'local node = require("neocloud:node")\nrequire("neocloud:http").on_request(function() return node.app() .. "|" .. type(node.namespace) end)\n'
 		for _, a in { app, qualified(ns, app) } do
 			spec.eq(node:deploy(a, { ["main.luau"] = code }, { apis = { "neocloud:http", "neocloud:node" } }).status, 201)
 		end
-		spec.eq(node:app(app).text, `{app}|`)
-		spec.eq(node:app(qualified(ns, app)).text, `{app}|{ns}`)
+		spec.eq(node:app(app).text, `{app}|nil`)
+		spec.eq(node:app(qualified(ns, app)).text, `{app}|nil`, "the same answer as the default namespace")
 	end)
 
 	spec.test("a deploy whose sql role postgres would cut is refused before it is stored", { story = STORY, ac = 7 }, function(t)

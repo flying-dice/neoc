@@ -13,7 +13,7 @@ curl -X POST http://127.0.0.1:8080/api/apps/dev~notes/deployments -H 'content-ty
 
 `dev~notes` shares nothing with `notes`: its revisions, grants, secrets, variables, KV, cache, queues, cron, logs, SQL schema and catalog source are its own. Deleting or rolling back `dev~notes` leaves `notes` as it was. The console's Projects page shows each app's namespace.
 
-**Write the same code for every namespace.** The app names an app writes are relative to its own namespace. In `dev`, `require("kv://apps/registry")` reaches the registry of `dev~apps`, a `share` of `["agents"]` reaches `dev~agents`, and `"*"` reaches every app in `dev` and nothing outside it. `resource_allowlist` patterns work the same way. An app cannot reach another namespace. `require("neocloud:node").app()` returns the bare name, and `.namespace()` returns `"dev"` (an empty string in the default namespace).
+**Write the same code for every namespace.** The app names an app writes are relative to its own namespace. In `dev`, `require("kv://apps/registry")` reaches the registry of `dev~apps`, a `share` of `["agents"]` reaches `dev~agents`, and `"*"` reaches every app in `dev` and nothing outside it. `resource_allowlist` patterns work the same way. An app cannot reach another namespace. `require("neocloud:node").app()` returns the bare name, and no module tells an app its namespace: the same code behaves the same in every one.
 
 **Give the namespace its own address.** An app's absolute links, such as `/apps/todos/`, would leave the namespace on the main listener. Serve the namespace on a listener of its own instead:
 
