@@ -80,6 +80,25 @@ pub struct NamespaceListen {
     pub url: Option<String>,
 }
 
+/// A listener's public URL, the base its apps' paths are added to: `http` or `https`, a host, and no user, query or
+/// fragment (a path such as `/dev` is kept).
+fn public_url(url: &str) -> Result<(), String> {
+    let parsed = reqwest::Url::parse(url).map_err(|e| format!("the public URL isn't a URL: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none_or(str::is_empty) {
+        return Err("a public URL is http:// or https:// and a host".to_owned());
+    }
+    if parsed.query().is_some()
+        || parsed.fragment().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(
+            "a public URL has no user, query or fragment: it is the base of the apps' paths".to_owned()
+        );
+    }
+    Ok(())
+}
+
 /// `<namespace>=<address>[=<public URL>]`; an empty value is unset, as for every setting.
 fn namespace_listen(text: &str) -> Result<Option<NamespaceListen>, String> {
     if text.trim().is_empty() {
@@ -101,11 +120,8 @@ fn namespace_listen(text: &str) -> Result<Option<NamespaceListen>, String> {
     if listen.trim().is_empty() {
         return Err(format!("`{text}`: give the address the namespace listens on"));
     }
-    let web = |url: &str| {
-        (url.starts_with("http://") || url.starts_with("https://")) && !url.contains(char::is_whitespace)
-    };
-    if url.is_some_and(|url| !web(url)) {
-        return Err(format!("`{text}`: a public URL starts with http:// or https://"));
+    if let Some(url) = url {
+        public_url(url).map_err(|reason| format!("`{text}`: {reason}"))?;
     }
     Ok(Some(NamespaceListen {
         namespace: namespace.to_owned(),
@@ -277,6 +293,10 @@ mod tests {
             "dev=",
             "dev~x=127.0.0.1:1",
             "dev=127.0.0.1:1=dev.example",
+            "dev=127.0.0.1:1=https://dev.example/#/",
+            "dev=127.0.0.1:1=https://dev.example/?x=1",
+            "dev=127.0.0.1:1=ftp://dev.example",
+            "dev=127.0.0.1:1=https://",
         ] {
             assert!(parsed(bad).is_err(), "{bad}");
         }
