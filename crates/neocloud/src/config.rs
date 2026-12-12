@@ -311,9 +311,14 @@ mod tests {
         ] {
             assert!(parsed(bad).is_err(), "{bad}");
         }
+        // a scratch data dir: no test touches a real node's state (its cluster key)
+        let scratch = std::env::temp_dir().join(format!("neocloud-listen-test-{}", std::process::id()));
+        let data_dir = scratch.to_string_lossy().into_owned();
         let cli = crate::cli::Cli::try_parse_from([
             "neocloud",
             "serve",
+            "--data-dir",
+            &data_dir,
             "--namespace-listen",
             "dev=127.0.0.1:8081",
             "--namespace-listen",
@@ -326,11 +331,19 @@ mod tests {
         assert_eq!(names, ["dev", "qa", "staging"]);
         // refused, and the refusal never repeats the setting, which may hold a credential
         let secret = "dev=127.0.0.1:1=https://user:hunter2@dev.example.test/?token=hunter2";
-        let cli = crate::cli::Cli::try_parse_from(["neocloud", "serve", "--namespace-listen", secret])
-            .expect("parsed");
+        let cli = crate::cli::Cli::try_parse_from([
+            "neocloud",
+            "serve",
+            "--data-dir",
+            &data_dir,
+            "--namespace-listen",
+            secret,
+        ])
+        .expect("parsed");
         let crate::cli::Command::Serve(args) = cli.command else { panic!("serve") };
         let refused = Config::from_args(args).expect_err("refused").to_string();
         assert!(refused.contains("entry 1") && !refused.contains("hunter2"), "{refused}");
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 
     #[test]

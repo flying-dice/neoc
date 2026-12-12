@@ -202,7 +202,9 @@ pub async fn secret(action: SecretAction) -> anyhow::Result<()> {
 /// links stay in its namespace; otherwise `/apps/<app>/` on the node at `url`. When the node can't say which listeners
 /// it has, no URL is printed: the main listener's could send the app's links to another namespace.
 async fn print_live_url(client: &Client, url: &str, app: &str) {
-    let base = url.trim_end_matches('/');
+    // printed, so never with the control API's credentials
+    let shown = without_credentials(url);
+    let base = shown.trim_end_matches('/');
     let (namespace, name) = (neocloud_domain::app::namespace_of(app), neocloud_domain::app::bare(app));
     if namespace.is_empty() {
         println!("  {base}/apps/{app}/");
@@ -239,5 +241,28 @@ async fn print_live_url(client: &Client, url: &str, app: &str) {
         println!("  {node}");
     } else {
         println!("  {base}/apps/{app}/");
+    }
+}
+
+/// `url` with any user and password taken out, for printing.
+fn without_credentials(url: &str) -> String {
+    match reqwest::Url::parse(url) {
+        Ok(mut parsed) if !parsed.username().is_empty() || parsed.password().is_some() => {
+            let _ = parsed.set_username("");
+            let _ = parsed.set_password(None);
+            parsed.to_string()
+        }
+        _ => url.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_credentials;
+
+    #[test]
+    fn a_printed_url_never_carries_credentials() {
+        assert_eq!(without_credentials("http://admin:s3cret@node:8080"), "http://node:8080/");
+        assert_eq!(without_credentials("http://node:8080"), "http://node:8080");
     }
 }
