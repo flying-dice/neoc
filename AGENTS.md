@@ -10,7 +10,7 @@ Treat existing code as evidence of what ships today. Resolve material conflicts 
 
 ## Plan, build, review
 
-Four shared skills carry the house rules, each a submodule in `.agents/skills` linked from `.claude/skills`: [fd-plan](.agents/skills/fd-plan/SKILL.md) for requirements vaults, user stories and acceptance criteria; [fd-build](.agents/skills/fd-build/SKILL.md) for building, starting with the `.feature` files written from those criteria, then the coding standard, testing and coverage, performance, UI and the clean-code review with its `TODO: clean-code` markers; and [fd-review](.agents/skills/fd-review/SKILL.md) for self-review before asking for review and for reviewing a pull request; and [fd-coordinate](.agents/skills/fd-coordinate/SKILL.md) is how the main thread delegates, staying a clean coordinator that hands planning, building and review to workers in fresh, isolated contexts and integrates their branches itself. Change a skill in its own repository, never inside the submodule, then bump the pin here.
+Four shared skills carry the house rules, each a submodule in `.agents/skills` linked from `.claude/skills`: [fd-plan](.agents/skills/fd-plan/SKILL.md) for requirements vaults, user stories and acceptance criteria; [fd-build](.agents/skills/fd-build/SKILL.md) for building, starting with the `.feature` files written from those criteria, then the coding standard, testing and coverage, performance, UI and the clean-code review with its `TODO: clean-code` markers; and [fd-review](.agents/skills/fd-review/SKILL.md) for self-review before asking for review and for reviewing a merge request; and [fd-coordinate](.agents/skills/fd-coordinate/SKILL.md) is how the main thread delegates, staying a clean coordinator that hands planning, building and review to workers in fresh, isolated contexts and integrates their branches itself. Change a skill in its own repository, never inside the submodule, then bump the pin here.
 
 ## Public concept guides and journal
 
@@ -135,11 +135,12 @@ runners, fixing and pushing again. A coordinator writes this rule into every wor
    lane is `scripts/lute.sh run scripts/ci.luau test` on a Mac; the arm64 lanes need an arm64 Linux host.
 3. **Have an independent model review it.** With the work committed and the tree clean, `git fetch origin`, then
    `codex review --base origin/main -c model=gpt-6.2-sol -c review_model=gpt-6.2-sol -c model_reasoning_effort=high`
-   (its exit status only says the review ran). Fix every P0 to P2 finding, or answer it in the pull request with the
+   (its exit status only says the review ran). Fix every P0 to P2 finding, or answer it in the merge request with the
    reason. After a fix, commit, rerun the affected local checks and the review, and push the commit that passed both.
-4. **Paste the receipt into the pull request:** `scripts/lute.sh run scripts/ci.luau --receipt-markdown <receipt.json>...`
-   prints the "Ran locally" section of `.github/pull_request_template.md`, with what could not run here and why. Name
-   anything else that could not run (a step that needs a repository secret, say).
+4. **Paste the receipt into the merge request:** `scripts/lute.sh run scripts/ci.luau --receipt-markdown <receipt.json>...`
+   prints the "Ran locally" section of the description template, `.github/pull_request_template.md` (GitLab doesn't
+   fill it in, so copy its sections), with what could not run here and why. Name anything else that could not run (a
+   step that needs a repository secret, say).
 5. **When CI fails anyway, reproduce it locally first,** with the same `scripts/ci.luau` job, fix it there, rerun
    `--affected` and push once. A CI failure that does not reproduce locally is a gap between the image and the runner:
    fix the image or the script in the same change.
