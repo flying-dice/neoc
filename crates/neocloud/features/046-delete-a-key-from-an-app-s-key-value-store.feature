@@ -38,10 +38,12 @@ Feature: Delete a key from an app's key-value store
     And request { a: 1 }
     When method post
     Then status 200
-    Given path 'api', 'apps', 'kv-del-slash', 'kv', 'a/b'
+    # Karate's path keeps a slash inside a segment as a separator, so the key is sent encoded by hand
+    Given url nodeUrl + '/api/apps/kv-del-slash/kv/a%2Fb'
     When method delete
     Then status 204
-    Given path 'api', 'apps', 'kv-del-slash', 'kv'
+    Given url nodeUrl
+    And path 'api', 'apps', 'kv-del-slash', 'kv'
     When method get
     Then status 200
     And match response.entries == []
