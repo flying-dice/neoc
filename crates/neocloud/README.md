@@ -577,12 +577,12 @@ See `adapters/webhook.luau`. Native modules for adapters come later.
   - apps, deployments, revision bundles, rollback, and `DELETE /api/apps/{app}[?force=true]`, which removes an app
     with its revisions, grants, secrets, logs, KV, SQL schema and login, queues, cache and release source. Exact authorized references block deletion unless forced;
   - module grants and their history (`/api/apps/{app}/grants`, `/api/apps/{app}/grants-history`);
-  - secrets, KV inspection, an SQL runner, logs;
+  - secrets, KV inspection and deletion (`DELETE /api/apps/{app}/kv/{key}[?namespace=]`), an SQL runner, logs;
   - queues, test sends, dead letters and redrive;
   - invoke;
   - adapters, platform and cluster status;
   - project summaries (`/api/projects`) and templates (`/api/templates`, `POST /api/apps/{app}/init`).
-- **MCP:** `/mcp`, Streamable HTTP with the same token. 35 tools: `platform_info`, `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app`, `list_revisions`, `get_revision`, `deploy_app`, `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release`, `accept_release`, `list_grants`, `set_grants`, `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list`, `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`. A tool that changes something names the app in its answer.
+- **MCP:** `/mcp`, Streamable HTTP with the same token. 36 tools: `platform_info`, `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app`, `list_revisions`, `get_revision`, `deploy_app`, `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release`, `accept_release`, `list_grants`, `set_grants`, `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list`, `kv_delete`, `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`. A tool that changes something names the app in its answer.
 - **Console:** `/console/` on every node (the root redirects there), embedded in the binary:
   - projects: the cluster's nodes, a card per app with what it holds and its namespace, new projects from a template
     (a namespaced app's pages are at `#/p/<namespace>~<app>`);

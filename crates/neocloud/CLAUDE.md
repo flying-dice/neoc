@@ -114,7 +114,7 @@ crates/neocloud/                     the binary: wires the adapters into the ser
     source/          neocloud-source: lib.rs (archive unpack, asset patterns, Providers), github.rs, gitlab.rs,
                      catalog/ (Catalog service: add, sync, build, view, poll; CatalogError; trigger for the webhook)
     api/             neocloud-api: router.rs, auth.rs, errors.rs (ApiError), ops.rs (each operation once), REST handlers
-                     apps.rs data.rs catalog.rs adapters.rs cluster.rs, mcp.rs (35 tools over ops), serve.rs (apps, host
+                     apps.rs data.rs catalog.rs adapters.rs cluster.rs, mcp.rs (36 tools over ops), serve.rs (apps, host
                      routing), console.rs (static files, safe_join), lib.rs (Assets, ApiSettings)
   console/           Svelte app: src/lib/components/{atoms,molecules,organisms,templates} (+ ui = shadcn), data/ (state,
                      client, mocks), pages/ as containers; 103 story files (337 stories), `bun run build-storybook`

@@ -228,8 +228,13 @@ fn data_tools() -> Vec<Tool> {
         },
         Tool {
             name: "kv_list",
-            description: "List an app's KV entries by prefix.",
-            schema: with(&json!({ "prefix": string() }), &["app"]),
+            description: "List an app's KV entries by prefix, in its default namespace or a named one (such as registry for kv://<app>/registry).",
+            schema: with(&json!({ "prefix": string(), "namespace": string() }), &["app"]),
+        },
+        Tool {
+            name: "kv_delete",
+            description: "Delete a key from an app's KV store, in its default namespace or a named one (such as registry for kv://<app>/registry). Answers whether there was one.",
+            schema: with(&json!({ "key": string(), "namespace": string() }), &["app", "key"]),
         },
         Tool {
             name: "sql",
@@ -498,7 +503,14 @@ async fn call_data(runtime: &Arc<Runtime>, name: &str, args: &Value) -> Result<O
         "delete_secret" => {
             json!({ "app": app()?, "deleted": ops::delete_secret(runtime, app()?, arg(args, "name")?).await? })
         }
-        "kv_list" => ops::kv_list(runtime, app()?, None, text(args, "prefix").unwrap_or_default()).await?,
+        "kv_list" => {
+            ops::kv_list(runtime, app()?, text(args, "namespace"), text(args, "prefix").unwrap_or_default()).await?
+        }
+        "kv_delete" => {
+            let key = arg(args, "key")?;
+            let deleted = ops::kv_delete(runtime, app()?, text(args, "namespace"), key).await?;
+            json!({ "app": app()?, "key": key, "deleted": deleted })
+        }
         "sql" => {
             let body = SqlBody {
                 sql: arg(args, "sql")?.to_owned(),
