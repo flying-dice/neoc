@@ -504,12 +504,13 @@ async fn call_data(runtime: &Arc<Runtime>, name: &str, args: &Value) -> Result<O
             json!({ "app": app()?, "deleted": ops::delete_secret(runtime, app()?, arg(args, "name")?).await? })
         }
         "kv_list" => {
-            ops::kv_list(runtime, app()?, text(args, "namespace"), text(args, "prefix").unwrap_or_default()).await?
+            ops::kv_list(runtime, app()?, text(args, "namespace"), text(args, "prefix").unwrap_or_default())
+                .await?
         }
         "kv_delete" => {
-            let key = arg(args, "key")?;
-            let deleted = ops::kv_delete(runtime, app()?, text(args, "namespace"), key).await?;
-            json!({ "app": app()?, "key": key, "deleted": deleted })
+            let (app, key) = (app()?, arg(args, "key")?);
+            let deleted = ops::kv_delete(runtime, app, text(args, "namespace"), key).await?;
+            json!({ "app": app, "key": key, "deleted": deleted })
         }
         "sql" => {
             let body = SqlBody {

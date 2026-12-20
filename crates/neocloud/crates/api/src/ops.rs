@@ -332,7 +332,8 @@ pub async fn delete_secret(runtime: &Runtime, app: &str, secret: &str) -> Result
     Ok(runtime.store().delete_secret(app, secret).await?)
 }
 
-/// The KV scope of the app's default namespace, or of one of its named ones (`kv://<app>/<namespace>`, shared or not).
+/// The KV store's scope (`<app>` or `<app>.<namespace>`) of the app's default namespace, or of a named one, shared or
+/// not (what `kv://<app>/<namespace>` resolves to).
 fn kv_scope(app: &str, namespace: Option<&str>) -> Result<String, ApiError> {
     app_name(app)?;
     match namespace.filter(|n| !n.is_empty()) {
@@ -351,7 +352,12 @@ pub async fn kv_list(runtime: &Runtime, app: &str, namespace: Option<&str>, pref
 }
 
 /// Remove a key from the app's default namespace or one of its named ones; whether there was one to remove.
-pub async fn kv_delete(runtime: &Runtime, app: &str, namespace: Option<&str>, key: &str) -> Result<bool, ApiError> {
+pub async fn kv_delete(
+    runtime: &Runtime,
+    app: &str,
+    namespace: Option<&str>,
+    key: &str,
+) -> Result<bool, ApiError> {
     let scope = kv_scope(app, namespace)?;
     if key.is_empty() {
         return Err(ApiError::bad_request("name the key to delete"));

@@ -209,10 +209,10 @@ return function(spec)
 				kv_delete = function()
 					-- every request puts "k"; the request after the delete puts it back for the other tools
 					n:mcp("invoke_app", { app = app, path = "/" })
-					local deleted = n:mcp("kv_delete", { app = app, key = "k" })
+					local first = n:mcp("kv_delete", { app = app, key = "k" })
 					local again = n:mcp("kv_delete", { app = app, key = "k" })
 					n:mcp("invoke_app", { app = app, path = "/" })
-					return deleted.deleted == true and deleted.key == "k" and again.deleted == false
+					return first.deleted == true and first.key == "k" and again.deleted == false
 				end,
 				sql = function()
 					return n:mcp("sql", { app = app, sql = "select 1 as one" }).rows[1].one == 1
