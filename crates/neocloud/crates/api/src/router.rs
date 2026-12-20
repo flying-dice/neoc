@@ -50,6 +50,7 @@ pub fn router(
         .route("/api/apps/{app}/secrets", get(data::secret_names))
         .route("/api/apps/{app}/secrets/{name}", put(data::set_secret).delete(data::delete_secret))
         .route("/api/apps/{app}/kv", get(data::kv_list))
+        .route("/api/apps/{app}/kv/{key}", delete(data::kv_delete))
         .route("/api/apps/{app}/sql", post(data::sql))
         .route("/api/apps/{app}/logs", get(data::logs))
         .route("/api/apps/{app}/queues", get(data::queues))

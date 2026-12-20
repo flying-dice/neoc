@@ -9,7 +9,7 @@ local HTTP, app_archive, echo_app, until_ = helpers.HTTP, helpers.app_archive, h
 local ALL_TOOLS = {
 	"platform_info", "cluster_status", "list_apps", "list_revisions", "deploy_app", "catalog_app", "sync_releases",
 	"deploy_release", "accept_release", "list_grants", "grant_module", "revoke_module", "grant_history", "rollback_app",
-	"invoke_app", "read_logs", "list_secrets", "set_secret", "delete_secret", "kv_list", "sql", "send_queue_message",
+	"invoke_app", "read_logs", "list_secrets", "set_secret", "delete_secret", "kv_list", "kv_delete", "sql", "send_queue_message",
 	"queue_status", "redrive_dead_letters", "list_adapters", "list_projects", "init_app", "delete_app", "get_revision",
 	"add_source", "remove_source", "set_grants", "install_adapter", "set_adapter_active", "remove_adapter",
 }
@@ -205,6 +205,14 @@ return function(spec)
 						end
 					end
 					return false
+				end,
+				kv_delete = function()
+					-- every request puts "k"; the request after the delete puts it back for the other tools
+					n:mcp("invoke_app", { app = app, path = "/" })
+					local first = n:mcp("kv_delete", { app = app, key = "k" })
+					local again = n:mcp("kv_delete", { app = app, key = "k" })
+					n:mcp("invoke_app", { app = app, path = "/" })
+					return first.deleted == true and first.key == "k" and again.deleted == false
 				end,
 				sql = function()
 					return n:mcp("sql", { app = app, sql = "select 1 as one" }).rows[1].one == 1

@@ -62,6 +62,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Author and serve a service with the app-safe Lute surface](stories/039-author-and-serve-a-service-with-the-app-safe-lute-surface.md) (Must have)
 - [Deploy a sealed app](stories/040-deploy-a-sealed-app.md) (Must have)
 - [Run the same apps in separate namespaces](stories/045-run-the-same-apps-in-separate-namespaces.md) (Must have)
+- [Delete a key from an app's key-value store](stories/046-delete-a-key-from-an-app-s-key-value-store.md) (Must have)
 
 - [Install by name](stories/041-install-by-name.md)
 - [Develop and publish an app](stories/043-develop-and-publish-an-app.md)

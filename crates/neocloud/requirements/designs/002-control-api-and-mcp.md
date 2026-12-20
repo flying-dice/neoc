@@ -38,7 +38,7 @@ The control surface as the node serves it today, with the intended changes marke
 | Invoke | `POST /api/apps/{app}/invoke` `{method, path, body, headers, revision}` | `{status, node, headers, body, truncated}`; body cut at 64 KiB |
 | Grants | `GET\|PUT\|POST /api/apps/{app}/grants`; `POST\|DELETE .../grants/{module}` | view is `{app, granted, declared, pending, offered}`; `PUT` replaces, `POST` adds; `by` is `console`, `cli` or `dev`; 400 for a module not offered or a native one this node lacks; 404 for an unknown app |
 | Secrets | `GET /api/apps/{app}/secrets`; `PUT\|DELETE .../secrets/{name}` `{value}` | names only |
-| KV | `GET /api/apps/{app}/kv?namespace=&prefix=` | up to 1,000 entries |
+| KV | `GET /api/apps/{app}/kv?namespace=&prefix=`, `DELETE /api/apps/{app}/kv/{key}?namespace=` | up to 1,000 entries; a delete answers 204, or 404 when there was no such key |
 | SQL | `POST /api/apps/{app}/sql` `{sql, params, rows}` | as the app's login; 400 on a failing statement |
 | Logs | `GET /api/apps/{app}/logs?after=&level=&limit=` | oldest first, limit 200 by default, 1,000 at most |
 | Queues | `GET .../queues`; `POST .../queues/{queue}/messages` `{body, delay}`; `POST .../dead-letters/redrive` | `{adapter, pending, dead_letters}`; a delay is 0 to a day (more is refused with 400); redrive answers a count |
@@ -59,7 +59,7 @@ Errors are `{ "error": "<message>" }` with 400 for a request to change, 401 with
 
 ### Methods: MCP tools (35)
 
-`platform_info` (the same as `GET /api/platform`), `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app` (`force`), `list_revisions`, `get_revision`, `deploy_app` (`files`, `label`, `entry`, `vars`, `crons`, `queues`, `apis`, `resources`, `resource_allowlist`, `exports`, `grant`, `grant_declared`), `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release` (`preview: true` stores a preview), `accept_release`, `list_grants`, `set_grants` (replaces), `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list` (the default namespace only), `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`.
+`platform_info` (the same as `GET /api/platform`), `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app` (`force`), `list_revisions`, `get_revision`, `deploy_app` (`files`, `label`, `entry`, `vars`, `crons`, `queues`, `apis`, `resources`, `resource_allowlist`, `exports`, `grant`, `grant_declared`), `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release` (`preview: true` stores a preview), `accept_release`, `list_grants`, `set_grants` (replaces), `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list` and `kv_delete` (`namespace`: the default one when absent), `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`.
 
 Not available through MCP: a package body for a deploy (a `.zip`, `.tar.gz` or bundle file). A tool that changes something names the app in its answer, and an unknown tool names the tools that exist. Installing an adapter through MCP runs code on the platform exactly as the REST route does, behind the same token ([Install a telemetry adapter](../stories/036-install-a-telemetry-adapter.md)).
 

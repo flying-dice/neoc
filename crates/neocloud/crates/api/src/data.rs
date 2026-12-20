@@ -52,6 +52,19 @@ pub async fn kv_list(
     Ok(Json(json!({ "entries": entries })))
 }
 
+/// Delete one key from the app's default namespace, or one of its named ones with `?namespace=`.
+pub async fn kv_delete(
+    State(runtime): RuntimeState,
+    Path((app, key)): Path<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Result<StatusCode, ApiError> {
+    if ops::kv_delete(&runtime, &app, query.get("namespace").map(String::as_str), &key).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::not_found("no such key"))
+    }
+}
+
 /// Run SQL in the app's own schema, as the app's role: the console's query runner.
 pub async fn sql(
     State(runtime): RuntimeState,
