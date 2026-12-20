@@ -338,6 +338,10 @@
       "045": {
         "kind": "product-only",
         "scope": "Namespaces of apps on one node, their isolation and their listeners are NeoCloud platform operations."
+      },
+      "046": {
+        "kind": "product-only",
+        "scope": "Deleting a key from an app's key-value store through the control API and MCP is a NeoCloud operator operation."
       }
     }
   },
