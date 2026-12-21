@@ -12,29 +12,24 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, c_char};
+use std::mem::ManuallyDrop;
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
 
 use libloading::Library;
 use mlua::{Function, Lua, ffi};
 use neoc_vm_core::resolve::{NativeLoader, luaopen_symbol};
 use object::Object;
 
-/// Opens libraries from the file system. A library stays loaded until the process ends: a module's functions live in
-/// it, and a script may keep them.
+/// Opens libraries from the file system. A library stays loaded until the process ends, even after the loader is dropped:
+/// a module's functions live in it, a script may keep them, and a worker thread that used it may still have its
+/// thread-exit destructors to run while the process shuts down.
 #[derive(Default)]
-pub struct DynamicLoader {
-    open: Mutex<Vec<Library>>,
-}
+pub struct DynamicLoader;
 
 impl DynamicLoader {
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
-    }
-
-    fn keep(&self, library: Library) {
-        self.open.lock().unwrap_or_else(PoisonError::into_inner).push(library);
+        Self
     }
 }
 
@@ -203,6 +198,13 @@ pub fn check(path: &str, name: &str) -> Result<(), String> {
         .map_err(|_| format!("native module {name} ({path}) has no `{symbol}`"))
 }
 
+/// [`open`]s a library for a script and never unloads it: dropping a [`Library`] would.
+fn open_for_good(path: &str, name: &str) -> mlua::Result<ManuallyDrop<Library>> {
+    open(path, name)
+        .map(ManuallyDrop::new)
+        .map_err(|detail| mlua::Error::external(format!("require: {detail}")))
+}
+
 impl NativeLoader for DynamicLoader {
     fn exists(&self, path: &str) -> bool {
         Path::new(path).is_file()
@@ -210,24 +212,18 @@ impl NativeLoader for DynamicLoader {
 
     fn open(&self, lua: &Lua, path: &str, symbol: &str) -> mlua::Result<Option<Function>> {
         let module = symbol.strip_prefix("luaopen_").unwrap_or(symbol);
-        let library =
-            open(path, module).map_err(|detail| mlua::Error::external(format!("require: {detail}")))?;
+        let library = open_for_good(path, module)?;
         // SAFETY: `luaopen_*` is `int (lua_State*)`, which is what mlua's `#[lua_module]` generates
         let Ok(entry) = (unsafe { library.get::<ffi::lua_CFunction>(symbol.as_bytes()) }) else {
             return Ok(None);
         };
         let entry = *entry;
         // SAFETY: the function is the module's entry point, compatible by the ABI check
-        let function = unsafe { lua.create_c_function(entry) }?;
-        self.keep(library);
-        Ok(Some(function))
+        unsafe { lua.create_c_function(entry) }.map(Some)
     }
 
     fn link(&self, path: &str) -> mlua::Result<()> {
-        let library =
-            open(path, "library").map_err(|detail| mlua::Error::external(format!("require: {detail}")))?;
-        self.keep(library);
-        Ok(())
+        open_for_good(path, "library").map(|_| ())
     }
 }
 

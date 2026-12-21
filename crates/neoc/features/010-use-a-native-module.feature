@@ -622,3 +622,15 @@ Feature: Use a native module
     When I run ./built
     Then it exits with status 0
     And stdout is `4`
+
+  @ac-16
+  Scenario: A script that used a native module ends with its own status
+    Given a file `main.luau` containing:
+      """
+      print(require("./native/hello_native").add(2, 3))
+      error("the script's own failure")
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 1
+    And stdout is `5`
+    And stderr says `the script's own failure`
