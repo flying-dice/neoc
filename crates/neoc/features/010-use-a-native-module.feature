@@ -622,3 +622,20 @@ Feature: Use a native module
     When I run ./built
     Then it exits with status 0
     And stdout is `4`
+
+  @ac-16
+  Scenario Outline: A script that used a library exits with its own status
+    Given a file `main.luau` containing:
+      """
+      print(require("./native/hello_native").add(1, 1))
+      <ending>
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/process main.luau
+    Then it exits with status <status>
+    And stdout is `2`
+
+    Examples:
+      | ending                           | status |
+      | return                           | 0      |
+      | error("stop")                    | 1      |
+      | require("@lute/process").exit(3) | 3      |
