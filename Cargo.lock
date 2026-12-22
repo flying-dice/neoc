@@ -2632,11 +2632,13 @@ dependencies = [
 name = "neoc-native"
 version = "0.3.0"
 dependencies = [
+ "libc",
  "libloading",
  "mlua",
  "neoc-abi",
  "neoc-vm-core",
  "object 0.40.0",
+ "tempfile",
 ]
 
 [[package]]

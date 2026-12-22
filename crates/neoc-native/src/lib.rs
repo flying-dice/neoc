@@ -13,7 +13,6 @@
 
 use std::ffi::{CStr, c_char};
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
 
 use libloading::Library;
 use mlua::{Function, Lua, ffi};
@@ -23,19 +22,19 @@ use object::Object;
 /// Opens libraries from the file system. A library stays loaded until the process ends: a module's functions live in
 /// it, and a script may keep them.
 #[derive(Default)]
-pub struct DynamicLoader {
-    open: Mutex<Vec<Library>>,
-}
+pub struct DynamicLoader;
 
 impl DynamicLoader {
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self
     }
+}
 
-    fn keep(&self, library: Library) {
-        self.open.lock().unwrap_or_else(PoisonError::into_inner).push(library);
-    }
+/// Leaves `library` loaded until the process ends, whatever becomes of its loader: dropping it would unload it, and a
+/// worker thread may still have the module's thread-exit destructors to run.
+fn keep(library: Library) {
+    std::mem::forget(library);
 }
 
 /// The refusal of a library that exports no `neoc_module_abi`.
@@ -219,14 +218,14 @@ impl NativeLoader for DynamicLoader {
         let entry = *entry;
         // SAFETY: the function is the module's entry point, compatible by the ABI check
         let function = unsafe { lua.create_c_function(entry) }?;
-        self.keep(library);
+        keep(library);
         Ok(Some(function))
     }
 
     fn link(&self, path: &str) -> mlua::Result<()> {
         let library =
             open(path, "library").map_err(|detail| mlua::Error::external(format!("require: {detail}")))?;
-        self.keep(library);
+        keep(library);
         Ok(())
     }
 }
