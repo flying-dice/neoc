@@ -196,3 +196,85 @@ Feature: Rely on the exit status and a clean shutdown
     Then it ends within 10 seconds
     And it exits with status 130
     And stdout does not contain `cleaned up`
+
+  @ac-9
+  Scenario: A printed line reaches a pipe while the script still waits
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local task = require("@lute/task")
+      print("early")
+      while not fs.exists("go") do task.wait(0.05) end
+      print("late")
+      """
+    When I start neoc run --allow @lute/task,@lute/fs main.luau
+    And it prints `early`
+    And I create the file `go`
+    Then it ends within 10 seconds
+    And it exits with status 0
+    And stdout is exactly:
+      """
+      early
+      late
+      """
+
+  @ac-9
+  Scenario: A printed line reaches a file while the script still waits
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local task = require("@lute/task")
+      print("early")
+      while not fs.exists("go") do task.wait(0.05) end
+      print("late")
+      """
+    When neoc starts `run --allow @lute/task,@lute/fs main.luau` with its standard output the file `out.txt`
+    And the file `out.txt` comes to contain `early`
+    And I create the file `go`
+    Then it ends within 10 seconds
+    And it exits with status 0
+
+  @ac-9 @unix
+  Scenario Outline: Lines printed before <signal> are kept, though the script never waits
+    Given a file `main.luau` containing:
+      """
+      print("first")
+      print("second")
+      require("@lute/io").write("ready\n")
+      while true do end
+      """
+    When I start neoc run --allow @lute/io main.luau
+    And it prints `ready`
+    And I send it <signal>
+    Then it ends within 10 seconds
+    And stdout is exactly:
+      """
+      first
+      second
+      ready
+      """
+
+    Examples:
+      | signal  |
+      | SIGTERM |
+      | SIGKILL |
+
+  @ac-9
+  Scenario: print and @lute/io.write reach a pipe in the order a script calls them
+    Given a file `main.luau` containing:
+      """
+      local io = require("@lute/io")
+      print("one")
+      io.write("two\n")
+      print("three", 3)
+      io.write("four\n")
+      """
+    When I run neoc run --allow @lute/io main.luau
+    Then it exits with status 0
+    And stdout is exactly:
+      """
+      one
+      two
+      three	3
+      four
+      """

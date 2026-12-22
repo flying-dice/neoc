@@ -3,8 +3,8 @@
 //!
 //! As Lute's C++, where it differs from its `.luau` definitions: `read` gives what one read of standard input returns
 //! (a line at a terminal, with its `\n`; up to 64 KiB of a pipe or file), not a line, and at the end of the input it
-//! raises `end of file`. `write` writes to the descriptor at once, past `print`'s buffer, so the two may interleave in
-//! any order, as Lute warns. Errors are raised as Lute raises them, as plain strings
+//! raises `end of file`. `write` writes to the descriptor at once, past `print`'s buffer, so in Lute the two may
+//! interleave in any order; the `neoc` command sends each printed line out at once too (its story 024). Errors are raised as Lute raises them, as plain strings
 //! ([`neoc_vm_core::lute::function`]): a bad argument after the calling line, what the system refused as libuv's text
 //! alone.
 //!

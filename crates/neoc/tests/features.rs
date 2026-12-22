@@ -149,10 +149,16 @@ impl Cli {
 
     /// Starts `program` as [`Cli::run`] runs it, in the background.
     fn start(&mut self, program: &str, args: &[String]) {
+        self.start_to(program, args, Stdio::piped());
+    }
+
+    /// [`Cli::start`] with the program's standard output `stdout`: a piped one is collected as it comes, any other
+    /// leaves [`Started::stdout`] empty.
+    fn start_to(&mut self, program: &str, args: &[String], stdout: Stdio) {
         let mut child = self
             .command(program, args)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
+            .stdout(stdout)
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
@@ -160,10 +166,10 @@ impl Cli {
             Arc::new(Mutex::new(Vec::new())),
             Arc::new(Mutex::new(Vec::new())),
         );
-        let readers = vec![
-            collect(child.stdout.take().unwrap(), stdout.clone()),
-            collect(child.stderr.take().unwrap(), stderr.clone()),
-        ];
+        let mut readers = vec![collect(child.stderr.take().unwrap(), stderr.clone())];
+        if let Some(pipe) = child.stdout.take() {
+            readers.push(collect(pipe, stdout.clone()));
+        }
         self.started = Some(Started {
             child,
             stdout,
@@ -614,6 +620,31 @@ fn start(cli: &mut Cli, program: String, args: String) {
     cli.start(&program, &words(&args));
 }
 
+#[when(regex = r"^neoc starts `([^`]*)` with its standard output the file `([^`]+)`$")]
+fn start_to_a_file(cli: &mut Cli, args: String, path: String) {
+    let file = fs::File::create(cli.work().join(path)).unwrap();
+    cli.start_to("neoc", &words(&args), Stdio::from(file));
+}
+
+/// What a script that waits for a file waits for: the scenario decides when it goes on, not a clock.
+#[when(regex = r"^I create the file `([^`]+)`$")]
+fn create_file(cli: &mut Cli, path: String) {
+    cli.write(&path, "");
+}
+
+#[when(regex = r"^the file `([^`]+)` comes to contain `(.+)`$")]
+fn file_comes_to_contain(cli: &mut Cli, path: String, text: String) {
+    let file = cli.work().join(&path);
+    let started = Instant::now();
+    while !fs::read_to_string(&file).unwrap().contains(&text) {
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "`{text}` never reached {path}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[when(regex = r"^it (prints|says on stderr) `(.+)`$")]
 fn it_prints(cli: &mut Cli, stream: String, text: String) {
     let started = Instant::now();
@@ -632,7 +663,7 @@ fn it_prints(cli: &mut Cli, stream: String, text: String) {
     }
 }
 
-#[when(regex = r"^I send it (SIGINT|SIGTERM)$")]
+#[when(regex = r"^I send it (SIGINT|SIGTERM|SIGKILL)$")]
 fn send_signal(cli: &mut Cli, signal: String) {
     let pid = cli.started().child.id().to_string();
     let sent = Command::new("kill")

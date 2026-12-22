@@ -2564,6 +2564,7 @@ dependencies = [
  "cucumber",
  "flate2",
  "futures",
+ "libc",
  "miette",
  "mlua",
  "neoc-abi",

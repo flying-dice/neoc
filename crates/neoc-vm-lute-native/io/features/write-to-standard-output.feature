@@ -5,8 +5,8 @@ Feature: Write to standard output without a newline
 
   Reference: Lute v1.0.0 `lute/io/src/io.cpp` `write`: every argument is read as `luaL_checklstring` reads it (a string,
   or a number made one) and written one after another, with no separator and no newline; nothing at all is written
-  when they are all empty. `io.write` writes at once, past `print`'s buffer, so a script that mixes the two may see
-  them in any order (Lute says so too): each scenario uses one of them. Each expected output is what the pinned macOS
+  when they are all empty. `io.write` writes at once, past `print`'s buffer, so in Lute a script that mixes the two
+  may see them in any order: each scenario here uses one of them, and feature 024 holds neoc's order. Each expected output is what the pinned macOS
   Lute prints for the same script.
 
   Scenario: Strings and numbers are written one after another

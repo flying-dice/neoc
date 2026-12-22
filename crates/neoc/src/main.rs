@@ -17,6 +17,7 @@ mod ntar;
 mod package;
 mod permissions;
 mod signals;
+mod stdout;
 
 use config::Config;
 use errors::NeocError;
@@ -462,6 +463,8 @@ fn separate_script_arguments(args: &mut Vec<OsString>) {
 // coverage: the process's entry point, which unit tests cannot call (it reads the process's own arguments and ends the
 // process); the features run it, and unit tests cover what it calls (`command_line`, `run_command`)
 fn main() {
+    stdout::write_each_line_at_once();
+
     // A self-contained executable carries its payload in a trailer and is invoked as `<exe> [script args]`, with no
     // subcommand: run it before clap parses, so bundled binaries never see a CLI surface.
     if host::run_if_embedded() {

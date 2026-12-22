@@ -19,7 +19,8 @@ Lute v1.0.0, pinned as the submodule `crates/neoc-vm-lute/lute`:
 - `definitions/io.luau`: the API (`write(...: string)`, `read(): string`).
 - `lute/io/src/io.cpp`: the behaviour, which wins where it differs from the definitions: `read` is one read of the
   stream, not a line, and raises `end of file` where the definition promises a string; `write` goes to the descriptor
-  at once, past `print`'s buffer, so a script that mixes the two may see them in any order.
+  at once, past `print`'s buffer, so in Lute a script that mixes the two may see them in any order. The `neoc` command
+  sends each printed line out at once too, so there they come in the order of the calls (story 024).
 
 Where neoc differs from Lute, story 030 records it
 (`crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md`): Lute refuses a standard stream that is not

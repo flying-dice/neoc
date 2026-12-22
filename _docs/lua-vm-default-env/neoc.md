@@ -2,7 +2,7 @@
 
 A script starts with the Luau globals and libraries Lute offers ([journal](log/2026-12-06-lutes-built-ins-read-only.md)). It has the base functions, including `newproxy`, `typeof` and `gcinfo`, and the libraries `math`, `string`, `utf8`, `table`, `buffer`, `bit32`, `coroutine`, `os`, `debug`, `vector` and `integer`. Luau's `os` only tells the time (`clock`, `date`, `difftime`, `time`), and its `debug` only has `info` and `traceback`. Neither library reaches the machine.
 
-`print` writes to standard output. The VM provides `require` and `package` for loading modules. Host facilities come through those modules. For example, after granting `@neoc/env`, read a process environment variable with `require("@neoc/env").var("NAME")`.
+`print` writes to standard output, and each line is out when `print` returns, also when the output is a pipe or a file: `docker logs` shows a running service's lines, and a killed one loses none ([journal](log/2026-12-22-print-goes-out-line-by-line.md)). The VM provides `require` and `package` for loading modules. Host facilities come through those modules. For example, after granting `@neoc/env`, read a process environment variable with `require("@neoc/env").var("NAME")`.
 
 Lute does not offer `io`, `load`, `loadstring`, `dofile`, `loadfile`, `getfenv`, `setfenv` or `string.dump`, so neoc leaves them out too. `coroutine.close` is there, as in Lute; closing a `@neoc/task` task's thread ends the task as cancelled ([journal](log/2026-12-06-threads-run-in-lutes-order.md)).
 
