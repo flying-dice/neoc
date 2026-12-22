@@ -12,7 +12,6 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, c_char};
-use std::mem::ManuallyDrop;
 use std::path::Path;
 
 use libloading::Library;
@@ -198,10 +197,10 @@ pub fn check(path: &str, name: &str) -> Result<(), String> {
         .map_err(|_| format!("native module {name} ({path}) has no `{symbol}`"))
 }
 
-/// [`open`]s a library for a script and never unloads it: dropping a [`Library`] would.
-fn open_for_good(path: &str, name: &str) -> mlua::Result<ManuallyDrop<Library>> {
+/// [`open`]s a library for a script and leaks its handle: dropping a [`Library`] would unload it.
+fn open_for_good(path: &str, name: &str) -> mlua::Result<&'static Library> {
     open(path, name)
-        .map(ManuallyDrop::new)
+        .map(|library| &*Box::leak(Box::new(library)))
         .map_err(|detail| mlua::Error::external(format!("require: {detail}")))
 }
 

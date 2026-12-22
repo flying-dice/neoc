@@ -48,13 +48,13 @@ static MARK: AtomicU32 = AtomicU32::new(0);
 /// Sets the library's mark, through a handle of its own that is closed again.
 fn set_mark(path: &Path) {
     // SAFETY: the library is `build_module`'s, whose `set_mark` takes and returns nothing
-    unsafe { Library::new(path).unwrap().get::<extern "C" fn()>(b"set_mark").unwrap()() }
+    unsafe { Library::new(path).unwrap().get::<unsafe extern "C" fn()>(b"set_mark").unwrap()() }
 }
 
 /// Whether the library still holds the mark `set_mark` left.
 fn is_marked(path: &Path) -> bool {
     // SAFETY: the library is `build_module`'s, whose `mark` takes nothing and returns a `u32`
-    unsafe { Library::new(path).unwrap().get::<extern "C" fn() -> u32>(b"mark").unwrap()() == 1 }
+    unsafe { Library::new(path).unwrap().get::<unsafe extern "C" fn() -> u32>(b"mark").unwrap()() == 1 }
 }
 
 #[test]
