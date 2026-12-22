@@ -625,7 +625,8 @@ Feature: Use a native module
 
   @ac-16
   Scenario Outline: A script that used a library exits with its own status
-    Given a file `main.luau` containing:
+    Given the native fixture module is at `native/hello_native.LIB`
+    And a file `main.luau` containing:
       """
       print(require("./native/hello_native").add(1, 1))
       <ending>
