@@ -26,6 +26,32 @@ pub const ABI_NUL: &str = concat!(env!("NEOC_ABI"), "\0");
 /// compares a table's metatable, by identity, with its own `array_metatable()` and with the value under this key.
 pub const ARRAY_METATABLE: &str = "neoc.array_metatable";
 
+/// The Lua registry key under which the host publishes `suspending(start, poll, cancel?)`, which makes a Lua function
+/// that waits as neoc's own async functions do: the thread that calls it is suspended, and the others go on.
+///
+/// - `start(...)` gives `true, state` for one call from its arguments.
+/// - `poll(waker, state)` goes on with the call. It returns `true` and the results, or `false` once it has arranged for
+///   the waker to be woken; it is asked again after that. `waker` is a light userdata, a `*const` [`Waker`] that is
+///   valid until `poll` returns: what is to be kept is a clone.
+/// - `cancel(state)` is called when the wait is let go of before it finished, unless the engine has gone too.
+///
+/// `start` and `poll` return `nil, error` for what the call is to raise, which is raised unchanged.
+pub const SUSPENDING: &str = "neoc.suspending";
+
+/// A [`std::task::Waker`] in a layout C fixes, since a module may be built by another Rust compiler than its host.
+/// Each function may be called from any thread. `data` belongs to whoever made it, and none of them unwinds.
+#[repr(C)]
+pub struct Waker {
+    /// What the functions are given.
+    pub data: *const core::ffi::c_void,
+    /// Gives the `data` of another waker for the same wait, which has to be dropped in turn.
+    pub clone: unsafe extern "C" fn(*const core::ffi::c_void) -> *const core::ffi::c_void,
+    /// Has the wait asked again. Waking one that is over, or more than once, does nothing.
+    pub wake: unsafe extern "C" fn(*const core::ffi::c_void),
+    /// Lets go of a `data` that `clone` gave.
+    pub drop: unsafe extern "C" fn(*const core::ffi::c_void),
+}
+
 /// How many containers a value may nest, in both directions, for neoc and the modules it loads: one under
 /// `serde_json`'s parse limit (it reads 127 levels back and refuses 128), so whatever one side writes the other reads.
 /// `@neoc/json`'s `MAX_DEPTH` is this number. A module refuses a value nested deeper, and a table that contains itself,

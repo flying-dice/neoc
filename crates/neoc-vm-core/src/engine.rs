@@ -131,6 +131,7 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
     // stack trace lists the frames Lute's does
     lua.set_compiler(mlua::chunk::Compiler::new().set_optimization_level(2).set_debug_level(2));
     publish_array_metatable(&lua)?;
+    crate::suspending::publish(&lua)?;
     strip_unsafe_globals(&lua)?;
     install_collect_garbage(&lua)?;
     lock_string_metatable(&lua)?;

@@ -274,7 +274,7 @@ fn position(lua: &Lua, level: usize) -> String {
     .unwrap_or_default()
 }
 
-fn raise(lua: &Lua) -> mlua::Result<Function> {
+pub(crate) fn raise(lua: &Lua) -> mlua::Result<Function> {
     if let Some(raise) = lua.app_data_ref::<Raise>() {
         return Ok(raise.0.clone());
     }

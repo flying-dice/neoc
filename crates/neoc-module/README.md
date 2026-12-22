@@ -396,4 +396,24 @@ A module is built for one neoc: `neoc_module_abi` returns `neoc-module/<interfac
 neoc refuses a library whose string differs from its own: the error names both strings and says to rebuild against the matching `neoc-module` and pin `mlua` to this neoc's version. Rebuild against the matching `neoc-module`, with
 the `mlua` pinned to the version in that string (`neoc_abi::MLUA`, which `neoc init` writes into `Cargo.toml`).
 Linux and macOS only: mlua's module mode does not support Luau on Windows, so native modules are unsupported there. In module mode mlua does not support its
-`send` and `async` features: a module's functions are plain, and it cannot hold a Lua value across threads.
+`send` and `async` features, so a module cannot hold a Lua value across threads. For a function that waits, use `neoc_module::wait`.
+
+## Functions that wait
+
+`neoc_module::wait::async_function` makes a Lua function from a future. It suspends the script thread that calls it, and the
+other threads go on, as with neoc's own functions:
+
+```rust
+use neoc_module::wait::async_function;
+
+exports.set("get", async_function(lua, |_, url: String| {
+    Ok(async move { fetch(&url).await.map_err(mlua::Error::external) })
+})?)?;
+```
+
+The closure reads the arguments. The future is `Send` and has Rust values only; what it gives becomes Lua values. neoc polls it
+on the VM's thread and has no runtime to lend: a module that uses tokio's sockets or timers has its own `Runtime` and enters it.
+A blocking library goes through that runtime's `spawn_blocking`. A script that stops waiting drops the future.
+
+`wait::suspending` is for a value the script holds and waits for with a method. Both raise `this module needs a neoc whose
+modules can wait` in a neoc without them ([design 010](../neoc/requirements/designs/010-native-modules-that-wait.md)).

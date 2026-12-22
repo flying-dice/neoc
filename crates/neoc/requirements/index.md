@@ -92,6 +92,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Native modules live in their own repositories](designs/007-vendored-native-plugins.md)
 - [Module authoring process after the Lute pivot](designs/008-module-authoring-process.md) (analysis of 2026-12-06: the process, gaps in neoc-module-dev-skill and mlua-ir, order of work)
 - [App archives and native packages](designs/009-app-archives-and-native-packages.md) (the `.app.ntar`, the native package manifest, the checks and their messages)
+- [Native modules that wait](designs/010-native-modules-that-wait.md) (`neoc_module::wait`, the registry function and the waker behind it)
 
 ## Decisions
 
@@ -138,6 +139,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Type definitions ship as a package a project installs](decisions/040-type-definitions-ship-as-a-package-a-project-installs.md) (decided by the product owner, 2026-12-08, Jira NEOC-749)
 - [An app ships as one `.app.ntar` per target, carrying its native dependencies](decisions/041-an-app-ships-as-one-ntar-per-target.md) (decided by the product owner, 2026-12-08; amends 012, 014, 023 and 033)
 - [CI runs in one pinned image, from one script, the same way locally](decisions/042-ci-runs-in-one-pinned-image-from-one-script.md) (decided by the user, 2026-12-12)
+- [A native module waits through the host's own async functions](decisions/043-native-modules-wait-through-the-host.md) (proposed)
 
 ## Scope
 

@@ -70,7 +70,7 @@ The permission is asked first. Then the file is read, without being opened: it m
 
 - `panic = "abort"` must not be set: mlua turns a Rust unwind into a Lua error.
 - Return `LuaResult` from callbacks and do not `unwrap` in them.
-- mlua's `send` and `async` features are unavailable in module mode: callbacks are plain and cannot hold a Lua value across threads.
+- mlua's `send` and `async` features are unavailable in module mode: callbacks are plain and cannot hold a Lua value across threads. A function that waits is made with `neoc_module::wait` instead ([design 010](010-native-modules-that-wait.md)).
 - A library stays loaded until the process ends.
 
 ### Proposal

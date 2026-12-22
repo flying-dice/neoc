@@ -29,6 +29,7 @@ pub mod report;
 pub mod resolve;
 pub mod scheduler;
 pub mod span;
+mod suspending;
 
 pub use engine::{
     WorkerEngineFn, install_runtime_state, load_source, make_bare_engine, make_engine, make_engine_in,

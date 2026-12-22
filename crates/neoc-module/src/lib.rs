@@ -68,6 +68,10 @@ pub unsafe fn push_array_metatable(state: *mut mlua::ffi::lua_State) {
     unsafe { mlua::ffi::lua_getfield(state, mlua::ffi::LUA_REGISTRYINDEX, ARRAY_METATABLE_C.as_ptr()) };
 }
 
+// a waker from the host crosses as a C struct behind a light userdata, and becomes a `std::task::Waker`
+#[allow(unsafe_code)]
+pub mod wait;
+
 // The Lua-serde bridge reads and writes the raw Lua stack through mlua::ffi; each block says why. A Lua number is an
 // f64 and a stack index a c_int: its conversions are guarded where they are made (integers only within EXACT, size
 // hints capped at 2^16, array lengths read from a Luau table, which a c_int indexes).

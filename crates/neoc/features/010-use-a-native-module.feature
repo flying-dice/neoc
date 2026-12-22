@@ -640,3 +640,144 @@ Feature: Use a native module
       | return                           | 0      |
       | error("stop")                    | 1      |
       | require("@lute/process").exit(3) | 3      |
+
+  @ac-17
+  Scenario: A library's function that waits suspends its thread alone
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      local ticks, waiting = 0, true
+      task.spawn(function() while waiting do ticks += 1; task.wait(0.005) end end)
+      local value, ms = n.sleep(100, "x")
+      waiting = false
+      print(value, ms, ticks > 5)
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 0
+    And stdout is `x	100	true`
+
+  @ac-17
+  Scenario: A hundred threads wait in a library at once
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      local done, started = 0, os.clock()
+      for i = 1, 100 do task.spawn(function() assert(n.sleep(200, tostring(i)) == tostring(i)); done += 1 end) end
+      print(done)
+      while done < 100 do task.wait(0.005) end
+      print(done)
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      0
+      100
+      """
+
+  @ac-18
+  Scenario: Work is gone on with when it is woken, and not before
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      local before = n.counts()
+      n.sleep(100, "x")
+      print((n.counts()) - before)
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 0
+    And stdout is `2`
+
+  @ac-18
+  Scenario: Work woken many times at once, from another OS thread, ends once
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      print(n.sleep(20, "x", 1000))
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 0
+    And stdout is `x	20`
+
+  @ac-19
+  Scenario: What the work fails with is raised as the library's other errors are
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      local ok, err = pcall(n.sleep_then_fail, 10)
+      print(ok, typeof(err), string.find(tostring(err), "it failed later", 1, true) ~= nil)
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 0
+    And stdout is `false	error	true`
+
+  @ac-20
+  Scenario: A thread that is closed lets go of its work at once
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      local thread = task.spawn(function() n.sleep(60000, "never") end)
+      local _, before = n.counts()
+      coroutine.close(thread)
+      task.wait(0.02)
+      local _, after = n.counts()
+      print(after - before)
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 0
+    And stdout is `1`
+
+  @ac-20
+  Scenario: The script ends with work under way
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      for i = 1, 200 do task.spawn(n.sleep, i % 9, "x", 50) end
+      task.wait(0.003)
+      require("@lute/process").exit(3)
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 3
+    And stderr is empty
+
+  @ac-20
+  Scenario: The script fails with work under way
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      for i = 1, 200 do task.spawn(n.sleep, i % 9, "x", 50) end
+      task.wait(0.003)
+      error("stop")
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 1
+    And stderr says `stop`
+    And stderr does not contain `panicked`
+
+  @ac-21
+  Scenario: A second thread that waits for the same value is refused, not left waiting
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      local timer = n.later(50)
+      task.spawn(function() print(timer:await()) end)
+      print(pcall(function() return timer:await() end) )
+      task.wait(0.1)
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 0
+    And stdout contains `another thread waits for it`
+    And stdout contains `done`
+
+  @ac-22
+  Scenario: Where a thread may not yield a wait fails, and the script goes on
+    Given a file `main.luau` containing:
+      """
+      local n, task = require("./native/hello_native"), require("@lute/task")
+      print(pcall(table.sort, { 2, 1 }, function() n.sleep(5, "x"); return false end))
+      print(n.sleep(5, "x"))
+      """
+    When I run neoc run --no-prompt --allow hello_native,@lute/task,@lute/process main.luau
+    Then it exits with status 0
+    And stdout contains `attempt to yield across metamethod/C-call boundary`
+    And stdout contains `x	5`
