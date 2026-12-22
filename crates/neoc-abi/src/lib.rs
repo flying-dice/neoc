@@ -33,7 +33,8 @@ pub const ARRAY_METATABLE: &str = "neoc.array_metatable";
 /// - `poll(waker, state)` goes on with the call. It returns `true` and the results, or `false` once it has arranged for
 ///   the waker to be woken; it is asked again after that. `waker` is a light userdata, a `*const` [`Waker`] that is
 ///   valid until `poll` returns: what is to be kept is a clone.
-/// - `cancel(state)` is called when the wait is let go of before it finished, unless the engine has gone too.
+/// - `cancel(state)` is called once after the wait is let go of before it finished, unless the engine has gone too: at
+///   once when its thread is closed, and otherwise (its thread was collected, say) by the time a module's next call starts.
 ///
 /// `start` and `poll` return `nil, error` for what the call is to raise, which is raised unchanged.
 pub const SUSPENDING: &str = "neoc.suspending";

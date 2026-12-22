@@ -22,7 +22,7 @@ Proposed, for review. A native module cannot make an async function: mlua does n
 
 - A module built against the new `neoc-module` that waits needs a neoc that has this. An older one says so as the module loads.
 - Modules that do not wait are not affected: the ABI string does not change.
-- neoc's scheduler, permissions and tracing see a wait in a module as they see any other.
+- neoc's scheduler and permissions see a wait in a module as they see any other. Tracing is an open question of [design 010](../designs/010-native-modules-that-wait.md#open-questions).
 
 ## Related
 

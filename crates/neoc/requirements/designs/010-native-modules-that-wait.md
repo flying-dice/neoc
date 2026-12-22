@@ -15,7 +15,7 @@ local object = bucket:get_object():key("report.json"):send():await()
 
 ## For a module author
 
-`neoc_module::wait`, in the `module` feature:
+`neoc_module::wait`:
 
 ```rust
 use neoc_module::wait::async_function;
@@ -42,7 +42,7 @@ One new name in `neoc-abi`: `SUSPENDING = "neoc.suspending"`, a registry key as 
 |---|---|---|
 | `start(...)` | once, with the call's arguments | `true, state`, or `nil, error` |
 | `poll(waker, state)` | at once, then each time it is woken | `true, results...` when done, `false` if it will be woken, or `nil, error` |
-| `cancel(state)` | if the call is let go of before it is done, and the VM is still there | nothing |
+| `cancel(state)` | once, after the call is let go of before it is done, if the VM is still there | nothing |
 
 `waker` is a light userdata: the address of this, valid until `poll` returns.
 
@@ -69,6 +69,7 @@ Inside neoc the function is `lifecycle::async_function` over a future that calls
 | The neoc is older than this | `this module needs a neoc whose modules can wait`, from `async_function` and `suspending`, so as the module loads unless the module falls back |
 | The thread may not yield | `attempt to yield across metamethod/C-call boundary`; `cancel` is called |
 | The thread is closed | `cancel` is called at once; for `async_function` the future is dropped |
+| The thread is collected, or an embedder drops the call | `cancel` is called at the scheduler's next step, or before a module's next call starts: nothing may enter the VM while it collects |
 | The run ends | The state is freed with the VM, which drops the future; `cancel` is not called |
 | Woken late, or many times | Nothing, or one more `poll` |
 

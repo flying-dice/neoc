@@ -661,7 +661,7 @@ Feature: Use a native module
     Given a file `main.luau` containing:
       """
       local n, task = require("./native/hello_native"), require("@lute/task")
-      local done, started = 0, os.clock()
+      local done = 0
       for i = 1, 100 do task.spawn(function() assert(n.sleep(200, tostring(i)) == tostring(i)); done += 1 end) end
       print(done)
       while done < 100 do task.wait(0.005) end

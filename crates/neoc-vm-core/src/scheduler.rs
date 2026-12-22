@@ -1555,6 +1555,8 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving
 /// callback whose arguments fail) fails the step once the others are taken in, so none is lost with it; the thread at
 /// the front waits for the next step.
 fn step(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<bool> {
+    // the calls of native modules that the collector dropped since the last step
+    crate::suspending::settle(lua);
     shared.fire_timers();
     let continuations = std::mem::take(&mut shared.state.lock().continuations);
     let mut failed = None;

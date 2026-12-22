@@ -286,14 +286,18 @@ pub async fn idle<F: Future>(future: F) -> mlua::Result<F::Output> {
 /// The body of a host call in flight, which the scheduler can let go of: when the call's thread is closed or its task
 /// cancelled, the body is dropped at once (a child process is killed, a request closed), not when the collector
 /// gets to the thread.
-struct InFlight<R>(Mutex<Option<Body<R>>>);
+struct InFlight<R> {
+    body: Mutex<Option<Body<R>>>,
+    /// The engine the function was made in.
+    lua: mlua::WeakLua,
+}
 
 /// An async host function's body.
 type Body<R> = Pin<Box<dyn Future<Output = mlua::Result<R>> + Send>>;
 
 impl<R> InFlight<R> {
     fn poll(&self, cx: &mut std::task::Context<'_>) -> Poll<mlua::Result<R>> {
-        let mut body = self.0.lock();
+        let mut body = self.body.lock();
         let Some(future) = body.as_mut() else {
             return Poll::Ready(Err(mlua::Error::runtime(
                 "this host call was let go: its thread was closed or its task cancelled",
@@ -309,8 +313,12 @@ impl<R> InFlight<R> {
 
 impl<R> crate::scheduler::Release for InFlight<R> {
     fn release(&self) {
-        let body = self.0.lock().take();
+        let body = self.body.lock().take();
         drop(body);
+        // what waited in a native module: the module is told now
+        if let Some(lua) = self.lua.try_upgrade() {
+            crate::suspending::settle(&lua);
+        }
     }
 }
 
@@ -353,7 +361,8 @@ pub(crate) fn leaf<R: Send + 'static>(
     lua: mlua::WeakLua,
     body: impl Future<Output = mlua::Result<R>> + Send + 'static,
 ) -> impl Future<Output = mlua::Result<R>> + Send + 'static {
-    let call: Arc<InFlight<R>> = Arc::new(InFlight(Mutex::new(Some(Box::pin(body)))));
+    let call: Arc<InFlight<R>> =
+        Arc::new(InFlight { body: Mutex::new(Some(Box::pin(body))), lua: lua.clone() });
     let mut stage = Stage::First;
     std::future::poll_fn(move |cx| {
         loop {
