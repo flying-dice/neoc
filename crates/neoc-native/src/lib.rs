@@ -12,6 +12,7 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, c_char};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use libloading::Library;
@@ -76,11 +77,40 @@ fn mismatch(name: &str, path: &str, built_with: &str, expected: &str) -> String 
 /// The ABI string a library file carries, found as the text `neoc-module/<n> luau/<release> mlua/<version>` among its
 /// bytes: `neoc_module::abi!()` puts it there as a literal. `None` when there is none.
 fn abi_text(bytes: &[u8]) -> Option<String> {
-    const PREFIX: &[u8] = b"neoc-module/";
     let mut found = None;
+    scan(bytes, bytes.len(), &mut found);
+    found
+}
+
+/// [`abi_text`] of a file, read a piece at a time: a library can be tens of megabytes, and an allocator may keep what
+/// a copy of it took for as long as the process runs.
+fn abi_text_of(file: &mut (impl Read + Seek)) -> std::io::Result<Option<String>> {
+    const PIECE: usize = 64 * 1024;
+    /// More than any ABI string takes: one that starts this near the end of a piece is left to the next.
+    const LONGEST: usize = 1024;
+    file.seek(SeekFrom::Start(0))?;
+    let (mut piece, mut found) = (Vec::with_capacity(PIECE), None);
+    loop {
+        let room = PIECE - piece.len();
+        let last = file.by_ref().take(room as u64).read_to_end(&mut piece)? < room;
+        let until = if last { piece.len() } else { PIECE - LONGEST };
+        if scan(&piece, until, &mut found) || last {
+            return Ok(found);
+        }
+        piece.drain(..until);
+    }
+}
+
+/// Looks for ABI strings that start before `until`, and keeps in `found` the first, or the one this neoc expects: true
+/// once it has that one.
+fn scan(bytes: &[u8], until: usize, found: &mut Option<String>) -> bool {
+    const PREFIX: &[u8] = b"neoc-module/";
     let mut from = 0;
     while let Some(at) = bytes[from..].windows(PREFIX.len()).position(|window| window == PREFIX) {
         let start = from + at;
+        if start >= until {
+            break;
+        }
         let end = bytes[start..]
             .iter()
             .position(|byte| !(0x20..0x7f).contains(byte))
@@ -95,16 +125,17 @@ fn abi_text(bytes: &[u8]) -> Option<String> {
         {
             // the one this neoc expects wins over any other string of the shape (a dependency's own)
             if text == neoc_abi::ABI {
-                return Some(text.to_owned());
+                *found = Some(text.to_owned());
+                return true;
             }
             found.get_or_insert_with(|| text.to_owned());
         }
     }
-    found
+    false
 }
 
 /// The names an object file exports, without the `_` Mach-O puts before a C name.
-fn exported_names(object: &object::File<'_>) -> Vec<String> {
+fn exported_names<'data>(object: &object::File<'data, impl object::ReadRef<'data>>) -> Vec<String> {
     let Ok(exports) = object.exports() else { return Vec::new() };
     exports
         .filter_map(|export| {
@@ -116,13 +147,13 @@ fn exported_names(object: &object::File<'_>) -> Vec<String> {
         .collect()
 }
 
-/// The ABI string of a library whose exports are `exports` and whose bytes are `bytes`, refused when it is not a neoc
+/// The ABI string of a library whose exports are `exports` and that carries `text`, refused when it is not a neoc
 /// module or was built for another neoc.
-fn abi_of_file(bytes: &[u8], exports: &[String], name: &str, path: &str) -> Result<String, String> {
+fn abi_of_file(text: Option<String>, exports: &[String], name: &str, path: &str) -> Result<String, String> {
     if !exports.iter().any(|export| export == neoc_abi::SYMBOL) {
         return Err(not_a_module(name, path));
     }
-    match abi_text(bytes) {
+    match text {
         Some(built_with) if built_with == neoc_abi::ABI => Ok(built_with),
         Some(built_with) => Err(mismatch(name, path, &built_with, neoc_abi::ABI)),
         None => Err(format!(
@@ -136,10 +167,30 @@ fn abi_of_file(bytes: &[u8], exports: &[String], name: &str, path: &str) -> Resu
 /// library runs its load-time initialisers, so nothing that fails this is ever opened. A file this cannot read as an
 /// object file (it is not a library at all) is left to the system's opening, which says why it cannot be opened.
 fn read_before_opening(file: &Path, name: &str, path: &str) -> Result<(), String> {
-    let bytes =
-        std::fs::read(file).map_err(|e| format!("native module {name} ({path}) cannot be opened: {e}"))?;
-    let Ok(object) = object::File::parse(bytes.as_slice()) else { return Ok(()) };
-    abi_of_file(&bytes, &exported_names(&object), name, path).map(|_| ())
+    std::fs::File::open(file)
+        .and_then(|mut file| what_it_says(&mut file))
+        .map_err(|e| format!("native module {name} ({path}) cannot be opened: {e}"))?
+        .map_or(Ok(()), |(exports, text)| abi_of_file(text, &exports, name, path).map(|_| ()))
+}
+
+/// What a library file exports and the ABI string it carries, reading little more of it than that. `None` when it is
+/// not an object file: only what was read without an error can be said not to be one.
+fn what_it_says(file: &mut (impl Read + Seek)) -> std::io::Result<Option<(Vec<String>, Option<String>)>> {
+    let exports = {
+        let parts = object::ReadCache::new(&mut *file);
+        object::File::parse(&parts).ok().map(|object| exported_names(&object))
+    };
+    let exports = if let Some(exports) = exports {
+        exports
+    } else {
+        // the parser does not tell a file it cannot read from one that is no object file, so all of it is read
+        let mut bytes = Vec::new();
+        file.seek(SeekFrom::Start(0))?;
+        file.read_to_end(&mut bytes)?;
+        let Ok(object) = object::File::parse(bytes.as_slice()) else { return Ok(None) };
+        exported_names(&object)
+    };
+    Ok(Some((exports, abi_text_of(file)?)))
 }
 
 /// Whether the library at `path` is the native module `name` built for this neoc, read from its file alone: it is a
@@ -163,7 +214,7 @@ pub fn inspect_bytes(bytes: &[u8], name: &str, path: &str) -> Result<String, Str
     let object = object::File::parse(bytes)
         .map_err(|e| format!("native module {name} ({path}) is not a shared library: {e}"))?;
     let exports = exported_names(&object);
-    let abi = abi_of_file(bytes, &exports, name, path)?;
+    let abi = abi_of_file(abi_text(bytes), &exports, name, path)?;
     let entry = luaopen_symbol(name);
     if !exports.contains(&entry) {
         return Err(format!("native module {name} ({path}) has no `{entry}`: is it the module {name}?"));
@@ -260,6 +311,70 @@ mod tests {
         let stale = b"x\0neoc-module/1 luau/1 mlua/0.0.0\0y";
         assert_eq!(abi_text(stale).as_deref(), Some("neoc-module/1 luau/1 mlua/0.0.0"));
         assert_eq!(abi_text(b"neoc-module/ only a path neoc-module/src"), None);
+    }
+
+    /// A file whose reads fail once `left` of them have been made.
+    struct Failing {
+        file: std::fs::File,
+        left: usize,
+    }
+
+    impl Read for Failing {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            self.left = self.left.checked_sub(1).ok_or_else(|| std::io::Error::other("the disk is gone"))?;
+            self.file.read(into)
+        }
+    }
+
+    impl Seek for Failing {
+        fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+            self.file.seek(to)
+        }
+    }
+
+    /// Read in parts, an object file says what it says read whole; and one that cannot be read is an error or lacks
+    /// what a neoc module has, however far the reading came. It is never taken for a file that is no object file, which
+    /// is opened unchecked.
+    #[test]
+    fn a_file_that_cannot_be_read_is_never_opened_unchecked() {
+        // this test's own executable is an object file, and carries the ABI string
+        let own = std::env::current_exe().unwrap();
+        let bytes = std::fs::read(&own).unwrap();
+        let whole = (exported_names(&object::File::parse(bytes.as_slice()).unwrap()), abi_text(&bytes));
+        let failing = |left| Failing { file: std::fs::File::open(&own).unwrap(), left };
+        assert_eq!(what_it_says(&mut failing(usize::MAX)).unwrap(), Some(whole));
+        for left in 0..40 {
+            match what_it_says(&mut failing(left)) {
+                Err(e) => assert_eq!(e.to_string(), "the disk is gone"),
+                Ok(says) => {
+                    let (exports, text) = says.expect("not taken for something else");
+                    assert!(abi_of_file(text, &exports, "m", "m.so").is_err(), "after {left} reads");
+                }
+            }
+        }
+        assert_eq!(what_it_says(&mut std::io::Cursor::new(b"not a library")).unwrap(), None);
+    }
+
+    /// Read a piece at a time, a file gives what its bytes give, wherever the text lies between two pieces.
+    #[test]
+    fn a_file_is_searched_for_its_abi_string_a_piece_at_a_time() {
+        let stale = "neoc-module/1 luau/1 mlua/0.0.0";
+        let of = |bytes: Vec<u8>| {
+            let expected = abi_text(&bytes);
+            assert_eq!(abi_text_of(&mut std::io::Cursor::new(bytes)).unwrap(), expected);
+            expected
+        };
+        for start in (64 * 1024 - 1100..64 * 1024 + 40).chain([0, 200_000]) {
+            let mut bytes = vec![0; start];
+            bytes.extend_from_slice(stale.as_bytes());
+            assert_eq!(of(bytes.clone()).as_deref(), Some(stale), "at {start}");
+            bytes.resize(start + 150_000, 0);
+            bytes.extend_from_slice(neoc_abi::ABI.as_bytes());
+            bytes.push(0);
+            assert_eq!(of(bytes).as_deref(), Some(neoc_abi::ABI), "at {start}, then this neoc's");
+        }
+        assert_eq!(of(vec![0; 64 * 1024]), None);
+        assert_eq!(of(Vec::new()), None);
     }
 
     #[test]

@@ -16,8 +16,10 @@ As a core engineer, I want neoc to refuse a library built against a different ne
 - A library that does not export `neoc_module_abi` is refused with an error that says it is not a neoc module.
 - A refused library is never initialised: none of its code runs.
 - A library that cannot be opened at all is refused with an error that names the file and the system's reason.
+- A library that cannot be read to its end is refused, never opened unchecked.
+- Checking a library takes little memory, whatever its size: neoc reads the parts it needs, and does not hold a copy of the file.
 
-**Status today:** met 1, 2, 3, 4 (the error names both ABI strings, which carry the mlua versions, and says to pin `mlua = "=<version>"` to the running neoc's), 5, 6, 7. The file is read before it is opened: a library with no `neoc_module_abi` export, or whose ABI string (a literal `neoc_module::abi!()` puts in it) differs, is refused without being opened, so none of its code runs, load-time initialisers included. A file that is not an object file at all is left to the system's opening, which gives the reason.
+**Status today:** met 1, 2, 3, 4 (the error names both ABI strings, which carry the mlua versions, and says to pin `mlua = "=<version>"` to the running neoc's), 5, 6, 7, 8 and 9 (`crates/neoc-native`). The file is read before it is opened: a library with no `neoc_module_abi` export, or whose ABI string (a literal `neoc_module::abi!()` puts in it) differs, is refused without being opened, so none of its code runs, load-time initialisers included. A file that is not an object file at all is left to the system's opening, which gives the reason.
 
 ## Notes
 
