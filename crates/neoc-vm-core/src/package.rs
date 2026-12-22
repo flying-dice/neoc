@@ -124,6 +124,7 @@ pub fn make_engine(life: crate::Life, config: &PackageConfig) -> mlua::Result<Lu
     let lua = make_writable_engine(life, config)?;
     crate::engine::allow_collection(&lua);
     make_read_only(&lua)?;
+    crate::moved::publish(&lua)?;
     Ok(lua)
 }
 
@@ -337,8 +338,9 @@ fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua
                 continue;
             };
             // named `@` and its path, as Lua names a file it loads, so an error reads `a/b.luau:3:`
-            let chunk =
-                load_source(lua, bytes.as_slice()).set_name(format!("@{}", normalize(&file))).into_function();
+            let named = format!("@{}", normalize(&file));
+            neoc_moved::keep_source(lua, &named, &bytes)?;
+            let chunk = load_source(lua, bytes.as_slice()).set_name(named).into_function();
             return chunk.map(Value::Function).map_err(|e| {
                 mlua::Error::external(format!("error loading module '{name}' from file '{file}':\n\t{e}"))
             });
@@ -492,14 +494,13 @@ struct ByPath(Function);
 /// search and that run. Before it hands a path over it notes the chunk that called it, which the requirer reads as the
 /// requiring file.
 const REQUIRE: &str = r"
-local type, is_path, note, by_path, lookup, find, finish, once = type, ...
+local type, is_path, note, by_path, keep, lookup, find, finish, once = type, ...
 local function load(name)
     return finish(name, find(name)(name))
 end
 return function(name)
     if type(name) == 'string' and is_path(name) then
-        note()
-        return by_path(name)
+        return keep(name, note(), by_path(name))
     end
     local found, value = lookup(name)
     if found then
@@ -815,12 +816,18 @@ fn require(
             let library = crate::luau_require::is_library_code(lua, &function);
             source.map(|chunk| crate::luau_require::Noted { chunk, library })
         });
+        let chunk = found.as_ref().map(|noted| noted.chunk.clone());
         *caller.lock().unwrap_or_else(PoisonError::into_inner) = found;
-        Ok(())
+        Ok(chunk)
+    })?;
+    // how a module was asked for, for a function that captured it and is moved to another VM
+    let keep = lua.create_function(|lua, (name, chunk, module): (String, Option<String>, Value)| {
+        neoc_moved::keep_module(lua, &module, &name, chunk.as_deref().unwrap_or("@"))?;
+        Ok(module)
     })?;
     lua.load(REQUIRE)
         .set_name(crate::luau_require::REQUIRE_CHUNK)
-        .call((is_path, note, by_path, lookup, find, finish, once))
+        .call((is_path, note, by_path, keep, lookup, find, finish, once))
 }
 
 struct LoadingModule<'a>(&'a Loading, &'a str);

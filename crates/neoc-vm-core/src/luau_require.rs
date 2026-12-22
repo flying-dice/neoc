@@ -677,6 +677,7 @@ impl Require for LuteRequirer {
                 return raising(lua, message);
             }
         };
+        neoc_moved::keep_source(lua, &self.chunk_name(file), &bytes)?;
         let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
         // In an engine made read-only, each module runs on a global table of its own, as Lute runs it; a file of Lute's
         // library always does, so its code is known to be the library's

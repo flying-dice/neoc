@@ -10,27 +10,24 @@ fn manifest(path: &str) -> String {
     std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
 }
 
-/// The `rev = "..."` of every line that pins the mlua-ir repository.
-fn mlua_ir_revs(text: &str) -> Vec<String> {
+/// The folders that a manifest takes mlua-ir from, seen from the workspace's root.
+fn mlua_ir_paths(text: &str) -> Vec<String> {
     text.lines()
-        .filter(|line| line.contains("github.com/flying-dice/mlua-ir"))
-        .map(|line| {
-            line.split("rev = \"").nth(1).and_then(|rest| rest.split('"').next()).unwrap_or("").to_owned()
-        })
+        .filter(|line| line.starts_with("mlua-ir"))
+        .filter_map(|line| line.split("path = \"").nth(1)?.split('"').next())
+        .map(|path| path.trim_start_matches("../").to_owned())
         .collect()
 }
 
 #[test]
-fn mlua_ir_is_the_workspaces_revision() {
-    let workspace = mlua_ir_revs(&manifest("../../Cargo.toml"));
-    let ours = mlua_ir_revs(&manifest("Cargo.toml"));
-    assert!(!workspace.is_empty() && !ours.is_empty());
-    for rev in ours {
-        assert!(
-            workspace.iter().all(|w| *w == rev),
-            "neoc-module pins mlua-ir {rev}, the workspace {workspace:?}"
-        );
-    }
+fn mlua_ir_is_the_workspaces_copy() {
+    let workspace = mlua_ir_paths(&manifest("../../Cargo.toml"));
+    assert_eq!(workspace.len(), 2, "mlua-ir and mlua-ir-gen");
+    assert_eq!(
+        mlua_ir_paths(&manifest("Cargo.toml")),
+        workspace,
+        "a module is built with the workspace's mlua-ir"
+    );
 }
 
 #[test]

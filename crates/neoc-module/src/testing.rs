@@ -30,6 +30,30 @@ pub fn lua() -> Lua {
     lua
 }
 
+/// Makes [`crate::moved`] work in `lua`, as neoc does: `make` makes the state each other thread gets, its `require`
+/// included. The functions of `source`, loaded as `@script`, can be moved.
+pub fn threads(lua: &Lua, source: &str, make: impl Fn() -> mlua::Result<Lua> + Send + Sync + 'static) {
+    struct Threads<F>(F);
+    impl<F: Fn() -> mlua::Result<Lua> + Send + Sync + 'static> neoc_moved::Host for Threads<F> {
+        fn engine(&self) -> mlua::Result<Lua> {
+            (self.0)()
+        }
+        fn load(&self, lua: &Lua, source: &[u8], name: &str) -> mlua::Result<mlua::Function> {
+            let (own, through) = (lua.create_table()?, lua.create_table()?);
+            through.raw_set("__index", lua.globals())?;
+            own.set_metatable(Some(through))?;
+            lua.load(source).set_name(name).set_environment(own).into_function()
+        }
+    }
+    // as neoc compiles a script: a captured variable is refused by its name
+    lua.set_compiler(mlua::chunk::Compiler::new().set_debug_level(2));
+    neoc_moved::publish(lua, std::sync::Arc::new(Threads(make))).expect("a Lua state takes a registry value");
+    neoc_moved::keep_source(lua, "@script", source.as_bytes()).expect("a Lua state takes a registry value");
+}
+
+/// Tells [`threads`] how a state's `require` gives a module.
+pub use neoc_moved::keep_module;
+
 /// The luau-lsp declarations the schema generates: what `types/<name>.d.luau` holds.
 pub fn declarations(schema: &Ir) -> String {
     mlua_ir_gen::luau::file(schema)

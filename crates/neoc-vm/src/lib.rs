@@ -12,9 +12,9 @@ pub mod declarations;
 pub mod modules;
 
 pub use neoc_vm_core::{
-    Life, VM_THREAD_STACK, WorkerEngineFn, install_runtime_state, lifecycle, load_source, luau_require, lute,
-    make_bare_engine, make_engine, make_engine_in, package, report, resolve, scheduler, set_worker_engine,
-    worker_engine,
+    Life, VM_THREAD_STACK, WorkerEngineFn, install_runtime_state, keep_source, lifecycle, load_source,
+    luau_require, lute, make_bare_engine, make_engine, make_engine_in, package, report, resolve, scheduler,
+    set_worker_engine, worker_engine,
 };
 
 /// The `mlua` this crate is built on, re-exported so an embedder names the one binding the engine speaks.

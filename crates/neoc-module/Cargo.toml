@@ -16,18 +16,20 @@ module = ["mlua/module"]
 # neoc_module::serde: the Lua-serde bridge on the raw Lua stack.
 serde = ["dep:serde", "dep:itoa"]
 # neoc_module::testing: the unit-test helpers (a Lua state as neoc sets it up, declarations and doc examples checked).
-testing = ["dep:mlua-ir-gen"]
+testing = ["dep:mlua-ir-gen", "dep:neoc-moved"]
 
 [dependencies]
 neoc-abi = { workspace = true }
 # The mlua and mlua-ir a module is built with, re-exported: a module depends on this crate alone. mlua is the ABI's
-# version (tests/pins.rs); mlua-ir is the workspace's revision without its `send` feature, which module mode refuses
-# (tests/pins.rs keeps the two revisions one). mlua's pin is the workspace's single line.
+# version (tests/pins.rs); mlua-ir is the workspace's copy without its `send` feature, which module mode refuses
+# (tests/pins.rs keeps the two one). mlua's pin is the workspace's single line.
 mlua = { workspace = true }
-mlua-ir = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "f54e06639dd3a7bde9806cd82b50620f499f56f2" }
+mlua-ir = { path = "../../vendor/mlua-ir/crates/mlua-ir" }
+# what runs a script's functions on other threads, for tests that have no neoc
+neoc-moved = { workspace = true, optional = true }
 serde = { version = "1", optional = true }
 itoa = { version = "1", optional = true }
-mlua-ir-gen = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "f54e06639dd3a7bde9806cd82b50620f499f56f2", optional = true }
+mlua-ir-gen = { path = "../../vendor/mlua-ir/crates/mlua-ir-gen", optional = true }
 
 [dev-dependencies]
 # Its own tests use every feature but `module`.

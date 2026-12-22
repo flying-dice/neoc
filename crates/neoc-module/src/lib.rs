@@ -72,6 +72,10 @@ pub unsafe fn push_array_metatable(state: *mut mlua::ffi::lua_State) {
 #[allow(unsafe_code)]
 pub mod wait;
 
+// a moved function crosses as a C struct, and Lua values are kept between two visits of a VM
+#[allow(unsafe_code)]
+pub mod moved;
+
 // The Lua-serde bridge reads and writes the raw Lua stack through mlua::ffi; each block says why. A Lua number is an
 // f64 and a stack index a c_int: its conversions are guarded where they are made (integers only within EXACT, size
 // hints capped at 2^16, array lengths read from a Luau table, which a c_int indexes).

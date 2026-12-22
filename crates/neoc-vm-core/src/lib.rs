@@ -21,6 +21,7 @@ pub mod log_sink;
 pub mod luau_require;
 pub mod lute;
 pub mod modules;
+mod moved;
 pub mod osstr;
 pub mod package;
 pub mod panics;
@@ -44,3 +45,6 @@ pub use inventory;
 pub use mlua;
 /// mlua-ir, re-exported: the schema (`mlua_ir::schema`) is the API's description.
 pub use mlua_ir;
+
+/// Remembers the source of a chunk, so that a function of it can be moved to other threads.
+pub use neoc_moved::keep_source;

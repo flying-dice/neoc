@@ -64,6 +64,7 @@ pub async fn try_run_script(
     name: &str,
     files: &(dyn Fn(&str) -> Option<String> + Sync),
 ) -> Result<(), String> {
+    neoc_vm::keep_source(engine, &format!("@{name}"), source).map_err(|e| e.to_string())?;
     let chunk = neoc_vm::load_source(engine, source).set_name(format!("@{name}"));
     execute(engine, chunk)
         .await
@@ -323,20 +324,21 @@ where
         .build()
         // coverage: an OS refusal to build the runtime (no threads), which no test can cause; it ends the process
         .unwrap_or_else(|e| report_error(NeocError::EngineInit(e.to_string())));
-    let outcome = runtime.block_on(async move {
-        let task = match profile {
-            Some(run) => tokio::spawn(run.instrument(fut)),
-            None => tokio::spawn(fut),
-        };
-        match task.await {
-            Ok(outcome) => outcome,
-            Err(e) => match e.try_into_panic() {
-                Ok(panic) => std::panic::resume_unwind(panic),
-                // coverage: a cancelled run task, which nothing can do (its handle is private); it ends the process
-                Err(e) => report_error(NeocError::Runtime(e.to_string())),
-            },
-        }
-    });
+    // the script keeps one thread, so what only its own thread may use lasts as long as the script; handlers a library
+    // calls and what the script spawns use the others. A thread of its own, for the stack a VM needs.
+    let entered = runtime.handle().clone();
+    let script = std::thread::Builder::new()
+        .name("script".to_owned())
+        .stack_size(neoc_vm::VM_THREAD_STACK)
+        .spawn(move || match profile {
+            Some(run) => entered.block_on(run.instrument(fut)),
+            None => entered.block_on(fut),
+        })
+        // coverage: an OS refusal to start a thread, which no test can cause; it ends the process
+        .unwrap_or_else(|e| report_error(NeocError::EngineInit(e.to_string())));
+    let outcome = script
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
     // the run is over: a blocking job a script gave up on (a read of a pipe in a coroutine it closed) does not keep
     // the program alive, as dropping the runtime would, waiting for it
     runtime.shutdown_background();

@@ -7,9 +7,10 @@
 //!
 //! [`suspending`] is the part below it, for work that is not one future for each call.
 
+use std::ffi::c_void;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
 
 use mlua::{
@@ -67,6 +68,42 @@ unsafe fn raw(lent: &neoc_abi::Waker) -> RawWaker {
     let data = unsafe { (lent.clone)(lent.data) };
     let own = neoc_abi::Waker { data, clone: lent.clone, wake: lent.wake, drop: lent.drop };
     RawWaker::new(Box::into_raw(Box::new(Held(own))).cast_const().cast(), &TABLE)
+}
+
+/// This module's waker behind one pointer, for whichever module polls with it.
+struct Shared(Waker);
+
+unsafe extern "C" fn share(data: *const c_void) -> *const c_void {
+    // SAFETY: `data` is of an `Arc` that `lend` made or this counted, alive while whoever holds it calls this.
+    unsafe { Arc::increment_strong_count(data.cast::<Shared>()) };
+    data
+}
+
+unsafe extern "C" fn ring(data: *const c_void) {
+    // SAFETY: as in `share`.
+    unsafe { &*data.cast::<Shared>() }.0.wake_by_ref();
+}
+
+unsafe extern "C" fn unshare(data: *const c_void) {
+    // SAFETY: the count `share` gave.
+    drop(unsafe { Arc::from_raw(data.cast::<Shared>()) });
+}
+
+/// Runs `f` with the address of `waker` as a [`neoc_abi::Waker`], valid until it returns.
+pub(crate) fn lend<T>(waker: &Waker, f: impl FnOnce(LightUserData) -> T) -> T {
+    let shared = Arc::new(Shared(waker.clone()));
+    let mut lent =
+        neoc_abi::Waker { data: Arc::as_ptr(&shared).cast(), clone: share, wake: ring, drop: unshare };
+    f(LightUserData((&raw mut lent).cast()))
+}
+
+/// Runs `f` with a waker of this module's own for the one at `at`.
+///
+/// # Safety
+/// `at` is the address of a [`neoc_abi::Waker`] that is valid until this returns.
+pub(crate) unsafe fn lent<T>(at: LightUserData, f: impl FnOnce(&Waker) -> T) -> T {
+    // SAFETY: as the caller promises; `raw` keeps a clone.
+    f(&unsafe { Waker::from_raw(raw(&*at.0.cast_const().cast::<neoc_abi::Waker>())) })
 }
 
 /// `true, values...`, or `nil, error`: neoc raises the error as this module's own functions raise theirs.

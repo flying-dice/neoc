@@ -1,0 +1,2 @@
+# as upstream wrote it: only what is changed here differs
+disable_all_formatting = true
