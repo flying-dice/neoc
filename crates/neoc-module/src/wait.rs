@@ -5,106 +5,23 @@
 //! wakes it may be on any thread. A library that needs a runtime for its sockets and timers has to be given one by
 //! the module.
 //!
-//! [`suspending`] is the part below it, for work that is not one future for each call.
+//! [`suspending`] is the part below it, for work that is not one future for each call, and [`awaits`] is for an object
+//! that is a future.
 
-use std::ffi::c_void;
+use std::any::TypeId;
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll};
 
 use mlua::{
-    AnyUserData, FromLua, FromLuaMulti, Function, IntoLuaMulti, LightUserData, Lua, MultiValue, UserData,
-    Value,
+    AnyUserData, FromLua, FromLuaMulti, Function, IntoLuaMulti, LightUserData, Lua, MultiValue, Table,
+    UserData, UserDataRef, Value,
 };
 
 /// The registry key of the function neoc makes waiting functions with: see [`neoc_abi::SUSPENDING`].
 pub use neoc_abi::SUSPENDING;
-
-/// The host's waker, held by this module.
-struct Held(neoc_abi::Waker);
-
-const TABLE: RawWakerVTable = RawWakerVTable::new(clone, wake, wake_by_ref, release);
-
-unsafe fn clone(data: *const ()) -> RawWaker {
-    // SAFETY: `data` is a `Held` that `raw` boxed, alive while a waker has it; the host's functions take its `data`.
-    unsafe {
-        let held = &(*data.cast::<Held>()).0;
-        raw(held)
-    }
-}
-
-unsafe fn wake(data: *const ()) {
-    // SAFETY: as in `clone`; waking by value uses the waker up.
-    unsafe {
-        wake_by_ref(data);
-        release(data);
-    }
-}
-
-unsafe fn wake_by_ref(data: *const ()) {
-    // SAFETY: as in `clone`.
-    unsafe {
-        let held = &(*data.cast::<Held>()).0;
-        (held.wake)(held.data);
-    }
-}
-
-unsafe fn release(data: *const ()) {
-    // SAFETY: the box `raw` made, which nothing uses after this, and the count it holds.
-    unsafe {
-        let held = Box::from_raw(data.cast_mut().cast::<Held>()).0;
-        (held.drop)(held.data);
-    }
-}
-
-/// A waker of this module's own for what `lent` wakes.
-///
-/// # Safety
-///
-/// `lent` is valid, as the host's functions and `data` in it are.
-unsafe fn raw(lent: &neoc_abi::Waker) -> RawWaker {
-    // SAFETY: as the caller promises.
-    let data = unsafe { (lent.clone)(lent.data) };
-    let own = neoc_abi::Waker { data, clone: lent.clone, wake: lent.wake, drop: lent.drop };
-    RawWaker::new(Box::into_raw(Box::new(Held(own))).cast_const().cast(), &TABLE)
-}
-
-/// This module's waker behind one pointer, for whichever module polls with it.
-struct Shared(Waker);
-
-unsafe extern "C" fn share(data: *const c_void) -> *const c_void {
-    // SAFETY: `data` is of an `Arc` that `lend` made or this counted, alive while whoever holds it calls this.
-    unsafe { Arc::increment_strong_count(data.cast::<Shared>()) };
-    data
-}
-
-unsafe extern "C" fn ring(data: *const c_void) {
-    // SAFETY: as in `share`.
-    unsafe { &*data.cast::<Shared>() }.0.wake_by_ref();
-}
-
-unsafe extern "C" fn unshare(data: *const c_void) {
-    // SAFETY: the count `share` gave.
-    drop(unsafe { Arc::from_raw(data.cast::<Shared>()) });
-}
-
-/// Runs `f` with the address of `waker` as a [`neoc_abi::Waker`], valid until it returns.
-pub(crate) fn lend<T>(waker: &Waker, f: impl FnOnce(LightUserData) -> T) -> T {
-    let shared = Arc::new(Shared(waker.clone()));
-    let mut lent =
-        neoc_abi::Waker { data: Arc::as_ptr(&shared).cast(), clone: share, wake: ring, drop: unshare };
-    f(LightUserData((&raw mut lent).cast()))
-}
-
-/// Runs `f` with a waker of this module's own for the one at `at`.
-///
-/// # Safety
-/// `at` is the address of a [`neoc_abi::Waker`] that is valid until this returns.
-pub(crate) unsafe fn lent<T>(at: LightUserData, f: impl FnOnce(&Waker) -> T) -> T {
-    // SAFETY: as the caller promises; `raw` keeps a clone.
-    f(&unsafe { Waker::from_raw(raw(&*at.0.cast_const().cast::<neoc_abi::Waker>())) })
-}
 
 /// `true, values...`, or `nil, error`: neoc raises the error as this module's own functions raise theirs.
 fn answer(lua: &Lua, done: mlua::Result<MultiValue>) -> mlua::Result<MultiValue> {
@@ -114,6 +31,21 @@ fn answer(lua: &Lua, done: mlua::Result<MultiValue>) -> mlua::Result<MultiValue>
             Ok(values)
         }
         Err(error) => (Value::Nil, error).into_lua_multi(lua),
+    }
+}
+
+/// The answer of a `poll`, or the error it raised as one.
+pub(crate) fn answer_of(lua: &Lua, given: mlua::Result<MultiValue>) -> mlua::Result<MultiValue> {
+    match given {
+        Ok(given) => Ok(given),
+        Err(error) => answer(lua, Err(error)),
+    }
+}
+
+fn polled_as(lua: &Lua, polled: Poll<mlua::Result<MultiValue>>) -> mlua::Result<MultiValue> {
+    match polled {
+        Poll::Pending => (false,).into_lua_multi(lua),
+        Poll::Ready(done) => answer(lua, done),
     }
 }
 
@@ -134,20 +66,114 @@ pub fn suspending(
     poll: impl Fn(&Lua, &mut Context<'_>, Value) -> Poll<mlua::Result<MultiValue>> + mlua::MaybeSend + 'static,
     cancel: Option<Function>,
 ) -> mlua::Result<Function> {
-    let make: Option<Function> = lua.named_registry_value(SUSPENDING)?;
-    let make = make.ok_or_else(|| mlua::Error::runtime("this module needs a neoc whose modules can wait"))?;
+    let make = made_by_host(lua)?;
     let poll = lua.create_function(move |lua, (waker, state): (LightUserData, Value)| {
-        // SAFETY: neoc calls this with the address of a waker that is valid until it returns; `raw` keeps a clone.
-        let waker = unsafe { Waker::from_raw(raw(&*waker.0.cast_const().cast::<neoc_abi::Waker>())) };
-        match poll(lua, &mut Context::from_waker(&waker), state) {
-            Poll::Pending => (false,).into_lua_multi(lua),
-            Poll::Ready(done) => answer(lua, done),
-        }
+        // SAFETY: neoc calls this with the address of a waker that is valid until it returns.
+        let polled = unsafe {
+            neoc_abi::waker::lent(waker.0.cast_const().cast(), |waker| {
+                poll(lua, &mut Context::from_waker(waker), state)
+            })
+        };
+        polled_as(lua, polled)
     })?;
     let start = lua.create_function(move |lua, args| {
         answer(lua, start(lua, args).map(|state| MultiValue::from_iter([state])))
     })?;
     make.call((start, poll, cancel))
+}
+
+fn made_by_host(lua: &Lua) -> mlua::Result<Function> {
+    let make: Option<Function> = lua.named_registry_value(SUSPENDING)?;
+    make.ok_or_else(|| mlua::Error::runtime("this module needs a neoc whose modules can wait"))
+}
+
+/// An object that a script waits for with a method: a future a script holds. See [`awaits`].
+pub trait Awaited: UserData + 'static {
+    /// Someone begins to wait for it. A future wakes only whoever polled it last, so a second one has to be refused.
+    ///
+    /// # Errors
+    /// It cannot be waited for now.
+    fn begin(&self) -> mlua::Result<()>;
+    /// Goes on with it, as [`Future::poll`] does. What it gives is what the call returns.
+    fn poll(&self, lua: &Lua, cx: &mut Context<'_>) -> Poll<mlua::Result<MultiValue>>;
+    /// Whoever waited for it does not any more.
+    ///
+    /// # Errors
+    /// Something it held could not be let go of.
+    fn end(&self, lua: &Lua) -> mlua::Result<()>;
+}
+
+/// The waker, or none when it is given up; the object; and whether this is the first time.
+type Asked<W> = (Option<LightUserData>, UserDataRef<W>, Option<bool>);
+
+/// The Lua function that waits for its one argument, a `W`: made once for each type in each VM.
+///
+/// It is the same wherever it is called. In a coroutine that a library's call resumes ([`crate::moved`]) that call goes on
+/// with the object; anywhere else neoc's scheduler does. Either way the caller's thread and VM are free meanwhile.
+///
+/// # Errors
+///
+/// As [`suspending`].
+pub fn awaits<W: Awaited>(lua: &Lua) -> mlua::Result<Function> {
+    struct Made(HashMap<TypeId, Function>);
+    let known = lua.app_data_ref::<Made>().and_then(|made| made.0.get(&TypeId::of::<W>()).cloned());
+    if let Some(known) = known {
+        return Ok(known);
+    }
+    let poll = lua.create_function(|lua, (waker, object, first): Asked<W>| {
+        let Some(waker) = waker else {
+            object.end(lua)?;
+            return Ok(MultiValue::new());
+        };
+        if first == Some(true)
+            && let Err(refused) = object.begin()
+        {
+            return answer(lua, Err(refused));
+        }
+        // SAFETY: whoever goes on with it gives the address of a waker that is valid until this returns.
+        let polled = unsafe {
+            neoc_abi::waker::lent(waker.0.cast_const().cast(), |waker| {
+                object.poll(lua, &mut Context::from_waker(waker))
+            })
+        };
+        polled_as(lua, polled)
+    })?;
+    let start = lua.create_function(|lua, object: AnyUserData| {
+        let begun = object.borrow::<W>()?.begin();
+        answer(lua, begun.map(|()| MultiValue::from_iter([Value::UserData(object)])))
+    })?;
+    let cancel = lua.create_function(|lua, object: UserDataRef<W>| object.end(lua))?;
+    let wait: Function = made_by_host(lua)?.call((start, &poll, cancel))?;
+    let driven: Option<Table> = lua.named_registry_value(neoc_abi::DRIVEN)?;
+    let made = match driven {
+        // no library calls functions in this neoc
+        None => wait,
+        Some(driven) => {
+            let coroutine: Table = lua.globals().get("coroutine")?;
+            let (running, pause): (Function, Function) = (coroutine.get("running")?, coroutine.get("yield")?);
+            let waits = LightUserData(neoc_abi::WAITS as *mut _);
+            lua.load(
+                "local driven, running, pause, waits, poll, wait = ...
+                local function done(ok, ...)
+                    if ok then return ... end
+                    error((...), 0)
+                end
+                return function(object)
+                    if driven[running()] then return done(pause(waits, poll, object)) end
+                    return wait(object)
+                end",
+            )
+            .set_name("=await")
+            .call((driven, running, pause, waits, poll, wait))?
+        }
+    };
+    if lua.app_data_ref::<Made>().is_none() {
+        lua.set_app_data(Made(HashMap::new()));
+    }
+    if let Some(mut all) = lua.app_data_mut::<Made>() {
+        all.0.insert(TypeId::of::<W>(), made.clone());
+    }
+    Ok(made)
 }
 
 /// What a call returned, still to be made into Lua values, which only the script's thread can do.

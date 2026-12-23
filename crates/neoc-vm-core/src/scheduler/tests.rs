@@ -869,9 +869,12 @@ fn the_loop_ends_once_the_engine_or_its_scheduler_is_gone() {
     );
     runtime().block_on(async {
         let gone_driving = Driving { shared: weak.clone(), driver: Driver::Loop(1) };
-        tokio::time::timeout(Duration::from_secs(5), drive(lua.weak(), weak, step.clone(), gone_driving))
-            .await
-            .expect("the loop of a scheduler that is gone ended");
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            drive(lua.weak(), weak, step.clone(), gone_driving, None),
+        )
+        .await
+        .expect("the loop of a scheduler that is gone ended");
         let gone = Lua::new();
         let weak_lua = gone.weak();
         drop(gone);
@@ -880,7 +883,7 @@ fn the_loop_ends_once_the_engine_or_its_scheduler_is_gone() {
         let driving = Driving { shared: Arc::downgrade(&live.shared), driver: Driver::Loop(2) };
         tokio::time::timeout(
             Duration::from_secs(5),
-            drive(weak_lua, Arc::downgrade(&live.shared), step, driving),
+            drive(weak_lua, Arc::downgrade(&live.shared), step, driving, None),
         )
         .await
         .expect("the loop of an engine that is gone ended");

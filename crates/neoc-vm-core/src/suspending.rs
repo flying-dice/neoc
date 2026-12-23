@@ -2,43 +2,12 @@
 //! [`neoc_abi::SUSPENDING`]. A module links its own mlua without its `async` feature, so its functions are plain; the
 //! function this makes is one of the host's ([`lifecycle::async_function`]), so the scheduler treats a wait in a module
 //! as it does any other. The module's part is `neoc_module::wait`.
-// a `std::task::Waker` crosses to the module as a C struct
-#![allow(unsafe_code)]
 
-use std::ffi::c_void;
-use std::mem::ManuallyDrop;
-use std::sync::Arc;
-use std::task::{Poll, Waker};
+use std::task::Poll;
 
 use mlua::{Function, LightUserData, Lua, MultiValue, Value, WeakLua};
 
 use crate::lifecycle::{self, Role};
-
-/// The host's waker behind one pointer, which is what crosses.
-struct Shared(Waker);
-
-unsafe extern "C" fn clone(data: *const c_void) -> *const c_void {
-    // SAFETY: `data` is from `Arc::into_raw` in `lend` or here, and is alive while whoever holds it calls this.
-    unsafe { Arc::increment_strong_count(data.cast::<Shared>()) };
-    data
-}
-
-unsafe extern "C" fn wake(data: *const c_void) {
-    // SAFETY: as in `clone`; the count is not changed.
-    let shared = unsafe { ManuallyDrop::new(Arc::from_raw(data.cast::<Shared>())) };
-    shared.0.wake_by_ref();
-}
-
-unsafe extern "C" fn release(data: *const c_void) {
-    // SAFETY: the one count `clone` gave is given back.
-    drop(unsafe { Arc::from_raw(data.cast::<Shared>()) });
-}
-
-/// Runs `f` with the address of a waker that is valid until it returns.
-fn lend<T>(shared: &Arc<Shared>, f: impl FnOnce(LightUserData) -> T) -> T {
-    let mut waker = neoc_abi::Waker { data: Arc::as_ptr(shared).cast(), clone, wake, drop: release };
-    f(LightUserData((&raw mut waker).cast()))
-}
 
 /// One call under way, whose module is told when it is let go of early.
 struct Going {
@@ -98,13 +67,11 @@ fn suspending(
                 }
             };
             let mut going = Going { lua: lua.weak(), state, cancel };
-            let mut shared: Option<Arc<Shared>> = None;
             std::future::poll_fn(move |cx| {
-                if !shared.as_ref().is_some_and(|s| s.0.will_wake(cx.waker())) {
-                    shared = Some(Arc::new(Shared(cx.waker().clone())));
-                }
-                let Some(shared) = &shared else { return Poll::Pending };
-                let answer = lend(shared, |waker| poll.call::<MultiValue>((waker, &going.state)));
+                let answer = neoc_abi::waker::lend(cx.waker(), |at| {
+                    let waker = LightUserData(at.cast_mut().cast());
+                    poll.call::<MultiValue>((waker, &going.state))
+                });
                 let done = match answer.map(answered) {
                     Ok(Answer::Pending) => return Poll::Pending,
                     Ok(Answer::Done(mut results)) => {

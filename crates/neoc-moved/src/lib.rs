@@ -42,6 +42,36 @@ pub trait Host: Send + Sync + 'static {
     /// # Errors
     /// The source does not compile.
     fn load(&self, lua: &Lua, source: &[u8], name: &str) -> mlua::Result<Function>;
+    /// A function is about to be moved, on the script's own thread.
+    fn moving(&self) {}
+    /// `lua` is one of the VMs from here on. What the host does in it by itself, it does with [`Inside::run`].
+    fn joined(&self, _lua: &Lua, _inside: Inside) {}
+}
+
+/// The way into one of the VMs for the host, which no library calls: see [`Host::joined`].
+#[derive(Clone)]
+pub struct Inside {
+    workers: Weak<Workers>,
+    at: usize,
+}
+
+impl Inside {
+    /// Runs `work` in the VM: here if nobody is in it, else on the thread that is, before that leaves. It never waits for
+    /// the VM. `work` is dropped if the VM is gone.
+    pub fn run(&self, work: impl FnOnce() + Send + 'static) {
+        type Work = Box<dyn FnOnce() + Send>;
+        unsafe extern "C" fn once(arg: *mut c_void, _: *mut c_void, _: c_int, _: usize) {
+            // SAFETY: the box made below, once.
+            let work = unsafe { Box::from_raw(arg.cast::<Work>()) };
+            // nobody is left to tell, and a panic's message has been printed
+            let _done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+        }
+        let Some(workers) = self.workers.upgrade() else { return };
+        let Ok(vm) = workers.vm(self.at) else { return };
+        let arg = Box::into_raw(Box::new(Box::new(work) as Work)).cast();
+        locked(&vm.asked).push(Asked(once, arg));
+        vm.catch_up(self.at);
+    }
 }
 
 /// The most VMs there can be. Past that, functions that wait for each other outside Luau can hang.
@@ -173,8 +203,11 @@ fn offer(lua: &Lua, mine: Mine) -> mlua::Result<()> {
     lua.set_named_registry_value(neoc_abi::SHARED, parcel::offers(lua)?)?;
     let moved = lua.create_function(|lua, f: Function| {
         let (has, workers) = Mine::of(lua)?;
-        let parcel = Parcel::pack(lua, &f)?;
         let all = workers.upgrade().ok_or_else(|| mlua::Error::runtime(OVER))?;
+        if has.is_some() {
+            all.host.moving();
+        }
+        let parcel = Parcel::pack(lua, &f)?;
         let id = all.programs.fetch_add(1, Ordering::Relaxed);
         let data = Arc::into_raw(Arc::new(Program { _has: has, workers, parcel, id })).cast();
         let moved = neoc_abi::Moved { data, clone, drop: release, enter, later };
@@ -225,7 +258,7 @@ fn mine() -> usize {
     ME.with(|me| *me)
 }
 
-type Inside<'a> = ReentrantMutexGuard<'a, Engine>;
+type Entered<'a> = ReentrantMutexGuard<'a, Engine>;
 
 impl Workers {
     fn vm(&self, at: usize) -> mlua::Result<&Vm> {
@@ -244,6 +277,8 @@ impl Workers {
         lua.set_named_registry_value(neoc_abi::LEAVING, &leaving)?;
         let engine = Engine { lua, functions: RefCell::default(), leaving, depth: Cell::new(0) };
         let vm = Vm { engine: ReentrantMutex::new(engine), gone: Mutex::default(), asked: Mutex::default() };
+        let inside = Inside { workers: Arc::downgrade(self), at: known };
+        self.host.joined(&vm.engine.lock().lua, inside);
         if self.vms[known].set(vm).is_ok() {
             self.made.store(known + 1, Ordering::Release);
         }
@@ -251,7 +286,7 @@ impl Workers {
     }
 
     /// A VM that nobody else is in.
-    fn free(self: &Arc<Self>) -> mlua::Result<(usize, Inside<'_>)> {
+    fn free(self: &Arc<Self>) -> mlua::Result<(usize, Entered<'_>)> {
         let me = mine();
         loop {
             let made = self.made.load(Ordering::Acquire);

@@ -140,6 +140,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [An app ships as one `.app.ntar` per target, carrying its native dependencies](decisions/041-an-app-ships-as-one-ntar-per-target.md) (decided by the product owner, 2026-12-08; amends 012, 014, 023 and 033)
 - [CI runs in one pinned image, from one script, the same way locally](decisions/042-ci-runs-in-one-pinned-image-from-one-script.md) (decided by the user, 2026-12-12)
 - [A native module waits through the host's own async functions](decisions/043-native-modules-wait-through-the-host.md) (proposed)
+- [There is one way to wait, whoever resumes the coroutine](decisions/044-one-way-to-wait.md) (proposed)
 
 ## Scope
 
