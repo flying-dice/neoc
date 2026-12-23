@@ -102,6 +102,11 @@ impl FromLuaArg for () {
 }
 
 impl FromLuaArg for bool {
+    #[inline]
+    fn refuses(value: &Value) -> bool {
+        !matches!(value, Value::Boolean(_))
+    }
+
     fn from_lua_arg(value: Value, _: &Lua) -> Result<Self, String> {
         match value {
             Value::Boolean(b) => Ok(b),
@@ -134,6 +139,11 @@ impl IntoLuaRet for bool {
 }
 
 impl FromLuaArg for String {
+    #[inline]
+    fn refuses(value: &Value) -> bool {
+        !matches!(value, Value::String(_))
+    }
+
     fn from_lua_arg(value: Value, _: &Lua) -> Result<Self, String> {
         match value {
             Value::String(s) => s.to_str().map(|t| t.to_owned()).map_err(|_| "expected UTF-8 text".to_owned()),
@@ -182,6 +192,11 @@ fn whole(value: &Value) -> Option<f64> {
 macro_rules! integer_convert {
     ($($t:ty),*) => {$(
         impl FromLuaArg for $t {
+            #[inline]
+            fn refuses(value: &Value) -> bool {
+                !matches!(value, Value::Number(_) | Value::Integer(_))
+            }
+
             fn from_lua_arg(value: Value, _: &Lua) -> Result<Self, String> {
                 let what = || format!("a whole number from {} to {}", <$t>::MIN, <$t>::MAX);
                 let n = whole(&value).ok_or_else(|| expected(&what(), &value))?;
@@ -213,6 +228,11 @@ macro_rules! integer_convert {
 integer_convert!(i8, i16, i32, i64, u8, u16, u32, u64, usize);
 
 impl FromLuaArg for f64 {
+    #[inline]
+    fn refuses(value: &Value) -> bool {
+        !matches!(value, Value::Number(_) | Value::Integer(_))
+    }
+
     fn from_lua_arg(value: Value, _: &Lua) -> Result<Self, String> {
         match value {
             Value::Number(n) => Ok(n),
@@ -241,6 +261,11 @@ impl IntoLuaRet for f64 {
 }
 
 impl<T: FromLuaArg> FromLuaArg for Option<T> {
+    #[inline]
+    fn refuses(value: &Value) -> bool {
+        !matches!(value, Value::Nil) && T::refuses(value)
+    }
+
     fn from_lua_arg(value: Value, lua: &Lua) -> Result<Self, String> {
         match value {
             Value::Nil => Ok(None),
@@ -308,6 +333,11 @@ fn list_value<T: IntoLuaRet>(items: impl IntoIterator<Item = T>, lua: &Lua, op: 
 }
 
 impl<T: FromLuaArg> FromLuaArg for Vec<T> {
+    #[inline]
+    fn refuses(value: &Value) -> bool {
+        !matches!(value, Value::Table(_))
+    }
+
     fn from_lua_arg(value: Value, lua: &Lua) -> Result<Self, String> {
         list_items(value, lua)
     }

@@ -96,5 +96,14 @@ fn an_object_refuses_what_it_would_not_be_read_from() {
         assert_eq!(arguments::Thing::refuses(&value), refuses, "{code}");
         assert_eq!(arguments::Thing::from_lua_arg(value, &lua).is_err(), refuses, "{code}");
     }
-    assert!(!i64::refuses(&mlua::Value::Boolean(true)), "nothing is said of a type that does not know");
+    // a plain type refuses by the kind of value alone: that a number is too big, or text is not UTF-8, is found by reading it
+    let kinds = ["nil", "true", "1", "1.5", "'1'", "{}", "print"].map(|code| lua.load(code).eval::<mlua::Value>().unwrap());
+    let refused = |refuses: fn(&mlua::Value) -> bool| kinds.each_ref().map(|value| u8::from(refuses(value)));
+    assert_eq!(refused(bool::refuses), [1, 0, 1, 1, 1, 1, 1]);
+    assert_eq!(refused(u8::refuses), [1, 1, 0, 0, 1, 1, 1]);
+    assert_eq!(refused(f64::refuses), [1, 1, 0, 0, 1, 1, 1]);
+    assert_eq!(refused(String::refuses), [1, 1, 1, 1, 0, 1, 1]);
+    assert_eq!(refused(Option::<String>::refuses), [0, 1, 1, 1, 0, 1, 1]);
+    assert_eq!(refused(Vec::<u8>::refuses), [1, 1, 1, 1, 1, 0, 1]);
+    assert!(!<()>::refuses(&mlua::Value::Boolean(true)), "nothing is said of a type that does not know");
 }
