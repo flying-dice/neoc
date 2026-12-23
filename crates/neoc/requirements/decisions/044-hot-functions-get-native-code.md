@@ -28,7 +28,7 @@ Proposed, for review. It replaces the outcome of 6 December 2026, when native co
 
 - Luau is built from a changed copy, `vendor/luau0-src`; its [NEOC.md](../../../../vendor/luau0-src/NEOC.md) lists each change and how to take a newer Luau.
 - A function's constants lie in the same pages as its code, which can be executed. They are never writable while they can be.
-- Native code has to be known to the unwinder of the system. The one of GCC 12 and older (Debian 12, Ubuntu 22.04) then takes one lock for each frame of each raised error: four threads that do nothing but raise errors get half as much done there. With GCC 14's (Debian 13) there is no difference.
+- Native code has to be known to the unwinder of the system. The one of GCC 12 and older (Debian 12, Ubuntu 22.04) then takes one lock for each frame of each raised error: four threads that do nothing but raise errors get less than half as much done there. With GCC 14's (Debian 13) there is no difference.
 - Luau's own assertions are off in a release build. A debug build, which the tests use, has them.
 
 ## How it is checked
