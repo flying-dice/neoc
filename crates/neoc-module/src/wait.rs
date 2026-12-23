@@ -155,17 +155,29 @@ unsafe extern "C-unwind" fn wait<W: Awaited>(state: *mut ffi::lua_State) -> c_in
         if let Some(drive) = drive(state) {
             return step::<W>(state, drive, true);
         }
+        // under the call, a nil: how `goes_on` knows that what is above it are the results
         ffi::lua_settop(state, 1);
-        ffi::lua_pushvalue(state, ffi::lua_upvalueindex(1));
+        ffi::lua_pushnil(state);
         ffi::lua_insert(state, 1);
-        ffi::lua_callyieldable(state, 1, ffi::LUA_MULTRET)
+        ffi::lua_pushvalue(state, ffi::lua_upvalueindex(1));
+        ffi::lua_insert(state, 2);
+        let called = ffi::lua_callyieldable(state, 1, ffi::LUA_MULTRET);
+        if called < 0 { called } else { ffi::lua_gettop(state) - 1 }
     }
 }
 
 /// The coroutine is resumed: there is more to wait for, or the scheduler's function has returned.
 unsafe extern "C-unwind" fn goes_on<W: Awaited>(state: *mut ffi::lua_State, _: c_int) -> c_int {
     // SAFETY: as in `wait`.
-    unsafe { drive(state).map_or_else(|| ffi::lua_gettop(state), |drive| step::<W>(state, drive, false)) }
+    unsafe {
+        if ffi::lua_type(state, 1) == ffi::LUA_TNIL {
+            return ffi::lua_gettop(state) - 1;
+        }
+        match drive(state) {
+            Some(drive) => step::<W>(state, drive, false),
+            None => Lua::raise(state, mlua::Error::runtime(neoc_abi::NOT_YOURS)),
+        }
+    }
 }
 
 /// Goes on with the object at `at` on the stack, and puts what it came to on top: how many values, or none while there is
@@ -251,7 +263,16 @@ unsafe extern "C-unwind" fn scheduled<W: Awaited>(state: *mut ffi::lua_State) ->
 unsafe fn step<W: Awaited>(state: *mut ffi::lua_State, drive: &Drive, first: bool) -> c_int {
     // SAFETY: as the caller promises; the waker is valid until the coroutine is back.
     unsafe {
-        match polled::<W>(state, 1, drive.waker, first) {
+        let polled = polled::<W>(state, 1, drive.waker, first);
+        if drive.waker.is_null() {
+            // the script is told once, and then stops where it waits again: what it does at the end cannot go on for ever
+            if drive.waits.replace(true) {
+                return ffi::lua_yield(state, 0);
+            }
+            drop(polled);
+            return Lua::raise(state, mlua::Error::runtime(neoc_abi::GIVEN_UP));
+        }
+        match polled {
             Ok(Some(count)) => count,
             Ok(None) => {
                 drive.waits.set(true);

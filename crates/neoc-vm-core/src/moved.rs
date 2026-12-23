@@ -68,10 +68,13 @@ pub(crate) trait Going: Send + Sync {
 pub(crate) async fn wait_driven(lua: Lua, work: Arc<dyn Going>) -> mlua::Result<()> {
     loop {
         {
-            let over = || mlua::Error::runtime("nobody goes on with what is waited for");
+            let over = || mlua::Error::runtime(neoc_abi::NOT_YOURS);
             let drive = drive(&lua).ok_or_else(over)?;
             if drive.waker.is_null() {
                 work.release();
+                if !drive.waits.replace(true) {
+                    return Err(mlua::Error::runtime(neoc_abi::GIVEN_UP));
+                }
             } else {
                 // SAFETY: whoever resumed the coroutine gives the address of a waker that is valid until it is back.
                 let done = unsafe {

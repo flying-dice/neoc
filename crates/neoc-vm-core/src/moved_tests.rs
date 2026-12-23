@@ -281,6 +281,51 @@ async fn where_it_cannot_wait_it_says_so() {
     assert!(why.contains("yielded: there is nothing here to resume it"), "{why}");
 }
 
+/// As when the client of a server is gone: the script is told where it waits, once, and can close what it has open.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_call_that_is_given_up_is_told_and_then_stops() {
+    for waits in ["wait(2)", "nap(60000)"] {
+        let script = script();
+        let moved = script.moved(&format!(
+            "return function()
+                tell('waits')
+                local ok, why = pcall(function() {waits} end)
+                tell(`{{ok}} {{why}}`)
+                while true do pcall(function() {waits} end); tell('goes on') end
+            end"
+        ));
+        let mut call = Box::pin(moved.call(|_| Ok(MultiValue::new()), |_, _| Ok(())));
+        assert!(call.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+        assert_eq!(script.told(), "waits");
+        drop(call);
+        let why = script.told();
+        assert!(why.starts_with("false") && why.contains(neoc_abi::GIVEN_UP), "{why}");
+        // the VM is free for others, and that coroutine is over
+        assert_eq!(on_a_thread(&script.moved("return function() return 'free' end")).unwrap(), "free");
+        assert!(script.told.recv_timeout(Duration::from_millis(50)).is_err());
+    }
+}
+
+/// A script cannot take a coroutine away from what it waits for, and is never given something else for the answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_script_cannot_resume_what_waits() {
+    for waits in ["wait(2)", "nap(60000)"] {
+        let script = script();
+        let moved = script.moved(&format!(
+            "return function()
+                local waits = coroutine.running()
+                coroutine.wrap(function() nap(1); tell(tostring(select(2, coroutine.resume(waits)))) end)()
+                return {waits}
+            end"
+        ));
+        let mut call = Box::pin(moved.call(|_| Ok(MultiValue::new()), |_, _| Ok(())));
+        assert!(call.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+        let why = script.told();
+        assert!(why.contains(neoc_abi::NOT_YOURS), "{why}");
+        drop(call);
+    }
+}
+
 /// What is raised is the module's own, and the coroutine that gave up can go on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_error_is_raised_where_the_script_waits() {

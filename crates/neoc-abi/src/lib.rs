@@ -76,10 +76,10 @@ pub const LEAVING: &str = "neoc.moved.leaving";
 pub struct Drive {
     /// [`MARK`]: a host may have other uses for the thread data of a coroutine of its own.
     pub mark: usize,
-    /// Valid until the coroutine is back. Null when the wait is given up: the call lets go of what it waits for, and
-    /// yields for good.
+    /// Valid until the coroutine is back. Null when the wait is given up: the call lets go of what it waits for and
+    /// raises [`GIVEN_UP`], so that the script puts in order what it has open. Whatever waits after that yields for good.
     pub waker: *const Waker,
-    /// Whether it was a call that waits that yielded.
+    /// Whether it was a call that waits that yielded; without a `waker`, whether the script was told.
     pub waits: core::cell::Cell<bool>,
 }
 
@@ -96,6 +96,12 @@ impl Drive {
         unsafe { (!data.is_null() && *data.cast::<usize>() == MARK).then(|| &*data.cast()) }
     }
 }
+
+/// What is raised where a script waits, once whoever called it does not want the answer any more.
+pub const GIVEN_UP: &str = "given up: nobody waits for the answer any more";
+
+/// What is raised where a script waits when another coroutine resumes it.
+pub const NOT_YOURS: &str = "it waits: only what it waits for can go on with it";
 
 /// The first word of a [`Drive`].
 pub const MARK: usize = 0x6e65_6f63;

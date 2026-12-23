@@ -256,7 +256,7 @@ impl<G, T> Drop for Call<G, T> {
             // the whole of it goes along, which is what is `Send`
             let kept = &mut kept;
             if let Some(thread) = kept.0.take() {
-                // what it waited for ends now, not when it is collected
+                // what it waited for ends now, not when it is collected; and the script puts in order what it has open
                 let _ended = resume(&thread, MultiValue::new(), None);
                 // SAFETY: the coroutine waits, so it is not running, and nothing resumes it again: its stack may be
                 // emptied. The one argument is taken off this stack.
