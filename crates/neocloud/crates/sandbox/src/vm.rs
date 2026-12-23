@@ -213,7 +213,7 @@ pub fn sandboxed_engine(
     let lua = make_bare_engine()?;
     // an app keeps every frame in its error log (optimisation level 1, debug level 1, as before Lute's settings came to
     // `neoc run`): decision 037
-    lua.set_compiler(mlua::chunk::Compiler::new());
+    lua.set_compiler(mlua::chunk::Compiler::new().set_type_info_level(1));
     let life = Life::new();
     install_runtime_state(&lua, life.clone())?;
     neoc_vm::package::install(&lua, config)?;

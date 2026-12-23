@@ -32,7 +32,7 @@ use std::fmt::Write as _;
 
 use mlua::{Function, IntoLua, Lua, MultiValue, Table, Value};
 
-use crate::engine::{install_runtime_state, load_source, make_bare_engine, make_read_only};
+use crate::engine::{install_runtime_state, load_source, make_bare_engine, make_read_only, own_chunk};
 use crate::modules::{
     CallSite, Hint, NotFound, PolicyHandle, RequirePolicy, call_site, closest, entries, permission_denied,
     policy,
@@ -142,7 +142,7 @@ fn make_writable_engine(life: crate::Life, config: &PackageConfig) -> mlua::Resu
 /// read-only when this engine is, by [`make_read_only`]).
 ///
 /// # Errors
-/// Fails when a module cannot be built.
+/// Fails when Luau is out of memory. A module that cannot be built fails the `require` of it.
 pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     if let Some(policy) = &config.policy {
         lua.set_app_data(PolicyHandle(policy.clone()));
@@ -256,20 +256,26 @@ fn is_native(lua: &Lua, module: &Value) -> mlua::Result<bool> {
 }
 
 /// One loader for each built-in module offered, by name. The policy is asked when the loader runs, which is when a
-/// `require` loads the module; the module's table is built here, once for the engine.
+/// `require` loads the module. The module's table is built then too, once for the engine: building all of them was most
+/// of what an engine cost to make, and a script requires a few.
 fn built_ins(lua: &Lua, config: &PackageConfig) -> mlua::Result<Table> {
     let preload = lua.create_table()?;
     let offered = entries().filter(|entry| {
         config.allowed.as_ref().is_none_or(|allowed| allowed.iter().any(|name| name == entry.name))
     });
     for entry in offered {
-        let (name, module, policy) = (entry.name, (entry.install)(lua)?, config.policy.clone());
+        let (name, install, policy) = (entry.name, entry.install, config.policy.clone());
+        let built = std::sync::OnceLock::new();
         let loader = lua.create_function(move |lua, _modname: Value| {
             if let Some(policy) = &policy {
                 let site = call_site(lua);
                 policy.permit(name, &site).map_err(|reason| permission_denied(name, &site, &reason))?;
             }
-            note_native(lua, module.clone())
+            if let Some(module) = built.get() {
+                return Ok(Value::Table(Table::clone(module)));
+            }
+            let module = install(lua)?;
+            note_native(lua, built.get_or_init(|| module).clone())
         })?;
         preload.raw_set(name, loader)?;
     }
@@ -790,12 +796,12 @@ fn once_with(
     let raised = crate::report::kept(lua)?;
     // named as the engine's `require`: their frames are neither a `require`'s call site nor where an error came from
     let fail = crate::report::raiser(lua, || {
-        lua.load(FAIL)
+        own_chunk(lua, FAIL)?
             .set_name(crate::luau_require::REQUIRE_CHUNK)
             .set_environment(built_ins.clone())
             .call(raised.clone())
     })?;
-    lua.load(ONCE).set_name(crate::luau_require::REQUIRE_CHUNK).set_environment(built_ins).call((
+    own_chunk(lua, ONCE)?.set_name(crate::luau_require::REQUIRE_CHUNK).set_environment(built_ins).call((
         signal,
         fire,
         wait,
@@ -857,7 +863,7 @@ fn require(
         neoc_moved::keep_module(lua, &module, &name, chunk.as_deref().unwrap_or("@"), written)?;
         Ok(module)
     })?;
-    lua.load(REQUIRE)
+    own_chunk(lua, REQUIRE)?
         .set_name(crate::luau_require::REQUIRE_CHUNK)
         .call((is_path, note, by_path, keep, lookup, find, finish, once))
 }

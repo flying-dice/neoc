@@ -76,6 +76,7 @@ use parking_lot::Mutex;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use crate::engine::own_chunk;
 use crate::lifecycle::{Life, Pruned};
 use crate::log_sink::{LogFn, log_sink};
 use crate::panics;
@@ -1059,7 +1060,7 @@ fn yield_globals(lua: &Lua) -> mlua::Result<Option<mlua::Table>> {
     // named as mlua's own async wrapper, which calls it and for which it yields: mlua knows a thread suspended in an
     // async call by the name of the function that yielded (dropping the thread's call then drops its future, mlua's
     // `AsyncThread::drop`), and a stack trace writes both as the one native frame Lute has there (`report`)
-    let chunk = lua.load(YIELD).set_name(ASYNC_WRAPPER).set_environment(built_ins);
+    let chunk = own_chunk(lua, YIELD)?.set_name(ASYNC_WRAPPER).set_environment(built_ins);
     let wrapper: Function = chunk.call((yield_, isyieldable, refused))?;
     let globals = lua.create_table()?;
     let library = lua.create_table()?;
@@ -1353,21 +1354,21 @@ pub fn install_close(lua: &Lua) -> mlua::Result<()> {
         }
         Ok(())
     })?;
-    let wrapper: Function = lua
-        .load(
-            r"
-            local close, closed = ...
-            local function finish(co, ...)
-                closed(co)
-                return ...
-            end
-            return function(co)
-                return finish(co, close(co))
-            end
-            ",
-        )
-        .set_name("=coroutine.close")
-        .call((close, closed))?;
+    let wrapper: Function = own_chunk(
+        lua,
+        r"
+        local close, closed = ...
+        local function finish(co, ...)
+            closed(co)
+            return ...
+        end
+        return function(co)
+            return finish(co, close(co))
+        end
+        ",
+    )?
+    .set_name("=coroutine.close")
+    .call((close, closed))?;
     // the globals' `coroutine`, and the engine's frozen copy of it (`engine::built_ins`), which the host's own Luau uses
     let copy = match crate::engine::built_ins(lua)?.raw_get::<Value>("coroutine")? {
         Value::Table(copy) if copy != coroutine => Some(copy),

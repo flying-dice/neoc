@@ -20,6 +20,8 @@ neoc-moved = { workspace = true }
 mlua-ir = { workspace = true }
 # The engine is Luau.
 mlua = { workspace = true, features = ["async", "send", "macros"] }
+# Luau's native code generation, which `engine::tune` turns on.
+mlua-sys = { workspace = true, features = ["luau-codegen"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"

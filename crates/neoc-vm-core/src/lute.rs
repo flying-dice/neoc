@@ -17,6 +17,7 @@ use std::future::Future;
 
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, MaybeSend, MultiValue, Table, Value};
 
+use crate::engine::own_chunk;
 use crate::lifecycle::{Role, async_function as host_async_function};
 
 /// One of Lute's native modules: its name below `@lute` (`process`, `net/client`) and what builds its table.
@@ -281,7 +282,7 @@ pub(crate) fn raise(lua: &Lua) -> mlua::Result<Function> {
     // on the engine's own built-ins: a script that shadowed `error` before its first `require("@lute/...")` changes
     // nothing here
     let raise: Function =
-        lua.load(RAISE).set_name("=lute").set_environment(crate::engine::built_ins(lua)?).eval()?;
+        own_chunk(lua, RAISE)?.set_name("=lute").set_environment(crate::engine::built_ins(lua)?).call(())?;
     // kept for the next module, unless the engine's app data is borrowed now (a module required inside a `@neoc/task`
     // task, while the scheduler holds its own): then it is compiled again next time
     let _ = lua.try_set_app_data(Raise(raise.clone()));
