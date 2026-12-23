@@ -170,6 +170,7 @@ fn offer(lua: &Lua, mine: Mine) -> mlua::Result<()> {
     weak.raw_set("__mode", "k")?;
     driven.set_metatable(Some(weak))?;
     lua.set_named_registry_value(neoc_abi::DRIVEN, driven)?;
+    lua.set_named_registry_value(neoc_abi::FREE, lua.allocates_freely())?;
     lua.set_named_registry_value(neoc_abi::SHARED, parcel::offers(lua)?)?;
     let moved = lua.create_function(|lua, f: Function| {
         let (has, workers) = Mine::of(lua)?;

@@ -620,6 +620,59 @@ impl Lua {
         })
     }
 
+    // neoc: for C functions that a module writes itself.
+
+    /// Runs `f` with `state`, the coroutine that called the function, as the running one: what mlua pushes, reads and
+    /// calls meanwhile is there. It catches nothing, and takes no lock: a function that Luau calls has the VM to itself.
+    #[doc(hidden)]
+    #[inline(always)]
+    pub unsafe fn on_state<R>(&self, state: *mut ffi::lua_State, f: impl FnOnce() -> R) -> R {
+        struct Back<'a>(&'a RawLua, *mut ffi::lua_State);
+        impl Drop for Back<'_> {
+            #[inline(always)]
+            fn drop(&mut self) {
+                self.0.state.set(self.1);
+            }
+        }
+        let raw = self.raw_lua();
+        let _back = Back(raw, raw.state.replace(state));
+        f()
+    }
+
+    /// Raises an error from such a function, as mlua does from its own. Nothing of the caller's may be left to drop.
+    #[doc(hidden)]
+    #[cold]
+    pub unsafe fn raise(state: *mut ffi::lua_State, err: Error) -> c_int {
+        callback_error_ext(state, ptr::null_mut(), true, move |_, _| Err(err))
+    }
+
+    /// Where the `Lua` of this VM is: it stays there until the VM is closed, and does not keep it open.
+    #[doc(hidden)]
+    pub fn place(&self) -> *const Lua {
+        unsafe { self.raw_lua() }.lua()
+    }
+
+    /// Runs what drops a value of Rust's that Luau's collector has found dead. In a module that may also be because the VM
+    /// is being closed, when the coroutine that holds what mlua refers to may be gone already: what the value refers to is
+    /// let go of when mlua next refers to something, or with the VM.
+    #[doc(hidden)]
+    pub unsafe fn collecting(f: impl FnOnce()) {
+        #[cfg(feature = "module")]
+        {
+            let was = COLLECTING.with(|c| c.replace(true));
+            f();
+            COLLECTING.with(|c| c.set(was));
+        }
+        #[cfg(not(feature = "module"))]
+        f()
+    }
+
+    /// Whether Luau's allocations are made without a net, as mlua itself then does: only where no limit is set for them.
+    #[doc(hidden)]
+    pub fn allocates_freely(&self) -> bool {
+        unsafe { self.raw_lua().unlikely_memory_error() }
+    }
+
     // A simple module entrypoint without arguments
     #[doc(hidden)]
     #[cfg(not(tarpaulin_include))]
@@ -2497,6 +2550,9 @@ impl Lua {
         &*self.raw.data_ptr()
     }
 }
+
+#[cfg(feature = "module")]
+thread_local! { pub(crate) static COLLECTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
 impl WeakLua {
     #[track_caller]

@@ -1053,6 +1053,12 @@ impl RawLua {
         ValueRef::new(self, index)
     }
 
+    // neoc: see `Lua::collecting`.
+    #[cfg(feature = "module")]
+    pub(crate) unsafe fn drop_ref_later(&self, vref: &ValueRef) {
+        (*self.extra.get()).ref_late.push(vref.index);
+    }
+
     pub(crate) unsafe fn drop_ref(&self, vref: &ValueRef) {
         let ref_thread = self.ref_thread();
         mlua_debug_assert!(

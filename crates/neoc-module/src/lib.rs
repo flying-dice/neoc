@@ -107,6 +107,19 @@ macro_rules! abi {
     };
 }
 
+/// Has this module's mlua ask Luau for memory as the host's does: without a guard where the VM has no limit.
+///
+/// # Errors
+/// The registry cannot be read: out of memory.
+#[doc(hidden)]
+pub fn prepare(lua: &mlua::Lua) -> mlua::Result<()> {
+    let free: Option<bool> = lua.named_registry_value(neoc_abi::FREE)?;
+    #[cfg(feature = "module")]
+    lua.skip_memory_check(free == Some(true));
+    let _ = free;
+    Ok(())
+}
+
 /// The module: `neoc_module::module!(<name>, <api>);` after `#[mlua_ir::module("<name>")] mod <api> { ... }`.
 ///
 /// - `pub fn <name>(lua: &Lua) -> mlua::Result<Table>`: the module's table, as `require("<name>")` returns it (for
@@ -125,6 +138,7 @@ macro_rules! module {
     ($name:ident, $api:ident) => {
         /// The module's table, as `require` returns it.
         pub fn $name(lua: &$crate::mlua::Lua) -> $crate::mlua::Result<$crate::mlua::Table> {
+            $crate::prepare(lua)?;
             $api::__mlua_ir_install(lua)
         }
 

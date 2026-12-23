@@ -61,6 +61,10 @@ pub struct Waker {
 /// required there, an object that may be shared is shared ([`SHARE`]). Anything else is refused here, by name.
 pub const MOVED: &str = "neoc.moved";
 
+/// The Lua registry key that is `true` in a VM whose memory has no limit. A module may then ask Luau for memory without
+/// guarding each time against an error, as mlua does in a VM of its own.
+pub const FREE: &str = "neoc.free";
+
 /// The method of an object that gives it to other VMs: `object:__share()` calls the function under the Lua registry key
 /// [`SHARED`], or raises for an object that only one thread may use.
 pub const SHARE: &str = "__share";

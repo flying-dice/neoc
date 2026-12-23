@@ -455,8 +455,13 @@ pub(crate) unsafe extern "C" fn collect_userdata<T>(
     state: *mut ffi::lua_State,
     ud: *mut std::os::raw::c_void,
 ) {
+    // neoc: in a module `userdata` is the host's, whose mlua may be laid out otherwise.
+    #[cfg(feature = "module")]
+    return crate::Lua::collecting(|| ptr::drop_in_place(ud as *mut T));
+
     // Almost none Lua operations are allowed when destructor is running,
     // so we need to set a flag to prevent calling any Lua functions
+    #[allow(unreachable_code)]
     let extra = (*ffi::lua_callbacks(state)).userdata as *mut crate::state::ExtraData;
     if !extra.is_null() {
         (*extra).running_gc = true;

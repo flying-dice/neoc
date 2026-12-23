@@ -62,6 +62,8 @@ pub(crate) struct ExtraData {
     pub(super) ref_stack_size: c_int,
     pub(super) ref_stack_top: c_int,
     pub(super) ref_free: Vec<c_int>,
+    // neoc: what was let go of while Luau was collecting, see `Lua::collecting`.
+    pub(super) ref_late: Vec<c_int>,
 
     // Pool of `WrappedFailure` enums in the ref thread (as userdata)
     pub(super) wrapped_failure_pool: Vec<c_int>,
@@ -187,6 +189,7 @@ impl ExtraData {
             ref_stack_size: ffi::LUA_MINSTACK - REF_STACK_RESERVE,
             ref_stack_top: ffi::lua_gettop(ref_thread),
             ref_free: Vec::new(),
+            ref_late: Vec::new(),
             wrapped_failure_pool: Vec::with_capacity(WRAPPED_FAILURE_POOL_DEFAULT_CAPACITY),
             wrapped_failure_top: 0,
             #[cfg(feature = "async")]
@@ -295,6 +298,11 @@ impl ExtraData {
     ///
     /// Returns an error if the auxiliary stack cannot grow. The value is popped even on failure.
     pub(super) unsafe fn try_ref_stack_pop(&mut self) -> Result<c_int> {
+        while let Some(late) = self.ref_late.pop() {
+            ffi::lua_pushnil(self.ref_thread);
+            ffi::lua_replace(self.ref_thread, late);
+            self.ref_free.push(late);
+        }
         if let Some(free) = self.ref_free.pop() {
             ffi::lua_replace(self.ref_thread, free);
             return Ok(free);

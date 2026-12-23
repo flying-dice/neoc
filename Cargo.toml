@@ -154,3 +154,7 @@ opt-level = 2
 # build the hash optimised even in a dev build.
 [profile.dev.package.argon2]
 opt-level = 3
+
+# mlua 0.12.2 as published, with what vendor/mlua/NEOC.md says.
+[patch.crates-io]
+mlua = { path = "vendor/mlua" }

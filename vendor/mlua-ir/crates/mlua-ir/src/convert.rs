@@ -7,11 +7,21 @@ use std::hash::{BuildHasher, Hash};
 use mlua::serde::SerializeOptions;
 use mlua::{IntoLua, Lua, LuaSerdeExt, Value};
 use serde::Serialize;
+use crate::place::{Out, Place};
 use serde::de::DeserializeOwned;
 
 /// Read from a script's value. The error is the reason alone; the caller adds where (`argument #2 'width'`).
 pub trait FromLuaArg: Sized {
     fn from_lua_arg(value: Value, lua: &Lua) -> Result<Self, String>;
+
+    /// The same, of an argument that is still on the stack.
+    ///
+    /// # Errors
+    /// The reason alone, as `from_lua_arg`.
+    #[inline]
+    fn from_place(place: &Place<'_>) -> Result<Self, String> {
+        Self::from_lua_arg(place.value(), place.lua)
+    }
 
     /// Whether the value is certainly not one, known without reading it or saying why. False when that is not known. Where
     /// one of several types is asked for, those that refuse are passed over at no cost.
@@ -21,8 +31,17 @@ pub trait FromLuaArg: Sized {
 }
 
 /// Given to a script. `op` names the call (`std:fs.read`), for the values that carry it (errors, streams).
-pub trait IntoLuaRet {
+pub trait IntoLuaRet: Sized {
     fn into_lua_ret(self, lua: &Lua, op: &'static str) -> mlua::Result<Value>;
+
+    /// The same, put on the stack: one value.
+    ///
+    /// # Errors
+    /// As `into_lua_ret`.
+    #[inline]
+    fn put(self, out: &Out<'_>) -> mlua::Result<()> {
+        out.value(&self.into_lua_ret(out.lua, out.op)?)
+    }
 }
 
 /// A type that is plain data to a script and converts through serde (what `#[derive(Shape)]` marks).
@@ -89,6 +108,11 @@ impl FromLuaArg for bool {
             other => Err(expected("a boolean", &other)),
         }
     }
+
+    #[inline]
+    fn from_place(place: &Place<'_>) -> Result<Self, String> {
+        place.boolean().map_or_else(|| Self::from_lua_arg(place.value(), place.lua), Ok)
+    }
 }
 
 impl IntoLuaRet for std::convert::Infallible {
@@ -101,6 +125,12 @@ impl IntoLuaRet for bool {
     fn into_lua_ret(self, _: &Lua, _: &'static str) -> mlua::Result<Value> {
         Ok(Value::Boolean(self))
     }
+
+    #[inline]
+    fn put(self, out: &Out<'_>) -> mlua::Result<()> {
+        out.boolean(self);
+        Ok(())
+    }
 }
 
 impl FromLuaArg for String {
@@ -110,17 +140,32 @@ impl FromLuaArg for String {
             other => Err(expected("a string", &other)),
         }
     }
+
+    fn from_place(place: &Place<'_>) -> Result<Self, String> {
+        match place.string() {
+            Some(s) => std::str::from_utf8(s).map(str::to_owned).map_err(|_| "expected UTF-8 text".to_owned()),
+            None => Self::from_lua_arg(place.value(), place.lua),
+        }
+    }
 }
 
 impl IntoLuaRet for String {
     fn into_lua_ret(self, lua: &Lua, _: &'static str) -> mlua::Result<Value> {
         self.into_lua(lua)
     }
+
+    fn put(self, out: &Out<'_>) -> mlua::Result<()> {
+        out.string(self.as_bytes())
+    }
 }
 
 impl IntoLuaRet for &'static str {
     fn into_lua_ret(self, lua: &Lua, _: &'static str) -> mlua::Result<Value> {
         self.into_lua(lua)
+    }
+
+    fn put(self, out: &Out<'_>) -> mlua::Result<()> {
+        out.string(self.as_bytes())
     }
 }
 
@@ -144,6 +189,19 @@ macro_rules! integer_convert {
                 let i = n as i128;
                 <$t>::try_from(i).map_err(|_| expected(&what(), &value))
             }
+
+            #[inline]
+            fn from_place(place: &Place<'_>) -> Result<Self, String> {
+                #[allow(clippy::cast_possible_truncation)]
+                match place.number() {
+                    // the common case: within what `i64` and `f64` both hold exactly
+                    Some(n) if n.abs() <= 9_007_199_254_740_992.0 && n.trunc() == n => match <$t>::try_from(n as i64) {
+                        Ok(i) => Ok(i),
+                        Err(_) => Self::from_lua_arg(place.value(), place.lua),
+                    },
+                    _ => Self::from_lua_arg(place.value(), place.lua),
+                }
+            }
         }
         impl IntoLuaRet for $t {
             fn into_lua_ret(self, lua: &Lua, _: &'static str) -> mlua::Result<Value> {
@@ -163,11 +221,22 @@ impl FromLuaArg for f64 {
             other => Err(expected("a number", &other)),
         }
     }
+
+    #[inline]
+    fn from_place(place: &Place<'_>) -> Result<Self, String> {
+        place.number().map_or_else(|| Self::from_lua_arg(place.value(), place.lua), Ok)
+    }
 }
 
 impl IntoLuaRet for f64 {
     fn into_lua_ret(self, _: &Lua, _: &'static str) -> mlua::Result<Value> {
         Ok(Value::Number(self))
+    }
+
+    #[inline]
+    fn put(self, out: &Out<'_>) -> mlua::Result<()> {
+        out.number(self);
+        Ok(())
     }
 }
 
@@ -178,6 +247,11 @@ impl<T: FromLuaArg> FromLuaArg for Option<T> {
             value => T::from_lua_arg(value, lua).map(Some),
         }
     }
+
+    #[inline]
+    fn from_place(place: &Place<'_>) -> Result<Self, String> {
+        if place.kind() <= mlua::ffi::LUA_TNIL { Ok(None) } else { T::from_place(place).map(Some) }
+    }
 }
 
 impl<T: IntoLuaRet> IntoLuaRet for Option<T> {
@@ -185,6 +259,17 @@ impl<T: IntoLuaRet> IntoLuaRet for Option<T> {
         match self {
             Some(v) => v.into_lua_ret(lua, op),
             None => Ok(Value::Nil),
+        }
+    }
+
+    #[inline]
+    fn put(self, out: &Out<'_>) -> mlua::Result<()> {
+        match self {
+            Some(v) => v.put(out),
+            None => {
+                out.nil();
+                Ok(())
+            }
         }
     }
 }

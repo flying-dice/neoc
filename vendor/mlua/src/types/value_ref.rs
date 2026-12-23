@@ -58,6 +58,11 @@ impl Drop for ValueRef {
         if self.count.drop_is_last()
             && let Some(lua) = self.lua.try_lock()
         {
+            // neoc: see `Lua::collecting`.
+            #[cfg(feature = "module")]
+            if crate::state::COLLECTING.with(std::cell::Cell::get) {
+                return unsafe { lua.drop_ref_later(self) };
+            }
             unsafe { lua.drop_ref(self) }
         }
     }

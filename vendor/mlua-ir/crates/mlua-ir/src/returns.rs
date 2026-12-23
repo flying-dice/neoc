@@ -13,10 +13,11 @@ use mlua::{IntoLuaMulti, Lua, Value};
 use crate::convert::IntoLuaRet;
 use crate::error::{LuaError, Raise, raised};
 use crate::ir::{Returns, Ty};
+use crate::place::Out;
 use crate::registry::Registry;
 use crate::shape::Shape;
 
-pub trait IntoReturn {
+pub trait IntoReturn: Sized {
     fn returns(reg: &mut Registry) -> Returns;
 
     /// What the call raises when it fails expectedly.
@@ -28,6 +29,12 @@ pub trait IntoReturn {
     type Out: IntoLuaMulti;
 
     fn into_return(self, lua: &Lua, op: &'static str) -> mlua::Result<Self::Out>;
+
+    /// Puts what a script gets on the stack, and says how many values that is.
+    ///
+    /// # Errors
+    /// As `into_return`.
+    fn put_all(self, out: &Out<'_>) -> mlua::Result<i32>;
 }
 
 impl IntoReturn for () {
@@ -39,6 +46,10 @@ impl IntoReturn for () {
     fn into_return(self, _: &Lua, _: &'static str) -> mlua::Result<Self::Out> {
         Ok(())
     }
+    #[inline]
+    fn put_all(self, _: &Out<'_>) -> mlua::Result<i32> {
+        Ok(0)
+    }
 }
 
 impl<T: Shape + IntoLuaRet> IntoReturn for T {
@@ -49,6 +60,11 @@ impl<T: Shape + IntoLuaRet> IntoReturn for T {
     }
     fn into_return(self, lua: &Lua, op: &'static str) -> mlua::Result<Self::Out> {
         self.into_lua_ret(lua, op)
+    }
+    #[inline]
+    fn put_all(self, out: &Out<'_>) -> mlua::Result<i32> {
+        self.put(out)?;
+        Ok(1)
     }
 }
 
@@ -71,6 +87,11 @@ macro_rules! tuple_return {
                 let ($($t,)+) = self;
                 Ok(($($t.into_lua_ret(lua, op)?,)+))
             }
+            #[allow(non_snake_case)]
+            fn put_all(self, out: &Out<'_>) -> mlua::Result<i32> {
+                let ($($t,)+) = self;
+                Ok(0 $(+ { $t.put(out)?; 1 })+)
+            }
         }
     };
 }
@@ -89,6 +110,19 @@ impl<T: Shape + IntoLuaRet, E: LuaError> IntoReturn for Result<T, E> {
             Err(e) => (Value::Nil, e.into_lua_ret(lua, op)?),
         })
     }
+    fn put_all(self, out: &Out<'_>) -> mlua::Result<i32> {
+        match self {
+            Ok(v) => {
+                v.put(out)?;
+                out.nil();
+            }
+            Err(e) => {
+                out.nil();
+                e.put(out)?;
+            }
+        }
+        Ok(2)
+    }
 }
 
 /// A call that succeeds with nothing to say returns `true` (so `assert(call())` reads naturally).
@@ -103,6 +137,19 @@ impl<E: LuaError> IntoReturn for Result<(), E> {
             Ok(()) => (Value::Boolean(true), Value::Nil),
             Err(e) => (Value::Nil, e.into_lua_ret(lua, op)?),
         })
+    }
+    fn put_all(self, out: &Out<'_>) -> mlua::Result<i32> {
+        match self {
+            Ok(()) => {
+                out.boolean(true);
+                out.nil();
+            }
+            Err(e) => {
+                out.nil();
+                e.put(out)?;
+            }
+        }
+        Ok(2)
     }
 }
 
@@ -121,6 +168,12 @@ impl<T: IntoReturn, E: LuaError> IntoReturn for Result<T, Raise<E>> {
             Err(Raise(e)) => Err(raised(&e, op)),
         }
     }
+    fn put_all(self, out: &Out<'_>) -> mlua::Result<i32> {
+        match self {
+            Ok(v) => v.put_all(out),
+            Err(Raise(e)) => Err(raised(&e, out.op)),
+        }
+    }
 }
 
 /// An error from Lua itself (a callback that raised) passes through: it is raised again, unchanged.
@@ -135,5 +188,8 @@ impl<T: IntoReturn> IntoReturn for Result<T, mlua::Error> {
     }
     fn into_return(self, lua: &Lua, op: &'static str) -> mlua::Result<Self::Out> {
         self.and_then(|v| v.into_return(lua, op))
+    }
+    fn put_all(self, out: &Out<'_>) -> mlua::Result<i32> {
+        self?.put_all(out)
     }
 }

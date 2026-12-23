@@ -8,6 +8,7 @@ use mlua::{Lua, Value};
 
 use crate::convert::{FromLuaArg, IntoLuaRet, expected};
 use crate::ir::Ty;
+use crate::place::{Out, Place};
 use crate::registry::Registry;
 use crate::shape::Shape;
 
@@ -48,11 +49,22 @@ impl FromLuaArg for Bytes {
             other => Err(expected("a string or a buffer", &other)),
         }
     }
+
+    fn from_place(place: &Place<'_>) -> Result<Self, String> {
+        match place.string() {
+            Some(s) => Ok(Bytes(s.to_vec())),
+            None => Self::from_lua_arg(place.value(), place.lua),
+        }
+    }
 }
 
 impl IntoLuaRet for Bytes {
     fn into_lua_ret(self, lua: &Lua, _: &'static str) -> mlua::Result<Value> {
         lua.create_string(&self.0).map(Value::String)
+    }
+
+    fn put(self, out: &Out<'_>) -> mlua::Result<()> {
+        out.string(&self.0)
     }
 }
 
