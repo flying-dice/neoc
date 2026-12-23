@@ -2768,6 +2768,7 @@ dependencies = [
  "mlua",
  "mlua-ir",
  "neoc-abi",
+ "neoc-module",
  "neoc-moved",
  "neoc-vm-lute",
  "parking_lot",

@@ -30,7 +30,7 @@ use ::std::sync::atomic::{AtomicU8, Ordering};
 use ::std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::fmt::Write as _;
 
-use mlua::{Function, Lua, MultiValue, Table, Value};
+use mlua::{Function, IntoLua, Lua, MultiValue, Table, Value};
 
 use crate::engine::{install_runtime_state, load_source, make_bare_engine, make_read_only};
 use crate::modules::{
@@ -226,6 +226,35 @@ pub(crate) fn built_in(lua: &Lua, name: &str) -> Option<Function> {
         .flatten()
 }
 
+/// The registry key of the modules that are not written in Luau, as weak keys.
+const NATIVE: &str = "neoc.native_modules";
+
+/// Notes that `module` is not written in Luau: in another VM it is made again, where a Luau module is taken along.
+pub(crate) fn note_native<T: IntoLua>(lua: &Lua, module: T) -> mlua::Result<Value> {
+    let module = module.into_lua(lua)?;
+    if matches!(module, Value::Table(_) | Value::Function(_) | Value::UserData(_)) {
+        let noted = if let Some(noted) = lua.named_registry_value::<Option<Table>>(NATIVE)? {
+            noted
+        } else {
+            let (noted, weak) = (lua.create_table()?, lua.create_table()?);
+            weak.raw_set("__mode", "k")?;
+            noted.set_metatable(Some(weak))?;
+            lua.set_named_registry_value(NATIVE, &noted)?;
+            noted
+        };
+        noted.raw_set(&module, true)?;
+    }
+    Ok(module)
+}
+
+fn is_native(lua: &Lua, module: &Value) -> mlua::Result<bool> {
+    let noted = lua.named_registry_value::<Option<Table>>(NATIVE)?;
+    match noted {
+        Some(noted) if !module.is_nil() => Ok(noted.raw_get::<Option<bool>>(module)?.is_some()),
+        _ => Ok(false),
+    }
+}
+
 /// One loader for each built-in module offered, by name. The policy is asked when the loader runs, which is when a
 /// `require` loads the module; the module's table is built here, once for the engine.
 fn built_ins(lua: &Lua, config: &PackageConfig) -> mlua::Result<Table> {
@@ -240,7 +269,7 @@ fn built_ins(lua: &Lua, config: &PackageConfig) -> mlua::Result<Table> {
                 let site = call_site(lua);
                 policy.permit(name, &site).map_err(|reason| permission_denied(name, &site, &reason))?;
             }
-            Ok(module.clone())
+            note_native(lua, module.clone())
         })?;
         preload.raw_set(name, loader)?;
     }
@@ -395,7 +424,7 @@ impl Natives {
                 .as_ref()
                 .ok_or_else(|| mlua::Error::runtime("native libraries are not available here"))?;
             match native.open(lua, &opened, &luaopen_symbol(name))? {
-                Some(entry) => entry.call::<Value>(name),
+                Some(entry) => note_native(lua, entry.call::<Value>(name)?),
                 None => Err(mlua::Error::runtime(format!("no module '{name}' in file '{file}'"))),
             }
         })
@@ -824,7 +853,8 @@ fn require(
     })?;
     // how a module was asked for, for a function that captured it and is moved to another VM
     let keep = lua.create_function(|lua, (name, chunk, module): (String, Option<String>, Value)| {
-        neoc_moved::keep_module(lua, &module, &name, chunk.as_deref().unwrap_or("@"))?;
+        let written = !is_native(lua, &module)?;
+        neoc_moved::keep_module(lua, &module, &name, chunk.as_deref().unwrap_or("@"), written)?;
         Ok(module)
     })?;
     lua.load(REQUIRE)

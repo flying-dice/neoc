@@ -3,7 +3,7 @@
 //!
 //! [`Moved::visit`] runs it where it is called. [`Moved::call`] is a future: the function runs
 //! in a coroutine, wherever the library polls it, and a call in it that waits lets that thread go on with other work
-//! ([`waiting`]).
+//! ([`crate::wait`]).
 //!
 //! It runs in a VM of the thread's, not in the script's, so calls run at the same time: [`neoc_abi::MOVED`] says what
 //! the function takes along. What a VM has stays in it: everything here that holds a Lua value is used, and let go of,
@@ -152,7 +152,7 @@ enum Step<G> {
     Over,
 }
 
-/// A coroutine, and what it waits for: `poll(state, waker)`.
+/// A coroutine, and what it waits for: `poll(waker, state, first)`.
 struct Going {
     thread: Thread,
     poll: Function,
@@ -201,11 +201,11 @@ where
                 }
                 Step::Waits(_, mut kept) => {
                     let Some(going) = kept.0.take() else { return Ok(None) };
-                    if !polled(&going, cx.waker())? {
+                    let Some(answer) = polled(lua, &going, cx.waker(), false)? else {
                         *step = Step::Waits(vm, Kept(Some(going)));
                         return Ok(None);
-                    }
-                    (going.thread, MultiValue::new())
+                    };
+                    (going.thread, answer)
                 }
                 Step::Over => return Err(mlua::Error::runtime("the call is over")),
             };
@@ -224,10 +224,11 @@ where
                     ));
                 };
                 let going = Going { thread: thread.clone(), poll, state };
-                if !polled(&going, cx.waker())? {
+                let Some(answer) = polled(lua, &going, cx.waker(), true)? else {
                     *step = Step::Waits(vm, Kept(Some(going)));
                     return Ok(None);
-                }
+                };
+                args = answer;
             }
         });
         match entered {
@@ -244,9 +245,16 @@ where
     }
 }
 
-/// Goes on with what the coroutine waits for. True when it is resumed.
-fn polled(going: &Going, waker: &Waker) -> mlua::Result<bool> {
-    crate::wait::lend(waker, |waker| going.poll.call((&going.state, waker)))
+/// Goes on with what the coroutine waits for: what to resume it with, or none while there is more to wait for.
+fn polled(lua: &Lua, going: &Going, waker: &Waker, first: bool) -> mlua::Result<Option<MultiValue>> {
+    let answer: mlua::Result<MultiValue> = neoc_abi::waker::lend(waker, |at| {
+        going.poll.call((LightUserData(at.cast_mut().cast()), &going.state, first))
+    });
+    match answer {
+        Ok(answer) if matches!(answer.front(), Some(Value::Boolean(false))) => Ok(None),
+        // what went wrong is raised where the script waits
+        answer => crate::wait::answer_of(lua, answer).map(Some),
+    }
 }
 
 impl<G, T> Drop for Call<G, T> {
@@ -258,7 +266,7 @@ impl<G, T> Drop for Call<G, T> {
             let kept = &mut kept;
             if let Some(going) = kept.0.take() {
                 // what it waited for ends now, not when it is collected
-                let _ended = going.poll.call::<Value>((&going.state, Value::Nil));
+                let _ended = going.poll.call::<Value>((Value::Nil, &going.state));
                 // SAFETY: the coroutine waits, so it is not running, and nothing resumes it again: its stack may be
                 // emptied. The one argument is taken off this stack.
                 let _closed: mlua::Result<()> = unsafe {
@@ -309,36 +317,4 @@ fn driven(lua: &Lua) -> mlua::Result<Table> {
     let driven: Table = lua.named_registry_value(neoc_abi::DRIVEN)?;
     lua.set_app_data(Driven(driven.clone()));
     Ok(driven)
-}
-
-/// Makes a Lua function that waits for its one argument, `state`. In a coroutine that a [`Call`] runs, the call pauses
-/// until `poll` says it is ready (without a waker: it is given up); then, as anywhere else, `block` gives what it came to.
-///
-/// # Errors
-/// Out of memory.
-pub fn waiting(
-    lua: &Lua,
-    poll: impl Fn(&Lua, Value, Option<&Waker>) -> mlua::Result<bool> + mlua::MaybeSend + 'static,
-    block: Function,
-) -> mlua::Result<Function> {
-    let driven: Option<Table> = lua.named_registry_value(neoc_abi::DRIVEN)?;
-    let Some(driven) = driven else { return Ok(block) };
-    let poll =
-        lua.create_function(move |lua, (state, waker): (Value, Option<LightUserData>)| match waker {
-            // SAFETY: a library's call gives the address of a waker that is valid until this returns.
-            Some(waker) => unsafe { crate::wait::lent(waker, |waker| poll(lua, state, Some(waker))) },
-            None => poll(lua, state, None),
-        })?;
-    let coroutine: Table = lua.globals().get("coroutine")?;
-    let (running, pause): (Function, Function) = (coroutine.get("running")?, coroutine.get("yield")?);
-    lua.load(
-        "local driven, running, pause, waits, poll, block = ...
-        return function(state)
-            local thread = running()
-            if thread and driven[thread] then pause(waits, poll, state) end
-            return block(state)
-        end",
-    )
-    .set_name("=await")
-    .call((driven, running, pause, LightUserData(neoc_abi::WAITS as *mut c_void), poll, block))
 }

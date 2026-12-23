@@ -42,6 +42,22 @@ extern "C" int neoc_closure_varies(lua_State* L, int index, int n)
     return c && !c->isC && n >= 1 && n <= c->nupvalues && ttisupval(&c->l.uprefs[n - 1]);
 }
 
+// The captured variable `n`, from 1, of a function that has the variable (`neoc_closure_varies`): the same for every
+// function that has it.
+extern "C" const void* neoc_closure_variable(lua_State* L, int index, int n)
+{
+    return &closure(L, index)->l.uprefs[n - 1].value.gc->uv;
+}
+
+// Gives the function at `to` the variable `m` of the function at `from` as its variable `n`.
+extern "C" void neoc_closure_join(lua_State* L, int to, int n, int from, int m)
+{
+    Closure* c = const_cast<Closure*>(closure(L, to));
+    const Closure* has = closure(L, from);
+    setobj(L, &c->l.uprefs[n - 1], &has->l.uprefs[m - 1]);
+    luaC_barrier(L, c, &c->l.uprefs[n - 1]);
+}
+
 // Pushes the function at `place` of the chunk whose main function is at `index`, with nothing captured yet; or nothing.
 extern "C" int neoc_closure_make(lua_State* L, int index, int place)
 {

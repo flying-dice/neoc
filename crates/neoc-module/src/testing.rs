@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use mlua::{Lua, LuaSerdeExt, Table};
+use mlua::{Function, LightUserData, Lua, LuaSerdeExt, MultiValue, Table, Value};
 use mlua_ir::ir::Ir;
 
 /// What [`assert_declarations_current`] reads to write the declarations instead of comparing them.
@@ -27,7 +27,40 @@ pub fn lua() -> Lua {
     let lua = Lua::new();
     lua.set_named_registry_value(crate::ARRAY_METATABLE, lua.array_metatable())
         .expect("a new Lua state takes a registry value");
+    let suspending = lua.create_function(held).expect("a function");
+    lua.set_named_registry_value(crate::wait::SUSPENDING, suspending)
+        .expect("a new Lua state takes a registry value");
     lua
+}
+
+/// What makes functions that wait here ([`neoc_abi::SUSPENDING`]). There is no scheduler in a unit test, and one thread
+/// waits at a time: the call holds it until the work is done.
+fn held(lua: &Lua, (start, poll, _): (Function, Function, Option<Function>)) -> mlua::Result<Function> {
+    struct Thread(std::thread::Thread);
+    impl std::task::Wake for Thread {
+        fn wake(self: std::sync::Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+    let raise: Function = lua.load("local e = ...; error(e, 0)").set_name("=raise").into_function()?;
+    lua.create_function(move |_, args: MultiValue| {
+        let mut said: MultiValue = start.call(args)?;
+        if matches!(said.pop_front(), Some(Value::Boolean(true))) {
+            let state = said.pop_front().unwrap_or(Value::Nil);
+            let waker = std::task::Waker::from(std::sync::Arc::new(Thread(std::thread::current())));
+            loop {
+                said = neoc_abi::waker::lend(&waker, |at| {
+                    poll.call((LightUserData(at.cast_mut().cast()), &state))
+                })?;
+                match said.pop_front() {
+                    Some(Value::Boolean(true)) => return Ok(said),
+                    Some(Value::Boolean(false)) => std::thread::park(),
+                    _ => break,
+                }
+            }
+        }
+        raise.call(said)
+    })
 }
 
 /// Makes [`crate::moved`] work in `lua`, as neoc does: `make` makes the state each other thread gets, its `require`
@@ -38,7 +71,7 @@ pub fn threads(lua: &Lua, source: &str, make: impl Fn() -> mlua::Result<Lua> + S
         fn engine(&self) -> mlua::Result<Lua> {
             (self.0)()
         }
-        fn load(&self, lua: &Lua, source: &[u8], name: &str) -> mlua::Result<mlua::Function> {
+        fn load(&self, lua: &Lua, source: &[u8], name: &str) -> mlua::Result<Function> {
             let (own, through) = (lua.create_table()?, lua.create_table()?);
             through.raw_set("__index", lua.globals())?;
             own.set_metatable(Some(through))?;
@@ -51,8 +84,13 @@ pub fn threads(lua: &Lua, source: &str, make: impl Fn() -> mlua::Result<Lua> + S
     neoc_moved::keep_source(lua, "@script", source.as_bytes()).expect("a Lua state takes a registry value");
 }
 
-/// Tells [`threads`] how a state's `require` gives a module.
-pub use neoc_moved::keep_module;
+/// Tells [`threads`] how a state's `require` gives a native module: by this name, asked for in this chunk.
+///
+/// # Errors
+/// Out of memory.
+pub fn keep_module(lua: &Lua, module: &Value, name: &str, chunk: &str) -> mlua::Result<()> {
+    neoc_moved::keep_module(lua, module, name, chunk, false)
+}
 
 /// The luau-lsp declarations the schema generates: what `types/<name>.d.luau` holds.
 pub fn declarations(schema: &Ir) -> String {

@@ -415,5 +415,6 @@ The closure reads the arguments. The future is `Send` and has Rust values only; 
 on the VM's thread and has no runtime to lend: a module that uses tokio's sockets or timers has its own `Runtime` and enters it.
 A blocking library goes through that runtime's `spawn_blocking`. A script that stops waiting drops the future.
 
-`wait::suspending` is for a value the script holds and waits for with a method. Both raise `this module needs a neoc whose
+`wait::awaits` is for an object that is itself a future, which the script holds and waits for with a method; `wait::suspending` is
+the part below both. All of them raise `this module needs a neoc whose
 modules can wait` in a neoc without them ([design 010](../neoc/requirements/designs/010-native-modules-that-wait.md)).

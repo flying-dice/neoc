@@ -32,5 +32,9 @@ strsim = "0.11"
 inventory = "0.3"
 rand = "0.10"
 
+[dev-dependencies]
+# a native module's side of functions that wait and functions that other threads call
+neoc-module = { workspace = true }
+
 [lints]
 workspace = true

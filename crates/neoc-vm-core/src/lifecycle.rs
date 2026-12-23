@@ -307,6 +307,26 @@ impl<R> InFlight<R> {
     }
 }
 
+/// A host call that a library's call goes on with ([`wait_driven`](crate::moved::wait_driven)), and what it came to.
+struct Lent<R> {
+    call: Arc<InFlight<R>>,
+    gave: Mutex<Option<mlua::Result<R>>>,
+    /// The script's: a library polls on a thread of its own.
+    runtime: tokio::runtime::Handle,
+}
+
+impl<R: Send> crate::moved::Going for Lent<R> {
+    fn poll(&self, cx: &mut std::task::Context<'_>) -> bool {
+        let _in = self.runtime.enter();
+        let Poll::Ready(gave) = self.call.poll(cx) else { return false };
+        *self.gave.lock() = Some(gave);
+        true
+    }
+    fn release(&self) {
+        crate::scheduler::Release::release(&*self.call);
+    }
+}
+
 impl<R> crate::scheduler::Release for InFlight<R> {
     fn release(&self) {
         let body = self.0.lock().take();
@@ -320,8 +340,9 @@ enum Stage<R> {
     First,
     /// Polled in the future of the call: whoever resumes its thread polls it.
     Direct,
-    /// Its thread is a coroutine the script resumed itself: it yields to its resumer, and the scheduler resumes it
-    /// ([`wait_yielding`](crate::scheduler::wait_yielding)).
+    /// It yields to its resumer. Its thread is a coroutine the script resumed itself, and the scheduler resumes it
+    /// ([`wait_yielding`](crate::scheduler::wait_yielding)); or one that a library's call resumes, which goes on with it
+    /// ([`wait_driven`](crate::moved::wait_driven)).
     Yielding(Pin<Box<dyn Future<Output = mlua::Result<mlua::Result<R>>> + Send>>),
     Done,
 }
@@ -372,6 +393,20 @@ pub(crate) fn leaf<R: Send + 'static>(
                     let first = matches!(stage, Stage::First);
                     stage = Stage::Direct;
                     let engine = lua.try_upgrade();
+                    if first
+                        && let Some(engine) = &engine
+                        && let Some(home) = crate::moved::driven(engine)
+                    {
+                        let runtime = home.runtime.clone();
+                        let lent = Arc::new(Lent { call: call.clone(), gave: Mutex::new(None), runtime });
+                        let wait = crate::moved::wait_driven(engine.clone(), home, lent.clone());
+                        stage = Stage::Yielding(Box::pin(async move {
+                            wait.await?;
+                            let gave = lent.gave.lock().take();
+                            Ok(gave.unwrap_or_else(|| Err(mlua::Error::runtime("the call was let go of"))))
+                        }));
+                        continue;
+                    }
                     if let Some(engine) = &engine
                         && waits_yielding(engine, first)
                     {

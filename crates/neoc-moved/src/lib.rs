@@ -10,9 +10,10 @@
 //! cannot both have. So the rules are those of a `move` closure that must be `Send` and `Sync`, and what breaks them is
 //! refused by the variable's name when the function is moved.
 //!
-//! A module is required again in each VM, so what it keeps in its own variables is each VM's own, as a `thread_local!`
-//! is a thread's: a connection it opens is opened in each. The script's globals go along as they are when the function
-//! is moved. One that cannot raises the reason when it is read, and none can be assigned there.
+//! A module written in Luau goes along as it is, and does not run again: an object it made that threads may share is one
+//! for all VMs. What it keeps in its own variables and tables is each VM's own, as a `thread_local!` is a thread's, and
+//! starts as it was when the function was moved. Any other module is required again in each VM. The script's globals go
+//! along too. One that cannot raises the reason when it is read, and none can be assigned there.
 // the closure functions of cpp/, and the C structs that cross to a module
 #![allow(unsafe_code)]
 
@@ -42,6 +43,36 @@ pub trait Host: Send + Sync + 'static {
     /// # Errors
     /// The source does not compile.
     fn load(&self, lua: &Lua, source: &[u8], name: &str) -> mlua::Result<Function>;
+    /// A function is about to be moved, on the script's own thread.
+    fn moving(&self) {}
+    /// `lua` is one of the VMs from here on. What the host does in it by itself, it does with [`Inside::run`].
+    fn joined(&self, _lua: &Lua, _inside: Inside) {}
+}
+
+/// The way into one of the VMs for the host, which no library calls: see [`Host::joined`].
+#[derive(Clone)]
+pub struct Inside {
+    workers: Weak<Workers>,
+    at: usize,
+}
+
+impl Inside {
+    /// Runs `work` in the VM: here if nobody is in it, else on the thread that is, before that leaves. It never waits for
+    /// the VM. `work` is dropped if the VM is gone.
+    pub fn run(&self, work: impl FnOnce() + Send + 'static) {
+        type Work = Box<dyn FnOnce() + Send>;
+        unsafe extern "C" fn once(arg: *mut c_void, _: *mut c_void, _: c_int, _: usize) {
+            // SAFETY: the box made below, once.
+            let work = unsafe { Box::from_raw(arg.cast::<Work>()) };
+            // nobody is left to tell, and a panic's message has been printed
+            let _done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+        }
+        let Some(workers) = self.workers.upgrade() else { return };
+        let Ok(vm) = workers.vm(self.at) else { return };
+        let arg = Box::into_raw(Box::new(Box::new(work) as Work)).cast();
+        locked(&vm.asked).push(Asked(once, arg));
+        vm.catch_up(self.at);
+    }
 }
 
 /// The most VMs there can be. Past that, functions that wait for each other outside Luau can hang.
@@ -109,7 +140,7 @@ impl Mine {
 /// The registry key of the source of each chunk a VM has loaded, by its name: a function that is moved is made anew from it.
 const SOURCES: &str = "neoc.moved.sources";
 
-/// The registry key of the modules a VM has required: `[module] = { name, chunk that required it }`.
+/// The registry key of the modules a VM has required: `[module] = { name, chunk that required it, written in Luau }`.
 const MODULES: &str = "neoc.moved.modules";
 
 /// A table in the registry, made on first use. Not app data: an embedder may hold its own while a script requires.
@@ -137,17 +168,22 @@ fn source_of(lua: &Lua, name: &str) -> Option<Arc<[u8]>> {
     Some(Arc::from(&*source.as_bytes()))
 }
 
-/// Remembers how a module was required, so that a function that captured it can have it in another VM.
+/// Remembers how a module was required, so that a function that captured it can have it in another VM. One that is
+/// `written` in Luau is taken along as it is; any other is required there again.
 ///
 /// # Errors
 /// Out of memory.
-pub fn keep_module(lua: &Lua, module: &Value, name: &str, chunk: &str) -> mlua::Result<()> {
+pub fn keep_module(lua: &Lua, module: &Value, name: &str, chunk: &str, written: bool) -> mlua::Result<()> {
     if !matches!(module, Value::Table(_) | Value::Function(_) | Value::UserData(_)) {
         return Ok(());
     }
     let modules = registered(lua, MODULES)?;
     if modules.raw_get::<Value>(module)?.is_nil() {
-        modules.raw_set(module, lua.create_sequence_from([name, chunk])?)?;
+        let how = lua.create_table()?;
+        how.raw_set(1, name)?;
+        how.raw_set(2, chunk)?;
+        how.raw_set(3, written)?;
+        modules.raw_set(module, how)?;
     }
     Ok(())
 }
@@ -174,8 +210,11 @@ fn offer(lua: &Lua, mine: Mine) -> mlua::Result<()> {
     lua.set_named_registry_value(neoc_abi::SHARED, parcel::offers(lua)?)?;
     let moved = lua.create_function(|lua, f: Function| {
         let (has, workers) = Mine::of(lua)?;
-        let parcel = Parcel::pack(lua, &f)?;
         let all = workers.upgrade().ok_or_else(|| mlua::Error::runtime(OVER))?;
+        if has.is_some() {
+            all.host.moving();
+        }
+        let parcel = Parcel::pack(lua, &f)?;
         let id = all.programs.fetch_add(1, Ordering::Relaxed);
         let data = Arc::into_raw(Arc::new(Program { _has: has, workers, parcel, id })).cast();
         let moved = neoc_abi::Moved { data, clone, drop: release, enter, later };
@@ -226,7 +265,7 @@ fn mine() -> usize {
     ME.with(|me| *me)
 }
 
-type Inside<'a> = ReentrantMutexGuard<'a, Engine>;
+type Entered<'a> = ReentrantMutexGuard<'a, Engine>;
 
 impl Workers {
     fn vm(&self, at: usize) -> mlua::Result<&Vm> {
@@ -245,6 +284,8 @@ impl Workers {
         lua.set_named_registry_value(neoc_abi::LEAVING, &leaving)?;
         let engine = Engine { lua, functions: RefCell::default(), leaving, depth: Cell::new(0) };
         let vm = Vm { engine: ReentrantMutex::new(engine), gone: Mutex::default(), asked: Mutex::default() };
+        let inside = Inside { workers: Arc::downgrade(self), at: known };
+        self.host.joined(&vm.engine.lock().lua, inside);
         if self.vms[known].set(vm).is_ok() {
             self.made.store(known + 1, Ordering::Release);
         }
@@ -252,7 +293,7 @@ impl Workers {
     }
 
     /// A VM that nobody else is in.
-    fn free(self: &Arc<Self>) -> mlua::Result<(usize, Inside<'_>)> {
+    fn free(self: &Arc<Self>) -> mlua::Result<(usize, Entered<'_>)> {
         let me = mine();
         loop {
             let made = self.made.load(Ordering::Acquire);

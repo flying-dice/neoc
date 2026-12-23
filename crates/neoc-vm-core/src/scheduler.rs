@@ -1475,6 +1475,9 @@ fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
 fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) {
     // made when the scheduler was installed ([`install_step`]): a scheduler set up some other way starts no loop
     let Some(step) = shared.step.get().cloned() else { return };
+    // an engine that a library's threads take turns in has neoc's runtime for its loop, not theirs
+    let home = crate::moved::Home::of(lua);
+    let _in = home.as_ref().map(|home| home.runtime.enter());
     let driving = {
         let mut state = shared.state.lock();
         if state.driver.is_some() || !state.has_work() || tokio::runtime::Handle::try_current().is_err() {
@@ -1487,7 +1490,10 @@ fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) {
     };
     let weak_lua = lua.weak();
     let weak = Arc::downgrade(shared);
-    let handle = shared.life.spawn(drive(weak_lua, weak, step, driving)).abort_handle();
+    let handle = shared
+        .life
+        .spawn(drive(weak_lua, weak, step, driving, home.as_ref().map(|home| home.inside.clone())))
+        .abort_handle();
     // the embedder may stop the loop here, before its abort handle is kept: the loop then never steps ([`drive`])
     #[cfg(test)]
     {
@@ -1513,7 +1519,16 @@ pub(crate) fn install_step(lua: &Lua, scheduler: &Scheduler) -> mlua::Result<()>
 /// when none is. It drives the threads for as long as `driving` is the engine's driver: each step checks it, under the
 /// lock its reservation and its stop take, so a loop the embedder stopped ends, even one whose abort handle was not
 /// kept yet when it was stopped.
-async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving: Driving) {
+///
+/// Each step of an engine that a library's threads take turns in is a visit to it (`inside`), so it may be done on the
+/// thread of whoever is in it, and this task holds no thread while it waits for that.
+async fn drive(
+    lua: mlua::WeakLua,
+    shared: Weak<Shared>,
+    step: Function,
+    driving: Driving,
+    inside: Option<neoc_moved::Inside>,
+) {
     let (Driver::Loop(id) | Driver::Run(id)) = driving.driver;
     loop {
         let Some(shared) = shared.upgrade() else { return };
@@ -1525,7 +1540,21 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving
             if lua.try_upgrade().is_none() {
                 return;
             }
-            match panics::caught_sync(|| step.call::<Option<bool>>(id)) {
+            let done = match &inside {
+                None => panics::caught_sync(|| step.call::<Option<bool>>(id)),
+                Some(inside) => {
+                    let (tell, told) = tokio::sync::oneshot::channel();
+                    let (step, runtime) = (step.clone(), tokio::runtime::Handle::current());
+                    inside.run(move || {
+                        let _in = runtime.enter();
+                        let _gone = tell.send(panics::caught_sync(|| step.call::<Option<bool>>(id)));
+                    });
+                    // it is dropped untold when the engine is gone
+                    let Ok(done) = told.await else { return };
+                    done
+                }
+            };
+            match done {
                 Ok(Ok(None)) => return,
                 Ok(Ok(Some(stepped))) => {
                     #[cfg(test)]
@@ -1990,6 +2019,8 @@ pub(crate) async fn wait_yielding<F: Future>(
     call: Option<Arc<dyn Release>>,
 ) -> mlua::Result<F::Output> {
     let shared = shared(&lua)?;
+    // on a library's thread the work still needs neoc's runtime, for its clocks and sockets
+    let runtime = crate::moved::Home::of(&lua).map(|home| home.runtime);
     let mut work = std::pin::pin!(work);
     let thread = lua.current_thread();
     let key = key(&thread);
@@ -2005,7 +2036,11 @@ pub(crate) async fn wait_yielding<F: Future>(
         drop(old);
         ensure_driven(&lua, &shared);
         let waker = Waker::from(Arc::new(ThreadWaker { shared: Arc::downgrade(&shared), key, generation }));
-        if let Poll::Ready(done) = work.as_mut().poll(&mut Context::from_waker(&waker)) {
+        let polled = {
+            let _in = runtime.as_ref().map(tokio::runtime::Handle::enter);
+            work.as_mut().poll(&mut Context::from_waker(&waker))
+        };
+        if let Poll::Ready(done) = polled {
             let gone = shared.state.lock().take_parked(key, generation);
             drop(gone);
             return Ok(done);

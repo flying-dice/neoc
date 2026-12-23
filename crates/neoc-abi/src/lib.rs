@@ -38,19 +38,8 @@ pub const ARRAY_METATABLE: &str = "neoc.array_metatable";
 /// `start` and `poll` return `nil, error` for what the call is to raise, which is raised unchanged.
 pub const SUSPENDING: &str = "neoc.suspending";
 
-/// A [`std::task::Waker`] in a layout C fixes, since a module may be built by another Rust compiler than its host.
-/// Each function may be called from any thread. `data` belongs to whoever made it, and none of them unwinds.
-#[repr(C)]
-pub struct Waker {
-    /// What the functions are given.
-    pub data: *const core::ffi::c_void,
-    /// Gives the `data` of another waker for the same wait, which has to be dropped in turn.
-    pub clone: unsafe extern "C" fn(*const core::ffi::c_void) -> *const core::ffi::c_void,
-    /// Has the wait asked again. Waking one that is over, or more than once, does nothing.
-    pub wake: unsafe extern "C" fn(*const core::ffi::c_void),
-    /// Lets go of a `data` that `clone` gave.
-    pub drop: unsafe extern "C" fn(*const core::ffi::c_void),
-}
+pub mod waker;
+pub use waker::Waker;
 
 /// The Lua registry key under which the host publishes `moved(f)`: a function that Rust may call from any of its
 /// threads, as a light userdata, a `*const` [`Moved`], and a second value that keeps it there until it has been read
@@ -79,8 +68,9 @@ pub const SHARED: &str = "neoc.moved.shared";
 pub const LEAVING: &str = "neoc.moved.leaving";
 
 /// The Lua registry key of the table that has, as keys, the coroutines whose resumer polls what they wait for. In one of
-/// these a call that waits yields [`WAITS`], a function `poll(state, waker)` and a `state`, and is resumed once that
-/// returned true: `waker` is as for [`SUSPENDING`], or nil when the wait is given up.
+/// these a call that waits yields [`WAITS`], `poll` and a `state`, and is resumed with what `poll` returned once that is
+/// not `false`. `poll(waker, state, first)` is as for [`SUSPENDING`]: `first` is true the first time, and `waker` is nil
+/// when the wait is given up.
 pub const DRIVEN: &str = "neoc.moved.driven";
 
 /// What a coroutine in [`DRIVEN`] yields first, as a light userdata: this address.
