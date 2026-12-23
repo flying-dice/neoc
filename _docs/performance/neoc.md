@@ -26,7 +26,18 @@ Since 6 December 2026, Lute v1.0.0 is neoc's performance reference: on a paired 
 | `@lute/crypto` sha256 of 1 MiB | 1.04 to 1.08 | pass |
 | process startup, empty script | **2.1** | **fail** |
 
-A ratio below 1 means neoc took less time. Expect module loading and file work to run faster on neoc and hashing at about the same speed. Pure Luau work, including `@std/json`, takes about twice as long on neoc as on a release build of Lute, and each process starts about 1.5 ms later. If you compare against the Lute you installed on Linux arm64 from its v1.0.0 release, that Lute is slower than both. `task` scheduling is not measured against Lute yet. Against its own reference on the hosted runner, a spawn-and-await cost 57% more in v0.3.0 ([journal](log/2026-12-07-task-spawn-await-regression.md)); a fix since takes about a tenth of that time back, and the rest comes with how the scheduler runs each task's first slice ([where the cost came from](log/2026-12-07-task-spawn-await-culprits.md)). Native code generation (mlua's `luau-jit`) made startup and module loading slower and nothing faster, so neoc stays interpreted, as Lute v1.0.0 does. [Journal: the reference rebuilt as a release](log/2026-12-06-lute-reference-release-build.md) · [Earlier reading, superseded](log/2026-12-06-neoc-against-lute.md) · [Harness and raw samples](../../crates/neoc/benchmarks/lute/README.md)
+A ratio below 1 means neoc took less time. Expect module loading and file work to run faster on neoc and hashing at about the same speed. Pure Luau work, including `@std/json`, takes about twice as long on neoc as on a release build of Lute, and each process starts about 1.5 ms later. If you compare against the Lute you installed on Linux arm64 from its v1.0.0 release, that Lute is slower than both. `task` scheduling is not measured against Lute yet. Against its own reference on the hosted runner, a spawn-and-await cost 57% more in v0.3.0 ([journal](log/2026-12-07-task-spawn-await-regression.md)); a fix since takes about a tenth of that time back, and the rest comes with how the scheduler runs each task's first slice ([where the cost came from](log/2026-12-07-task-spawn-await-culprits.md)). These readings predate native code for hot functions (below) and have not been repeated since. [Journal: the reference rebuilt as a release](log/2026-12-06-lute-reference-release-build.md) · [Earlier reading, superseded](log/2026-12-06-neoc-against-lute.md) · [Harness and raw samples](../../crates/neoc/benchmarks/lute/README.md)
+
+## Native code for hot functions
+
+Since 23 December 2026 neoc compiles a function to native code at its 200th call, or at its first if it has a loop and is not large. You turn nothing on, and results, errors and stack traces stay the same. On ten kinds of plain Luau work neoc took 0.37 to 0.84 times as long as before, 0.61 overall. That includes Luau's own assertions, which a release no longer checks. It is a local reading (Docker Desktop on Apple silicon, two CPUs, five alternating rounds).
+
+- **Write the types of parameters.** `data: buffer` halved the time of a loop over a buffer.
+- **Put a long loop in a function.** The main body of a large script stays interpreted: a function is only compiled before it starts.
+- **Errors on many threads:** on a system with GCC 12's `libgcc` or an older one (Debian 12, Ubuntu 22.04), VMs on several threads that raise errors all the time hold each other up once native code runs. Debian 13 has no such cost.
+- `NEOC_NATIVE=off` interprets everything, if you suspect native code of a fault.
+
+[Journal: native code for hot functions](log/2026-12-23-native-code-for-hot-functions.md)
 
 ## How close is neoc to OpenResty?
 

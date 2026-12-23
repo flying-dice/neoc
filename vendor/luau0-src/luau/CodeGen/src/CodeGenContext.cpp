@@ -15,6 +15,8 @@
 
 #include "lapi.h"
 
+#include <atomic>
+
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -374,7 +376,8 @@ void SharedCodeGenContextDeleter::operator()(const SharedCodeGenContext* codeGen
 
 static void onCloseState(lua_State* L)
 {
-    getCodeGenContext(L)->onCloseState();
+    if (BaseCodeGenContext* codeGenContext = getCodeGenContext(L)) // NEOC: a VM that compiled nothing has none
+        codeGenContext->onCloseState();
     L->global->ecb = lua_ExecutionCallbacks{};
 }
 
@@ -440,6 +443,19 @@ static bool hasLoop(const Proto* proto)
 static const uint64_t kCounting = 1ull << 32;
 static const uint64_t kNever = ~0ull;
 
+// The one context of the process, made when the first function is compiled: a script that has none to compile starts
+// without paying for it. Never destroyed: VMs may outlive any static
+static std::atomic<SharedCodeGenContext*> sharedContext{nullptr};
+
+// Gives the VM the context, making it if there is none yet. False if the system gives no memory that may be executed
+static bool join(lua_State* L)
+{
+    static SharedCodeGenContext* const made = createSharedCodeGenContext().release();
+    sharedContext.store(made, std::memory_order_release);
+    L->global->ecb.context = static_cast<BaseCodeGenContext*>(made);
+    return made != nullptr;
+}
+
 // A call of a function that has no native code: whether it has now
 static bool warm(lua_State* L, Proto* proto)
 {
@@ -458,7 +474,7 @@ static bool warm(lua_State* L, Proto* proto)
 
     if (proto->cost == 0) // its first call
     {
-        if (std::optional<ModuleBindResult> bound = getCodeGenContext(L)->tryBindExistingModule(id, {proto}))
+        if (sharedContext.load(std::memory_order_acquire) && join(L) && getCodeGenContext(L)->tryBindExistingModule(id, {proto}))
             return proto->execdata != nullptr;
 
         const bool now = (proto->flags & (LPF_NATIVE_MODULE | LPF_NATIVE_FUNCTION)) != 0;
@@ -475,7 +491,8 @@ static bool warm(lua_State* L, Proto* proto)
     proto->cost = kNever; // unless it works, in which case nobody counts any more
     try
     {
-        (void)compileInternal(id, L, 0, CompilationOptions{}, nullptr, proto);
+        if (join(L))
+            (void)compileInternal(id, L, 0, CompilationOptions{}, nullptr, proto);
     }
     catch (const std::bad_alloc&)
     {
@@ -510,18 +527,15 @@ static int onEnterWarming(lua_State* L, Proto* proto)
     }
 }
 
+static void initializeExecutionCallbacks(lua_State* L, BaseCodeGenContext* codeGenContext) noexcept;
+
 // NEOC: as `create`, with one context for the whole process, and functions compiled when they are called often
 void createShared(lua_State* L)
 {
     if (tiers().off)
         return;
 
-    // never destroyed: VMs may outlive any static
-    static SharedCodeGenContext* const shared = createSharedCodeGenContext().release();
-    if (shared == nullptr) // no memory that may be executed: everything is interpreted
-        return;
-
-    create(L, shared);
+    initializeExecutionCallbacks(L, nullptr); // `warm` has it join the context
     L->global->ecb.enter = onEnterWarming;
 }
 
@@ -573,8 +587,6 @@ static char* getCounterData(lua_State* L, Proto* proto, size_t* count)
 
 static void initializeExecutionCallbacks(lua_State* L, BaseCodeGenContext* codeGenContext) noexcept
 {
-    CODEGEN_ASSERT(codeGenContext != nullptr);
-
     lua_ExecutionCallbacks* ecb = &L->global->ecb;
 
     ecb->context = codeGenContext;

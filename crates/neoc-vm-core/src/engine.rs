@@ -1,7 +1,8 @@
 //! The engine factory: a Luau state with the curated standard library, the runtime's state and a `require`
 //! over the modules.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use mlua::chunk::{AsChunk, Chunk, ChunkMode};
 use mlua::{Lua, StdLib, Value};
@@ -128,18 +129,8 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
         mlua::LuaOptions::new(),
     )?;
     crate::tune::tune(&lua)?;
-    // Lute's compiler settings (`lute/require/src/options.cpp`): a local function called once may be inlined, so a
-    // stack trace lists the frames Lute's does. Type information, which Lute's have not, is what native code knows a
-    // parameter's type from: `data: buffer` halves the time of a loop over it. Debug level 2 (the names of local
-    // variables) costs nothing while a script runs
     // `package` is writable (`package.path`), so what a chunk reads of it is never settled when the chunk loads
-    lua.set_compiler(
-        mlua::chunk::Compiler::new()
-            .set_optimization_level(2)
-            .set_debug_level(2)
-            .set_type_info_level(1)
-            .set_mutable_globals(["package"]),
-    );
+    lua.set_compiler(compiler().set_mutable_globals(["package"]));
     publish_array_metatable(&lua)?;
     crate::suspending::publish(&lua)?;
     strip_unsafe_globals(&lua)?;
@@ -148,6 +139,34 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
     install_assert(&lua)?;
     keep_built_ins(&lua)?;
     Ok(lua)
+}
+
+/// Lute's compiler settings (`lute/require/src/options.cpp`): a local function called once may be inlined, so a stack
+/// trace lists the frames Lute's does. Type information, which Lute's have not, is what native code knows a parameter's
+/// type from: `data: buffer` halves the time of a loop over it. Debug level 2 (the names of local variables) costs
+/// nothing while a script runs.
+fn compiler() -> mlua::chunk::Compiler {
+    mlua::chunk::Compiler::new().set_optimization_level(2).set_debug_level(2).set_type_info_level(1)
+}
+
+/// A chunk of neoc's own Luau, compiled once for all engines of the process: compiling them again was a third of what an
+/// engine cost to make. Only what neoc compiled itself is loaded as bytecode: a script's never is ([`load_source`]).
+///
+/// # Errors
+/// Fails when `source` does not compile, which is a bug in neoc.
+#[track_caller]
+pub(crate) fn own_chunk(lua: &Lua, source: &'static str) -> mlua::Result<Chunk<'static>> {
+    static COMPILED: Mutex<BTreeMap<&'static str, Arc<[u8]>>> = Mutex::new(BTreeMap::new());
+    let mut compiled = COMPILED.lock().unwrap_or_else(PoisonError::into_inner);
+    let bytecode = if let Some(bytecode) = compiled.get(source) {
+        bytecode.clone()
+    } else {
+        let bytecode: Arc<[u8]> = compiler().compile(source)?.into();
+        compiled.insert(source, bytecode.clone());
+        bytecode
+    };
+    drop(compiled);
+    Ok(lua.load(bytecode.to_vec()).set_mode(ChunkMode::Binary))
 }
 
 /// The built-ins as [`make_bare_engine`] made them, before any script ran: a read-only copy of the global table, each
@@ -337,7 +356,7 @@ end
 "##;
 
 fn install_assert(lua: &Lua) -> mlua::Result<()> {
-    let assert: mlua::Function = lua.load(ASSERT).set_name("=assert").eval()?;
+    let assert: mlua::Function = own_chunk(lua, ASSERT)?.set_name("=assert").call(())?;
     lua.globals().raw_set("assert", assert)
 }
 
@@ -444,8 +463,7 @@ fn publish_array_metatable(lua: &Lua) -> mlua::Result<()> {
 /// Every string shares one metatable (`{ __index = string }`) that `getmetatable("")` returns. Locking it makes
 /// `getmetatable("")` return the lock value, so a script cannot reach and change the shared `string` table.
 fn lock_string_metatable(lua: &Lua) -> mlua::Result<()> {
-    let meta: Option<mlua::Table> = lua.load("return getmetatable('')").eval()?;
-    if let Some(meta) = meta {
+    if let Some(meta) = lua.type_metatable::<mlua::LuaString>() {
         meta.raw_set("__metatable", "locked")?;
     }
     Ok(())
