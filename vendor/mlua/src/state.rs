@@ -2137,7 +2137,7 @@ impl Lua {
             }
 
             // Allocate a new RegistryKey slot
-            let registry_id = protect_lua_mem!(lua, 1, 0, |state| {
+            let registry_id = protect_lua_mem!(lua, or lua.table_may_overflow(), 1, 0, |state| {
                 ffi::luaL_ref(state, ffi::LUA_REGISTRYINDEX)
             })?;
             Ok(RegistryKey::new(registry_id, unref_list))

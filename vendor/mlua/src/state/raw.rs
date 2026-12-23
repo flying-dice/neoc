@@ -638,7 +638,7 @@ impl RawLua {
         for (k, v) in iter {
             self.push(k)?;
             self.push(v)?;
-            protect_lua_mem!(self, or !Table::is_valid_key(state, -2), 3, 1, fn(state) {
+            protect_lua_mem!(self, or self.table_may_overflow() || !Table::is_valid_key(state, -2), 3, 1, fn(state) {
                 ffi::lua_rawset(state, -3)
             })?;
         }
@@ -662,7 +662,7 @@ impl RawLua {
         push_table(state, lower_bound, 0, protect)?;
         for (i, v) in iter.enumerate() {
             self.push(v)?;
-            protect_lua_mem!(self, 2, 1, |state| {
+            protect_lua_mem!(self, or self.table_may_overflow(), 2, 1, |state| {
                 ffi::lua_rawseti(state, -2, (i + 1) as Integer);
             })?;
         }
@@ -1096,6 +1096,16 @@ impl RawLua {
             mem_state if !mem_state.is_null() => (*mem_state).memory_limit() == 0,
             _ => (*self.extra.get()).skip_memory_check, // Check the special flag (only for module mode)
         }
+    }
+
+    // neoc: Luau raises "table overflow", with memory or without a limit for it, where a table would need more than 2^26 places
+    // for its list or for its keys. One that has so many takes a gigabyte, so there is none in a VM that holds less.
+    #[inline]
+    pub(crate) unsafe fn table_may_overflow(&self) -> bool {
+        #[cfg(feature = "luau")]
+        return ffi::lua_totalbytes(self.state(), -1) >= const { 1 << 30 };
+        #[cfg(not(feature = "luau"))]
+        true
     }
 
     pub(crate) unsafe fn make_userdata<T>(&self, data: UserDataStorage<T>) -> Result<AnyUserData>

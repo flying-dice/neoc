@@ -3,6 +3,19 @@
 //! A module that writes its functions as Luau's own C functions reads and gives plain values without making an mlua
 //! [`Value`] of each. The types that gain by it say how ([`FromLuaArg::from_place`], [`IntoLuaRet::put`]); every other goes
 //! by its [`Value`] as before.
+//!
+//! # What may be asked of Luau directly
+//!
+//! Luau raises an error as a C++ exception. The body of a module's function runs in a `catch_unwind`, and Rust ends the process
+//! when such an exception comes to one. So a call of Luau's C API made there, without mlua's or `Lua::exec_raw`'s protection,
+//! must be one that Luau cannot refuse:
+//!
+//! - It reads, or it puts something that takes no memory where there is room. Luau leaves a function 20 places beside its
+//!   arguments; for more, `lua_checkstack` makes room and says if it cannot.
+//! - It takes memory, and the VM has no limit for it: `Lua::allocates_freely`, asked at that time, as a limit can come later.
+//! - And it has a size that Luau allows: a string or a buffer of at most a gigabyte, a table of at most 2^26 places.
+//!
+//! Everything else goes through mlua. `crates/neoc-module/tests/refused.rs` tries each of these.
 #![allow(unsafe_code)]
 
 use std::ffi::c_int;
@@ -41,7 +54,8 @@ impl<'a> Place<'a> {
     #[inline]
     pub fn number(&self) -> Option<f64> {
         // SAFETY: as in `kind`; of a number this only reads it.
-        (self.kind() == ffi::LUA_TNUMBER).then(|| unsafe { ffi::lua_tonumberx(self.state, self.index, std::ptr::null_mut()) })
+        (self.kind() == ffi::LUA_TNUMBER)
+            .then(|| unsafe { ffi::lua_tonumberx(self.state, self.index, std::ptr::null_mut()) })
     }
 
     #[inline]
@@ -73,6 +87,9 @@ impl<'a> Place<'a> {
         })
     }
 }
+
+/// Luau refuses a string longer than this.
+const LONGEST: usize = 1 << 30;
 
 /// Where a result goes: on top of the stack of the call at work.
 pub struct Out<'a> {
@@ -116,13 +133,13 @@ impl<'a> Out<'a> {
     }
 
     /// # Errors
-    /// Out of memory.
+    /// Out of memory, or longer than Luau allows.
     #[inline]
     pub fn string(&self, s: &[u8]) -> mlua::Result<()> {
-        if !self.free {
+        if !self.free || s.len() >= LONGEST {
             return self.value(&Value::String(self.lua.create_string(s)?));
         }
-        // SAFETY: as in `nil`; Luau copies the bytes, and has no limit to raise an error for.
+        // SAFETY: as in `nil`; Luau copies the bytes, has no limit for its memory, and allows a string of this length.
         unsafe { ffi::lua_pushlstring_(self.state, s.as_ptr().cast(), s.len()) };
         Ok(())
     }

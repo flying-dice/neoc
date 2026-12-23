@@ -232,7 +232,7 @@ impl Table {
                 #[cfg(feature = "luau")]
                 self.check_readonly_write(&lua)?;
 
-                protect_lua_mem!(lua, or !Self::is_valid_key(state, -2), 3, 0, fn(state) {
+                protect_lua_mem!(lua, or lua.table_may_overflow() || !Self::is_valid_key(state, -2), 3, 0, fn(state) {
                     ffi::lua_rawset(state, -3)
                 })
             }
@@ -309,7 +309,7 @@ impl Table {
                 #[cfg(feature = "luau")]
                 self.check_readonly_write(&lua)?;
 
-                return protect_lua_mem!(lua, 2, 0, fn(state) {
+                return protect_lua_mem!(lua, or lua.table_may_overflow(), 2, 0, fn(state) {
                     let len = ffi::lua_rawlen(state, -2) as Integer;
                     ffi::lua_rawseti(state, -2, len + 1);
                 });
@@ -478,7 +478,7 @@ impl Table {
             #[cfg(feature = "luau")]
             self.check_readonly_write(&lua)?;
 
-            protect_lua_mem!(lua, or !Self::is_valid_key(state, -2), 3, 1, fn(state) {
+            protect_lua_mem!(lua, or lua.table_may_overflow() || !Self::is_valid_key(state, -2), 3, 1, fn(state) {
                 ffi::lua_rawset(state, -3)
             })?;
             ffi::lua_pop(state, 1);
@@ -545,7 +545,7 @@ impl Table {
             #[cfg(feature = "luau")]
             self.check_readonly_write(&lua)?;
 
-            protect_lua_mem!(lua, 2, 0, fn(state) {
+            protect_lua_mem!(lua, or lua.table_may_overflow(), 2, 0, fn(state) {
                 let len = ffi::lua_rawlen(state, -2) as Integer;
                 ffi::lua_rawseti(state, -2, len + 1);
             })
@@ -986,7 +986,7 @@ impl Table {
             #[cfg(feature = "luau")]
             self.check_readonly_write(&lua)?;
 
-            protect_lua_mem!(lua, 2, 0, |state| {
+            protect_lua_mem!(lua, or lua.table_may_overflow(), 2, 0, |state| {
                 ffi::lua_rawseti(state, -2, idx as Integer);
             })
         }
