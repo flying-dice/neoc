@@ -102,6 +102,8 @@ tokio       = { version = "1.54", features = ["rt-multi-thread", "macros", "sync
 # Luau as mlua-sys builds it, changed for native code: vendor/luau0-src/NEOC.md
 [patch.crates-io]
 luau0-src = { path = "vendor/luau0-src" }
+# mlua 0.12.2 as published, with what vendor/mlua/NEOC.md says.
+mlua = { path = "vendor/mlua" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"            # a crate that truly needs unsafe (FFI) allows it locally, with the reason beside it
@@ -161,7 +163,3 @@ opt-level = 2
 # build the hash optimised even in a dev build.
 [profile.dev.package.argon2]
 opt-level = 3
-
-# mlua 0.12.2 as published, with what vendor/mlua/NEOC.md says.
-[patch.crates-io]
-mlua = { path = "vendor/mlua" }
