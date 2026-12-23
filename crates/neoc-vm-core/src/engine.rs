@@ -127,13 +127,17 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
             | StdLib::INTEGER,
         mlua::LuaOptions::new(),
     )?;
+    crate::tune::tune(&lua)?;
     // Lute's compiler settings (`lute/require/src/options.cpp`): a local function called once may be inlined, so a
-    // stack trace lists the frames Lute's does
+    // stack trace lists the frames Lute's does. Type information, which Lute's have not, is what native code knows a
+    // parameter's type from: `data: buffer` halves the time of a loop over it. Debug level 2 (the names of local
+    // variables) costs nothing while a script runs
     // `package` is writable (`package.path`), so what a chunk reads of it is never settled when the chunk loads
     lua.set_compiler(
         mlua::chunk::Compiler::new()
             .set_optimization_level(2)
             .set_debug_level(2)
+            .set_type_info_level(1)
             .set_mutable_globals(["package"]),
     );
     publish_array_metatable(&lua)?;

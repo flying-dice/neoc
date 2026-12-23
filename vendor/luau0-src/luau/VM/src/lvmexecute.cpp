@@ -282,8 +282,7 @@ static void luau_execute(lua_State* L)
 #if VM_HAS_NATIVE
     if ((L->ci->flags & LUA_CALLINFO_NATIVE) && !SingleStep)
     {
-        Proto* p = L->ci->p;
-        LUAU_ASSERT(p->execdata);
+        Proto* p = L->ci->p; // NEOC: may have no native code yet, see luau_load
 
         if (L->global->ecb.enter(L, p) == 0)
             return;
@@ -2852,8 +2851,7 @@ reentry:
 
             VM_CASE(LOP_NATIVECALL)
             {
-                Proto* p = L->ci->p;
-                LUAU_ASSERT(p->execdata);
+                Proto* p = L->ci->p; // NEOC: may have no native code yet, see luau_load
 
                 CallInfo* ci = L->ci;
 
@@ -3886,7 +3884,7 @@ int luau_precall(lua_State* L, StkId func, int nresults)
         ci->savedpc = p->code;
 
 #if VM_HAS_NATIVE
-        if (p->exectarget != 0 && p->execdata)
+        if (p->codeentry != p->code) // NEOC: native, or to be counted, see luau_load
             ci->flags = LUA_CALLINFO_NATIVE;
 #endif
 

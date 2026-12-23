@@ -17,6 +17,9 @@
 
 #include <string.h>
 
+#include <array>
+#include <random>
+
 LUAU_FASTFLAG(LuauCallFeedback)
 LUAU_FASTFLAGVARIABLE(LuauCostModel)
 LUAU_FASTFLAGVARIABLE(LuauLoadRemapOptionalUserdata)
@@ -307,6 +310,54 @@ static void remapUserdataTypes(char* data, size_t size, uint8_t* userdataRemappi
     }
 
     LUAU_ASSERT(offset == size);
+}
+
+// NEOC: what a chunk is known by, its SipHash-1-3 with a key of this process's own. Native code runs unchecked, so no
+// script may be able to make another chunk that is known by the same
+static uint64_t identify(const char* data, size_t size)
+{
+    static const std::array<uint64_t, 2> key = []
+    {
+        std::random_device random;
+        auto word = [&]
+        {
+            return (uint64_t(random()) << 32) | random();
+        };
+        return std::array<uint64_t, 2>{word(), word()};
+    }();
+
+    uint64_t v0 = key[0] ^ 0x736f6d6570736575ull, v1 = key[1] ^ 0x646f72616e646f6dull;
+    uint64_t v2 = key[0] ^ 0x6c7967656e657261ull, v3 = key[1] ^ 0x7465646279746573ull;
+    auto rotate = [](uint64_t x, int by)
+    {
+        return (x << by) | (x >> (64 - by));
+    };
+    auto round = [&]
+    {
+        v0 += v1, v1 = rotate(v1, 13) ^ v0, v0 = rotate(v0, 32);
+        v2 += v3, v3 = rotate(v3, 16) ^ v2;
+        v0 += v3, v3 = rotate(v3, 21) ^ v0;
+        v2 += v1, v1 = rotate(v1, 17) ^ v2, v2 = rotate(v2, 32);
+    };
+
+    size_t at = 0;
+    for (; at + 8 <= size; at += 8)
+    {
+        uint64_t word;
+        memcpy(&word, data + at, 8);
+        v3 ^= word;
+        round();
+        v0 ^= word;
+    }
+    uint64_t last = 0;
+    memcpy(&last, data + at, size - at);
+    last |= uint64_t(size) << 56;
+    v3 ^= last;
+    round();
+    v0 ^= last;
+    v2 ^= 0xff;
+    round(), round(), round();
+    return v0 ^ v1 ^ v2 ^ v3;
 }
 
 static int loadsafe(
@@ -811,6 +862,24 @@ static int loadsafe(
         }
 
         protos[i] = p;
+    }
+
+    // NEOC: with native code, each function starts at a NATIVECALL though it has none yet: the callback `enter` counts its
+    // calls and makes the native code once it is worth it (CodeGenContext.cpp). `userdata` is the chunk's identity, which
+    // VMs that load the same bytecode share native code by, and `cost` (else for the inliner, which is off) the count
+    if (L->global->ecb.enter)
+    {
+        static const Instruction kNotYetNative = LOP_NATIVECALL;
+        const uint64_t identity = identify(data, size);
+
+        for (unsigned int i = 0; i < protoCount; ++i)
+        {
+            if ((protos[i]->flags & LPF_NATIVE_COLD) != 0)
+                continue;
+            protos[i]->codeentry = &kNotYetNative;
+            protos[i]->userdata = reinterpret_cast<void*>(uintptr_t(identity));
+            protos[i]->cost = 0;
+        }
     }
 
     // "main" proto is pushed to Lua stack

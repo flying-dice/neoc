@@ -54,6 +54,16 @@ private:
     uint8_t* allocatePages(size_t size) const;
     void freePages(uint8_t* mem, size_t size) const;
 
+    // NEOC: freed pages, to be used again
+    struct Freed
+    {
+        uint8_t* start;
+        size_t size;
+    };
+    std::vector<Freed> freed;
+    uint8_t* takeFreed(size_t dataSize, size_t codeSize);
+    static size_t alignToCode(size_t size);
+
     // Current block we use for allocations
     uint8_t* blockPos = nullptr;
     uint8_t* blockEnd = nullptr;

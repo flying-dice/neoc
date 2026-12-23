@@ -11,7 +11,13 @@
 #include "Luau/UnwindBuilderDwarf2.h"
 #include "Luau/UnwindBuilderWin.h"
 
+#include "Luau/BytecodeUtils.h"
+
 #include "lapi.h"
+
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
 
 LUAU_FASTINTVARIABLE(LuauCodeGenBlockSize, 4 * 1024 * 1024)
 LUAU_FASTINTVARIABLE(LuauCodeGenMaxTotalSize, 256 * 1024 * 1024)
@@ -380,6 +386,145 @@ static void onDestroyFunction(lua_State* L, Proto* proto)
     proto->codeentry = proto->code;
 }
 
+// NEOC: from here, native code for what is called often enough. Luau has no tiers: it makes native code of a whole chunk
+// as it loads, or none, which costs three times what loading does. Here each function has its calls counted (see
+// luau_load), and is compiled by itself, once for all VMs of the process.
+
+[[nodiscard]] static CompilationResult compileInternal(
+    const std::optional<ModuleId>& moduleId,
+    lua_State* L,
+    int idx,
+    const CompilationOptions& options,
+    CompilationStats* stats,
+    Proto* only = nullptr
+);
+
+// What makes a function worth compiling: many calls, or one if it has a loop, which may be all of a program's work and is
+// not left halfway for native code. Compiling takes about 0.5 us an instruction, so a large function with a loop (the
+// main one of a script, say) has to be called again. NEOC_NATIVE is for finding out whether native code is what is wrong:
+// `off`, or `eager` for all functions at their first call.
+struct Tiers
+{
+    bool off = false;
+    uint64_t calls = 200;
+    int smallEnough = 1000;
+
+    Tiers()
+    {
+        const char* choice = getenv("NEOC_NATIVE");
+        off = choice && strcmp(choice, "off") == 0;
+        if (choice && strcmp(choice, "eager") == 0)
+            calls = 1, smallEnough = INT_MAX;
+    }
+};
+
+static const Tiers& tiers()
+{
+    static const Tiers chosen;
+    return chosen;
+}
+
+static bool hasLoop(const Proto* proto)
+{
+    for (int i = 0; i < proto->sizecode;)
+    {
+        const LuauOpcode op = LuauOpcode(LUAU_INSN_OP(proto->code[i]));
+        if (op == LOP_FORNLOOP || op == LOP_FORGLOOP || op == LOP_JUMPBACK)
+            return true;
+        i += Luau::getOpLength(op);
+    }
+    return false;
+}
+
+// Counted in `cost`: from kCounting on, how many calls are left until it is compiled; kNever once that has failed
+static const uint64_t kCounting = 1ull << 32;
+static const uint64_t kNever = ~0ull;
+
+// A call of a function that has no native code: whether it has now
+static bool warm(lua_State* L, Proto* proto)
+{
+    if (proto->cost > kCounting)
+    {
+        if (proto->cost == kNever || --proto->cost != kCounting)
+            return false;
+    }
+
+    // the function's name in the shared context: its chunk, and its place there
+    ModuleId id = {};
+    const uint64_t chunk = uint64_t(reinterpret_cast<uintptr_t>(proto->userdata));
+    const uint32_t place = uint32_t(proto->bytecodeid);
+    memcpy(id.data(), &chunk, sizeof(chunk));
+    memcpy(id.data() + sizeof(chunk), &place, sizeof(place));
+
+    if (proto->cost == 0) // its first call
+    {
+        if (std::optional<ModuleBindResult> bound = getCodeGenContext(L)->tryBindExistingModule(id, {proto}))
+            return proto->execdata != nullptr;
+
+        const bool now = (proto->flags & (LPF_NATIVE_MODULE | LPF_NATIVE_FUNCTION)) != 0;
+        uint64_t calls = now ? 1 : tiers().calls;
+        if (!now && hasLoop(proto))
+            calls = proto->sizecode <= tiers().smallEnough ? 1 : 2;
+        if (calls > 1)
+        {
+            proto->cost = kCounting + calls - 1;
+            return false;
+        }
+    }
+
+    proto->cost = kNever; // unless it works, in which case nobody counts any more
+    try
+    {
+        (void)compileInternal(id, L, 0, CompilationOptions{}, nullptr, proto);
+    }
+    catch (const std::bad_alloc&)
+    {
+        // it stays as it is
+    }
+    if (proto->execdata == nullptr)
+        proto->codeentry = proto->code;
+    return proto->execdata != nullptr;
+}
+
+static int onEnter(lua_State* L, Proto* proto);
+
+static int onEnterWarming(lua_State* L, Proto* proto)
+{
+    for (;;)
+    {
+        if (proto->execdata == nullptr && !warm(L, proto))
+        {
+            L->ci->flags &= ~LUA_CALLINFO_NATIVE;
+            return 1; // the VM runs it
+        }
+
+        if (onEnter(L, proto) == 0)
+            return 0;
+
+        // the VM is to go on. Where native code has just called a function that has none, the call is counted here
+        CallInfo* ci = L->ci;
+        proto = ci->p;
+        if (proto == nullptr || proto->execdata != nullptr || proto->codeentry == proto->code || ci->savedpc != proto->code)
+            return 1;
+        ci->flags |= LUA_CALLINFO_NATIVE;
+    }
+}
+
+// NEOC: as `create`, with one context for the whole process, and functions compiled when they are called often
+void createShared(lua_State* L)
+{
+    if (tiers().off)
+        return;
+
+    // never destroyed: VMs may outlive any static
+    static SharedCodeGenContext* const shared = createSharedCodeGenContext().release();
+    if (shared == nullptr) // no memory that may be executed: everything is interpreted
+        return;
+
+    create(L, shared);
+    L->global->ecb.enter = onEnterWarming;
+}
+
 static int onEnter(lua_State* L, Proto* proto)
 {
     BaseCodeGenContext* codeGenContext = getCodeGenContext(L);
@@ -546,13 +691,13 @@ template<typename AssemblyBuilder>
     lua_State* L,
     int idx,
     const CompilationOptions& options,
-    CompilationStats* stats
+    CompilationStats* stats,
+    Proto* only // NEOC: this function alone, and not the one at `idx`
 )
 {
-    CODEGEN_ASSERT(lua_isLfunction(L, idx));
-    const TValue* func = luaA_toobject(L, idx);
+    CODEGEN_ASSERT(only || lua_isLfunction(L, idx));
 
-    Proto* root = clvalue(func)->l.p;
+    Proto* root = only ? only : clvalue(luaA_toobject(L, idx))->l.p;
 
     if ((options.flags & CodeGen_OnlyNativeModules) != 0 && (root->flags & LPF_NATIVE_MODULE) == 0 && (root->flags & LPF_NATIVE_FUNCTION) == 0)
         return CompilationResult{CodeGenCompilationResult::NotNativeModule};
@@ -562,7 +707,10 @@ template<typename AssemblyBuilder>
         return CompilationResult{CodeGenCompilationResult::CodeGenNotInitialized};
 
     std::vector<Proto*> protos;
-    gatherFunctions(protos, root, options.flags, root->flags & LPF_NATIVE_FUNCTION);
+    if (only)
+        protos.push_back(only);
+    else
+        gatherFunctions(protos, root, options.flags, root->flags & LPF_NATIVE_FUNCTION);
 
     // Skip protos that have been compiled during previous invocations of CodeGen::compile
     protos.erase(

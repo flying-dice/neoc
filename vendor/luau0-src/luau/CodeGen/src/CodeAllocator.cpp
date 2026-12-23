@@ -66,13 +66,10 @@ static void freePagesImpl(uint8_t* mem, size_t size)
     return VirtualProtect(mem, size, PAGE_READWRITE, &oldProtect) != 0;
 }
 
-[[nodiscard]] static bool makePagesReadOnly(uint8_t* mem, size_t size)
+// NEOC: gives the memory of freed pages back, but not their addresses
+static void releasePages(uint8_t* mem, size_t size)
 {
-    CODEGEN_ASSERT((uintptr_t(mem) & (kPageSize - 1)) == 0);
-    CODEGEN_ASSERT(size == Luau::CodeGen::CodeAllocator::alignToPageSize(size));
-
-    DWORD oldProtect;
-    return VirtualProtect(mem, size, PAGE_READONLY, &oldProtect) != 0;
+    VirtualAlloc(mem, size, MEM_RESET, PAGE_READWRITE);
 }
 
 static void flushInstructionCache(uint8_t* mem, size_t size)
@@ -120,12 +117,10 @@ static void freePagesImpl(uint8_t* mem, size_t size)
     return mprotect(mem, size, PROT_READ | PROT_WRITE) == 0;
 }
 
-[[nodiscard]] static bool makePagesReadOnly(uint8_t* mem, size_t size)
+// NEOC: gives the memory of freed pages back, but not their addresses
+static void releasePages(uint8_t* mem, size_t size)
 {
-    CODEGEN_ASSERT((uintptr_t(mem) & (kPageSize - 1)) == 0);
-    CODEGEN_ASSERT(size == Luau::CodeGen::CodeAllocator::alignToPageSize(size));
-
-    return mprotect(mem, size, PROT_READ) == 0;
+    madvise(mem, size, MADV_DONTNEED);
 }
 
 static void flushInstructionCache(uint8_t* mem, size_t size)
@@ -186,28 +181,54 @@ CodeAllocationData CodeAllocator::allocate(const uint8_t* data, size_t dataSize,
     size_t pageAlignedSize;
     size_t totalSize;
 
+    if (uint8_t* reused = takeFreed(dataSize, codeSize))
+    {
+        codeOffset = alignToCode(dataSize);
+        dataOffset = codeOffset - dataSize;
+        if (dataSize != 0)
+            memcpy(reused + dataOffset, data, dataSize);
+        memcpy(reused + codeOffset, code, codeSize);
+
+        const size_t size = alignToPageSize(codeOffset + codeSize);
+        if (!makePagesExecutable(reused, size))
+            return {};
+
+        liveAllocations++;
+        flushInstructionCache(reused + codeOffset, codeSize);
+
+        CodeAllocationData result;
+        result.start = reused;
+        result.size = codeOffset + codeSize;
+        result.codeStart = reused + codeOffset;
+        result.allocationStart = reused;
+        result.allocationSize = size;
+        return result;
+    }
+
     if (dataSize != 0)
     {
-        // Data and code sections occupy separate page ranges so that data can be made read-only
+        // NEOC: data shares its pages with the code, which are then executable: each function is an allocation of its own
+        // here, so that pages for the data alone would double the memory.
+        // Before: data and code sections occupy separate page ranges so that data can be made read-only
         // and code can be made executable independently. The code section starts on the first page
         // boundary after the unwind info header and data.
 
         // Function has to fit into a single block with unwinding information
-        if (alignToPageSize(kMaxReservedDataSize + dataSize) + codeSize > blockSize)
+        if (alignToCode(kMaxReservedDataSize + dataSize) + codeSize > blockSize)
             return {};
 
         // We might need a new block
-        if (alignToPageSize(dataSize) + codeSize > size_t(blockEnd - blockPos))
+        if (alignToCode(dataSize) + codeSize > size_t(blockEnd - blockPos))
         {
             if (!allocateNewBlock(startOffset))
                 return {};
 
-            CODEGEN_ASSERT(alignToPageSize(startOffset + dataSize) + codeSize <= size_t(blockEnd - blockPos));
+            CODEGEN_ASSERT(alignToCode(startOffset + dataSize) + codeSize <= size_t(blockEnd - blockPos));
         }
 
-        codeOffset = alignToPageSize(startOffset + dataSize);
+        codeOffset = alignToCode(startOffset + dataSize);
         dataOffset = codeOffset - dataSize;
-        totalSize = alignToPageSize(dataSize) + codeSize;
+        totalSize = codeOffset + codeSize - startOffset;
         pageAlignedSize = alignToPageSize(codeOffset + codeSize);
     }
     else
@@ -238,19 +259,8 @@ CodeAllocationData CodeAllocator::allocate(const uint8_t* data, size_t dataSize,
     if (codeSize != 0)
         memcpy(blockPos + codeOffset, code, codeSize);
 
-    if (dataSize != 0)
-    {
-        // Make data pages read-only and code pages executable independently
-        if (!makePagesReadOnly(blockPos, codeOffset))
-            return {};
-        if (!makePagesExecutable(blockPos + codeOffset, pageAlignedSize - codeOffset))
-            return {};
-    }
-    else
-    {
-        if (!makePagesExecutable(blockPos, pageAlignedSize))
-            return {};
-    }
+    if (!makePagesExecutable(blockPos, pageAlignedSize))
+        return {};
 
     liveAllocations++;
 
@@ -294,7 +304,47 @@ void CodeAllocator::deallocate(CodeAllocationData codeAllocationData)
     CODEGEN_ASSERT(liveAllocations != 0);
     liveAllocations--;
 
-    // TODO: new allocations should be able to reuse the freed pages (but note that first block page contains unwind data)
+    if (!result)
+        return;
+
+    // NEOC: the pages are used again, else a process that makes and closes VMs would run out of `maxTotalSize`. Not the
+    // first of a block, which holds its unwind data
+    for (uint8_t* block : blocks)
+        if (block == codeAllocationData.allocationStart)
+            return;
+    releasePages(codeAllocationData.allocationStart, codeAllocationData.allocationSize);
+    freed.push_back({codeAllocationData.allocationStart, codeAllocationData.allocationSize});
+}
+
+size_t CodeAllocator::alignToCode(size_t size)
+{
+    return (size + (kCodeAlignment - 1)) & ~size_t(kCodeAlignment - 1);
+}
+
+uint8_t* CodeAllocator::takeFreed(size_t dataSize, size_t codeSize)
+{
+    const size_t size = alignToPageSize(alignToCode(dataSize) + codeSize);
+
+    // the smallest that is large enough; what it has over stays free
+    size_t best = freed.size();
+    for (size_t i = 0; i < freed.size(); ++i)
+        if (freed[i].size >= size && (best == freed.size() || freed[i].size < freed[best].size))
+            best = i;
+    if (best == freed.size())
+        return nullptr;
+
+    uint8_t* start = freed[best].start;
+    if (freed[best].size == size)
+    {
+        freed[best] = freed.back();
+        freed.pop_back();
+    }
+    else
+    {
+        freed[best].start += size;
+        freed[best].size -= size;
+    }
+    return start;
 }
 
 bool CodeAllocator::allocateNewBlock(size_t& unwindInfoSize)

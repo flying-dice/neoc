@@ -155,6 +155,9 @@ impl Build {
             config.flag_if_supported("-fwasm-exceptions");
         }
 
+        // NEOC: this copy is changed here, unlike a published one
+        println!("cargo:rerun-if-changed={}", luau_source_dir.display());
+
         // Common defines
         config.define("LUAI_MAXCSTACK", &*self.max_cstack_size.to_string());
         config.define("LUA_VECTOR_SIZE", &*self.vector_size.to_string());
@@ -167,6 +170,8 @@ impl Build {
         if cfg!(debug_assertions) {
             config.define("LUAU_ENABLE_ASSERT", None);
         } else {
+            // NEOC: else Luau checks its own assertions in a release build too, which costs 15% and more
+            config.define("NDEBUG", None);
             // this flag allows compiler to lower sqrt() into a single CPU instruction
             config.flag_if_supported("-fno-math-errno");
         }

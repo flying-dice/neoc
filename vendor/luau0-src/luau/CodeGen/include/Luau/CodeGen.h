@@ -115,6 +115,9 @@ void create(lua_State* L, size_t blockSize, size_t maxTotalSize, AllocationCallb
 // destroyed via lua_close.
 void create(lua_State* L, SharedCodeGenContext* codeGenContext);
 
+// NEOC: as above with one context for the process, and each function compiled once it is called often
+void createShared(lua_State* L);
+
 // Check if native execution is enabled
 [[nodiscard]] bool isNativeExecutionEnabled(lua_State* L);
 

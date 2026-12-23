@@ -16,3 +16,6 @@ LUACODEGEN_API void luau_codegen_create(lua_State* L);
 
 // build target function and all inner functions
 LUACODEGEN_API void luau_codegen_compile(lua_State* L, int idx);
+
+// NEOC: 1 if the function at the index has native code, 0 otherwise
+LUACODEGEN_API int luau_codegen_isnative(lua_State* L, int idx);

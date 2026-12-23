@@ -78,6 +78,9 @@ mlua-ir-gen = { path = "vendor/mlua-ir/crates/mlua-ir-gen" }
 # The engine. One pin for every crate: neoc-module re-exports it to native modules, and the ABI string names its
 # version (`neoc_abi::MLUA`, held to this line by crates/neoc-module/tests/pins.rs). A crate adds the features it uses.
 mlua        = { version = "=0.12.2", features = ["luau", "serialize"] }
+# mlua's own binding, for its `luau-codegen`: what neoc-vm-core turns on native code with. Not mlua's `luau-jit`, which
+# compiles every chunk as it loads and turns on the flags of an inliner that is not used.
+mlua-sys    = { version = "=0.13.0" }
 # external
 anyhow      = "1.0"
 notify      = "9.0"
@@ -95,6 +98,10 @@ toml        = { version = "1", default-features = false, features = ["parse", "s
 tokio-tungstenite = "0.30"
 reqwest     = { version = "0.13.5", default-features = false, features = ["rustls"] }
 tokio       = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
+
+# Luau as mlua-sys builds it, changed for native code: vendor/luau0-src/NEOC.md
+[patch.crates-io]
+luau0-src = { path = "vendor/luau0-src" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"            # a crate that truly needs unsafe (FFI) allows it locally, with the reason beside it

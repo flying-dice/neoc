@@ -87,7 +87,7 @@ static LUAU_FORCEINLINE void callTMluau(lua_State* L, StkId top, Closure* ccl, i
         setnilvalue(argi++);
     L->top = p->is_vararg ? argi : ci->top;
 
-    if (p->exectarget != 0 && p->execdata)
+    if (p->codeentry != p->code) // NEOC: native, or to be counted, see luau_load
         ci->flags |= LUA_CALLINFO_NATIVE;
 
     luau_execute(L);
@@ -497,29 +497,47 @@ int luaV_equalval(lua_State* L, const TValue* t1, const TValue* t2)
     return !l_isfalse(L->top);
 }
 
+// NEOC: what a pass of luaV_concat has of a number: its digits go straight into the result. Before, each became a string
+// of its own first, which was interned only to be copied. Past kDigitsKept numbers in one pass they still do
+static const int kDigitsKept = 4;
+
 void luaV_concat(lua_State* L, int total, int last)
 {
+    char digits[kDigitsKept][LUAI_MAXNUM2STR];
+    size_t digitsLength[kDigitsKept];
+
     do
     {
         StkId top = L->base + last + 1;
         int n = 2; // number of elements handled in this pass (at least 2)
-        if (!(ttisstring(top - 2) || ttisnumber(top - 2)) || !tostring(L, top - 1))
+        if (!(ttisstring(top - 2) || ttisnumber(top - 2)) || !(ttisstring(top - 1) || ttisnumber(top - 1)))
         {
             if (!call_binTM(L, top - 2, top - 1, top - 2, TM_CONCAT))
                 luaG_concaterror(L, top - 2, top - 1);
         }
-        else if (tsvalue(top - 1)->len == 0) // second op is empty?
+        else if (ttisstring(top - 1) && tsvalue(top - 1)->len == 0) // second op is empty?
             (void)tostring(L, top - 2);      // result is first op (as string)
         else
         {
             // at least two string values; get as many as possible
-            size_t tl = tsvalue(top - 1)->len;
+            size_t tl = 0;
             char* buffer;
             int i;
+            int kept = 0; // NEOC
             // collect total length
-            for (n = 1; n < total && tostring(L, top - n - 1); n++)
+            for (n = 0; n < total && (ttisstring(top - n - 1) || ttisnumber(top - n - 1)); n++)
             {
-                size_t l = tsvalue(top - n - 1)->len;
+                size_t l;
+                if (ttisnumber(top - n - 1) && kept < kDigitsKept)
+                {
+                    l = luai_num2str(digits[kept], nvalue(top - n - 1)) - digits[kept];
+                    digitsLength[kept++] = l;
+                }
+                else
+                {
+                    (void)tostring(L, top - n - 1);
+                    l = tsvalue(top - n - 1)->len;
+                }
                 if (l > MAXSSIZE - tl)
                     luaG_runerror(L, "string length overflow");
                 tl += l;
@@ -541,6 +559,13 @@ void luaV_concat(lua_State* L, int total, int last)
             tl = 0;
             for (i = n; i > 0; i--)
             { // concat all strings
+                if (ttisnumber(top - i)) // NEOC: the digits kept last are of the leftmost number
+                {
+                    kept--;
+                    memcpy(buffer + tl, digits[kept], digitsLength[kept]);
+                    tl += digitsLength[kept];
+                    continue;
+                }
                 size_t l = tsvalue(top - i)->len;
                 memcpy(buffer + tl, svalue(top - i), l);
                 tl += l;
