@@ -1395,7 +1395,11 @@ reentry:
                         VM_ASSERT_PC(pc);
                         VM_NEXT();
 
-                    case LUA_TSTRING:
+                    case LUA_TSTRING: // NEOC
+                        pc += luaS_equal(tsvalue(ra), tsvalue(rb)) ? LUAU_INSN_D(insn) : 1;
+                        VM_ASSERT_PC(pc);
+                        VM_NEXT();
+
                     case LUA_TFUNCTION:
                     case LUA_TTHREAD:
                     case LUA_TBUFFER:
@@ -1528,7 +1532,11 @@ reentry:
                         VM_ASSERT_PC(pc);
                         VM_NEXT();
 
-                    case LUA_TSTRING:
+                    case LUA_TSTRING: // NEOC
+                        pc += !luaS_equal(tsvalue(ra), tsvalue(rb)) ? LUAU_INSN_D(insn) : 1;
+                        VM_ASSERT_PC(pc);
+                        VM_NEXT();
+
                     case LUA_TFUNCTION:
                     case LUA_TTHREAD:
                     case LUA_TBUFFER:
@@ -3417,7 +3425,8 @@ reentry:
                 TValue* kv = VM_KV(LUAU_INSN_AUX_KV(aux));
                 LUAU_ASSERT(ttisstring(kv));
 
-                pc += int(ttisstring(ra) && gcvalue(ra) == gcvalue(kv)) != LUAU_INSN_AUX_NOT(aux) ? LUAU_INSN_D(insn) : 1;
+                // NEOC
+                pc += int(ttisstring(ra) && luaS_equal(tsvalue(ra), tsvalue(kv))) != LUAU_INSN_AUX_NOT(aux) ? LUAU_INSN_D(insn) : 1;
                 VM_ASSERT_PC(pc);
                 VM_NEXT();
             }

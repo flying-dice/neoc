@@ -39,7 +39,6 @@ void translateInstJumpxEqBShortcut(IrBuilder& build, const Instruction* pc, int 
 void translateInstJumpxEqN(IrBuilder& build, const Instruction* pc, int pcpos);
 void translateInstJumpxEqNShortcut(IrBuilder& build, const Instruction* pc, int pcpos);
 void translateInstJumpxEqS(IrBuilder& build, const Instruction* pc, int pcpos);
-void translateInstJumpxEqSShortcut(IrBuilder& build, const Instruction* pc, int pcpos);
 void translateInstBinary(IrBuilder& build, const Instruction* pc, int pcpos, TMS tm);
 void translateInstBinaryK(IrBuilder& build, const Instruction* pc, int pcpos, TMS tm);
 void translateInstBinaryRK(IrBuilder& build, const Instruction* pc, int pcpos, TMS tm);

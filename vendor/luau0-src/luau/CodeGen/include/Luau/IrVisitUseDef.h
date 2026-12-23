@@ -37,7 +37,7 @@ static void visitVmRegDefsUses(T& visitor, IrFunction& function, IrInst& inst)
         break;
     case IrCmd::CMP_ANY:
         visitor.use(OP_A(inst));
-        visitor.use(OP_B(inst));
+        visitor.maybeUse(OP_B(inst)); // NEOC: argument can also be a VmConst
         break;
     case IrCmd::CMP_TAG:
         visitor.maybeUse(OP_A(inst));

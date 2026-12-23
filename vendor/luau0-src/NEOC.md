@@ -19,6 +19,15 @@ changed since is marked `NEOC` where it is:
   VMs would run out of the 256 MB there may be. A function's constants are in the same pages as its code.
 - **A concatenation writes numbers straight into its result** (`VM/src/lvmutils.cpp`, `luaV_concat`): each was a string
   of its own first. `"k" .. i` takes half the time.
+- **Work in progress, not proven: only a table's keys and constants are interned** (`VM/src/lstring.cpp`, from
+  `luaS_newlstrlazy`). Luau put every string it made in one table of the VM. Here two strings may have the same content at
+  two addresses, so they are compared with `luaS_equal`, never by pointer; `luaS_intern` gives the one that is a key. A
+  small weak cache of recent strings of up to 128 bytes (2 KB, up to 128 KB, more only where most strings are found in it)
+  lets values that repeat share one object. The collector takes the dead out of it before it frees the first string.
+  Native code compares `x == "text"` by address, then length, then `CMP_ANY`, whose second operand may be a constant now
+  (`IrTranslation.cpp`, both lowerings). A removed key keeps its hash for `next` (`removeentry` in `lgc.cpp`), and an
+  empty entry of a table with weak keys and values is marked dead too: its key would point to freed memory.
+- `table.concat` writes numbers straight into its result (`VM/src/ltablib.cpp`).
 - `luau_codegen_isnative` tells whether a function has native code, for tests.
 - `Proto` keeps its layout, which `crates/neoc-moved` has a copy of: the identity is in `userdata`, and the count in
   `cost`, which only Luau's inliner reads. That inliner (`luau_enable_jit_inliner`) must not be turned on.

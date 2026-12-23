@@ -85,6 +85,23 @@ struct NodeSlotState
     bool knownToNotBeNil;
 };
 
+// NEOC: where a comparison with a constant string goes when its content differs too, for a string that is known to be interned
+// (a type's name): `different` is the block that looks at the length then, see translateInstJumpxEqS
+static IrOp stringsDiffer(IrFunction& function, IrOp different)
+{
+    if (different.kind == IrOpKind::Block)
+    {
+        IrBlock& block = function.blockOp(different);
+        if (block.kind == IrBlockKind::Internal)
+        {
+            IrInst& end = function.instructions[block.finish];
+            if (end.cmd == IrCmd::JUMP_CMP_INT && OP_A(end).kind == IrOpKind::Inst && function.instOp(OP_A(end)).cmd == IrCmd::STRING_LEN)
+                return OP_D(end);
+        }
+    }
+    return different;
+}
+
 static uint8_t tryGetTagForTypename(std::string_view name, bool forTypeof)
 {
     if (name == "nil")
@@ -2836,12 +2853,12 @@ static void constPropInInst(ConstPropState& state, IrBuilder& build, IrFunction&
                     {
                         if (lhs.cmd == IrCmd::GET_TYPE)
                         {
-                            replace(function, block, index, {IrCmd::JUMP_EQ_TAG, {OP_A(lhs), build.constTag(tag), OP_C(inst), OP_D(inst)}});
+                            replace(function, block, index, {IrCmd::JUMP_EQ_TAG, {OP_A(lhs), build.constTag(tag), OP_C(inst), stringsDiffer(function, OP_D(inst))}});
                             foldConstants(build, function, block, index);
                         }
                         else if (lhs.cmd == IrCmd::GET_TYPEOF)
                         {
-                            replace(function, block, index, {IrCmd::JUMP_EQ_TAG, {OP_A(lhs), build.constTag(tag), OP_C(inst), OP_D(inst)}});
+                            replace(function, block, index, {IrCmd::JUMP_EQ_TAG, {OP_A(lhs), build.constTag(tag), OP_C(inst), stringsDiffer(function, OP_D(inst))}});
                             foldConstants(build, function, block, index);
                         }
                     }

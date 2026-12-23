@@ -583,33 +583,23 @@ void translateInstJumpxEqS(IrBuilder& build, const Instruction* pc, int pcpos)
     IrOp va = build.inst(IrCmd::LOAD_POINTER, build.vmReg(ra));
     IrOp vb = build.inst(IrCmd::LOAD_POINTER, build.vmConst(LUAU_INSN_AUX_KV(aux)));
 
-    build.inst(IrCmd::JUMP_EQ_POINTER, va, vb, not_ ? next : target, not_ ? target : next);
+    // NEOC: a string that is not interned may have the constant's content at another address. The length mostly tells
+    IrOp checkLength = build.block(IrBlockKind::Internal);
+    IrOp checkContent = build.block(IrBlockKind::Internal);
+    IrOp equal = not_ ? next : target;
+    IrOp different = not_ ? target : next;
 
-    // Fallthrough in original bytecode is implicit, so we start next internal block here
-    if (build.isInternalBlock(next))
-        build.beginBlock(next);
-}
+    build.inst(IrCmd::JUMP_EQ_POINTER, va, vb, equal, checkLength);
 
-void translateInstJumpxEqSShortcut(IrBuilder& build, const Instruction* pc, int pcpos)
-{
-    int rr = LUAU_INSN_A(pc[2]);
+    // OptimizeConstProp.cpp (stringsDiffer) knows this block by how it ends
+    build.beginBlock(checkLength);
+    IrOp length = build.inst(IrCmd::STRING_LEN, build.inst(IrCmd::LOAD_POINTER, build.vmReg(ra)));
+    int constantLength = int(tsvalue(&build.function.proto->k[LUAU_INSN_AUX_KV(aux)])->len);
+    build.inst(IrCmd::JUMP_CMP_INT, length, build.constInt(constantLength), build.cond(IrCondition::NotEqual), different, checkContent);
 
-    int ra = LUAU_INSN_A(*pc);
-    uint32_t aux = pc[1];
-    bool not_ = LUAU_INSN_AUX_NOT(aux) != 0;
-
-    IrOp next = build.blockAtInst(pcpos + 4);
-
-    IrOp ta = build.inst(IrCmd::LOAD_TAG, build.vmReg(ra));
-    IrOp va = build.inst(IrCmd::LOAD_POINTER, build.vmReg(ra));
-    IrOp vb = build.inst(IrCmd::LOAD_POINTER, build.vmConst(LUAU_INSN_AUX_KV(aux)));
-
-    IrOp result =
-        build.inst(IrCmd::CMP_SPLIT_TVALUE, ta, build.constTag(LUA_TSTRING), va, vb, build.cond(not_ ? IrCondition::NotEqual : IrCondition::Equal));
-
-    build.inst(IrCmd::STORE_TAG, build.vmReg(rr), build.constTag(LUA_TBOOLEAN));
-    build.inst(IrCmd::STORE_INT, build.vmReg(rr), result);
-    build.inst(IrCmd::JUMP, next);
+    build.beginBlock(checkContent);
+    IrOp result = build.inst(IrCmd::CMP_ANY, build.vmReg(ra), build.vmConst(LUAU_INSN_AUX_KV(aux)), build.cond(IrCondition::Equal));
+    build.inst(IrCmd::JUMP_CMP_INT, result, build.constInt(0), build.cond(IrCondition::Equal), different, equal);
 
     // Fallthrough in original bytecode is implicit, so we start next internal block here
     if (build.isInternalBlock(next))

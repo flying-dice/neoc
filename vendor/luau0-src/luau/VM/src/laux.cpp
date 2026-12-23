@@ -592,7 +592,7 @@ void luaL_pushresult(luaL_Strbuf* B)
         }
         else
         {
-            setsvalue(L, L->top - 1, luaS_newlstr(L, storage->data, B->p - storage->data));
+            setsvalue(L, L->top - 1, luaS_newlstrlazy(L, storage->data, B->p - storage->data)); // NEOC
         }
     }
     else

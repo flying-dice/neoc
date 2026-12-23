@@ -465,16 +465,7 @@ void IrBuilder::translateInst(LuauOpcode op, const Instruction* pc, int i)
         translateInstJumpxEqN(*this, pc, i);
         break;
     case LOP_JUMPXEQKS:
-        if (isDirectCompare(function.proto, pc, i))
-        {
-            translateInstJumpxEqSShortcut(*this, pc, i);
-
-            // We complete the current instruction and the first LOADB, but we do not skip the second LOADB
-            // This is because the second LOADB was a jump target so there is a block prepared to handle it
-            cmdSkipTarget = i + 3;
-            break;
-        }
-
+        // NEOC: there was a shorter form for `x == "text"` as a value, for when equal strings had one address
         translateInstJumpxEqS(*this, pc, i);
         break;
     case LOP_ADD:

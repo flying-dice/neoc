@@ -75,6 +75,7 @@ static void f_luaopen(lua_State* L, void* ud)
     L->gt = luaH_new(L, 0, 2);                    // table of globals
     sethvalue(L, registry(L), luaH_new(L, 0, 2)); // registry
     luaS_resize(L, LUA_MINSTRTABSIZE);            // initial size of string table
+    luaS_resizerecent(L, LUA_MINRECENT);          // NEOC
     luaT_init(L);
     if (FFlag::LuauGcTraceUdata)
     {
@@ -115,6 +116,7 @@ static void close_state(lua_State* L)
     luaC_freeall(L);         // collect all objects
     LUAU_ASSERT(g->strt.nuse == 0);
     luaM_freearray(L, L->global->strt.hash, L->global->strt.size, TString*, 0);
+    luaM_freearray(L, g->recent.slots, g->recent.size, uint64_t, 0); // NEOC
     freestack(L, L);
     for (int i = 0; i < LUA_SIZECLASSES; i++)
     {
@@ -368,6 +370,7 @@ lua_State* lua_newstate(lua_Alloc allocator, void* ud)
 
         g->gcstats = GCStats();
         g->lastprotoid = 1;
+        g->recent = recentstrings(); // NEOC
 
         g->builtinPcall = NULL;
         g->builtinXpcall = NULL;

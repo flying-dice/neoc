@@ -187,6 +187,16 @@ struct lua_UdataDirectAccessData
 ** `global state', shared by all threads of this state
 */
 // clang-format off
+// NEOC: strings that were made lately, so that values which repeat share one object; weak, see lstring.cpp
+typedef struct recentstrings
+{
+    uint64_t* slots; // sets of LUA_RECENTWAYS, the latest first: an address, and 16 bits of what its content hashes to above
+    uint32_t size;
+    uint32_t hits;    // these two since the size changed last
+    uint32_t evicted;
+    uint32_t cleaned; // while the collector sweeps: how many slots have no string any more that is about to be freed
+} recentstrings;
+
 typedef struct global_State
 {
     stringtable strt; // hash table for strings
@@ -270,6 +280,8 @@ typedef struct global_State
 
     GCStats gcstats;
     uint32_t lastprotoid;
+
+    recentstrings recent; // NEOC: here at the end, so that all else stays where it is
 
 #ifdef LUAI_GCMETRICS
     GCMetrics gcmetrics;

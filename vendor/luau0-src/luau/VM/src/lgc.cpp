@@ -234,8 +234,12 @@ static void finishGcCycleMetrics(global_State* g)
 static void removeentry(LuaNode* n)
 {
     LUAU_ASSERT(ttisnil(gval(n)));
-    if (iscollectable(gkey(n)))
+    if (iscollectable(gkey(n)) && ttype(gkey(n)) != LUA_TDEADKEY)
+    {
+        // NEOC: `next` still takes a key that was removed, and a string that is equal to it need not be the same object
+        gkey(n)->extra[0] = ttisstring(gkey(n)) ? int(tsvalue(gkey(n))->hash | 1) : 0;
         setttype(gkey(n), LUA_TDEADKEY); // dead key; remove it
+    }
 }
 
 static void reallymarkobject(global_State* g, GCObject* o)
@@ -744,6 +748,8 @@ static size_t cleartable(lua_State* L, GCObject* l)
                     activevalues++;
                 }
             }
+            else
+                removeentry(n); // NEOC: a table with weak keys and values has not had this done yet, and its keys are looked into now
         }
 
         if (FFlag::LuauFrozenMetaButterfly && hasmetacache(h))
@@ -836,6 +842,7 @@ static void shrinkbuffers(lua_State* L)
     // check size of string hash
     if (g->strt.nuse < cast_to(uint32_t, g->strt.size / 4) && g->strt.size > LUA_MINSTRTABSIZE * 2)
         stringresizeprotected(L, g->strt.size / 2); // table is too big
+    luaS_shrinkrecent(L); // NEOC
 }
 
 static void shrinkbuffersfull(lua_State* L)
@@ -847,6 +854,7 @@ static void shrinkbuffersfull(lua_State* L)
         hashsize /= 2;
     if (hashsize != g->strt.size)
         stringresizeprotected(L, hashsize); // table is too big
+    luaS_shrinkrecent(L); // NEOC
 }
 
 static bool deletegco(void* context, lua_Page* page, GCObject* gco)
@@ -1085,6 +1093,7 @@ static size_t atomic(lua_State* L)
 
     // flip current white
     g->currentwhite = cast_byte(otherwhite(g));
+    g->recent.cleaned = 0; // NEOC
     g->sweepgcopage = g->allgcopages;
     g->sweepgcopage_cage = g->allgcopages_cage;
     g->gcstate = GCSsweep;
@@ -1207,6 +1216,8 @@ static size_t gcstep(lua_State* L, size_t limit)
     }
     case GCSsweep:
     {
+        cost += luaS_cleanrecent(g, limit); // NEOC: all of them, before the first string is freed
+
         while (g->sweepgcopage && cost < limit)
         {
             lua_Page* next = luaM_getnextpage(g->sweepgcopage); // page sweep might destroy the page
@@ -1390,6 +1401,7 @@ void luaC_fullgc(lua_State* L)
         g->grayagain = NULL;
         g->weak = NULL;
         g->gcstate = GCSsweep;
+        g->recent.cleaned = 0; // NEOC
     }
     LUAU_ASSERT(g->gcstate == GCSpause || g->gcstate == GCSsweep);
     // finish any pending sweep phase

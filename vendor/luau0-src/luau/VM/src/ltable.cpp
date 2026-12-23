@@ -30,6 +30,7 @@
 #include "lgc.h"
 #include "lmem.h"
 #include "lnumutils.h"
+#include "lstring.h"
 #include "ltm.h"
 
 #include <string.h>
@@ -219,6 +220,7 @@ static LuaNode* mainposition(const LuaTable* t, const TValue* key)
     case LUA_TVECTOR:
         return hashvec(t, vvalue(key));
     case LUA_TSTRING:
+        luaS_gethash(tsvalue(key)); // NEOC: `next` takes a string that is not interned
         return hashstr(t, tsvalue(key));
     case LUA_TBOOLEAN:
         return hashboolean(t, bvalue(key));
@@ -362,7 +364,10 @@ static int findindex(lua_State* L, LuaTable* t, StkId key)
         for (;;)
         { // check whether `key' is somewhere in the chain
             // key may be dead already, but it is ok to use it in `next'
-            if (luaO_rawequalKey(gkey(n), key) || (ttype(gkey(n)) == LUA_TDEADKEY && iscollectable(key) && gcvalue(gkey(n)) == gcvalue(key)))
+            // NEOC: where key is a string, by its hash (see removeentry in lgc.cpp)
+            if (luaO_rawequalKey(gkey(n), key) ||
+                (ttype(gkey(n)) == LUA_TDEADKEY && iscollectable(key) &&
+                 (ttisstring(key) ? gkey(n)->extra[0] == int(tsvalue(key)->hash | 1) : gcvalue(gkey(n)) == gcvalue(key))))
             {
                 i = cast_int(n - gnode(t, 0)); // key index in hash table
                 // hash elements are numbered after array ones
@@ -1218,8 +1223,27 @@ const TValue* luaH_getnum(LuaTable* t, int key)
 /*
 ** search function for strings
 */
+// NEOC: with a string that is not interned. The table's keys all are, so it is their content that is compared
+static const TValue* getstrlazy(LuaTable* t, TString* key)
+{
+    unsigned int h = luaS_gethash(key);
+    LuaNode* n = hashstr(t, key);
+    for (;;)
+    {
+        if (ttisstring(gkey(n)) && tsvalue(gkey(n))->hash == h && luaS_equalslow(tsvalue(gkey(n)), key))
+            return gval(n); // that's it
+        if (gnext(n) == 0)
+            break;
+        n += gnext(n);
+    }
+    return luaO_nilobject;
+}
+
 const TValue* luaH_getstr(LuaTable* t, TString* key)
 {
+    if (!(key->strflags & STRINTERNED)) // NEOC
+        return getstrlazy(t, key);
+
     LuaNode* n = hashstr(t, key);
     for (;;)
     { // check whether `key' is somewhere in the chain
@@ -1331,6 +1355,14 @@ TValue* luaH_set(lua_State* L, LuaTable* t, const TValue* key)
 
 TValue* luaH_newkey(lua_State* L, LuaTable* t, const TValue* key)
 {
+    // NEOC: a key is interned
+    TValue interned;
+    if (ttisstring(key) && !(tsvalue(key)->strflags & STRINTERNED))
+    {
+        setsvalue(L, &interned, luaS_intern(L, tsvalue(key)));
+        key = &interned;
+    }
+
     if (DFFlag::LuauSplitTableLookups)
     {
         switch (ttype(key))
@@ -1417,6 +1449,7 @@ TValue* luaH_setstr(lua_State* L, LuaTable* t, TString* key)
         return cast_to(TValue*, p);
     else
     {
+        key = luaS_intern(L, key); // NEOC
         TValue k;
         setsvalue(L, &k, key);
 

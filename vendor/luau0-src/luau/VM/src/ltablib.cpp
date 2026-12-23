@@ -314,6 +314,14 @@ static void addfield(lua_State* L, luaL_Strbuf* b, int i, LuaTable* t)
         int tt = lua_rawgeti(L, 1, i);
         if (tt != LUA_TSTRING && tt != LUA_TNUMBER)
             luaL_error(L, "invalid value (%s) at index %d in table for 'concat'", luaL_typename(L, -1), i);
+        if (tt == LUA_TNUMBER) // NEOC: its digits go straight into the result; before, they were a string of their own first
+        {
+            char s[LUAI_MAXNUM2STR];
+            char* e = luai_num2str(s, lua_tonumber(L, -1));
+            lua_pop(L, 1); // the buffer's storage is to be on top
+            luaL_addlstring(b, s, e - s);
+            return;
+        }
         luaL_addvalue(b);
     }
 }

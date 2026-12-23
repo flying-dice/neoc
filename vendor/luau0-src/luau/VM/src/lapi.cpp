@@ -747,7 +747,7 @@ void lua_pushlstring(lua_State* L, const char* s, size_t len)
     luaC_checkGC(L);
     luaC_threadbarrier(L);
     ensure_stack(L, 1);
-    setsvalue(L, L->top, luaS_newlstr(L, s, len));
+    setsvalue(L, L->top, luaS_newlstrlazy(L, s, len)); // NEOC
     api_incr_top(L);
 }
 

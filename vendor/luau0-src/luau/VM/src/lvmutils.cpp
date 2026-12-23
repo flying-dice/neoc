@@ -46,7 +46,7 @@ int luaV_tostring(lua_State* L, StkId obj)
         double n = nvalue(obj);
         char* e = luai_num2str(s, n);
         LUAU_ASSERT(e < s + sizeof(s));
-        setsvalue(L, obj, luaS_newlstr(L, s, e - s));
+        setsvalue(L, obj, luaS_newlstrlazy(L, s, e - s)); // NEOC
         return 1;
     }
 }
@@ -490,6 +490,8 @@ int luaV_equalval(lua_State* L, const TValue* t1, const TValue* t2)
             return hvalue(t1) == hvalue(t2);
         break; // will try TM
     }
+    case LUA_TSTRING: // NEOC
+        return luaS_equal(tsvalue(t1), tsvalue(t2));
     default:
         return gcvalue(t1) == gcvalue(t2);
     }
@@ -573,7 +575,7 @@ void luaV_concat(lua_State* L, int total, int last)
 
             if (tl < LUA_BUFFERSIZE)
             {
-                setsvalue(L, top - n, luaS_newlstr(L, buffer, tl));
+                setsvalue(L, top - n, luaS_newlstrlazy(L, buffer, tl)); // NEOC
             }
             else
             {

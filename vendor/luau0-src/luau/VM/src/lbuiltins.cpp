@@ -864,7 +864,7 @@ static int luauF_char(lua_State* L, StkId res, TValue* arg0, int nresults, StkId
 
         buffer[nparams] = 0;
 
-        setsvalue(L, res, luaS_newlstr(L, buffer, nparams));
+        setsvalue(L, res, luaS_newlstrlazy(L, buffer, nparams)); // NEOC
         return 1;
     }
 
@@ -910,7 +910,7 @@ static int luauF_sub(lua_State* L, StkId res, TValue* arg0, int nresults, StkId 
 
         if (i >= 1 && j >= i && unsigned(j - 1) < unsigned(ts->len))
         {
-            setsvalue(L, res, luaS_newlstr(L, getstr(ts) + (i - 1), j - i + 1));
+            setsvalue(L, res, luaS_newlstrlazy(L, getstr(ts) + (i - 1), j - i + 1)); // NEOC
             return 1;
         }
     }
@@ -1313,7 +1313,7 @@ static int luauF_tostring(lua_State* L, StkId res, TValue* arg0, int nresults, S
 
             char s[LUAI_MAXNUM2STR];
             char* e = luai_num2str(s, nvalue(arg0));
-            setsvalue(L, res, luaS_newlstr(L, s, e - s));
+            setsvalue(L, res, luaS_newlstrlazy(L, s, e - s)); // NEOC
             return 1;
         }
         case LUA_TSTRING:
@@ -1328,7 +1328,7 @@ static int luauF_tostring(lua_State* L, StkId res, TValue* arg0, int nresults, S
 
             char s[LUAI_MAXINT2STR];
             char* e = luai_int2str(s, lvalue(arg0));
-            setsvalue(L, res, luaS_newlstr(L, s, e - s));
+            setsvalue(L, res, luaS_newlstrlazy(L, s, e - s)); // NEOC
             return 1;
         }
         }

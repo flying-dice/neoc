@@ -288,7 +288,7 @@ typedef TValue* StkId; // index to stack elements
 typedef struct TString
 {
     CommonHeader;
-    // 1 byte padding
+    uint8_t strflags; // NEOC: STRINTERNED and so on; before, 1 byte padding
 
     int16_t atom;
 
@@ -302,6 +302,11 @@ typedef struct TString
     char data[1]; // string data is allocated right after the header
 } TString;
 
+
+// NEOC: a string is interned (in global_State::strt, the only one there with its content) once it is a table's key or a
+// constant. Any other is a block of its own, and may have the content of another: compare strings with luaS_equal
+#define STRINTERNED 1
+#define STRHASHED 2 // `hash` is luaS_hash of the content
 
 #define getstr(ts) (ts)->data
 #define svalue(o) getstr(tsvalue(o))
