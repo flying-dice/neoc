@@ -61,6 +61,9 @@ pub struct PackageConfig {
     pub native: Option<Arc<dyn NativeLoader>>,
     /// The value of `LUA_PATH`, for an embedder that carries its own environment; `None` reads the process's.
     pub lua_path: Option<String>,
+    /// Whether the native modules' async runtimes run on this program's threads ([`neoc_abi::Threads`]). Without it
+    /// each module starts threads of its own.
+    pub threads: bool,
 }
 
 impl Default for PackageConfig {
@@ -71,6 +74,7 @@ impl Default for PackageConfig {
             source: Arc::new(MemorySource::default()),
             native: None,
             lua_path: None,
+            threads: false,
         }
     }
 }
@@ -102,6 +106,14 @@ impl PackageConfig {
     #[must_use]
     pub fn loading_native(mut self, native: Arc<dyn NativeLoader>) -> Self {
         self.native = Some(native);
+        self
+    }
+
+    /// Lends the native modules this program's threads. An app then waits behind what the others compute, so it is not
+    /// for a program whose apps must not feel each other.
+    #[must_use]
+    pub const fn lending_threads(mut self) -> Self {
+        self.threads = true;
         self
     }
 
@@ -146,6 +158,10 @@ fn make_writable_engine(life: crate::Life, config: &PackageConfig) -> mlua::Resu
 pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     if let Some(policy) = &config.policy {
         lua.set_app_data(PolicyHandle(policy.clone()));
+    }
+    #[cfg(unix)]
+    if config.threads {
+        crate::threads::publish(lua)?;
     }
     let package = lua.create_table()?;
     let loaded = lua.create_table()?;
@@ -1040,6 +1056,21 @@ mod tests {
         ";
         let (once, _wrap) = once_with(lua, lua.load(stand_ins).eval()?)?;
         lua.globals().set("once", once)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn threads_are_lent_only_where_the_program_says_so_and_then_to_its_workers_too() {
+        let lent = |lua: &Lua| !lua.named_registry_value::<Value>(neoc_abi::THREADS).unwrap().is_nil();
+        for (config, lends) in
+            [(PackageConfig::default(), false), (PackageConfig::default().lending_threads(), true)]
+        {
+            let lua = make_engine(crate::Life::new(), &config).unwrap();
+            assert_eq!(lent(&lua), lends);
+            let worker = crate::engine::worker_engine(&lua).unwrap()(crate::Life::new()).unwrap();
+            assert_eq!(lent(&worker), lends, "a worker is as its parent");
+        }
+        assert!(!lent(&make_bare_engine().unwrap()));
     }
 
     /// The result of `script` run with [`once_by_hand`].

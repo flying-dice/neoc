@@ -94,7 +94,8 @@ pub fn package_config(
 ) -> PackageConfig {
     let config = PackageConfig::default()
         .reading(source)
-        .loading_native(Arc::new(DynamicLoader::new()));
+        .loading_native(Arc::new(DynamicLoader::new()))
+        .lending_threads();
     match policy {
         Some(policy) => config.policed(policy),
         None => config,

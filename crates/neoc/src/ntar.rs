@@ -31,7 +31,7 @@ use crate::config::Config;
 use crate::errors::NeocError;
 use crate::host::{
     block_on_runtime, drain_scheduler, engine_with_args, fail, install_shutdown_handler,
-    report_error, run_script,
+    package_config, report_error, run_script,
 };
 use crate::manifest::{self, Manifest};
 use crate::native::{CarriedSource, is_luau_config};
@@ -1097,13 +1097,10 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Stop> {
         .chain(flags.allowed().cloned());
     let policy =
         Arc::new(policy_for(flags, allow, dir, accepted_in.clone()).with_acceptance(accepted_in));
-    let config = PackageConfig::default()
-        .reading(source.clone() as Arc<dyn ModuleSource>)
-        .loading_native(Arc::new(Guarded {
-            inner: Box::new(DynamicLoader::new()),
-            admitted,
-        }))
-        .policed(policy);
+    let config = package_config(source.clone(), Some(policy)).loading_native(Arc::new(Guarded {
+        inner: Box::new(DynamicLoader::new()),
+        admitted,
+    }));
     Ok(Launch {
         path: path.to_owned(),
         source_files: source,

@@ -31,6 +31,8 @@ pub mod resolve;
 pub mod scheduler;
 pub mod span;
 mod suspending;
+#[cfg(unix)]
+mod threads;
 mod tune;
 
 pub use engine::{

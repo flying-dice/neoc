@@ -1,0 +1,11 @@
+# The tests of `runtime::hosted`, which tokio as published does not have: cargo test --release
+[package]
+name = "hosted"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[dependencies]
+tokio = { path = "..", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+# the host's is another copy, as neoc's is
+neocs = { package = "tokio", version = "1", features = ["net", "rt-multi-thread", "time"] }
+[workspace]

@@ -93,6 +93,7 @@ pub mod serde;
 #[cfg(feature = "testing")]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
 pub mod testing;
+pub mod threads;
 
 /// Exports `neoc_module_abi`, which tells neoc what the library was built for. Once per library; [`module!`] writes
 /// it for a module built with mlua-ir.
@@ -116,6 +117,7 @@ pub fn prepare(lua: &mlua::Lua) -> mlua::Result<()> {
     let free: Option<bool> = lua.named_registry_value(neoc_abi::FREE)?;
     #[cfg(feature = "module")]
     lua.skip_memory_check(free == Some(true));
+    threads::note(lua)?;
     let _ = free;
     Ok(())
 }

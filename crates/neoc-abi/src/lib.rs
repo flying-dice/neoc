@@ -38,7 +38,9 @@ pub const ARRAY_METATABLE: &str = "neoc.array_metatable";
 /// `start` and `poll` return `nil, error` for what the call is to raise, which is raised unchanged.
 pub const SUSPENDING: &str = "neoc.suspending";
 
+pub mod threads;
 pub mod waker;
+pub use threads::{THREADS, Threads};
 pub use waker::Waker;
 
 /// The Lua registry key under which the host publishes `moved(f)`: a function that Rust may call from any of its
@@ -180,7 +182,7 @@ mod tests {
 
     #[test]
     fn the_string_names_the_interface_and_both_versions() {
-        assert!(ABI.starts_with("neoc-module/1 luau/"), "{ABI}");
+        assert!(ABI.starts_with("neoc-module/2 luau/"), "{ABI}");
         assert!(!ABI.contains("unknown"), "{ABI}");
         assert!(ABI.ends_with(&format!("mlua/{MLUA}")), "{ABI}");
         assert_eq!(ABI_NUL.trim_end_matches('\0'), ABI);
