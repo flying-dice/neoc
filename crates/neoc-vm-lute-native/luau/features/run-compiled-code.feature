@@ -129,3 +129,24 @@ Feature: Run compiled code in an environment of my own
     Then both exit with status 0
     And both print the same, non-empty stdout
     And both print the same stderr
+
+  Scenario: Code loaded without an environment and the script read each other's globals as they are now
+    A global's field is read again each time, though Luau could settle it once, when the code is loaded.
+
+    Given a file `main.luau` containing:
+      """
+      --!nonstrict
+      local luau = require("@lute/luau")
+      state = { count = 1 }
+      local read = luau.load(luau.compile("return function() return state.count end"), "reads")()
+      print(read())
+      state = { count = 2 }
+      print(read())
+      """
+    When I run neoc run --allow @lute/luau main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      1
+      2
+      """

@@ -52,6 +52,18 @@ impl Registry {
         rust: &str,
         define: impl FnOnce(&mut Registry) -> Definition,
     ) -> Ty {
+        let mut define = Some(define);
+        self.named_by(short, module, rust, &mut |reg| define.take().map(|define| define(reg)))
+    }
+
+    /// The same for every type, so compiled once.
+    fn named_by(
+        &mut self,
+        short: &str,
+        module: Option<&str>,
+        rust: &str,
+        define: &mut dyn FnMut(&mut Registry) -> Option<Definition>,
+    ) -> Ty {
         let module = module.map(str::to_owned).or_else(|| self.module.clone());
         let name = Self::qualify(module.as_deref(), short);
         if self.index.contains_key(&name) {
@@ -67,7 +79,7 @@ impl Registry {
             doc: None,
             body: TypeBody::Alias { ty: Ty::Nil },
         });
-        let definition = define(self);
+        let Some(definition) = define(self) else { return Ty::named(name) };
         let def = &mut self.types[slot];
         def.doc = definition.doc;
         def.body = definition.body;

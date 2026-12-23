@@ -3108,6 +3108,11 @@ int load_luau(lua_State* L)
     if (envIndex != 0)
         luaL_checktype(L, envIndex, LUA_TTABLE);
 
+    // neoc: without an environment the code shares the script's globals, and either may set what the other reads: so
+    // Luau must not settle them as it loads (`lua_setsafeenv`).
+    if (envIndex == 0)
+        lua_setsafeenv(L, LUA_GLOBALSINDEX, false);
+
     if (luau_load(L, chunkname, bytecodeString->c_str(), bytecodeString->length(), envIndex) != 0)
         lua_error(L);
 

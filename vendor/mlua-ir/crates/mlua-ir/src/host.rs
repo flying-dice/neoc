@@ -126,10 +126,11 @@ pub fn async_function(lua: &Lua, call: &Call, f: AsyncFn) -> mlua::Result<Functi
     }
 }
 
+/// What the host holds for as long as a synchronous call lasts.
 #[doc(hidden)]
-pub fn call_sync<R>(call: &Call, f: impl FnOnce() -> R) -> R {
-    let _guard = HOST.get().and_then(|host| host.enter(call));
-    f()
+#[inline(never)]
+pub fn enter(call: &Call) -> Option<Box<dyn Any>> {
+    HOST.get().and_then(|host| host.enter(call))
 }
 
 #[doc(hidden)]

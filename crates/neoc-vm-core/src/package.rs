@@ -340,6 +340,8 @@ fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua
             // named `@` and its path, as Lua names a file it loads, so an error reads `a/b.luau:3:`
             let named = format!("@{}", normalize(&file));
             neoc_moved::keep_source(lua, &named, &bytes)?;
+            // this file and the script are on one table of globals from here on, and either may set what the other reads
+            lua.globals().set_safeenv(false);
             let chunk = load_source(lua, bytes.as_slice()).set_name(named).into_function();
             return chunk.map(Value::Function).map_err(|e| {
                 mlua::Error::external(format!("error loading module '{name}' from file '{file}':\n\t{e}"))
@@ -2153,6 +2155,31 @@ mod tests {
             run(&config, "from_main = 2 return require('named') .. tostring(from_named)").unwrap(),
             "21"
         );
+    }
+
+    /// Two files on one global table: what one of them sets later, the other reads, though Luau would settle a global's
+    /// field (`state.count`) once, as it loads a file on a table marked safe.
+    #[test]
+    fn a_module_found_by_name_reads_a_shared_global_as_it_is_now() {
+        let config = config(&[("reader.luau", "return function() return state.count .. seen end")]);
+        let script = "state = { count = 1 } seen = 'a' local read = require('reader') local first = read()
+            state = { count = 2 } seen = 'b' return first .. read()";
+        assert_eq!(run(&config, script).unwrap(), "1a2b");
+        let config = super::tests::config(&[("sets.luau", "state = { count = 2 } return true")]);
+        let script = "state = { count = 1 } local function read() return state.count end
+            local first = read() require('sets') return first .. ',' .. read()";
+        assert_eq!(run(&config, script).unwrap(), "1,2");
+    }
+
+    /// A built-in the script puts its own in the place of is its own, in the same file and in one that shares its globals;
+    /// `package.path` reads as it was last set.
+    #[test]
+    fn a_shadowed_built_in_and_a_set_path_read_as_they_are_now() {
+        let config = config(&[("by_name.luau", "local n = ... return math.abs(#n)")]);
+        let script = "local before = math.abs(-1) math = { abs = function() return 'mine' end }
+            return before .. math.abs(-1) .. require('by_name')";
+        assert_eq!(run(&config, script).unwrap(), "1minemine");
+        assert_eq!(run(&config, "package.path = 'x/?.luau' return package.path").unwrap(), "x/?.luau");
     }
 
     /// A worker's built-ins are read-only exactly when its parent's are.

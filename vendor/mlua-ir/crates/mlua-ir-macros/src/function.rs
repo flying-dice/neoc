@@ -86,23 +86,23 @@ pub fn read(sig: &Signature) -> syn::Result<(Receiver, Sig)> {
     Ok((receiver, Sig { context, params, ret, is_async: sig.asyncness.is_some() }))
 }
 
-/// The function's IR: `::mlua_ir::ir::Function { ... }` (needs `reg` in scope).
-pub fn ir(name: &str, doc: &TokenStream, sig: &Sig) -> TokenStream {
+/// What says a function's IR, `::mlua_ir::__private::Told { ... }`: constant, so that one function reads all of them.
+pub fn told(name: &str, doc: &[String], sig: &Sig) -> TokenStream {
     let ret = &sig.ret;
     let is_async = sig.is_async;
     let params = sig.params.iter().map(|p| {
         let ty = &p.ty;
         let pname = &p.name;
         let names = callback_names(ty);
-        quote! { ::mlua_ir::param::<#ty>(reg, #pname, &[#(#names),*]) }
+        quote! { (::mlua_ir::param::<#ty>, #pname, &[#(#names),*]) }
     });
     quote! {
-        ::mlua_ir::ir::Function {
-            name: #name.to_owned(),
-            doc: #doc,
-            params: ::std::vec![#(#params),*],
-            returns: <#ret as ::mlua_ir::IntoReturn>::returns(reg),
-            raises: <#ret as ::mlua_ir::IntoReturn>::raises(reg),
+        ::mlua_ir::__private::Told {
+            name: #name,
+            doc: &[#(#doc),*],
+            params: &[#(#params),*],
+            returns: <#ret as ::mlua_ir::IntoReturn>::returns,
+            raises: <#ret as ::mlua_ir::IntoReturn>::raises,
             is_async: #is_async,
         }
     }
@@ -110,6 +110,11 @@ pub fn ir(name: &str, doc: &TokenStream, sig: &Sig) -> TokenStream {
 
 /// `let __arg1: T = ::mlua_ir::arg(...)?; ...` and the names to call with.
 pub fn read_args(sig: &Sig, op: &str, lua: &TokenStream) -> (TokenStream, Vec<TokenStream>) {
+    read_args_as(sig, &quote!(#op), &|_, name| quote!(#name), lua)
+}
+
+/// The same where the names are known only as it runs: `op` and `name` are expressions for a `&str`.
+pub fn read_args_as(sig: &Sig, op: &TokenStream, name: &dyn Fn(usize, &str) -> TokenStream, lua: &TokenStream) -> (TokenStream, Vec<TokenStream>) {
     let mut lets = Vec::new();
     let mut idents: Vec<TokenStream> = Vec::new();
     match sig.context {
@@ -120,7 +125,7 @@ pub fn read_args(sig: &Sig, op: &str, lua: &TokenStream) -> (TokenStream, Vec<To
     for (i, p) in sig.params.iter().enumerate() {
         let ident = format_ident!("__arg{}", i + 1);
         let ty = &p.ty;
-        let pname = &p.name;
+        let pname = name(i, &p.name);
         let index = i + 1;
         if i + 1 == sig.params.len() && is_variadic(ty) {
             lets.push(quote! { let #ident: #ty = ::mlua_ir::rest(#lua, &mut __args, #op, #index, #pname)?; });
@@ -143,8 +148,30 @@ pub fn read_args(sig: &Sig, op: &str, lua: &TokenStream) -> (TokenStream, Vec<To
 /// What a synchronous function's closure takes, and the statements that read the arguments from it: each straight from
 /// the stack, then the rest, which holds no memory when there is none. A list where there are more than mlua's tuples take.
 pub fn sync_args(sig: &Sig, op: &str, lua: &TokenStream) -> (TokenStream, TokenStream, Vec<TokenStream>) {
+    sync_args_as(sig, &quote!(#op), &|_, name| quote!(#name), lua)
+}
+
+/// The same for a method, whose `self` comes first, as `__this`.
+pub fn method_args_as(sig: &Sig, op: &TokenStream, name: &dyn Fn(usize, &str) -> TokenStream, lua: &TokenStream) -> (TokenStream, TokenStream, Vec<TokenStream>) {
     let single = sig.params.iter().take_while(|p| !is_variadic(&p.ty)).count();
-    let (read, idents) = read_args(sig, op, lua);
+    let (read, idents) = read_args_as(sig, op, name, lua);
+    if single > 14 {
+        return (quote!(mut __args: ::mlua_ir::__private::mlua::MultiValue), quote!(let __this = __args.pop_front(); #read), idents);
+    }
+    let names: Vec<_> = (1..=single).map(|i| format_ident!("__value{}", i)).collect();
+    let types = names.iter().map(|_| quote!(::mlua_ir::__private::mlua::Value));
+    let args = quote!((__this, #(#names,)* __rest): (::mlua_ir::__private::mlua::Value, #(#types,)* ::mlua_ir::__private::mlua::MultiValue));
+    let read = quote! {
+        let __this = ::core::option::Option::Some(__this);
+        let __args = [#(#names),*].into_iter().chain(__rest);
+        #read
+    };
+    (args, read, idents)
+}
+
+pub fn sync_args_as(sig: &Sig, op: &TokenStream, name: &dyn Fn(usize, &str) -> TokenStream, lua: &TokenStream) -> (TokenStream, TokenStream, Vec<TokenStream>) {
+    let single = sig.params.iter().take_while(|p| !is_variadic(&p.ty)).count();
+    let (read, idents) = read_args_as(sig, op, name, lua);
     if single > 15 {
         return (quote!(__args: ::mlua_ir::__private::mlua::MultiValue), read, idents);
     }
@@ -190,12 +217,15 @@ pub fn lua_function(call: &TokenStream, call_info: &TokenStream, sig: &Sig, op: 
     } else {
         let (takes, read, args) = sync_args(sig, op, &quote!(__lua));
         quote! {
-            lua.create_function(|__lua: &::mlua_ir::__private::mlua::Lua, #takes| {
-                #read
-                ::mlua_ir::__private::call_sync(#call_info, || {
+            {
+                // A function pointer, for the reason `add_method` is given one.
+                let __call: fn(&::mlua_ir::__private::mlua::Lua, _) -> ::mlua_ir::__private::mlua::Result<_> = |__lua, #takes| {
+                    #read
+                    let __guard = ::mlua_ir::__private::enter(#call_info);
                     ::mlua_ir::IntoReturn::into_return(#call(#(#args),*), __lua, #op)
-                })
-            })?
+                };
+                lua.create_function(__call)?
+            }
         }
     }
 }

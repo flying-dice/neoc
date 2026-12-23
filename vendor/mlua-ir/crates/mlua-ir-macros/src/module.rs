@@ -6,7 +6,7 @@ use syn::ext::IdentExt;
 use quote::quote;
 use syn::{Item, ItemMod, LitStr, Visibility, parse_quote};
 
-use crate::attrs::{derives, doc_expr, serde, take_host_hint};
+use crate::attrs::{derives, doc_expr, doc_lines, serde, take_host_hint};
 use crate::function;
 
 pub enum Kind {
@@ -81,8 +81,7 @@ pub fn expand(kind: Kind, mut module: ItemMod) -> syn::Result<TokenStream> {
                 if !matches!(receiver, function::Receiver::None) {
                     return Err(syn::Error::new_spanned(&f.sig, "a module function has no `self`"));
                 }
-                let doc = doc_expr(&f.attrs);
-                functions_ir.push(function::ir(&fname, &doc, &sig));
+                functions_ir.push(function::told(&fname, &doc_lines(&f.attrs), &sig));
                 let info = function::call_info(module_name.as_deref(), &fname, &op, hint.as_deref());
                 let value = function::lua_function(&quote!(#ident), &info, &sig, &op);
                 functions_install.push(quote! { table.raw_set(#fname, #value)?; });
@@ -118,7 +117,7 @@ pub fn expand(kind: Kind, mut module: ItemMod) -> syn::Result<TokenStream> {
                     name: #name.to_owned(),
                     kind: #kind_tokens,
                     doc: #doc,
-                    functions: ::std::vec![#(#functions_ir),*],
+                    functions: ::mlua_ir::__private::told(reg, &[#(#functions_ir),*]),
                     constants: ::std::vec![#(#constants_ir),*],
                     objects: {
                         let all: ::std::vec::Vec<::core::option::Option<::mlua_ir::ir::ObjectExport>> =

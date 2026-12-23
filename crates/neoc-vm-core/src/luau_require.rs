@@ -24,7 +24,7 @@ use std::sync::Arc;
 use mlua::luau::{NavigateError, Require};
 use mlua::{Function, Lua};
 
-use crate::engine::{load_source, module_environment};
+use crate::engine::{load_on, load_source, module_environment};
 use crate::lute::LuteModule;
 use crate::modules::{call_site, permission_denied, policy};
 use crate::package::Natives;
@@ -690,10 +690,9 @@ impl Require for LuteRequirer {
             note_file(lua, globals, file)?;
         }
         let chunk = match globals {
-            Some(globals) => chunk.set_environment(globals),
-            None => chunk,
-        }
-        .into_function()?;
+            Some(globals) => load_on(lua, globals, chunk)?,
+            None => chunk.into_function()?,
+        };
         // Two threads that require the module while its top level waits share that one run (the engine's `require`)
         let once =
             lua.try_app_data_ref::<crate::package::RequireOnce>().ok().flatten().map(|once| once.0.clone());

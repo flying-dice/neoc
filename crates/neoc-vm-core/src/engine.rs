@@ -129,7 +129,13 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
     )?;
     // Lute's compiler settings (`lute/require/src/options.cpp`): a local function called once may be inlined, so a
     // stack trace lists the frames Lute's does
-    lua.set_compiler(mlua::chunk::Compiler::new().set_optimization_level(2).set_debug_level(2));
+    // `package` is writable (`package.path`), so what a chunk reads of it is never settled when the chunk loads
+    lua.set_compiler(
+        mlua::chunk::Compiler::new()
+            .set_optimization_level(2)
+            .set_debug_level(2)
+            .set_mutable_globals(["package"]),
+    );
     publish_array_metatable(&lua)?;
     crate::suspending::publish(&lua)?;
     strip_unsafe_globals(&lua)?;
@@ -194,11 +200,26 @@ pub fn on_built_ins<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlu
     let Some(originals) = lua.app_data_ref::<Originals>().map(|originals| originals.0.clone()) else {
         return make();
     };
-    let globals = lua.globals();
-    lua.set_globals(originals)?;
-    let result = make();
+    on_globals(lua, originals, make)
+}
+
+/// Runs `make` with `globals` as the running thread's, and puts the thread's own back afterwards.
+fn on_globals<T>(lua: &Lua, globals: mlua::Table, make: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
+    let own = lua.globals();
     lua.set_globals(globals)?;
+    let result = make();
+    lua.set_globals(own)?;
     result
+}
+
+/// The function of a chunk that runs on `globals`. Luau settles the built-ins a chunk names as it loads it, from the
+/// globals of the *thread that loads it*, so those are `globals` for as long as that takes: else a module would get what
+/// the script that requires it had put in a built-in's place.
+///
+/// # Errors
+/// The chunk does not compile.
+pub(crate) fn load_on(lua: &Lua, globals: mlua::Table, chunk: Chunk<'_>) -> mlua::Result<mlua::Function> {
+    on_globals(lua, globals.clone(), || chunk.set_environment(globals).into_function())
 }
 
 /// Makes the built-ins read-only as Lute does once its state is set up (`luaL_sandbox`, then each script and each
@@ -220,10 +241,13 @@ pub fn on_built_ins<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlu
 /// Call it last, on an engine no script has run in yet: a global the host sets afterwards (`lua.globals().set`) lands
 /// in the main script's global table, which modules required by path do not read. Calling it again does nothing.
 ///
-/// Unlike Lute, the environment is not marked safe (`lua_setsafeenv`, which mlua's `Lua::sandbox` sets): with it,
-/// Luau resolves `a.b` of a global table once, when a chunk loads, and `package` is writable, so a chunk that sets
-/// `package.path` would go on reading the old value. Without it a script that shadows a built-in sees its own value
-/// at once, and builtin calls such as `math.abs` take Luau's ordinary path rather than its fast one.
+/// As in Lute, each global table is marked safe (`lua_setsafeenv`): Luau settles a built-in such as `math.abs` when a
+/// chunk loads, and calls it by its fast path. Two things keep that true:
+/// - `package` is the one built-in that is not read-only, so the compiler is told that it changes: a chunk that sets
+///   `package.path` reads the new value at once;
+/// - Luau settles a script's own globals too (`state.count`), which holds only while one chunk is on the table. A second
+///   one loaded on it (a module found by name, `luau.load` without an environment) takes the mark away first, for the
+///   chunks already there as well.
 ///
 /// # Errors
 /// Fails when Luau cannot make the change (out of memory).
@@ -251,6 +275,7 @@ pub fn make_read_only(lua: &Lua) -> mlua::Result<()> {
     reads.set_readonly(true);
     let own = lua.create_table()?;
     own.set_metatable(Some(reads.clone()))?;
+    own.set_safeenv(true);
     lua.set_globals(own)?;
     lua.set_app_data(BuiltIns(reads));
     if let Some(factory) = worker_engine(lua) {
@@ -281,6 +306,7 @@ pub fn module_environment(lua: &Lua) -> mlua::Result<Option<mlua::Table>> {
     };
     let own = lua.create_table()?;
     own.set_metatable(Some(reads))?;
+    own.set_safeenv(true);
     Ok(Some(own))
 }
 

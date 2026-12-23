@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use mlua::{Function, Lua};
 
-use crate::engine::{WorkerEngineFn, load_source, module_environment, worker_engine};
+use crate::engine::{WorkerEngineFn, load_on, load_source, module_environment, worker_engine};
 use crate::lifecycle::Life;
 use crate::luau_require::note_file;
 
@@ -28,7 +28,7 @@ impl neoc_moved::Host for Host {
             own
         };
         note_file(lua, &globals, name.strip_prefix('@').unwrap_or(name))?;
-        load_source(lua, source).set_name(name).set_environment(globals).into_function()
+        load_on(lua, globals, load_source(lua, source).set_name(name))
     }
 }
 

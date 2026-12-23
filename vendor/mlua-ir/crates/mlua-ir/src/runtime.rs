@@ -67,7 +67,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
 /// Reads argument `index` (`name`) of `op`; a value the declarations would refuse is raised, naming it.
 pub fn arg<T: FromLuaArg>(lua: &Lua, value: Option<Value>, op: &str, index: usize, name: &str) -> mlua::Result<T> {
     T::from_lua_arg(value.unwrap_or(Value::Nil), lua)
-        .map_err(|reason| mlua::Error::runtime(format!("{op}: argument #{index} '{name}': {reason}")))
+        .map_err(|reason| wrong(op, index, name, &reason))
+}
+
+/// Apart from `arg`, which is compiled for every type: this is the same for all.
+#[cold]
+#[inline(never)]
+fn wrong(op: &str, index: usize, name: &str, reason: &str) -> mlua::Error {
+    mlua::Error::runtime(format!("{op}: argument #{index} '{name}': {reason}"))
 }
 
 /// An async method's `self`, the first argument: refused as mlua refuses a synchronous method's

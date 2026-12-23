@@ -24,6 +24,7 @@ mod registry;
 mod returns;
 mod runtime;
 mod shape;
+mod shared;
 mod stream;
 mod unknown;
 mod validate;
@@ -61,7 +62,8 @@ impl<T> MaybeSend for T {}
 
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::host::{async_function, call_async, call_sync};
+    pub use crate::host::{async_function, call_async, enter};
+    pub use crate::shared::{Row, Told, function, put, put_rows, rows, told};
     pub use crate::runtime::{many, this};
     pub use inventory;
     pub use mlua;
