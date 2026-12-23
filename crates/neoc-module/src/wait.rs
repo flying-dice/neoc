@@ -313,14 +313,24 @@ where
     F: Fn(&Lua, A) -> mlua::Result<Fut> + mlua::MaybeSend + 'static,
     Fut: Future<Output = mlua::Result<R>> + Send + 'static,
 {
-    let start = move |lua: &Lua, args: MultiValue| {
+    // the call itself asks once: most of what is ready at once never has to be suspended. Nobody is woken for that; what is
+    // not ready is asked again, with the waker that counts, as soon as the call is suspended.
+    let begin = lua.create_function(move |lua, args: MultiValue| {
         let work = f(lua, A::from_lua_multi(args, lua)?)?;
-        let work: Work = Box::pin(async move {
-            let results = work.await?;
-            Ok(Box::new(move |lua: &Lua| results.into_lua_multi(lua)) as Results)
-        });
-        lua.create_userdata(Call(Mutex::new(Some(work)))).map(Value::UserData)
-    };
+        let mut work = Box::pin(work);
+        match work.as_mut().poll(&mut Context::from_waker(std::task::Waker::noop())) {
+            Poll::Ready(done) => done?.into_lua_multi(lua),
+            Poll::Pending => {
+                let work: Work = Box::pin(async move {
+                    let results = work.await?;
+                    Ok(Box::new(move |lua: &Lua| results.into_lua_multi(lua)) as Results)
+                });
+                let call = lua.create_userdata(Call(Mutex::new(Some(work))))?;
+                (LightUserData(NOT_YET.as_ptr().cast_mut().cast()), call).into_lua_multi(lua)
+            }
+        }
+    })?;
+    let start = |_: &Lua, mut args: MultiValue| Ok(args.pop_front().unwrap_or(Value::Nil));
     let poll = |lua: &Lua, cx: &mut Context<'_>, state: Value| {
         let call = AnyUserData::from_lua(state, lua)?;
         let call = call.borrow::<Call>()?;
@@ -335,5 +345,38 @@ where
         drop(work);
         Ok(())
     })?;
-    suspending(lua, start, poll, Some(cancel))
+    let suspended = suspending(lua, start, poll, Some(cancel))?;
+    // SAFETY: the two values on the stack become its upvalues, and it is what is returned.
+    unsafe {
+        lua.exec_raw((begin, suspended), |state| {
+            ffi::lua_pushcclosurek(state, at_once, c"async".as_ptr(), 2, Some(after));
+        })
+    }
+}
+
+/// Its address says that a call is to be suspended.
+static NOT_YET: [u8; 1] = [0];
+
+/// Calls `begin`, and if that is not done the function that waits, which are its upvalues.
+unsafe extern "C-unwind" fn at_once(state: *mut ffi::lua_State) -> c_int {
+    // SAFETY: Luau called this in `state`. Nothing here has to be dropped when it raises or yields.
+    unsafe {
+        let args = ffi::lua_gettop(state);
+        ffi::lua_pushvalue(state, ffi::lua_upvalueindex(1));
+        ffi::lua_insert(state, 1);
+        ffi::lua_call(state, args, ffi::LUA_MULTRET);
+        if ffi::lua_gettop(state) != 2 || ffi::lua_tolightuserdata(state, 1).cast_const() != NOT_YET.as_ptr().cast() {
+            return ffi::lua_gettop(state);
+        }
+        // the mark stays below what the call returns
+        ffi::lua_pushvalue(state, ffi::lua_upvalueindex(2));
+        ffi::lua_insert(state, 2);
+        let called = ffi::lua_callyieldable(state, 1, ffi::LUA_MULTRET);
+        if called < 0 { called } else { ffi::lua_gettop(state) - 1 }
+    }
+}
+
+unsafe extern "C-unwind" fn after(state: *mut ffi::lua_State, _: c_int) -> c_int {
+    // SAFETY: as in `at_once`: the mark, then the results.
+    unsafe { ffi::lua_gettop(state) - 1 }
 }

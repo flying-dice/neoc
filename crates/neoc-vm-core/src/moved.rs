@@ -91,6 +91,12 @@ pub(crate) async fn wait_driven(lua: Lua, work: Arc<dyn Going>) -> mlua::Result<
 }
 
 impl neoc_moved::Host for Host {
+    fn during(&self, visit: &mut dyn FnMut()) {
+        // a call asks once what it waits for, there and then: a timer or a socket needs the runtime for that
+        let _runtime = self.runtime.get().map(Handle::enter);
+        visit();
+    }
+
     fn engine(&self) -> mlua::Result<Lua> {
         (self.make)(self.life.clone())
     }
@@ -123,7 +129,7 @@ impl neoc_moved::Host for Host {
 
 /// Lets the native modules of this engine call its functions from other threads. After whatever changes what a worker
 /// of the engine is offered.
-pub(crate) fn publish(lua: &Lua) -> mlua::Result<()> {
+pub fn publish(lua: &Lua) -> mlua::Result<()> {
     let Some(make) = worker_engine(lua) else { return Ok(()) };
     neoc_moved::publish(lua, Arc::new(Host { make, life: Life::of(lua), runtime: OnceLock::new() }))
 }

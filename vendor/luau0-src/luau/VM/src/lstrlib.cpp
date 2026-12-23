@@ -8,7 +8,7 @@
 #include <string.h>
 #include <stdio.h>
 
-LUAU_DYNAMIC_FASTFLAGVARIABLE(LuauOptimizeStringSplit, false)
+LUAU_DYNAMIC_FASTFLAGVARIABLE(LuauOptimizeStringSplit, true) // NEOC: off in Luau 0.740; see NEOC.md
 
 // macro to `unsign' a character
 #define uchar(c) ((unsigned char)(c))

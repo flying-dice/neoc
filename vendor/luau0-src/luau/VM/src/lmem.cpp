@@ -326,6 +326,10 @@ LUAU_NOINLINE static lua_Page* newclasspage(lua_State* L, lua_Page** freepageset
 {
     int sizeOfClass = kSizeClassConfig.sizeOfClass[sizeClass];
     int pageSize = sizeOfClass > int(kLargePageThreshold) ? kLargePageSize : kSmallPageSize;
+    // NEOC: while the heap is small most pages hold a few blocks each (there are 2 kinds for each of 40 sizes), and most of
+    // what a VM that does little takes is what they have free
+    if (L->global->totalbytes < 256 * 1024)
+        pageSize = sizeOfClass > int(kLargePageThreshold) ? 8 * 1024 - int(kExternalAllocatorMetaDataReduction) : (sizeOfClass > 128 ? 4 : 2) * 1024 - int(kExternalAllocatorMetaDataReduction);
     int blockSize = sizeOfClass + (storeMetadata ? kBlockHeader : 0);
     int blockCount = (pageSize - offsetof(lua_Page, data)) / blockSize;
 

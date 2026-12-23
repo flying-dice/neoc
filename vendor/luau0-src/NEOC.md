@@ -19,6 +19,9 @@ changed since is marked `NEOC` where it is:
   VMs would run out of the 256 MB there may be. A function's constants are in the same pages as its code.
 - **A concatenation writes numbers straight into its result** (`VM/src/lvmutils.cpp`, `luaV_concat`): each was a string
   of its own first. `"k" .. i` takes half the time.
+- **A small heap has small pages** (`VM/src/lmem.cpp`, `newclasspage`): 2 to 8 KB instead of 16 and 32 while it is under 256 KB. Most pages
+  of a VM that does little hold a few blocks each.
+- **`string.split` makes its table at the final size** (`VM/src/lstrlib.cpp`): Luau has it, behind the flag `LuauOptimizeStringSplit`, which is off in 0.740 and on here.
 - `luau_codegen_isnative` tells whether a function has native code, for tests.
 - `Proto` keeps its layout, which `crates/neoc-moved` has a copy of: the identity is in `userdata`, and the count in
   `cost`, which only Luau's inliner reads. That inliner (`luau_enable_jit_inliner`) must not be turned on.

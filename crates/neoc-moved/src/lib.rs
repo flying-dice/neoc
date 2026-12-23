@@ -33,6 +33,11 @@ use parcel::Parcel;
 
 /// What the VMs are made of: the runtime's part.
 pub trait Host: Send + Sync + 'static {
+    /// Runs `visit`, a thread's stay in one of the VMs, with what the runtime's functions expect of a thread.
+    fn during(&self, visit: &mut dyn FnMut()) {
+        visit();
+    }
+
     /// A VM that is offered what the script's is.
     ///
     /// # Errors
@@ -394,10 +399,14 @@ impl Program {
             (vm, inside)
         };
         let vm = workers.vm(at)?;
-        let ran = vm.run(at, &inside, || {
-            let function = self.function(&workers, vm, &inside)?;
-            // SAFETY: the body leaves the stack as it was, and does not raise.
-            unsafe { inside.lua.exec_raw::<()>((), |state| body(state, function, at)) }
+        let (mut body, mut ran) = (Some(body), Ok(()));
+        workers.host.during(&mut || {
+            let Some(body) = body.take() else { return };
+            ran = vm.run(at, &inside, || {
+                let function = self.function(&workers, vm, &inside)?;
+                // SAFETY: the body leaves the stack as it was, and does not raise.
+                unsafe { inside.lua.exec_raw::<()>((), |state| body(state, function, at)) }
+            });
         });
         drop(inside);
         vm.catch_up(at);
