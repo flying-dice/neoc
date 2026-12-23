@@ -9,12 +9,13 @@
 //! the function takes along. What a VM has stays in it: everything here that holds a Lua value is used, and let go of,
 //! only while that VM is entered.
 
+use std::cell::Cell;
 use std::ffi::{c_int, c_void};
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
 
-use mlua::{Function, LightUserData, Lua, MultiValue, Table, Thread, Value, ffi};
+use mlua::{Function, LightUserData, Lua, MultiValue, Thread, Value, ffi};
 
 /// A script's function that any thread may call.
 pub struct Moved(neoc_abi::Moved);
@@ -152,17 +153,10 @@ enum Step<G> {
     Over,
 }
 
-/// A coroutine, and what it waits for: `poll(waker, state, first)`.
-struct Going {
-    thread: Thread,
-    poll: Function,
-    state: Value,
-}
-
-/// Lua values kept between two polls.
-struct Kept(Option<Going>);
-// SAFETY: `Call` takes out what is in it, and uses and drops that, only in the VM the values are of, which one thread
-// has at a time. What is still in it when it is dropped is left to the VM.
+/// A coroutine that waits, kept between two polls.
+struct Kept(Option<Thread>);
+// SAFETY: `Call` takes out what is in it, and uses and drops that, only in the VM the coroutine is of, which one thread has
+// at a time. What is still in it when it is dropped is left to the VM.
 unsafe impl Send for Kept {}
 
 impl Drop for Kept {
@@ -193,43 +187,26 @@ where
         let vm = if let Step::Waits(vm, _) = &this.step { *vm } else { neoc_abi::ANY };
         let (step, take) = (&mut this.step, &mut this.take);
         let entered = this.moved.enter(vm, |lua, function, vm| -> mlua::Result<Option<R>> {
-            let (thread, mut args) = match std::mem::replace(step, Step::Over) {
-                Step::New(give) => {
-                    let thread = lua.create_thread(named(lua, function)?)?;
-                    driven(lua)?.raw_set(&thread, true)?;
-                    (thread, give(lua)?)
-                }
+            let (thread, args) = match std::mem::replace(step, Step::Over) {
+                Step::New(give) => (lua.create_thread(named(lua, function)?)?, give(lua)?),
                 Step::Waits(_, mut kept) => {
-                    let Some(going) = kept.0.take() else { return Ok(None) };
-                    let Some(answer) = polled(lua, &going, cx.waker(), false)? else {
-                        *step = Step::Waits(vm, Kept(Some(going)));
-                        return Ok(None);
-                    };
-                    (going.thread, answer)
+                    let Some(thread) = kept.0.take() else { return Ok(None) };
+                    (thread, MultiValue::new())
                 }
                 Step::Over => return Err(mlua::Error::runtime("the call is over")),
             };
-            loop {
-                let mut values: MultiValue = thread.resume(std::mem::take(&mut args))?;
-                if !thread.is_resumable() {
-                    let take = take.take().ok_or_else(|| mlua::Error::runtime("the call is over"))?;
-                    return take(lua, values).map(Some);
-                }
-                let waits = matches!(values.pop_front(), Some(Value::LightUserData(at)) if at.0.addr() == neoc_abi::WAITS);
-                let (Some(Value::Function(poll)), Some(state), true) =
-                    (values.pop_front(), values.pop_front(), waits)
-                else {
+            let (values, waits) = resume(&thread, args, Some(cx.waker()))?;
+            if thread.is_resumable() {
+                if !waits {
                     return Err(mlua::Error::runtime(
                         "a function called by a library yielded: there is nothing here to resume it",
                     ));
-                };
-                let going = Going { thread: thread.clone(), poll, state };
-                let Some(answer) = polled(lua, &going, cx.waker(), true)? else {
-                    *step = Step::Waits(vm, Kept(Some(going)));
-                    return Ok(None);
-                };
-                args = answer;
+                }
+                *step = Step::Waits(vm, Kept(Some(thread)));
+                return Ok(None);
             }
+            let take = take.take().ok_or_else(|| mlua::Error::runtime("the call is over"))?;
+            take(lua, values).map(Some)
         });
         match entered {
             Ok(Some(Ok(Some(gave)))) => Poll::Ready(Ok(gave)),
@@ -245,15 +222,29 @@ where
     }
 }
 
-/// Goes on with what the coroutine waits for: what to resume it with, or none while there is more to wait for.
-fn polled(lua: &Lua, going: &Going, waker: &Waker, first: bool) -> mlua::Result<Option<MultiValue>> {
-    let answer: mlua::Result<MultiValue> = neoc_abi::waker::lend(waker, |at| {
-        going.poll.call((LightUserData(at.cast_mut().cast()), &going.state, first))
-    });
-    match answer {
-        Ok(answer) if matches!(answer.front(), Some(Value::Boolean(false))) => Ok(None),
-        // what went wrong is raised where the script waits
-        answer => crate::wait::answer_of(lua, answer).map(Some),
+/// Resumes a coroutine: what it gave, and whether it waits. What it waits for is asked with `waker`, or given up.
+fn resume(thread: &Thread, args: MultiValue, waker: Option<&Waker>) -> mlua::Result<(MultiValue, bool)> {
+    /// The coroutine is back, however that came about.
+    struct Back(*mut ffi::lua_State);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            // SAFETY: the coroutine is alive while `resume` has it.
+            unsafe { ffi::lua_setthreaddata(self.0, std::ptr::null_mut()) }
+        }
+    }
+    let go = |waker| {
+        let drive = neoc_abi::Drive { mark: neoc_abi::MARK, waker, waits: Cell::new(false) };
+        let state = thread.state();
+        // SAFETY: `drive` outlives the time the coroutine runs, and is only looked at again after that.
+        unsafe { ffi::lua_setthreaddata(state, (&raw const drive).cast_mut().cast()) };
+        let back = Back(state);
+        let values = thread.resume(args);
+        drop(back);
+        Ok((values?, drive.waits.get()))
+    };
+    match waker {
+        Some(waker) => neoc_abi::waker::lend(waker, go),
+        None => go(std::ptr::null()),
     }
 }
 
@@ -264,13 +255,13 @@ impl<G, T> Drop for Call<G, T> {
         self.moved.later(*vm, move |lua| {
             // the whole of it goes along, which is what is `Send`
             let kept = &mut kept;
-            if let Some(going) = kept.0.take() {
+            if let Some(thread) = kept.0.take() {
                 // what it waited for ends now, not when it is collected
-                let _ended = going.poll.call::<Value>((Value::Nil, &going.state));
+                let _ended = resume(&thread, MultiValue::new(), None);
                 // SAFETY: the coroutine waits, so it is not running, and nothing resumes it again: its stack may be
                 // emptied. The one argument is taken off this stack.
                 let _closed: mlua::Result<()> = unsafe {
-                    lua.exec_raw(going.thread, |state| {
+                    lua.exec_raw(thread, |state| {
                         ffi::lua_resetthread(ffi::lua_tothread(state, -1));
                         ffi::lua_pop(state, 1);
                     })
@@ -304,17 +295,4 @@ pub fn share(
     let mut shared = neoc_abi::Shared { data, drop: drop_it, open };
     // read out before it returns; it fails only when there is no memory for the call
     take.call(LightUserData((&raw mut shared).cast()))
-}
-
-/// The coroutines a [`Call`] resumes, as this module found them in a VM: every call asks, and a look-up by name makes a
-/// string. This module's own app data: a module has an mlua to itself.
-struct Driven(Table);
-
-fn driven(lua: &Lua) -> mlua::Result<Table> {
-    if let Some(driven) = lua.app_data_ref::<Driven>() {
-        return Ok(driven.0.clone());
-    }
-    let driven: Table = lua.named_registry_value(neoc_abi::DRIVEN)?;
-    lua.set_app_data(Driven(driven.clone()));
-    Ok(driven)
 }

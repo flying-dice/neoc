@@ -6,39 +6,50 @@ use core::ffi::c_void;
 use std::mem::ManuallyDrop;
 use std::task::{RawWaker, RawWakerVTable};
 
+/// What a waker is to whoever made it: two words of its own.
+pub type Data = [*const c_void; 2];
+
 /// A [`std::task::Waker`] in a layout C fixes, since a module may be built by another Rust compiler than its host.
 /// Each function may be called from any thread. `data` belongs to whoever made it, and none of them unwinds.
 #[repr(C)]
 pub struct Waker {
-    /// What the functions are given.
-    pub data: *const c_void,
-    /// Gives the `data` of another waker for the same wait, which has to be dropped in turn.
-    pub clone: unsafe extern "C" fn(*const c_void) -> *const c_void,
+    /// What the functions are given the address of. It may be moved.
+    pub data: Data,
+    /// Makes the `data` of another waker for the same wait at `to`, which has to be dropped in turn.
+    pub clone: unsafe extern "C" fn(data: *const Data, to: *mut Data),
     /// Has the wait asked again. Waking one that is over, or more than once, does nothing.
-    pub wake: unsafe extern "C" fn(*const c_void),
-    /// Lets go of a `data` that `clone` gave.
-    pub drop: unsafe extern "C" fn(*const c_void),
+    pub wake: unsafe extern "C" fn(*const Data),
+    /// Lets go of a `data` that `clone` made.
+    pub drop: unsafe extern "C" fn(*mut Data),
 }
 
-unsafe extern "C" fn clone(data: *const c_void) -> *const c_void {
-    // SAFETY: `data` is a `std::task::Waker`, the one lent or one cloned here, valid while whoever has it calls this.
-    let waker = unsafe { &*data.cast::<std::task::Waker>() };
-    Box::into_raw(Box::new(waker.clone())).cast_const().cast()
+// here `data` is a `std::task::Waker` itself
+const _: () = assert!(
+    size_of::<std::task::Waker>() == size_of::<Data>()
+        && align_of::<std::task::Waker>() <= align_of::<Data>()
+);
+
+unsafe extern "C" fn clone(data: *const Data, to: *mut Data) {
+    // SAFETY: `data` is a `std::task::Waker`, the one lent or one cloned here, valid while whoever has it calls this; and
+    // there is room for one at `to`.
+    unsafe { to.cast::<std::task::Waker>().write((*data.cast::<std::task::Waker>()).clone()) }
 }
 
-unsafe extern "C" fn wake(data: *const c_void) {
+unsafe extern "C" fn wake(data: *const Data) {
     // SAFETY: as in `clone`.
     unsafe { &*data.cast::<std::task::Waker>() }.wake_by_ref();
 }
 
-unsafe extern "C" fn release(data: *const c_void) {
-    // SAFETY: what `clone` boxed, once.
-    drop(unsafe { Box::from_raw(data.cast_mut().cast::<std::task::Waker>()) });
+unsafe extern "C" fn release(data: *mut Data) {
+    // SAFETY: what `clone` made, once.
+    unsafe { data.cast::<std::task::Waker>().drop_in_place() }
 }
 
 /// Runs `f` with the address of a [`Waker`] for `waker`, valid until it returns.
 pub fn lend<T>(waker: &std::task::Waker, f: impl FnOnce(*const Waker) -> T) -> T {
-    let lent = Waker { data: std::ptr::from_ref(waker).cast(), clone, wake, drop: release };
+    // SAFETY: it has the size of a `Data`, and what is read is only lent: nothing drops it.
+    let data = unsafe { std::ptr::from_ref(waker).cast::<Data>().read() };
+    let lent = Waker { data, clone, wake, drop: release };
     f(&raw const lent)
 }
 
@@ -48,7 +59,9 @@ unsafe fn held_clone(held: *const ()) -> RawWaker {
     // SAFETY: `held` is a `Waker` that is valid while a `std::task::Waker` has it, as its functions and data are.
     let own = unsafe {
         let held = &*held.cast::<Waker>();
-        Waker { data: (held.clone)(held.data), clone: held.clone, wake: held.wake, drop: held.drop }
+        let mut data: Data = [std::ptr::null(); 2];
+        (held.clone)(&raw const held.data, &raw mut data);
+        Waker { data, clone: held.clone, wake: held.wake, drop: held.drop }
     };
     RawWaker::new(Box::into_raw(Box::new(own)).cast_const().cast(), &TABLE)
 }
@@ -65,15 +78,15 @@ unsafe fn held_wake_by_ref(held: *const ()) {
     // SAFETY: as in `held_clone`.
     unsafe {
         let held = &*held.cast::<Waker>();
-        (held.wake)(held.data);
+        (held.wake)(&raw const held.data);
     }
 }
 
 unsafe fn held_drop(held: *const ()) {
     // SAFETY: the box `held_clone` made, once, and the data in it: `lent` never drops the one it was given.
     unsafe {
-        let held = Box::from_raw(held.cast_mut().cast::<Waker>());
-        (held.drop)(held.data);
+        let mut held = Box::from_raw(held.cast_mut().cast::<Waker>());
+        (held.drop)(&raw mut held.data);
     }
 }
 

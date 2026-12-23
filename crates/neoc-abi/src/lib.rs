@@ -67,14 +67,38 @@ pub const SHARED: &str = "neoc.moved.shared";
 /// use, and lets go of that there.
 pub const LEAVING: &str = "neoc.moved.leaving";
 
-/// The Lua registry key of the table that has, as keys, the coroutines whose resumer polls what they wait for. In one of
-/// these a call that waits yields [`WAITS`], `poll` and a `state`, and is resumed with what `poll` returned once that is
-/// not `false`. `poll(waker, state, first)` is as for [`SUSPENDING`]: `first` is true the first time, and `waker` is nil
-/// when the wait is given up.
-pub const DRIVEN: &str = "neoc.moved.driven";
+/// What a coroutine waits with, from whoever resumes it: the thread data of the coroutine while it runs, and null
+/// otherwise. A call that waits asks what it waits for with `waker`; until that is done it sets `waits` and yields nothing,
+/// and it asks again when the coroutine is resumed, with nothing.
+///
+/// Where there is none, a call that waits is neoc's scheduler's: [`SUSPENDING`].
+#[repr(C)]
+pub struct Drive {
+    /// [`MARK`]: a host may have other uses for the thread data of a coroutine of its own.
+    pub mark: usize,
+    /// Valid until the coroutine is back. Null when the wait is given up: the call lets go of what it waits for, and
+    /// yields for good.
+    pub waker: *const Waker,
+    /// Whether it was a call that waits that yielded.
+    pub waits: core::cell::Cell<bool>,
+}
 
-/// What a coroutine in [`DRIVEN`] yields first, as a light userdata: this address.
-pub const WAITS: usize = 0x6e65_6f63;
+impl Drive {
+    /// What the thread data of the running coroutine is, if it is one of these.
+    ///
+    /// # Safety
+    /// `data` is null, or the address of something at least a word long that nothing else looks at until the coroutine is
+    /// back.
+    #[allow(unsafe_code)]
+    #[must_use]
+    pub unsafe fn at<'a>(data: *mut core::ffi::c_void) -> Option<&'a Self> {
+        // SAFETY: as the caller promises; a `Drive` begins with its mark.
+        unsafe { (!data.is_null() && *data.cast::<usize>() == MARK).then(|| &*data.cast()) }
+    }
+}
+
+/// The first word of a [`Drive`].
+pub const MARK: usize = 0x6e65_6f63;
 
 /// Any VM: one that no other thread is in.
 pub const ANY: usize = usize::MAX;

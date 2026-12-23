@@ -11,7 +11,8 @@
 use std::sync::{Arc, OnceLock};
 use std::task::Context;
 
-use mlua::{AnyUserData, Function, LightUserData, Lua, Table, UserData};
+use mlua::{Function, Lua};
+use neoc_abi::Drive;
 use neoc_moved::Inside;
 use tokio::runtime::Handle;
 
@@ -31,43 +32,29 @@ struct Host {
 pub(crate) struct Home {
     pub(crate) runtime: Handle,
     pub(crate) inside: Inside,
-    driven: Table,
-    running: Function,
-    poll: Function,
 }
 
 impl Home {
     pub(crate) fn of(lua: &Lua) -> Option<Self> {
         lua.app_data_ref::<Self>().map(|home| home.clone())
     }
+}
 
-    fn new(lua: &Lua, runtime: Handle, inside: Inside) -> mlua::Result<Self> {
-        let driven = lua.named_registry_value(neoc_abi::DRIVEN)?;
-        let running = crate::engine::built_ins(lua)?.get::<Table>("coroutine")?.get("running")?;
-        let poll = lua.create_function(|_, (waker, work): (Option<LightUserData>, AnyUserData)| {
-            let work = work.borrow::<Work>()?;
-            let Some(at) = waker else {
-                work.0.release();
-                return Ok(true);
-            };
-            // SAFETY: whoever resumes a coroutine in `driven` gives the address of a waker valid until this returns.
-            let done = unsafe {
-                neoc_abi::waker::lent(at.0.cast_const().cast(), |waker| {
-                    work.0.poll(&mut Context::from_waker(waker))
-                })
-            };
-            Ok(done)
-        })?;
-        Ok(Self { runtime, inside, driven, running, poll })
+/// What the running coroutine waits with, if a library's call resumed it.
+fn drive(lua: &Lua) -> Option<&Drive> {
+    let mut data = std::ptr::null_mut();
+    // SAFETY: only looks, and leaves the stack as it was. Whoever sets thread data has something at least a word long
+    // there, and does not look at a `Drive` until the coroutine is back.
+    unsafe {
+        lua.exec_raw::<()>((), |state| data = mlua::ffi::lua_getthreaddata(state)).ok()?;
+        Drive::at(data)
     }
 }
 
 /// The home of the engine, if the coroutine that is running is one a library's call resumes.
 pub(crate) fn driven(lua: &Lua) -> Option<Home> {
     let home = lua.app_data_ref::<Home>()?;
-    let thread = home.running.call::<Option<mlua::Thread>>(()).ok()??;
-    let is = home.driven.raw_get::<Option<bool>>(thread).ok()??;
-    is.then(|| home.clone())
+    drive(lua).map(|_| home.clone())
 }
 
 /// What a host call does while a library's call goes on with it.
@@ -77,14 +64,27 @@ pub(crate) trait Going: Send + Sync {
     fn release(&self);
 }
 
-struct Work(Arc<dyn Going>);
-impl UserData for Work {}
-
 /// Waits in a coroutine that a library's call resumes: that call goes on with `work`, on its own thread.
-pub(crate) async fn wait_driven(lua: Lua, home: Home, work: Arc<dyn Going>) -> mlua::Result<()> {
-    let work = lua.create_userdata(Work(work))?;
-    let waits = LightUserData(neoc_abi::WAITS as *mut _);
-    lua.yield_with::<mlua::MultiValue>((waits, home.poll, work)).await.map(drop)
+pub(crate) async fn wait_driven(lua: Lua, work: Arc<dyn Going>) -> mlua::Result<()> {
+    loop {
+        {
+            let over = || mlua::Error::runtime("nobody goes on with what is waited for");
+            let drive = drive(&lua).ok_or_else(over)?;
+            if drive.waker.is_null() {
+                work.release();
+            } else {
+                // SAFETY: whoever resumed the coroutine gives the address of a waker that is valid until it is back.
+                let done = unsafe {
+                    neoc_abi::waker::lent(drive.waker, |waker| work.poll(&mut Context::from_waker(waker)))
+                };
+                if done {
+                    return Ok(());
+                }
+            }
+            drive.waits.set(true);
+        }
+        lua.yield_with::<()>(()).await?;
+    }
 }
 
 impl neoc_moved::Host for Host {
@@ -114,10 +114,7 @@ impl neoc_moved::Host for Host {
     fn joined(&self, lua: &Lua, inside: Inside) {
         // without a runtime nothing goes on with what waits, as in the script's own engine
         let Some(runtime) = self.runtime.get() else { return };
-        match Home::new(lua, runtime.clone(), inside) {
-            Ok(home) => _ = lua.set_app_data(home),
-            Err(error) => tracing::error!(error = %error, "coroutines in this VM will not be gone on with"),
-        }
+        lua.set_app_data(Home { runtime: runtime.clone(), inside });
     }
 }
 

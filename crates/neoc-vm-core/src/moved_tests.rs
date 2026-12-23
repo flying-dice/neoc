@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-use mlua::{Function, IntoLuaMulti, Lua, MultiValue, UserData, UserDataMethods, Value};
+use mlua::{Function, Lua, MultiValue, UserData, UserDataMethods, Value};
 use neoc_module::moved::Moved;
 use neoc_module::wait::{Awaited, awaits};
 
@@ -52,11 +52,11 @@ impl Awaited for Coming {
         self.0.come();
         Ok(())
     }
-    fn poll(&self, lua: &Lua, cx: &mut Context<'_>) -> Poll<mlua::Result<MultiValue>> {
+    fn poll(&self, _: &Lua, cx: &mut Context<'_>, out: &mlua_ir::Out<'_>) -> Poll<mlua::Result<i32>> {
         let mut here = self.0.here.lock().unwrap();
         let came = self.0.came.load(Ordering::SeqCst);
         if came >= self.0.of {
-            return Poll::Ready("open".into_lua_multi(lua));
+            return Poll::Ready(out.string(b"open").map(|()| 1));
         }
         here.push(cx.waker().clone());
         Poll::Pending

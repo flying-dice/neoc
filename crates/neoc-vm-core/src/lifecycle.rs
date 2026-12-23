@@ -399,7 +399,7 @@ pub(crate) fn leaf<R: Send + 'static>(
                     {
                         let runtime = home.runtime.clone();
                         let lent = Arc::new(Lent { call: call.clone(), gave: Mutex::new(None), runtime });
-                        let wait = crate::moved::wait_driven(engine.clone(), home, lent.clone());
+                        let wait = crate::moved::wait_driven(engine.clone(), lent.clone());
                         stage = Stage::Yielding(Box::pin(async move {
                             wait.await?;
                             let gave = lent.gave.lock().take();

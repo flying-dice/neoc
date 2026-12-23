@@ -10,16 +10,20 @@
 
 use std::any::TypeId;
 use std::collections::HashMap;
+use std::ffi::c_int;
 use std::future::Future;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
 
 use mlua::{
-    AnyUserData, FromLua, FromLuaMulti, Function, IntoLuaMulti, LightUserData, Lua, MultiValue, Table,
-    UserData, UserDataRef, Value,
+    AnyUserData, FromLua, FromLuaMulti, Function, IntoLuaMulti, LightUserData, Lua, MultiValue, UserData,
+    UserDataRef, Value, ffi,
 };
 
+use mlua_ir::Out;
+use neoc_abi::Drive;
 /// The registry key of the function neoc makes waiting functions with: see [`neoc_abi::SUSPENDING`].
 pub use neoc_abi::SUSPENDING;
 
@@ -31,14 +35,6 @@ fn answer(lua: &Lua, done: mlua::Result<MultiValue>) -> mlua::Result<MultiValue>
             Ok(values)
         }
         Err(error) => (Value::Nil, error).into_lua_multi(lua),
-    }
-}
-
-/// The answer of a `poll`, or the error it raised as one.
-pub(crate) fn answer_of(lua: &Lua, given: mlua::Result<MultiValue>) -> mlua::Result<MultiValue> {
-    match given {
-        Ok(given) => Ok(given),
-        Err(error) => answer(lua, Err(error)),
     }
 }
 
@@ -94,8 +90,9 @@ pub trait Awaited: UserData + 'static {
     /// # Errors
     /// It cannot be waited for now.
     fn begin(&self) -> mlua::Result<()>;
-    /// Goes on with it, as [`Future::poll`] does. What it gives is what the call returns.
-    fn poll(&self, lua: &Lua, cx: &mut Context<'_>) -> Poll<mlua::Result<MultiValue>>;
+    /// Goes on with it, as [`Future::poll`] does. Once it is done it puts what the call returns in `out`, and says how many
+    /// values that is: a few.
+    fn poll(&self, lua: &Lua, cx: &mut Context<'_>, out: &Out<'_>) -> Poll<mlua::Result<c_int>>;
     /// Whoever waited for it does not any more.
     ///
     /// # Errors
@@ -103,13 +100,11 @@ pub trait Awaited: UserData + 'static {
     fn end(&self, lua: &Lua) -> mlua::Result<()>;
 }
 
-/// The waker, or none when it is given up; the object; and whether this is the first time.
-type Asked<W> = (Option<LightUserData>, UserDataRef<W>, Option<bool>);
-
 /// The Lua function that waits for its one argument, a `W`: made once for each type in each VM.
 ///
 /// It is the same wherever it is called. In a coroutine that a library's call resumes ([`crate::moved`]) that call goes on
-/// with the object; anywhere else neoc's scheduler does. Either way the caller's thread and VM are free meanwhile.
+/// with the object ([`neoc_abi::Drive`]); anywhere else neoc's scheduler does. Either way the caller's thread and VM are
+/// free meanwhile.
 ///
 /// # Errors
 ///
@@ -120,52 +115,19 @@ pub fn awaits<W: Awaited>(lua: &Lua) -> mlua::Result<Function> {
     if let Some(known) = known {
         return Ok(known);
     }
-    let poll = lua.create_function(|lua, (waker, object, first): Asked<W>| {
-        let Some(waker) = waker else {
-            object.end(lua)?;
-            return Ok(MultiValue::new());
-        };
-        if first == Some(true)
-            && let Err(refused) = object.begin()
-        {
-            return answer(lua, Err(refused));
-        }
-        // SAFETY: whoever goes on with it gives the address of a waker that is valid until this returns.
-        let polled = unsafe {
-            neoc_abi::waker::lent(waker.0.cast_const().cast(), |waker| {
-                object.poll(lua, &mut Context::from_waker(waker))
-            })
-        };
-        polled_as(lua, polled)
-    })?;
+    // SAFETY: the function is only called by neoc's scheduler, as `SUSPENDING` says.
+    let poll = unsafe { lua.create_c_function(scheduled::<W>)? };
     let start = lua.create_function(|lua, object: AnyUserData| {
         let begun = object.borrow::<W>()?.begin();
         answer(lua, begun.map(|()| MultiValue::from_iter([Value::UserData(object)])))
     })?;
     let cancel = lua.create_function(|lua, object: UserDataRef<W>| object.end(lua))?;
-    let wait: Function = made_by_host(lua)?.call((start, &poll, cancel))?;
-    let driven: Option<Table> = lua.named_registry_value(neoc_abi::DRIVEN)?;
-    let made = match driven {
-        // no library calls functions in this neoc
-        None => wait,
-        Some(driven) => {
-            let coroutine: Table = lua.globals().get("coroutine")?;
-            let (running, pause): (Function, Function) = (coroutine.get("running")?, coroutine.get("yield")?);
-            let waits = LightUserData(neoc_abi::WAITS as *mut _);
-            lua.load(
-                "local driven, running, pause, waits, poll, wait = ...
-                local function done(ok, ...)
-                    if ok then return ... end
-                    error((...), 0)
-                end
-                return function(object)
-                    if driven[running()] then return done(pause(waits, poll, object)) end
-                    return wait(object)
-                end",
-            )
-            .set_name("=await")
-            .call((driven, running, pause, waits, poll, wait))?
-        }
+    let scheduled: Function = made_by_host(lua)?.call((start, poll, cancel))?;
+    // SAFETY: the function takes the one value on the stack as its upvalue, and is what is returned.
+    let made: Function = unsafe {
+        lua.exec_raw(scheduled, |state| {
+            ffi::lua_pushcclosurek(state, wait::<W>, c"await".as_ptr(), 1, Some(goes_on::<W>));
+        })?
     };
     if lua.app_data_ref::<Made>().is_none() {
         lua.set_app_data(Made(HashMap::new()));
@@ -174,6 +136,130 @@ pub fn awaits<W: Awaited>(lua: &Lua) -> mlua::Result<Function> {
         all.0.insert(TypeId::of::<W>(), made.clone());
     }
     Ok(made)
+}
+
+/// What the running coroutine waits with, if whoever resumed it gave it something.
+///
+/// # Safety
+/// `state` is the running coroutine.
+unsafe fn drive<'a>(state: *mut ffi::lua_State) -> Option<&'a Drive> {
+    // SAFETY: whoever sets the thread data of a coroutine has something at least a word long there, and does not look at a
+    // `Drive` until the coroutine is back.
+    unsafe { Drive::at(ffi::lua_getthreaddata(state)) }
+}
+
+/// `object:await()`. Its upvalue is the function that waits with neoc's scheduler.
+unsafe extern "C-unwind" fn wait<W: Awaited>(state: *mut ffi::lua_State) -> c_int {
+    // SAFETY: Luau called this in `state`. Nothing that has to be dropped is alive when it raises or yields.
+    unsafe {
+        if let Some(drive) = drive(state) {
+            return step::<W>(state, drive, true);
+        }
+        ffi::lua_settop(state, 1);
+        ffi::lua_pushvalue(state, ffi::lua_upvalueindex(1));
+        ffi::lua_insert(state, 1);
+        ffi::lua_callyieldable(state, 1, ffi::LUA_MULTRET)
+    }
+}
+
+/// The coroutine is resumed: there is more to wait for, or the scheduler's function has returned.
+unsafe extern "C-unwind" fn goes_on<W: Awaited>(state: *mut ffi::lua_State, _: c_int) -> c_int {
+    // SAFETY: as in `wait`.
+    unsafe { drive(state).map_or_else(|| ffi::lua_gettop(state), |drive| step::<W>(state, drive, false)) }
+}
+
+/// Goes on with the object at `at` on the stack, and puts what it came to on top: how many values, or none while there is
+/// more to wait for. Without a waker the wait is given up. What goes wrong is told, and nothing unwinds.
+///
+/// # Safety
+/// `state` is the running coroutine, in a function of this module's; `waker` is null or valid until this returns.
+unsafe fn polled<W: Awaited>(
+    state: *mut ffi::lua_State,
+    at: c_int,
+    waker: *const neoc_abi::Waker,
+    first: bool,
+) -> mlua::Result<Option<c_int>> {
+    // SAFETY: as the caller promises.
+    unsafe {
+        let yieldable = ffi::lua_isyieldable(state) != 0;
+        let lua = Lua::get_or_init_from_ptr(state);
+        let polled = catch_unwind(AssertUnwindSafe(|| {
+            lua.on_state(state, || {
+                let object = lua.exec_raw_lua(|raw| {
+                    ffi::lua_pushvalue(state, at);
+                    raw.pop_value()
+                });
+                let Value::UserData(object) = object else {
+                    return Err(mlua::Error::runtime("await is called on an object: x:await()"));
+                };
+                let object = object.borrow::<W>()?;
+                if waker.is_null() {
+                    return object.end(lua).map(|()| None);
+                }
+                if first {
+                    if !yieldable {
+                        return Err(mlua::Error::runtime(
+                            "attempt to wait across a metamethod or a function that is not Luau's",
+                        ));
+                    }
+                    object.begin()?;
+                }
+                let out = Out::new(lua, "await", state, lua.allocates_freely());
+                let polled = neoc_abi::waker::lent(waker, |waker| {
+                    object.poll(lua, &mut Context::from_waker(waker), &out)
+                });
+                match polled {
+                    Poll::Pending => Ok(None),
+                    Poll::Ready(done) => done.map(Some),
+                }
+            })
+        }));
+        polled.unwrap_or_else(|_| Err(mlua::Error::runtime("what is waited for panicked")))
+    }
+}
+
+/// `poll(waker, object)` for neoc's scheduler: `true` and what it came to, `false`, or `nil` and an error.
+unsafe extern "C-unwind" fn scheduled<W: Awaited>(state: *mut ffi::lua_State) -> c_int {
+    // SAFETY: the scheduler gives the address of a waker that is valid until this returns.
+    unsafe {
+        let waker = ffi::lua_tolightuserdata(state, 1).cast_const().cast();
+        ffi::lua_settop(state, 2);
+        ffi::lua_pushboolean(state, 1);
+        match polled::<W>(state, 2, waker, false) {
+            Ok(Some(count)) => count + 1,
+            Ok(None) => {
+                ffi::lua_pushboolean(state, 0);
+                1
+            }
+            Err(error) => {
+                ffi::lua_pushnil(state);
+                let lua = Lua::get_or_init_from_ptr(state);
+                let error = Value::Error(Box::new(error));
+                match lua.on_state(state, || lua.exec_raw_lua(|raw| raw.push_value(&error))) {
+                    Ok(()) => 2,
+                    Err(_) => 0,
+                }
+            }
+        }
+    }
+}
+
+/// Goes on with the object at the bottom of the stack, and returns what it came to or yields.
+///
+/// # Safety
+/// `state` is the running coroutine, in a function of this module's.
+unsafe fn step<W: Awaited>(state: *mut ffi::lua_State, drive: &Drive, first: bool) -> c_int {
+    // SAFETY: as the caller promises; the waker is valid until the coroutine is back.
+    unsafe {
+        match polled::<W>(state, 1, drive.waker, first) {
+            Ok(Some(count)) => count,
+            Ok(None) => {
+                drive.waits.set(true);
+                ffi::lua_yield(state, 0)
+            }
+            Err(error) => Lua::raise(state, error),
+        }
+    }
 }
 
 /// What a call returned, still to be made into Lua values, which only the script's thread can do.

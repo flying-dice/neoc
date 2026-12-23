@@ -17,7 +17,7 @@ fn locked_version(lock: &str, name: &str) -> Option<String> {
 
 /// The version of the interface between host and module: the symbol names and the entry point's contract. Bump it
 /// when either changes.
-const INTERFACE: u32 = 1;
+const INTERFACE: u32 = 2;
 
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
