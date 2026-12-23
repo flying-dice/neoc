@@ -12,6 +12,7 @@ use mlua::{Function, IntoLuaMulti, Lua, MultiValue, UserData, UserDataMethods, V
 use neoc_module::moved::Moved;
 use neoc_module::wait::{Awaited, awaits};
 
+use crate::PackageConfig;
 use crate::lifecycle::{Life, Role, async_function};
 use crate::scheduler::Scheduler;
 
@@ -69,13 +70,48 @@ impl Awaited for Coming {
 #[derive(Clone)]
 struct Offer {
     gates: Arc<Vec<Arc<Gate>>>,
+    /// The script's modules.
+    files: Arc<Vec<(String, Vec<u8>)>>,
+    /// How many shelves were made.
+    shelves: Arc<AtomicUsize>,
     tell: mpsc::Sender<String>,
 }
+
+/// An object that threads share.
+#[derive(Clone, Default)]
+struct Shelf(Arc<Mutex<std::collections::BTreeMap<String, i64>>>);
+
+impl UserData for Shelf {
+    fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method("put", |_, shelf, (name, n): (String, i64)| {
+            shelf.0.lock().unwrap().insert(name, n);
+            Ok(())
+        });
+        methods.add_method("get", |_, shelf, name: String| Ok(shelf.0.lock().unwrap().get(&name).copied()));
+        methods.add_method("__share", |lua, shelf, ()| {
+            let shelf = shelf.clone();
+            neoc_module::moved::share(lua, move |lua| lua.create_userdata(shelf.clone()).map(Value::UserData))
+        });
+    }
+}
+
+/// An object for one thread.
+struct Note;
+impl UserData for Note {}
 
 fn engine(life: Life, offer: &Offer) -> mlua::Result<Lua> {
     let lua = crate::engine::make_bare_engine()?;
     crate::engine::install_runtime_state(&lua, life)?;
     lua.set_compiler(mlua::chunk::Compiler::new().set_debug_level(2));
+    let files = crate::resolve::MemorySource::new(offer.files.iter().cloned());
+    crate::package::install(&lua, &PackageConfig::default().reading(Arc::new(files)))?;
+    let shelves = offer.shelves.clone();
+    let shelf = lua.create_function(move |lua, ()| {
+        shelves.fetch_add(1, Ordering::SeqCst);
+        lua.create_userdata(Shelf::default())
+    })?;
+    lua.globals().set("shelf", shelf)?;
+    lua.globals().set("note", lua.create_function(|lua, ()| lua.create_userdata(Note))?)?;
     let gates = offer.gates.clone();
     // `wait(n)`: the function that waits, given its object, so that no Rust call is between it and the script
     let at = lua.create_function(move |lua, n: usize| {
@@ -106,16 +142,21 @@ struct Script {
 
 /// Gates that open for one, two and three.
 fn script() -> Script {
+    script_with(&[])
+}
+
+fn script_with(files: &[(&str, &str)]) -> Script {
+    let files = files.iter().map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec())).collect();
     let gates = (0..=3).map(|of| Arc::new(Gate { of, ..Gate::default() })).collect();
     let (tell, told) = mpsc::channel();
-    let offer = Offer { gates: Arc::new(gates), tell };
+    let offer = Offer { gates: Arc::new(gates), files: Arc::new(files), shelves: Arc::default(), tell };
     Script { lua: engine(Life::new(), &offer).unwrap(), offer, told }
 }
 
 impl Script {
     fn load(&self, source: &str) -> Function {
-        crate::keep_source(&self.lua, "@script", source.as_bytes()).unwrap();
-        self.lua.load(source).set_name("@script").into_function().unwrap()
+        crate::keep_source(&self.lua, "@main.luau", source.as_bytes()).unwrap();
+        self.lua.load(source).set_name("@main.luau").into_function().unwrap()
     }
     fn moved(&self, source: &str) -> Moved {
         let made: Function = self.load(source).call(()).unwrap();
@@ -259,4 +300,88 @@ async fn an_error_is_raised_where_the_script_waits() {
     Scheduler::run(&script.lua, main).await.unwrap();
     let why = script.told();
     assert!(why.starts_with("false") && why.contains("already waited for"), "{why}");
+}
+
+/// What it gives in two VMs: the second is entered while the first is still in use.
+fn in_two_vms(moved: &Moved, first: &str, second: &str) -> (String, String) {
+    let visit = |arg: String, inside: &dyn Fn()| {
+        moved
+            .visit(|_, f| {
+                let gave = f.call::<Value>(arg)?.to_string()?;
+                inside();
+                Ok(gave)
+            })
+            .unwrap_or_else(|error| error.to_string())
+    };
+    let other = Mutex::new(String::new());
+    let one = visit(first.to_owned(), &|| {
+        std::thread::scope(|scope| {
+            scope.spawn(|| *other.lock().unwrap() = visit(second.to_owned(), &|| ()));
+        });
+    });
+    (one, other.into_inner().unwrap())
+}
+
+const CACHE: &str = "
+    local store, hits, seen = shelf(), 0, {}
+    local M = { store = store, names = { 'a' }, inner = { deep = shelf() } }
+    function M.put(name, n) store:put(name, n) end
+    function M.get(name) return store:get(name) end
+    function M.hit() hits += 1; return hits end
+    function M.hits() return hits end
+    function M.see(name) seen[name] = true; local n = 0; for _ in seen do n += 1 end; return n end
+    return M";
+
+#[tokio::test]
+async fn a_shared_object_in_a_module_is_one_for_all_vms() {
+    let script = script_with(&[
+        ("cache.luau", CACHE),
+        ("users.luau", "local cache = require('./cache'); return { cached = cache.get, cache = cache }"),
+    ]);
+    let moved = script.moved(
+        "local cache, users = require('./cache'), require('./users')
+        cache.put('main', 1)
+        return function(what)
+            if what == 'fill' then cache.put('vm', 2); cache.inner.deep:put('deep', 3); return 'filled' end
+            return `{cache.get('main')} {cache.store:get('vm')} {users.cached('vm')} {cache.inner.deep:get('deep')} {users.cache == cache}`
+        end",
+    );
+    assert_eq!(in_two_vms(&moved, "fill", "read"), ("filled".to_owned(), "1 2 2 3 true".to_owned()));
+    assert_eq!(script.offer.shelves.load(Ordering::SeqCst), 2);
+}
+
+/// Functions that share a variable still do, and it is the VM's own.
+#[tokio::test]
+async fn what_a_module_keeps_in_lua_is_each_vms_own() {
+    let script = script_with(&[("cache.luau", CACHE)]);
+    let moved = script.moved(
+        "local cache = require('./cache')
+        cache.hit(); cache.see('main')
+        return function(what) cache.hit(); table.insert(cache.names, what); return `{cache.hit()} {cache.hits()} {cache.see(what)} {#cache.names}` end",
+    );
+    assert_eq!(in_two_vms(&moved, "x", "y"), ("3 3 2 2".to_owned(), "3 3 2 2".to_owned()));
+}
+
+#[tokio::test]
+async fn a_module_with_something_for_one_thread_says_so_where_it_is_used() {
+    let script = script_with(&[(
+        "m.luau",
+        "local mine, co = note(), coroutine.create(print)
+        return { ok = function() return 'ok' end, mine = function() return mine.x end, co = function() return co.x end }",
+    )]);
+    let moved = script.moved("local m = require('./m'); return function(what) return m[what]() end");
+    let (one, two) = in_two_vms(&moved, "ok", "mine");
+    assert_eq!(one, "ok");
+    assert!(two.contains("`mine`: it is an object that only one thread may use"), "{two}");
+    let (_, two) = in_two_vms(&moved, "ok", "co");
+    assert!(two.contains("`co`: a coroutine belongs to"), "{two}");
+}
+
+/// The rule for what the function itself captured is the stricter one, wherever its code is.
+#[tokio::test]
+async fn what_the_function_itself_captured_is_still_refused_by_name() {
+    let script = script_with(&[("cache.luau", CACHE)]);
+    let made: Function = script.load("local seen = {}; return function() return seen end").call(()).unwrap();
+    let why = Moved::new(&script.lua, &made).err().unwrap().to_string();
+    assert!(why.contains("`seen`: it is a table that can be changed"), "{why}");
 }

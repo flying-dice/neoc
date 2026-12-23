@@ -1,6 +1,6 @@
 //! What a function takes with it: read on the script's VM ([`Parcel::pack`]), made again on another ([`Parcel::unpack`]).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{CStr, c_int, c_void};
 use std::sync::Arc;
 
@@ -12,6 +12,8 @@ unsafe extern "C-unwind" {
     fn neoc_closure_place(state: *mut ffi::lua_State, index: c_int) -> c_int;
     fn neoc_closure_captures(state: *mut ffi::lua_State, index: c_int) -> c_int;
     fn neoc_closure_varies(state: *mut ffi::lua_State, index: c_int, n: c_int) -> c_int;
+    fn neoc_closure_variable(state: *mut ffi::lua_State, index: c_int, n: c_int) -> *const c_void;
+    fn neoc_closure_join(state: *mut ffi::lua_State, to: c_int, n: c_int, from: c_int, m: c_int);
     fn neoc_closure_make(state: *mut ffi::lua_State, index: c_int, place: c_int) -> c_int;
 }
 
@@ -26,12 +28,15 @@ enum Item {
     Function {
         chunk: usize,
         place: c_int,
-        captured: Box<[usize]>,
+        captured: Box<[Captured]>,
     },
     Table {
         pairs: Box<[(usize, usize)]>,
         metatable: Option<usize>,
+        /// It cannot be changed.
+        frozen: bool,
     },
+    Buffer(Box<[u8]>),
     Module {
         name: Box<str>,
         from: Box<str>,
@@ -46,6 +51,16 @@ enum Item {
     Open,
     /// It could not go, and this is why. Whatever needs it fails the same way.
     Refused(String),
+    /// Something a module has that could not go: an object that raises the reason when it is used.
+    Missing(String),
+}
+
+/// What a function captured.
+#[derive(Clone, Copy)]
+enum Captured {
+    Value(usize),
+    /// A variable that is assigned again, by its place in [`Parcel::variables`]: functions may have it together.
+    Variable(usize),
 }
 
 /// A key on the way from a module to something in it.
@@ -72,16 +87,24 @@ type Global = (Box<[u8]>, Result<usize, String>);
 /// Where each value that modules hold is found again: the module it is in, and the way there.
 type Places = HashMap<*const c_void, (Option<usize>, Vec<Name>)>;
 
+/// How a module was required: its name, and the chunk that asked for it.
+type Required = (Box<str>, Box<str>);
+
 struct Chunk {
     name: String,
     source: Arc<[u8]>,
     /// The globals its script made: each a value that went along, or why it could not.
     globals: Vec<Global>,
+    whose: Whose,
 }
 
 pub struct Parcel {
     items: Vec<Item>,
     chunks: Vec<Chunk>,
+    /// The value each variable had.
+    variables: Vec<usize>,
+    /// Which items are Luau modules, with the name and the chunk they were required by: in the other VM they are too.
+    modules: HashMap<usize, Required>,
 }
 
 fn refused(what: &str, why: &str) -> mlua::Error {
@@ -103,8 +126,8 @@ fn said(error: &mlua::Error) -> String {
 /// What Luau says of a function, asked with it on the stack.
 struct Closure {
     place: c_int,
-    /// Each captured variable: its name, its value and whether it is assigned again.
-    captured: Vec<(String, Value, bool)>,
+    /// Each captured variable: its name, its value and, if it is assigned again, which variable it is.
+    captured: Vec<(String, Value, Option<*const c_void>)>,
 }
 
 impl Closure {
@@ -119,11 +142,13 @@ impl Closure {
         }
         let mut captured = Vec::new();
         for n in (1..=count).take_while(|_| place >= 0) {
-            let (mut name, mut varies) = (String::new(), false);
+            let (mut name, mut varies) = (String::new(), None);
             // SAFETY: as above; `lua_getupvalue` pushes the value it names, which is what is returned.
             let value = unsafe {
                 lua.exec_raw::<Value>(function, |state| {
-                    varies = neoc_closure_varies(state, 1, n) != 0;
+                    if neoc_closure_varies(state, 1, n) != 0 {
+                        varies = Some(neoc_closure_variable(state, 1, n));
+                    }
                     let named = ffi::lua_getupvalue(state, 1, n);
                     if !named.is_null() {
                         name = CStr::from_ptr(named).to_string_lossy().into_owned();
@@ -142,16 +167,45 @@ struct Packing<'a> {
     parcel: Parcel,
     /// Where each value with an identity is.
     known: HashMap<*const c_void, usize>,
+    variables: HashMap<*const c_void, usize>,
+    /// The chunk of the function that is moved.
+    root: String,
+    depth: usize,
     /// Where everything reached from the globals and the modules is found, once it is asked for.
     places: Option<Places>,
+    /// The tables that Luau modules hold.
+    held: HashSet<*const c_void>,
 }
+
+/// How deep values may hold each other: each level is a few calls here, on a thread that may have 2 MB of stack.
+const DEEPEST: usize = 100;
+
+/// Whose a value is, which says what becomes of one that can be changed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    /// The function's that is moved: it is refused, for the script would think that threads share it.
+    Its,
+    /// A Luau module's: each VM has its own, as each thread has its own `thread_local!` in Rust.
+    Modules,
+}
+use Whose::{Its, Modules};
 
 impl Parcel {
     /// Reads `function` and all it needs. It is the first item.
     pub fn pack(lua: &Lua, function: &Function) -> mlua::Result<Self> {
-        let parcel = Self { items: Vec::new(), chunks: Vec::new() };
-        let mut packing = Packing { lua, parcel, known: HashMap::new(), places: None };
-        packing.value(&Value::Function(function.clone()), "this function")?;
+        let parcel =
+            Self { items: Vec::new(), chunks: Vec::new(), variables: Vec::new(), modules: HashMap::new() };
+        let mut packing = Packing {
+            lua,
+            parcel,
+            known: HashMap::new(),
+            variables: HashMap::new(),
+            root: function.info().source.unwrap_or_default(),
+            depth: 0,
+            places: None,
+            held: HashSet::new(),
+        };
+        packing.value(&Value::Function(function.clone()), "this function", Its)?;
         Ok(packing.parcel)
     }
 }
@@ -162,7 +216,15 @@ impl Packing<'_> {
         self.parcel.items.len() - 1
     }
 
-    fn value(&mut self, value: &Value, what: &str) -> mlua::Result<usize> {
+    /// Something a module has goes along whatever it is: what cannot raises the reason when it is used.
+    fn part(&mut self, value: &Value, what: &str, whose: Whose) -> mlua::Result<usize> {
+        match self.value(value, what, whose) {
+            Err(error) if whose == Modules => Ok(self.add(Item::Missing(said(&error)))),
+            done => done,
+        }
+    }
+
+    fn value(&mut self, value: &Value, what: &str, whose: Whose) -> mlua::Result<usize> {
         let item = match value {
             Value::Nil => Item::Nil,
             Value::Boolean(b) => Item::Boolean(*b),
@@ -170,9 +232,8 @@ impl Packing<'_> {
             Value::Number(n) => Item::Number(*n),
             Value::Vector(v) => Item::Vector(*v),
             Value::String(text) => Item::Text(text.as_bytes().to_vec().into()),
-            Value::Function(_) | Value::Table(_) | Value::UserData(_) => return self.object(value, what),
-            Value::Buffer(_) => {
-                return Err(refused(what, "a buffer can be changed, so two threads cannot both have it"));
+            Value::Function(_) | Value::Table(_) | Value::UserData(_) | Value::Buffer(_) => {
+                return self.object(value, what, whose);
             }
             Value::Thread(_) => return Err(refused(what, "a coroutine belongs to the VM it runs in")),
             _ => return Err(refused(what, "it belongs to the VM it is in")),
@@ -180,7 +241,7 @@ impl Packing<'_> {
         Ok(self.add(item))
     }
 
-    fn object(&mut self, value: &Value, what: &str) -> mlua::Result<usize> {
+    fn object(&mut self, value: &Value, what: &str, whose: Whose) -> mlua::Result<usize> {
         let at = value.to_pointer();
         if let Some(known) = self.known.get(&at) {
             return match &self.parcel.items[*known] {
@@ -188,9 +249,15 @@ impl Packing<'_> {
                 _ => Ok(*known),
             };
         }
+        if self.depth == DEEPEST {
+            return Err(refused(what, "it is too deep in other values"));
+        }
         let index = self.add(Item::Open);
         self.known.insert(at, index);
-        match self.read(value, what) {
+        self.depth += 1;
+        let read = self.read(value, what, whose, index);
+        self.depth -= 1;
+        match read {
             Ok(item) => {
                 self.parcel.items[index] = item;
                 Ok(index)
@@ -202,48 +269,64 @@ impl Packing<'_> {
         }
     }
 
-    fn read(&mut self, value: &Value, what: &str) -> mlua::Result<Item> {
+    fn read(&mut self, value: &Value, what: &str, mut whose: Whose, index: usize) -> mlua::Result<Item> {
         // an object is shared where it can be: found again through a module, it would be another one
         let shared = if let Value::UserData(object) = value { Some(self.shared(object, what)) } else { None };
         if let Some(Ok(item)) = shared {
             return Ok(item);
         }
-        if let Some(item) = self.found(value)? {
-            return Ok(item);
+        if let Some(((name, from), written)) = self.module(value)? {
+            if !written {
+                return Ok(Item::Module { name, from });
+            }
+            self.parcel.modules.insert(index, (name, from));
+            whose = Modules;
+        }
+        if let Value::Function(function) = value
+            && Closure::of(self.lua, function)?.place >= 0
+        {
+            return self.function(function, what, whose);
+        }
+        self.look()?;
+        let at = value.to_pointer();
+        if let Some((module, names)) = self.places.as_ref().and_then(|places| places.get(&at)).cloned() {
+            return Ok(Item::Within { module, names: names.into() });
         }
         match (value, shared) {
-            (Value::Function(function), _) => self.function(function, what),
-            (Value::Table(table), _) => self.table(table, what),
+            (Value::Function(_), _) => Err(refused(what, "it is a Rust function that no module has by name")),
+            (Value::Table(table), _) => {
+                let whose = if self.held.contains(&at) { Modules } else { whose };
+                self.table(table, what, whose)
+            }
+            (Value::Buffer(buffer), _) if whose == Modules => Ok(Item::Buffer(buffer.to_vec().into())),
+            (Value::Buffer(_), _) => {
+                Err(refused(what, "a buffer can be changed, so two threads cannot both have it"))
+            }
             (_, Some(refused)) => refused,
             _ => Err(refused(what, "it belongs to the VM it is in")),
         }
     }
 
-    /// A module, or something the globals or a module have: found again there, not taken along. A function written in
-    /// Luau is taken along: it may have captured what a module made, which is to be shared and not made again.
-    fn found(&mut self, value: &Value) -> mlua::Result<Option<Item>> {
-        if let Some(modules) = self.lua.named_registry_value::<Option<Table>>(MODULES)?
-            && let Some(how) = modules.raw_get::<Option<Table>>(value)?
-        {
-            let (name, from): (String, String) = (how.raw_get(1)?, how.raw_get(2)?);
-            return Ok(Some(Item::Module { name: name.into(), from: from.into() }));
-        }
-        if let Value::Function(function) = value
-            && Closure::of(self.lua, function)?.place >= 0
-        {
-            return Ok(None);
-        }
-        if self.places.is_none() {
-            self.places = Some(self.look()?);
-        }
-        let place = self.places.as_ref().and_then(|places| places.get(&value.to_pointer())).cloned();
-        Ok(place.map(|(module, names)| Item::Within { module, names: names.into() }))
+    /// How a module was required, and whether it is written in Luau: such a one is taken along, for what it made is to
+    /// be shared and not made again. Any other is required again.
+    fn module(&self, value: &Value) -> mlua::Result<Option<(Required, bool)>> {
+        let modules = self.lua.named_registry_value::<Option<Table>>(MODULES)?;
+        let how = modules.map(|modules| modules.raw_get::<Option<Table>>(value)).transpose()?.flatten();
+        let Some(how) = how else { return Ok(None) };
+        let (name, from): (String, String) = (how.raw_get(1)?, how.raw_get(2)?);
+        Ok(Some(((name.into(), from.into()), how.raw_get(3)?)))
     }
 
-    /// Everything the built-in globals and the modules have, by where it is.
-    fn look(&mut self) -> mlua::Result<Places> {
+    /// Finds everything the built-in globals and the native modules have, by where it is, and what tables Luau modules
+    /// hold. Once.
+    fn look(&mut self) -> mlua::Result<()> {
+        if self.places.is_some() {
+            return Ok(());
+        }
+        self.places = Some(HashMap::new());
         let mut places = HashMap::new();
         let mut left: VecDeque<(Table, Option<usize>, Vec<Name>)> = VecDeque::new();
+        let mut held: Vec<Table> = Vec::new();
         let mut globals = self.lua.globals();
         // a script's own globals read through to the built-ins, which are the ones every VM has
         while let Some(Value::Table(below)) =
@@ -254,9 +337,12 @@ impl Packing<'_> {
         left.push_back((globals, None, Vec::new()));
         if let Some(modules) = self.lua.named_registry_value::<Option<Table>>(MODULES)? {
             for pair in modules.pairs::<Value, Table>() {
-                let (module, _) = pair?;
-                if let Value::Table(table) = &module {
-                    let at = self.value(&module, "a module")?;
+                let (module, how) = pair?;
+                let Value::Table(table) = &module else { continue };
+                if how.raw_get(3)? {
+                    held.push(table.clone());
+                } else {
+                    let at = self.value(&module, "a module", Its)?;
                     left.push_back((table.clone(), Some(at), Vec::new()));
                 }
             }
@@ -283,32 +369,53 @@ impl Packing<'_> {
                 }
             }
         }
-        Ok(places)
+        while let Some(table) = held.pop() {
+            if !places.contains_key(&table.to_pointer()) && self.held.insert(table.to_pointer()) {
+                for pair in table.pairs::<Value, Value>() {
+                    if let (_, Value::Table(inner)) = pair? {
+                        held.push(inner);
+                    }
+                }
+            }
+        }
+        self.places = Some(places);
+        Ok(())
     }
 
-    fn function(&mut self, function: &Function, what: &str) -> mlua::Result<Item> {
+    fn function(&mut self, function: &Function, what: &str, whose: Whose) -> mlua::Result<Item> {
         let closure = Closure::of(self.lua, function)?;
-        if closure.place < 0 {
-            return Err(refused(what, "it is a Rust function that no module has by name"));
-        }
-        let info = function.info();
-        let chunk = self.chunk(function, info.source.as_deref().unwrap_or_default(), what)?;
+        let source = function.info().source.unwrap_or_default();
+        // one of another file is a module's, though the moved function has it and not the module
+        let whose = if source == self.root { whose } else { Modules };
+        let chunk = self.chunk(function, &source, what, whose)?;
         let mut captured = Vec::new();
         for (name, value, varies) in closure.captured {
             let what = if name.is_empty() { "a captured variable".to_owned() } else { format!("`{name}`") };
-            if varies {
-                return Err(refused(
-                    &what,
-                    "it is assigned more than once, and each thread would have its own; assign it once, or share an \
-                     object that may be changed by several threads",
-                ));
+            match varies {
+                None => captured.push(Captured::Value(self.part(&value, &what, whose)?)),
+                Some(variable) if whose == Modules => {
+                    let next = self.parcel.variables.len();
+                    let at = *self.variables.entry(variable).or_insert(next);
+                    if at == next {
+                        // its place first: the value may be a function that has the variable
+                        self.parcel.variables.push(usize::MAX);
+                        self.parcel.variables[at] = self.part(&value, &what, whose)?;
+                    }
+                    captured.push(Captured::Variable(at));
+                }
+                Some(_) => {
+                    return Err(refused(
+                        &what,
+                        "it is assigned more than once, and each thread would have its own; assign it once, or share \
+                         an object that may be changed by several threads",
+                    ));
+                }
             }
-            captured.push(self.value(&value, &what)?);
         }
         Ok(Item::Function { chunk, place: closure.place, captured: captured.into() })
     }
 
-    fn chunk(&mut self, function: &Function, name: &str, what: &str) -> mlua::Result<usize> {
+    fn chunk(&mut self, function: &Function, name: &str, what: &str, whose: Whose) -> mlua::Result<usize> {
         if let Some(at) = self.parcel.chunks.iter().position(|chunk| chunk.name == name) {
             return Ok(at);
         }
@@ -316,7 +423,7 @@ impl Packing<'_> {
         let Some(source) = source else {
             return Err(refused(what, "its source is not known, so it cannot be made again"));
         };
-        self.parcel.chunks.push(Chunk { name: name.to_owned(), source, globals: Vec::new() });
+        self.parcel.chunks.push(Chunk { name: name.to_owned(), source, globals: Vec::new(), whose });
         let at = self.parcel.chunks.len() - 1;
         let mut globals = Vec::new();
         let own = function.environment().map_or_else(|| self.lua.create_table(), Ok)?;
@@ -327,7 +434,7 @@ impl Packing<'_> {
             if self.is_built_in(&value)? {
                 continue;
             }
-            let value = self.value(&value, &what).map_err(|error| said(&error));
+            let value = self.value(&value, &what, whose).map_err(|error| said(&error));
             globals.push((name.as_bytes().to_vec().into(), value));
         }
         self.parcel.chunks[at].globals = globals;
@@ -338,9 +445,7 @@ impl Packing<'_> {
         if !matches!(value, Value::Table(_) | Value::Function(_) | Value::UserData(_)) {
             return Ok(false);
         }
-        if self.places.is_none() {
-            self.places = Some(self.look()?);
-        }
+        self.look()?;
         let at = value.to_pointer();
         Ok(self
             .places
@@ -349,8 +454,9 @@ impl Packing<'_> {
             .is_some_and(|(module, _)| module.is_none()))
     }
 
-    fn table(&mut self, table: &Table, what: &str) -> mlua::Result<Item> {
-        if !table.is_readonly() {
+    fn table(&mut self, table: &Table, what: &str, whose: Whose) -> mlua::Result<Item> {
+        let frozen = table.is_readonly();
+        if !frozen && whose == Its {
             return Err(refused(
                 what,
                 "it is a table that can be changed, and each thread would have its own; `table.freeze` it, or share \
@@ -364,12 +470,12 @@ impl Packing<'_> {
                 Value::String(name) => format!("{what}.{}", name.to_string_lossy()),
                 _ => format!("something in {what}"),
             };
-            pairs.push((self.value(&key, &what)?, self.value(&value, &what)?));
+            pairs.push((self.part(&key, &what, whose)?, self.part(&value, &what, whose)?));
         }
         let metatable = table
             .metatable()
-            .map(|meta| self.value(&Value::Table(meta), &format!("the metatable of {what}")));
-        Ok(Item::Table { pairs: pairs.into(), metatable: metatable.transpose()? })
+            .map(|meta| self.part(&Value::Table(meta), &format!("the metatable of {what}"), whose));
+        Ok(Item::Table { pairs: pairs.into(), metatable: metatable.transpose()?, frozen })
     }
 
     fn shared(&mut self, object: &AnyUserData, what: &str) -> mlua::Result<Item> {
@@ -411,6 +517,18 @@ struct Unpacking<'a> {
     parcel: &'a Parcel,
     made: Vec<Option<Value>>,
     chunks: Vec<Option<Function>>,
+    /// A function that has each variable, and one that gives it a value.
+    variables: Vec<Option<(Function, Function)>>,
+    /// What has been made and does not hold its values yet: values may hold each other to any depth.
+    empty: Vec<Empty>,
+}
+
+enum Empty {
+    Table(Table, usize),
+    Function(Function, usize),
+    Variable(Function, usize),
+    /// The globals of a chunk.
+    Globals(Table, usize),
 }
 
 impl Parcel {
@@ -422,8 +540,14 @@ impl Parcel {
             parcel: self,
             made: vec![None; self.items.len()],
             chunks: vec![None; self.chunks.len()],
+            variables: vec![None; self.variables.len()],
+            empty: Vec::new(),
         };
-        match unpacking.make(0)? {
+        let made = unpacking.make(0)?;
+        while let Some(empty) = unpacking.empty.pop() {
+            unpacking.fill(empty)?;
+        }
+        match made {
             Value::Function(function) => Ok(function),
             _ => Err(mlua::Error::runtime("what was moved is not a function")),
         }
@@ -445,20 +569,14 @@ impl Unpacking<'_> {
             Item::Number(n) => Value::Number(*n),
             Item::Vector(v) => Value::Vector(*v),
             Item::Text(text) => Value::String(self.lua.create_string(text)?),
-            Item::Function { chunk, place, captured } => return self.function(at, *chunk, *place, captured),
-            Item::Table { pairs, metatable } => {
+            Item::Function { chunk, place, .. } => self.function(at, *chunk, *place)?,
+            Item::Table { .. } => {
                 let table = self.lua.create_table()?;
-                self.made[at] = Some(Value::Table(table.clone()));
-                for (key, value) in pairs {
-                    let (key, value) = (self.make(*key)?, self.make(*value)?);
-                    table.raw_set(key, value)?;
-                }
-                if let Some(Value::Table(meta)) = metatable.map(|meta| self.make(meta)).transpose()? {
-                    table.set_metatable(Some(meta))?;
-                }
-                table.set_readonly(true);
-                return Ok(Value::Table(table));
+                self.empty.push(Empty::Table(table.clone(), at));
+                Value::Table(table)
             }
+            Item::Buffer(bytes) => Value::Buffer(self.lua.create_buffer(bytes)?),
+            Item::Missing(why) => Value::Table(self.missing(why)?),
             Item::Module { name, from } => {
                 // as that chunk required it: a path is read from its folder
                 let require = self.host.load(self.lua, b"return require(...)", from)?;
@@ -488,11 +606,14 @@ impl Unpacking<'_> {
                 }
             }
         };
+        if let Some((name, from)) = parcel.modules.get(&at) {
+            crate::keep_module(self.lua, &value, name, from, true)?;
+        }
         self.made[at] = Some(value.clone());
         Ok(value)
     }
 
-    fn function(&mut self, at: usize, chunk: usize, place: c_int, captured: &[usize]) -> mlua::Result<Value> {
+    fn function(&mut self, at: usize, chunk: usize, place: c_int) -> mlua::Result<Value> {
         let main = self.chunk(chunk)?;
         // SAFETY: the main function is the one value on the stack, and what is pushed over it is returned.
         let made = unsafe {
@@ -504,19 +625,115 @@ impl Unpacking<'_> {
             })?
         };
         let made = made.ok_or_else(|| mlua::Error::runtime("the script is not the one that was moved"))?;
-        // first, for a function that captured itself
-        self.made[at] = Some(Value::Function(made.clone()));
-        for (n, item) in (1..).zip(captured) {
-            let value = self.make(*item)?;
-            // SAFETY: the function, then the value, which `lua_setupvalue` takes off the stack.
-            unsafe {
-                self.lua.exec_raw::<()>((&made, value), |state| {
-                    ffi::lua_setupvalue(state, 1, n);
-                    ffi::lua_settop(state, 0);
-                })?;
+        self.empty.push(Empty::Function(made.clone(), at));
+        Ok(Value::Function(made))
+    }
+
+    /// Gives something that was made what it holds.
+    fn fill(&mut self, empty: Empty) -> mlua::Result<()> {
+        let parcel = self.parcel;
+        match empty {
+            Empty::Table(table, at) => {
+                let Item::Table { pairs, metatable, frozen } = &parcel.items[at] else { return Ok(()) };
+                for (key, value) in pairs {
+                    let (key, value) = (self.make(*key)?, self.make(*value)?);
+                    table.raw_set(key, value)?;
+                }
+                if let Some(Value::Table(meta)) = metatable.map(|meta| self.make(meta)).transpose()? {
+                    table.set_metatable(Some(meta))?;
+                }
+                table.set_readonly(*frozen);
+            }
+            Empty::Function(made, at) => {
+                let Item::Function { captured, .. } = &parcel.items[at] else { return Ok(()) };
+                for (n, item) in (1..).zip(captured) {
+                    match item {
+                        Captured::Value(item) => {
+                            let value = self.make(*item)?;
+                            // SAFETY: the function, then the value, which `lua_setupvalue` takes off the stack.
+                            unsafe {
+                                self.lua.exec_raw::<()>((&made, value), |state| {
+                                    ffi::lua_setupvalue(state, 1, n);
+                                    ffi::lua_settop(state, 0);
+                                })?;
+                            }
+                        }
+                        Captured::Variable(variable) => {
+                            let has = self.variable(*variable)?;
+                            // SAFETY: two functions written in Luau, and `has` has the one variable.
+                            unsafe {
+                                self.lua.exec_raw::<()>((&made, has), |state| {
+                                    neoc_closure_join(state, 1, n, 2, 1);
+                                    ffi::lua_settop(state, 0);
+                                })?;
+                            }
+                        }
+                    }
+                }
+            }
+            Empty::Variable(give, item) => give.call::<()>(self.make(item)?)?,
+            Empty::Globals(own, chunk) => {
+                let chunk = &parcel.chunks[chunk];
+                for (name, value) in &chunk.globals {
+                    if let Ok(item) = value {
+                        own.raw_set(self.lua.create_string(name)?, self.make(*item)?)?;
+                    }
+                }
+                // to assign one would change it in this VM only, which nobody would notice
+                own.set_readonly(chunk.whose == Its);
             }
         }
-        Ok(Value::Function(made))
+        Ok(())
+    }
+
+    /// A function that has the variable, and no other.
+    fn variable(&mut self, at: usize) -> mlua::Result<Function> {
+        if let Some((has, _)) = &self.variables[at] {
+            return Ok(has.clone());
+        }
+        let (has, give): (Function, Function) = self
+            .lua
+            .load("local v; return function() return v end, function(new) v = new end")
+            .set_name("=moved")
+            .call(())?;
+        self.empty.push(Empty::Variable(give.clone(), self.parcel.variables[at]));
+        self.variables[at] = Some((has.clone(), give));
+        Ok(has)
+    }
+
+    /// An object that raises `why` whatever is done with it.
+    fn missing(&self, why: &str) -> mlua::Result<Table> {
+        let raise: Function = self
+            .lua
+            .load("local error, why = error, ...; return function() error(why, 2) end")
+            .set_name("=moved")
+            .call(why)?;
+        let meta = self.lua.create_table()?;
+        for does in [
+            "__index",
+            "__newindex",
+            "__call",
+            "__iter",
+            "__len",
+            "__tostring",
+            "__concat",
+            "__eq",
+            "__lt",
+            "__le",
+            "__add",
+            "__sub",
+            "__mul",
+            "__div",
+            "__idiv",
+            "__mod",
+            "__pow",
+            "__unm",
+        ] {
+            meta.raw_set(does, &raise)?;
+        }
+        let missing = self.lua.create_table()?;
+        missing.set_metatable(Some(meta))?;
+        Ok(missing)
     }
 
     fn chunk(&mut self, at: usize) -> mlua::Result<Function> {
@@ -531,10 +748,8 @@ impl Unpacking<'_> {
         if let Some(own) = main.environment() {
             let missing = self.lua.create_table()?;
             for (name, value) in &chunk.globals {
-                let name = self.lua.create_string(name)?;
-                match value {
-                    Ok(item) => own.raw_set(name, self.make(*item)?)?,
-                    Err(why) => missing.raw_set(name, why.as_str())?,
+                if let Err(why) = value {
+                    missing.raw_set(self.lua.create_string(name)?, why.as_str())?;
                 }
             }
             // a global that could not come is not nil: whoever reads it is told why
@@ -552,8 +767,7 @@ impl Unpacking<'_> {
                 meta.raw_set("__index", read)?;
                 own.set_metatable(Some(meta))?;
             }
-            // to assign one would change it in this VM only, which nobody would notice
-            own.set_readonly(true);
+            self.empty.push(Empty::Globals(own, at));
         }
         Ok(main)
     }

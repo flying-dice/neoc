@@ -22,7 +22,7 @@ fn engine() -> mlua::Result<Lua> {
         module.raw_set("double", lua.create_function(|_, n: i64| Ok(n * 2))?)?;
         let module = Value::Table(module);
         lua.set_named_registry_value("test.m", &module)?;
-        keep_module(lua, &module, &name, "@main")?;
+        keep_module(lua, &module, &name, "@main", false)?;
         Ok(module)
     })?;
     l.globals().raw_set("require", require)?;
@@ -127,6 +127,29 @@ fn what_cannot_be_in_two_threads_is_refused_by_name() {
     ] {
         let why = moved(script).err().unwrap_or_default();
         assert!(why.contains(named), "{script}: {why}");
+    }
+}
+
+#[test]
+fn values_in_each_other_go_along_down_to_a_depth_and_no_further() {
+    let tables = |deep: i64| {
+        format!(
+            "local function make(n) return table.freeze({{ below = if n == 0 then nil else make(n - 1) }}) end
+            local t = make({deep})
+            return function() local n, at = 0, t; while at.below do n, at = n + 1, at.below end; return n end"
+        )
+    };
+    let functions = |deep: i64| {
+        format!(
+            "local function make(n) local below = if n == 0 then nil else make(n - 1)
+                return function() return if below then below() + 1 else 0 end end
+            return make({deep})"
+        )
+    };
+    for script in [&tables as &dyn Fn(i64) -> String, &functions] {
+        assert_eq!(answers(&script(95), 0), "95");
+        let why = moved(&script(5000)).err().unwrap_or_default();
+        assert!(why.contains("it is too deep in other values"), "{}", &why[..why.len().min(300)]);
     }
 }
 

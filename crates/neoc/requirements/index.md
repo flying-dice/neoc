@@ -141,6 +141,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [CI runs in one pinned image, from one script, the same way locally](decisions/042-ci-runs-in-one-pinned-image-from-one-script.md) (decided by the user, 2026-12-12)
 - [A native module waits through the host's own async functions](decisions/043-native-modules-wait-through-the-host.md) (proposed)
 - [There is one way to wait, whoever resumes the coroutine](decisions/044-one-way-to-wait.md) (proposed)
+- [A Luau module goes to another VM as it is, not required again](decisions/045-a-module-goes-along-as-it-is.md) (proposed)
 
 ## Scope
 

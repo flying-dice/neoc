@@ -27,6 +27,15 @@ A VM that a library's threads take turns in has a scheduler too. neoc's own runt
 | Hold the thread where nobody resumes | It stops the script's other coroutines, and with as many such calls as threads, everything. |
 | Poll the work outside the VM, enter only when it is ready | What is polled may use the VM. It saves an entry only for work that is woken more than once. |
 
+## How many VMs
+
+One for each processor, as before, and one more when a function has waited 10 ms for its turn, for it may be waiting for another function's call. None is taken away. Measured on two processors, with other work on the machine:
+
+- Two, four or eight VMs made no difference of 5% or more in a service's favour (processor time for a request that waits for Redis once or five times, 16 and 64 at once), nor did they for eight threads that only compute.
+- Waiting 1, 10 or 100 ms before adding one made no clear difference to threads that only compute.
+- One that is left over takes about 0.7 MB. It takes a chain of functions, each waiting for the next, to make many: 100 deep left 69 MB.
+- Trying the VMs that are left over last, so that they lie idle, gained less than 1%. It was not kept.
+
 ## Consequences
 
 - `coroutine.wrap(function() future:await() end)()` in a library's function returns at the wait, as in the main script. It held the thread before.

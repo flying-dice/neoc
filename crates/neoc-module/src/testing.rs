@@ -84,8 +84,13 @@ pub fn threads(lua: &Lua, source: &str, make: impl Fn() -> mlua::Result<Lua> + S
     neoc_moved::keep_source(lua, "@script", source.as_bytes()).expect("a Lua state takes a registry value");
 }
 
-/// Tells [`threads`] how a state's `require` gives a module.
-pub use neoc_moved::keep_module;
+/// Tells [`threads`] how a state's `require` gives a native module: by this name, asked for in this chunk.
+///
+/// # Errors
+/// Out of memory.
+pub fn keep_module(lua: &Lua, module: &Value, name: &str, chunk: &str) -> mlua::Result<()> {
+    neoc_moved::keep_module(lua, module, name, chunk, false)
+}
 
 /// The luau-lsp declarations the schema generates: what `types/<name>.d.luau` holds.
 pub fn declarations(schema: &Ir) -> String {

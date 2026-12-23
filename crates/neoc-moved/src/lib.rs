@@ -10,9 +10,10 @@
 //! cannot both have. So the rules are those of a `move` closure that must be `Send` and `Sync`, and what breaks them is
 //! refused by the variable's name when the function is moved.
 //!
-//! A module is required again in each VM, so what it keeps in its own variables is each VM's own, as a `thread_local!`
-//! is a thread's: a connection it opens is opened in each. The script's globals go along as they are when the function
-//! is moved. One that cannot raises the reason when it is read, and none can be assigned there.
+//! A module written in Luau goes along as it is, and does not run again: an object it made that threads may share is one
+//! for all VMs. What it keeps in its own variables and tables is each VM's own, as a `thread_local!` is a thread's, and
+//! starts as it was when the function was moved. Any other module is required again in each VM. The script's globals go
+//! along too. One that cannot raises the reason when it is read, and none can be assigned there.
 // the closure functions of cpp/, and the C structs that cross to a module
 #![allow(unsafe_code)]
 
@@ -139,7 +140,7 @@ impl Mine {
 /// The registry key of the source of each chunk a VM has loaded, by its name: a function that is moved is made anew from it.
 const SOURCES: &str = "neoc.moved.sources";
 
-/// The registry key of the modules a VM has required: `[module] = { name, chunk that required it }`.
+/// The registry key of the modules a VM has required: `[module] = { name, chunk that required it, written in Luau }`.
 const MODULES: &str = "neoc.moved.modules";
 
 /// A table in the registry, made on first use. Not app data: an embedder may hold its own while a script requires.
@@ -167,17 +168,22 @@ fn source_of(lua: &Lua, name: &str) -> Option<Arc<[u8]>> {
     Some(Arc::from(&*source.as_bytes()))
 }
 
-/// Remembers how a module was required, so that a function that captured it can have it in another VM.
+/// Remembers how a module was required, so that a function that captured it can have it in another VM. One that is
+/// `written` in Luau is taken along as it is; any other is required there again.
 ///
 /// # Errors
 /// Out of memory.
-pub fn keep_module(lua: &Lua, module: &Value, name: &str, chunk: &str) -> mlua::Result<()> {
+pub fn keep_module(lua: &Lua, module: &Value, name: &str, chunk: &str, written: bool) -> mlua::Result<()> {
     if !matches!(module, Value::Table(_) | Value::Function(_) | Value::UserData(_)) {
         return Ok(());
     }
     let modules = registered(lua, MODULES)?;
     if modules.raw_get::<Value>(module)?.is_nil() {
-        modules.raw_set(module, lua.create_sequence_from([name, chunk])?)?;
+        let how = lua.create_table()?;
+        how.raw_set(1, name)?;
+        how.raw_set(2, chunk)?;
+        how.raw_set(3, written)?;
+        modules.raw_set(module, how)?;
     }
     Ok(())
 }

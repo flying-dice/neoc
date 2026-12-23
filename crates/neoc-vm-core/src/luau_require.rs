@@ -398,7 +398,7 @@ impl LuteRequirer {
                 let site = call_site(lua);
                 policy.permit(&name, &site).map_err(|reason| permission_denied(&name, &site, &reason))?;
             }
-            (module.open)(lua)
+            crate::package::note_native(lua, (module.open)(lua)?)
         })
     }
 }
