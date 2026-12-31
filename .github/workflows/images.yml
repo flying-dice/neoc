@@ -1,9 +1,9 @@
 name: Images
 
 # Publishes the `neoc`, `neocloud` and `neoc-module-kit` images (linux/amd64 and linux/arm64) to the GitHub Container
-# Registry as ghcr.io/flying-dice/<image>, the name tooling pins, and `neoc` and `neoc-module-kit` to Docker Hub as
-# flyingdice/<image>. `neocloud` goes to GHCR only: NeoC2 is taking over flyingdice/neocloud on Docker Hub, so nothing
-# here may write to it, by tag or by digest (each job's DOCKERHUB is the gate).
+# Registry as ghcr.io/flying-dice/<image>, the name tooling pins, and the module kit to Docker Hub as
+# flyingdice/neoc-module-kit. NeoC2 publishes flyingdice/neoc and flyingdice/neocloud. Nothing
+# here may write to either, by tag or by digest (each job's DOCKERHUB is the gate).
 #   tags v*            -> <version>, <major>.<minor> and latest (a pre-release such as v1.0.0-rc.1 gets only its version)
 #   push to develop    -> edge
 #   pull requests      -> build and smoke-test only, nothing is pushed
@@ -58,7 +58,7 @@ jobs:
 
   # `neoc`, `neocloud` and the module kit (tooling/module-kit): each architecture builds and is smoke-tested natively on
   # its own runner (no QEMU, which took arm64 past the job's time limit), is pushed by digest to its registries (GHCR,
-  # and Docker Hub except for `neocloud`), and image-manifest tags the two as one image. Pull requests build and
+  # and Docker Hub only for the kit), and image-manifest tags the two as one image. Pull requests build and
   # smoke-test both architectures and push nothing.
   image:
     name: image:${{ matrix.image }} (${{ matrix.arch }})
@@ -72,8 +72,8 @@ jobs:
       NEOC_CI_IMAGE_REF: ${{ needs.ci-image.outputs.image }}
       NEOC_CI_SELECTION: ${{ toJSON(needs.changes.outputs) }}
       RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-      # flyingdice/neocloud on Docker Hub belongs to NeoC2: `neocloud` is pushed to GHCR only
-      DOCKERHUB: ${{ matrix.image != 'neocloud' }}
+      # Only the module kit still publishes to Docker Hub.
+      DOCKERHUB: ${{ matrix.image == 'neoc-module-kit' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -217,8 +217,8 @@ jobs:
     if: github.event_name != 'pull_request' && github.repository_owner == 'flying-dice'
     runs-on: ubuntu-latest
     env:
-      # as in `image`: `neocloud` is tagged in GHCR only
-      DOCKERHUB: ${{ matrix.image != 'neocloud' }}
+      # Use the same registry selection as the image job.
+      DOCKERHUB: ${{ matrix.image == 'neoc-module-kit' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
