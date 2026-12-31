@@ -88,8 +88,12 @@ docker run --rm ghcr.io/flying-dice/neoc:edge --version
 docker run --rm ghcr.io/flying-dice/neocloud:edge --help
 ```
 
-The images are also on Docker Hub as `flyingdice/neoc` and `flyingdice/neocloud`. The only release so far, v0.1.0,
-predates the script (`neoc` for Linux x86_64 and Windows, no `SHA256SUMS`): until the next one, use the images.
+The `neoc` image is also on Docker Hub as `flyingdice/neoc`. This repository publishes `neocloud` to
+`ghcr.io/flying-dice/neocloud` only: `flyingdice/neocloud` on Docker Hub is moving to NeoC2 and gets no more updates
+from here.
+
+The only release so far, v0.1.0, predates the script (`neoc` for Linux x86_64 and Windows, no `SHA256SUMS`): until the
+next one, use the images.
 
 ## Quick start
 

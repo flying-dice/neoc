@@ -1,7 +1,9 @@
 name: Images
 
 # Publishes the `neoc`, `neocloud` and `neoc-module-kit` images (linux/amd64 and linux/arm64) to the GitHub Container
-# Registry as ghcr.io/flying-dice/<image>, the name tooling pins, and to Docker Hub as flyingdice/<image>.
+# Registry as ghcr.io/flying-dice/<image>, the name tooling pins, and `neoc` and `neoc-module-kit` to Docker Hub as
+# flyingdice/<image>. `neocloud` goes to GHCR only: NeoC2 is taking over flyingdice/neocloud on Docker Hub, so nothing
+# here may write to it, by tag or by digest (each job's DOCKERHUB is the gate).
 #   tags v*            -> <version>, <major>.<minor> and latest (a pre-release such as v1.0.0-rc.1 gets only its version)
 #   push to develop    -> edge
 #   pull requests      -> build and smoke-test only, nothing is pushed
@@ -49,8 +51,9 @@ jobs:
         uses: ./.github/actions/affected
 
   # `neoc`, `neocloud` and the module kit (tooling/module-kit): each architecture builds and is smoke-tested natively on
-  # its own runner (no QEMU, which took arm64 past the job's time limit), is pushed by digest to both registries, and
-  # image-manifest tags the two as one image. Pull requests build and smoke-test both architectures and push nothing.
+  # its own runner (no QEMU, which took arm64 past the job's time limit), is pushed by digest to its registries (GHCR,
+  # and Docker Hub except for `neocloud`), and image-manifest tags the two as one image. Pull requests build and
+  # smoke-test both architectures and push nothing.
   image:
     name: image:${{ matrix.image }} (${{ matrix.arch }})
     needs: [changes]
@@ -59,6 +62,9 @@ jobs:
       contents: read
       packages: write
     runs-on: ${{ matrix.runner }}
+    env:
+      # flyingdice/neocloud on Docker Hub belongs to NeoC2: `neocloud` is pushed to GHCR only
+      DOCKERHUB: ${{ matrix.image != 'neocloud' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -103,7 +109,7 @@ jobs:
         with:
           images: |
             ${{ env.NAMESPACE }}/${{ matrix.image }}
-            ${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }}
+            name=${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }},enable=${{ env.DOCKERHUB }}
           flavor: latest=auto
           tags: |
             type=semver,pattern={{version}}
@@ -209,7 +215,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Log in to Docker Hub
-        if: env.PUSH == 'true'
+        if: env.PUSH == 'true' && env.DOCKERHUB == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -228,7 +234,7 @@ jobs:
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ github.sha }}
             RELEASE_TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          outputs: type=image,"name=${{ env.NAMESPACE }}/${{ matrix.image }},${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }}",push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,"name=${{ env.NAMESPACE }}/${{ matrix.image }}${{ env.DOCKERHUB == 'true' && format(',{0}/{1}', env.DOCKERHUB_NAMESPACE, matrix.image) || '' }}",push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
           cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
@@ -256,6 +262,9 @@ jobs:
     # (skipped with `image` when no image is affected)
     if: github.event_name != 'pull_request' && github.repository_owner == 'flying-dice'
     runs-on: ubuntu-latest
+    env:
+      # as in `image`: `neocloud` is tagged in GHCR only
+      DOCKERHUB: ${{ matrix.image != 'neocloud' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -275,6 +284,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Log in to Docker Hub
+        if: env.DOCKERHUB == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -285,7 +295,7 @@ jobs:
         with:
           images: |
             ${{ env.NAMESPACE }}/${{ matrix.image }}
-            ${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }}
+            name=${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }},enable=${{ env.DOCKERHUB }}
           flavor: latest=auto
           tags: |
             type=semver,pattern={{version}}
@@ -294,10 +304,10 @@ jobs:
       - name: Tag the two architectures as one image, in each registry
         working-directory: ${{ runner.temp }}/digests
         env:
-          IMAGES: ${{ env.NAMESPACE }}/${{ matrix.image }} ${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }}
+          IMAGES: ${{ env.NAMESPACE }}/${{ matrix.image }}${{ env.DOCKERHUB == 'true' && format(' {0}/{1}', env.DOCKERHUB_NAMESPACE, matrix.image) || '' }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          # The same image has the same digests in both registries; each registry's tags point at its own copy.
+          # The same image has the same digests in every registry it is in; each registry's tags point at its own copy.
           for image in $IMAGES; do
             # shellcheck disable=SC2046
             docker buildx imagetools create \
