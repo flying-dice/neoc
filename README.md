@@ -122,7 +122,9 @@ docker run --rm ghcr.io/flying-dice/neoc:edge --version
 docker run --rm ghcr.io/flying-dice/neocloud:edge --help
 ```
 
-The images are also on Docker Hub as `flyingdice/neoc` and `flyingdice/neocloud`.
+The `neoc` image is also on Docker Hub as `flyingdice/neoc`. This repository publishes `neocloud` to
+`ghcr.io/flying-dice/neocloud` only: `flyingdice/neocloud` on Docker Hub is moving to NeoC2 and gets no more updates
+from here.
 
 ## Quick start
 
